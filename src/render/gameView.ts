@@ -1,22 +1,27 @@
 import * as THREE from 'three'
-import { skyDistance } from '../config/environment'
-import { clamp } from '../core/math'
+import { skyDistance, type EnvironmentState } from '../config/environment'
+import { clamp, lerp } from '../core/math'
 import { createRandom } from '../core/random'
 import type { AnyRow } from '../core/rolling'
 import type { GameEvent, Simulation } from '../game/simulation'
+import { STEP } from '../physics/physicsWorld'
 import { DriftingLeaves } from '../sim/drift'
+import { daylightAt, isSheltered } from '../world/daylight'
 import type { Layout, TreePlacement } from '../world/layout'
 import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
 import { Effects, treesNear } from './effects'
+import { adaptEyes, settledEyes } from './eyes'
 import { FloatingLeaves } from './floatingLeaves'
 import { GroundCover } from './groundCover'
 import { DugMap } from './dugMap'
 import { Boulders } from './boulders'
+import { riseAbove, THIN } from './mist'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
 import { Reflection } from './reflection'
+import { RuinsView } from './ruins'
 import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
 import { Sky } from './sky'
@@ -37,6 +42,10 @@ const MAKING = 2.5
 /** After a jump over more than this many metres everything is made at once. */
 const JUMP = 24
 const SHADOW_SUN = 0.4
+/** Leaves per metre of the setting that draws all of the ivy. */
+const LUSH = 30
+/** With fewer leaves than this share the ivy looks like large paper stars. */
+const SPARSE = 0.55
 
 export interface Pose { readonly eye: THREE.Vector3; readonly yaw: number; readonly pitch: number; readonly roll: number }
 
@@ -61,6 +70,7 @@ export class GameView {
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
   private readonly items: ItemRenderer
+  private readonly ruins: RuinsView
   private readonly surface: WaterSurface
   private readonly dug: DugMap
   /** Pieces of the surroundings that are made while the player walks, the most important ones first. */
@@ -79,6 +89,8 @@ export class GameView {
   private size = { width: 0, height: 0, ratio: 0 }
   private near: readonly TreePlacement[] = []
   private frame = 0
+  /** How far the eyes got used to the dark. 0 = not looked yet. */
+  private eyes = 0
 
   static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
     const textures = await loadTextures(preset.textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
@@ -114,11 +126,12 @@ export class GameView {
     this.effects = new Effects(layout.trees, this.particles, sim.water.sim, sim.ground, this.surface, preset.particles)
     this.post = new PostPipeline(renderer, preset.samples, preset.occlusion)
     this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
+    this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
-      this.terrain.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group,
+      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group,
       this.items.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
-    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group]
+    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group, this.ruins.details]
     this.camera.rotation.order = 'YXZ'
   }
 
@@ -159,12 +172,12 @@ export class GameView {
 
   render(pose: Pose, alpha: number, dt: number): void {
     const { sim, camera, scene } = this
-    const env = sim.environment
+    const env = this.seenFrom(pose.eye)
     this.frame++
     if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     this.renderer.info.reset()
     shared.uTime.value += dt
-    this.applyEnvironment(dt)
+    this.applyEnvironment(env, dt)
     camera.position.copy(pose.eye)
     camera.rotation.set(pose.pitch, pose.yaw, pose.roll)
     camera.updateMatrixWorld()
@@ -176,7 +189,8 @@ export class GameView {
     this.trees.assign(pose.eye, pose.yaw)
     this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
     this.ground.update(env)
-    this.items.update(sim.physics.nearby, { alpha, dt, cover: env.snowCover, snowOn: (id) => sim.snow.of(id) }, sight)
+    this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
+    this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.surface.update(dt, pose.eye.x)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim, pose.eye.x, LEAF_REACH + 3)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
@@ -184,11 +198,25 @@ export class GameView {
     this.effects.update(Math.min(dt, 0.05), env, sim.forest, this.near)
     this.weather.update(env.rainRate, env.snowRate)
 
+    this.adaptTo(pose.eye, env, dt)
     this.sky.follow(pose.eye)
     this.renderer.shadowMap.needsUpdate = this.frame < 3 || (env.sunIntensity > SHADOW_SUN ? this.frame % 2 === 0 : this.frame % 120 === 0)
     // The first picture of a place needs a complete mirror image; later one side every other frame is enough.
     if (arrived || this.frame % 2 === 0) this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, arrived)
-    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure, time: shared.uTime.value })
+    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.eyes, time: shared.uTime.value })
+  }
+
+  /** The mist lies low: from high up one looks over a part of it. */
+  private seenFrom(eye: THREE.Vector3): EnvironmentState {
+    const env = this.sim.environment
+    const rise = riseAbove(eye.y - this.sim.ground.heightAt(eye.x, eye.z))
+    return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, THIN, rise) }
+  }
+
+  private adaptTo(eye: THREE.Vector3, env: EnvironmentState, dt: number): void {
+    const [red, green, blue] = env.skyTop
+    const settled = settledEyes(daylightAt(eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure)
+    this.eyes = this.eyes === 0 ? settled : adaptEyes(this.eyes, settled, dt)
   }
 
   /** Make what comes into reach and give up what is left behind. Returns whether the player just arrived from far away. */
@@ -213,8 +241,7 @@ export class GameView {
     return new THREE.Vector3(x, Math.max(bedHeight(x) + 0.35, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + 0.25), z)
   }
 
-  private applyEnvironment(dt: number): void {
-    const env = this.sim.environment
+  private applyEnvironment(env: EnvironmentState, dt: number): void {
     shared.uWind.value = env.wind
     shared.uSnow.value = env.snowCover
     shared.uIce.value = env.ice
@@ -226,7 +253,7 @@ export class GameView {
     shared.uFlowers.value = env.flowers
     shared.uLeafA.value.setRGB(...env.foliageColorA)
     shared.uLeafB.value.setRGB(...env.foliageColorB)
-    this.sky.apply(env, dt, skyDistance(env, this.sim.targetEnvironment) > SETTLED)
+    this.sky.apply(env, dt, skyDistance(this.sim.environment, this.sim.targetEnvironment) > SETTLED)
     this.surface.apply(env)
     for (const mesh of [this.particles.mesh, this.weather.rain, this.weather.snow]) {
       const u = (mesh.material as THREE.ShaderMaterial).uniforms

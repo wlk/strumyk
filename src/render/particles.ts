@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { SHELTERED } from '../world/daylight'
+import { GLSL_DAYLIGHT } from './daylightShader'
 import { shared } from './shaderKit'
 
 export type ParticleKind = 'drop' | 'snow' | 'powder' | 'leaf' | 'soil'
@@ -202,6 +204,7 @@ export class Precipitation {
       vertexShader: /* glsl */ `
         attribute vec4 aSeed; varying vec2 vUv; varying float vAlpha;
         uniform float uTime, uWind, uPixel, uAmount;
+        ${GLSL_DAYLIGHT}
         #include <fog_pars_vertex>
         void main(){
           vUv = uv;
@@ -219,6 +222,8 @@ export class Precipitation {
           vec3 eye = normalize(cameraPosition - p);
           float away = length(cameraPosition - p);
           vAlpha = step(fract(aSeed.w * 7.7), uAmount) * smoothstep(0.35, 1.2, away) * smoothstep(9.9, 6.0, away);
+          // It stays outside where a floor is above.
+          vAlpha *= step(${SHELTERED}, daylight(p));
           #ifdef RAIN
             vec3 along = normalize(fall), side = normalize(cross(along, eye));
             float width = max(0.0013, away * uPixel * 0.8);

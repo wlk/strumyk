@@ -2,6 +2,8 @@ import { createRandom } from '../core/random'
 import { crossings, makeWood } from './deadwood'
 import type { ItemKind } from './kinds'
 import { scatterItems } from './looseItems'
+import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
+import { distanceToWalls } from './site'
 import { placeBoulders } from './stones'
 import { zAt } from './stream'
 import type { BranchNode } from './treeSkeleton'
@@ -60,8 +62,8 @@ export interface Layout {
   readonly trees: readonly TreePlacement[]
   readonly wood: readonly FallenWood[]
   readonly items: readonly ItemSpawn[]
+  readonly ruins: Ruins
 }
-
 
 const SHOVEL_SPOTS: readonly (readonly [x: number, distance: number])[] = [[-41, -2.6], [-20.5, 2.2], [26.5, -4.4], [45.5, 3.6], [84.5, -4.2], [113, 3.4], [134, 7.2]]
 
@@ -73,8 +75,21 @@ const placeShovelSpots = (trees: readonly TreePlacement[], boulders: readonly Bo
     return { x, z: zAt(x, distance), yaw: n * 1.7 }
   })
 
+/** The forest grew first: only what stands in the way of the ruins is taken out, everything else stays where it always was. */
+const makeRoom = (trees: readonly TreePlacement[]): readonly TreePlacement[] => {
+  const left = trees.filter(isClearOfRuins).map((tree, id) => ({ ...tree, id }))
+  return [...left, ...plantRuins(left.length)]
+}
+
+/** Boulders closer to the tower than this would stand in its walls, metres. */
+const BOULDER_ROOM = 0.8
+
 export const createLayout = (seed = 7): Layout => {
   const trees = plantTrees(seed, crossings())
   const boulders = placeBoulders(trees, createRandom(seed + 1))
-  return { trees, wood: makeWood(createRandom(seed + 2)), items: scatterItems(trees, createRandom(seed + 3)), boulders, shovelSpots: placeShovelSpots(trees, boulders) }
+  const { ruins, wood } = createRuins()
+  return {
+    trees: makeRoom(trees), wood: [...makeWood(createRandom(seed + 2)), ...wood], items: scatterItems(trees, createRandom(seed + 3)),
+    boulders: boulders.filter(({ x, z }) => distanceToWalls(x, z) > BOULDER_ROOM), shovelSpots: placeShovelSpots(trees, boulders), ruins,
+  }
 }

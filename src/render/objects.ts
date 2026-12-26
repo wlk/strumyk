@@ -5,6 +5,7 @@ import type { SnowCap } from '../sim/snowCaps'
 import { ITEM_SHAPES, SHOVEL, type ItemShape } from '../world/itemShapes'
 import type { FallenWood, ItemSpawn } from '../world/layout'
 import { createRockMaterial, rockGeometry } from './boulders'
+import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
 import { layerIndex } from './textures'
 import { buildTubes } from './tubes'
@@ -71,7 +72,7 @@ const createShovel = (): THREE.Mesh => {
     return [0.12 + worn * 0.2, 0.1 + worn * 0.215, 0.085 + worn * 0.225]
   })
   const geometry = mergeGeometries([wood, knob, collar, blade].map((g) => g.toNonIndexed()))
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }))
+  const mesh = new THREE.Mesh(geometry, patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }), 'shovel', {}))
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   return mesh
@@ -95,7 +96,7 @@ export interface ItemMoment {
   readonly alpha: number
   readonly dt: number
   /** Snow on things that have none of their own yet. */
-  readonly cover: number
+  readonly cover: (place: THREE.Vector3) => number
   readonly snowOn: (id: number) => SnowCap | null
 }
 
@@ -182,7 +183,7 @@ export class ItemRenderer {
       look.setXYZW(slot, isRock ? 0 : BARK[item.id % 3]!, wet, isRock ? item.id * 0.37 : 0, item.id % 4 === 0 ? 0.6 : 0.05)
       const cap = snowOn(item.id)
       const side = cap && sky.copy(cap.up).normalize().applyQuaternion(rotation)
-      shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover)
+      shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(position))
     }
     this.upload()
   }

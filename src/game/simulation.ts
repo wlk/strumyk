@@ -7,14 +7,18 @@ import { PhysicsWorld, STEP, type Impact } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
 import { Player, type MoveIntent, type Pace } from '../player/player'
+import { SEATS, startle } from '../sim/jackdaws'
 import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
 import type { Solid } from '../sim/rasterize'
 import { StreamWater } from '../sim/streamWater'
 import { Ground } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
+import { daylightAt, isSheltered } from '../world/daylight'
 import type { BoulderPlacement, Layout } from '../world/layout'
 import { START } from '../world/places'
+import { NO_SIGHTS, seeSights } from '../world/sights'
+import { distanceToWalls } from '../world/site'
 import { WORLD, zAt } from '../world/stream'
 import { SPECIES } from '../world/treeSkeleton'
 import { iceCover } from '../sim/ice'
@@ -25,12 +29,15 @@ import { Gear, type GearEvent, type Strike } from './gear'
 import { Surroundings } from './surroundings'
 
 export type Surface = 'wood' | 'ground' | 'stone'
+export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone'
 export type GameEvent =
   | Exclude<GearEvent, { readonly type: 'shakeTree' }>
+  /** Birds were startled. */
+  | { readonly type: 'flush'; readonly position: Vec3 }
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
   | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number }
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
-  | { readonly type: 'step'; readonly surface: 'leaves' | 'water' | 'snow' | 'wood'; readonly pace: Pace; readonly position: Vec3 }
+  | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3 }
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -50,6 +57,11 @@ const BLOW = { light: 3, perKilogram: 1.4, most: 8, shake: 0.35, shakePerKilogra
 const QUIET_IMPACT = 0.5
 /** The feet sink in a little before they count as dry. */
 const WET_FEET = 0.12
+/** Light at which snow still lies on the way inside. */
+const SNOWY = 0.7
+const LOOK_SECONDS = 0.25
+/** Foundations reach this far beyond the walls, metres. */
+const FOUNDATION = 0.9
 const RECYCLE_SECONDS = 1
 const GATHER_SECONDS = 0.25
 /** Seconds the water gets after a jump to a place nobody has been to. */
@@ -90,6 +102,9 @@ export class Simulation {
   private untilRecycle = RECYCLE_SECONDS
   private untilGather = 0
   private untilWash = WASH_SECONDS
+  private untilLook = LOOK_SECONDS
+  private sights = NO_SIGHTS
+  private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
 
   /** `shovelSpot` picks the hiding place of the shovel. */
@@ -123,7 +138,8 @@ export class Simulation {
   }
 
   /** Why nobody can dig here. */
-  private obstacleAt(x: number, z: number): 'roots' | 'thicket' | null {
+  private obstacleAt(x: number, z: number): 'roots' | 'masonry' | 'thicket' | null {
+    if (distanceToWalls(x, z) < FOUNDATION) return 'masonry'
     if (!this.ground.canChange(x, z)) return 'thicket'
     const blocked = this.trees.between(x - ROOTS_AT_MOST, x + ROOTS_AT_MOST).some((t) => {
       const reach = SPECIES[t.species]!.radius * t.scale * 1.5 + SPECIES[t.species]!.footprint * t.scale + ROOT_REACH
@@ -158,6 +174,8 @@ export class Simulation {
   get environment(): EnvironmentState { return this.env }
   get targetEnvironment(): EnvironmentState { return this.target }
   get time(): number { return this.clock }
+  /** When the jackdaws flew up, by the clock of this walk, or null while they sit on the tower. */
+  get birdsUp(): number | null { return this.flushedAt }
   configure(settings: Settings): void { this.target = targetEnvironment(settings) }
 
   /** Jump straight to the target weather, used when a session starts. */
@@ -191,8 +209,9 @@ export class Simulation {
     this.reportImpacts(this.physics.takeImpacts())
     this.reportSteps(waterDepth)
     this.forest.update(STEP, { ...this.env, settling: false })
-    this.snow.update(this.physics.nearby, this.submerged, this.env, STEP)
+    this.snow.update(this.physics.nearby, this.submerged, this.env, STEP, isSheltered)
     this.washSoil()
+    this.lookAround()
     this.recycle()
     this.look()
   }
@@ -222,6 +241,18 @@ export class Simulation {
   teleport(x: number, z: number): void {
     this.arrive(x, ARRIVAL)
     this.player.teleport(x, z)
+  }
+
+  private lookAround(): void {
+    this.untilLook -= STEP
+    if (this.untilLook > 0) return
+    this.untilLook = LOOK_SECONDS
+    const { seen, news } = seeSights(this.sights, this.player.feet)
+    this.sights = seen
+    this.emit(...news.map((notice) => ({ type: 'notice', notice }) as const))
+    const before = this.flushedAt
+    this.flushedAt = startle(before, this.player.feet, this.clock)
+    if (before === null && this.flushedAt !== null) this.emit({ type: 'flush', position: SEATS[0]! })
   }
 
   private washSoil(): void {
@@ -276,12 +307,20 @@ export class Simulation {
     }
   }
 
+  private surfaceUnder(waterDepth: number): StepSurface {
+    const { standsOn, feet } = this.player
+    if (standsOn === 'wood' || standsOn === 'planks') return 'wood'
+    if (waterDepth > 0.02) return 'water'
+    if (this.env.snowCover > 0.4 && daylightAt(feet) > SNOWY) return 'snow'
+    return standsOn === 'stone' ? 'stone' : 'leaves'
+  }
+
   private reportSteps(waterDepth: number): void {
     const { player } = this
     if (player.distanceWalked < this.nextStep) return
     this.nextStep = player.distanceWalked + STRIDE[player.pace]
     const { feet } = player
-    const surface = player.standsOnWood ? 'wood' : waterDepth > 0.02 ? 'water' : this.env.snowCover > 0.4 ? 'snow' : 'leaves'
+    const surface = this.surfaceUnder(waterDepth)
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)
     this.emit({ type: 'step', surface, pace: player.pace, position: feet })
   }

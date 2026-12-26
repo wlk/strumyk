@@ -382,6 +382,7 @@ export class Game {
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'grab') ambience.rustle()
     else if (event.type === 'swing') ambience.swing()
+    else if (event.type === 'flush') ambience.flush()
     else if (event.type === 'shake') ambience.shake(event.drops, event.snow, this.sim!.environment.understorey)
   }
 }
