@@ -1,0 +1,123 @@
+import { QUALITIES, RANGES, SEASONS, WEATHERS, weathersOf, type Settings, type Switch, type Weather } from '../config/settings'
+import { el, show } from './dom'
+
+const NAMES: Readonly<Record<string, string>> = {
+  spring: 'Spring', summer: 'Summer', autumn: 'Autumn', lateAutumn: 'Late autumn', winter: 'Winter',
+  clear: 'Clear', overcast: 'Overcast', fog: 'Mist', rain: 'Rain', snow: 'Snow', low: 'Low', medium: 'Medium', high: 'High',
+}
+
+type ChoiceKey = 'season' | 'weather' | 'quality'
+type RangeKey = keyof typeof RANGES
+
+const RANGE_LABELS: Readonly<Record<RangeKey, string>> = {
+  intensity: 'Weather strength', wind: 'Wind', flow: 'Stream flow', volume: 'Sound effects', music: 'Music', sensitivity: 'Mouse speed',
+}
+
+const CONTROLS: readonly (readonly [string, string])[] = [
+  ['W A S D', 'walk'], ['Mouse or ← →', 'look around'], ['Shift', 'run'], ['Space', 'jump, climb onto a trunk'], ['E', 'pick up, drag a branch, shake a tree'],
+  ['F or left button', 'tap to hit, hold to throw, with the shovel: dig'], ['G or right button', 'put down, with the shovel: heap up soil'],
+  ['Q', 'put down, also the shovel'], ['R', 'put into the backpack'], ['1 – 8', 'take from the backpack'], ['I', 'open the backpack'],
+  ['N', 'next season'], ['B', 'next weather'], ['Tab', 'this panel'],
+]
+
+export interface MenuCallbacks {
+  readonly onChange: (patch: Partial<Settings>) => void
+  readonly onPlay: () => void
+}
+
+/** Settings and the list of keys. It stays at the side, so changes can be seen while choosing. */
+export class Menu {
+  readonly root: HTMLElement
+  private readonly play = el('button', { class: 'play', type: 'button', 'data-testid': 'play' }, 'Continue')
+  private readonly status = el('p', { class: 'status', role: 'status', hidden: '' })
+  private readonly choices = new Map<string, HTMLButtonElement>()
+  private readonly sliders = new Map<RangeKey, HTMLInputElement>()
+  private readonly switches = new Map<Switch, { readonly box: HTMLInputElement; readonly slider: HTMLInputElement }>()
+
+  constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
+    this.play.addEventListener('click', () => callbacks.onPlay())
+    this.root = el('section', { class: 'menu', 'aria-label': 'Settings', hidden: '' },
+      el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.'),
+      this.play, this.status,
+      this.choice('Season', 'season', SEASONS), this.choice('Weather', 'weather', WEATHERS),
+      ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
+      this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'),
+      this.choice('Picture quality', 'quality', QUALITIES),
+      el('dl', { class: 'controls' }, ...CONTROLS.flatMap(([key, action]) => [el('dt', {}, key), el('dd', {}, action)])),
+    )
+    this.sync(settings)
+  }
+
+  private choice(label: string, key: ChoiceKey, options: readonly string[]): HTMLElement {
+    const buttons = options.map((option) => {
+      const button = el('button', { type: 'button', 'data-testid': `${key}-${option}` }, NAMES[option] ?? option)
+      button.addEventListener('click', () => this.callbacks.onChange({ [key]: option } as Partial<Settings>))
+      this.choices.set(`${key}:${option}`, button)
+      return button
+    })
+    return el('fieldset', {}, el('legend', {}, label), el('div', { class: 'options' }, ...buttons))
+  }
+
+  private slider(key: RangeKey): HTMLElement {
+    return el('label', { class: 'slider' }, el('span', {}, RANGE_LABELS[key]), this.range(key))
+  }
+
+  /** A volume with a switch in front of its name. */
+  private sound(key: RangeKey, flag: Switch): HTMLElement {
+    const box = el('input', { type: 'checkbox', 'data-testid': flag })
+    const slider = this.range(key)
+    slider.setAttribute('aria-label', `${RANGE_LABELS[key]}: volume`)
+    box.addEventListener('change', () => this.callbacks.onChange({ [flag]: box.checked } as Partial<Settings>))
+    this.switches.set(flag, { box, slider })
+    return el('div', { class: 'slider' }, el('label', { class: 'switch' }, box, el('span', {}, RANGE_LABELS[key])), slider)
+  }
+
+  private range(key: RangeKey): HTMLInputElement {
+    const [min, max] = RANGES[key]
+    const input = el('input', { type: 'range', min: String(min), max: String(max), step: '0.01', 'data-testid': key })
+    input.addEventListener('input', () => this.callbacks.onChange({ [key]: Number(input.value) } as Partial<Settings>))
+    this.sliders.set(key, input)
+    return input
+  }
+
+  sync(settings: Settings): void {
+    for (const [id, button] of this.choices) {
+      const [key, option] = id.split(':') as [ChoiceKey, string]
+      button.setAttribute('aria-pressed', String(settings[key] === option))
+      if (key === 'weather') this.allow(button, weathersOf(settings.season).includes(option as Weather), settings.season)
+    }
+    for (const [key, input] of this.sliders) if (Number(input.value) !== settings[key]) input.value = String(settings[key])
+    for (const [flag, { box, slider }] of this.switches) {
+      box.checked = settings[flag]
+      slider.disabled = !settings[flag]
+    }
+  }
+
+  private allow(button: HTMLButtonElement, possible: boolean, season: string): void {
+    button.disabled = !possible
+    button.title = possible ? '' : `Not in ${NAMES[season]!.toLowerCase()}`
+  }
+
+  progress(text: string): void {
+    this.status.classList.remove('error')
+    this.status.textContent = text
+    show(this.status, text !== '')
+  }
+
+  fail(message: string): void {
+    this.progress(message)
+    this.status.classList.add('error')
+  }
+
+  get isOpen(): boolean { return !this.root.hidden }
+
+  open(): void {
+    show(this.root, true)
+    this.play.focus()
+  }
+
+  close(): void {
+    show(this.root, false)
+    this.play.blur()
+  }
+}

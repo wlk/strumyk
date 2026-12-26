@@ -1,0 +1,288 @@
+import RAPIER from '@dimforge/rapier3d-compat'
+import { add, length, normalize, quatFromUp, quatFromYaw, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { ITEM_SHAPES, sphereDirections, type ItemShape } from '../world/itemShapes'
+import type { Area, Ground } from '../world/ground'
+import type { BoulderPlacement, ItemKind } from '../world/layout'
+import type { Solid } from '../sim/rasterize'
+
+export const STEP = 1 / 60
+const GRAVITY = -9.81
+
+/** What a collider belongs to. */
+export type Owner =
+  | { readonly type: 'ground' }
+  | { readonly type: 'wood' }
+  | { readonly type: 'stone' }
+  | { readonly type: 'tree'; readonly id: number }
+  | { readonly type: 'item'; readonly id: number }
+
+const REST = vec3(0, 0, 0)
+const GROUND: Owner = { type: 'ground' }
+
+const STATIC = 0x0001
+const ITEM = 0x0002
+const PLAYER = 0x0004
+/** Rocks big enough to stand on. */
+const STEPPABLE = 0x0008
+const groups = (member: number, filter: number): number => ((member << 16) | filter) >>> 0
+
+export const FILTER = {
+  world: groups(0xffff, STATIC | ITEM | STEPPABLE),
+  solid: groups(0xffff, STATIC),
+  walk: groups(PLAYER, STATIC | STEPPABLE),
+  items: groups(0xffff, ITEM | STEPPABLE),
+  none: 0,
+} as const
+
+const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, shovel: 1500 }
+const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.7, shovel: 0.7 }
+const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, shovel: 0.2 }
+const TRUNK_BOUNCE = 0.52
+/** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
+const BENDING = 0.04
+/** Columns of cells per ground collider: only the pieces under a hole are built again. */
+const TILE = 80
+
+export interface ItemSpec { readonly id: number; readonly kind: ItemKind; readonly variant: number; readonly scale: number }
+
+/** A point that stands for part of the volume of an item when it is in water. */
+export interface FloatPoint { readonly local: Vec3; readonly volume: number; readonly radius: number }
+
+export interface Item extends ItemSpec {
+  readonly body: RAPIER.RigidBody
+  readonly shape: ItemShape
+  readonly mass: number
+  readonly floats: readonly FloatPoint[]
+  readonly collision: number
+}
+
+export interface Impact {
+  readonly itemId: number
+  readonly other: Owner
+  readonly position: Vec3
+  /** Change of speed in the hit, m/s. */
+  readonly strength: number
+}
+
+export interface Segment { readonly a: Vec3; readonly b: Vec3; readonly radius: number }
+export interface RayHit {
+  readonly distance: number; readonly point: Vec3; readonly owner: Owner
+  /** The piece of trunk that was hit. */
+  readonly segment: Segment | null
+}
+export interface Bounds { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
+
+export const loadRapier = async (): Promise<void> => { await RAPIER.init() }
+
+const colliderDescs = (shape: ItemShape, size: number): readonly RAPIER.ColliderDesc[] => {
+  if (shape.kind === 'rock') {
+    const points = sphereDirections(48).flatMap((d) => {
+      const r = shape.surface(d) * size
+      return [d.x * r, d.y * r, d.z * r]
+    })
+    const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(points))
+    return [hull ?? RAPIER.ColliderDesc.ball(shape.radii.y * size)]
+  }
+  return shape.capsules.map(({ a, b, radius }) => {
+    const [p, q] = [scale(a, size), scale(b, size)]
+    const axis = sub(q, p)
+    const mid = scale(add(p, q), 0.5)
+    return RAPIER.ColliderDesc.capsule(length(axis) / 2, radius * size)
+      .setTranslation(mid.x, mid.y, mid.z)
+      .setRotation(quatFromUp(normalize(axis)))
+  })
+}
+
+const floatPoints = (shape: ItemShape, size: number): readonly FloatPoint[] => {
+  if (shape.kind === 'rock') {
+    const r = scale(shape.radii, size)
+    return [{ local: vec3(0, 0, 0), volume: 4.19 * r.x * r.y * r.z * 0.8, radius: r.y }]
+  }
+  return shape.capsules.flatMap(({ a, b, radius }) => {
+    const r = radius * size
+    const volume = Math.PI * r * r * length(sub(b, a)) * size
+    return [0.25, 0.75].map((t) => ({ local: scale(add(scale(a, 1 - t), scale(b, t)), size), volume: volume / 2, radius: r }))
+  })
+}
+
+/** Thin layer over Rapier that speaks in terms of the game: ground, trees, wood and items. */
+export class PhysicsWorld {
+  readonly rapier = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 })
+  readonly items = new Map<number, Item>()
+  private readonly events = new RAPIER.EventQueue(true)
+  private readonly owners = new Map<number, Owner>()
+  private readonly capsules = new Map<number, Segment>()
+  private impacts: Impact[] = []
+
+  constructor() { this.rapier.timestep = STEP }
+
+  addGround(height: (x: number, z: number) => number, bounds: Bounds, cell: number): void {
+    const nx = Math.round((bounds.maxX - bounds.minX) / cell)
+    const nz = Math.round((bounds.maxZ - bounds.minZ) / cell)
+    // Rapier: rows run along z, columns along x, stored column by column.
+    const heights = new Float32Array((nx + 1) * (nz + 1))
+    for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
+      heights[i * (nz + 1) + k] = height(bounds.minX + i * cell, bounds.minZ + k * cell)
+    }
+    const desc = RAPIER.ColliderDesc.heightfield(nz, nx, heights, { x: nx * cell, y: 1, z: nz * cell })
+      .setTranslation((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2)
+      .setFriction(0.95)
+      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
+    this.owners.set(this.rapier.createCollider(desc).handle, GROUND)
+  }
+
+  /** Ground that can be dug: tiles of the shared height grid, replaced where it changes. */
+  addEditableGround(ground: Ground): void {
+    const count = Math.ceil((ground.nx - 1) / TILE)
+    const tiles = Array.from({ length: count }, (_, n) => this.buildTile(ground, n))
+    ground.onChange((area) => {
+      for (let n = Math.max(0, Math.floor((area.i0 - 1) / TILE)); n <= Math.min(count - 1, Math.floor(area.i1 / TILE)); n++) {
+        const old = tiles[n]!
+        this.owners.delete(old.handle)
+        this.rapier.removeCollider(old, true)
+        tiles[n] = this.buildTile(ground, n)
+      }
+      this.liftBuried(ground, area)
+    })
+  }
+
+  private buildTile(ground: Ground, n: number): RAPIER.Collider {
+    const { nz, cell, minX, minZ } = ground
+    const first = n * TILE
+    const nx = Math.min(TILE, ground.nx - 1 - first)
+    const heights = new Float32Array((nx + 1) * nz)
+    for (let at = 0; at < heights.length; at++) heights[at] = ground.cellHeight(first * nz + at)
+    const desc = RAPIER.ColliderDesc.heightfield(nz - 1, nx, heights, { x: nx * cell, y: 1, z: (nz - 1) * cell })
+      .setTranslation(minX + (first + 0.5 + nx / 2) * cell, 0, minZ + (nz / 2) * cell)
+      .setFriction(0.95)
+      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
+    const collider = this.rapier.createCollider(desc)
+    this.owners.set(collider.handle, GROUND)
+    return collider
+  }
+
+  /** Soil thrown over a stone lifts it instead of swallowing it. */
+  private liftBuried(ground: Ground, area: Area): void {
+    const { minX, minZ, cell } = ground
+    for (const { body } of this.items.values()) {
+      const p = body.translation()
+      const [i, k] = [Math.floor((p.x - minX) / cell), Math.floor((p.z - minZ) / cell)]
+      if (!body.isEnabled() || !body.isDynamic() || i < area.i0 || i > area.i1 || k < area.k0 || k > area.k1) continue
+      const floor = ground.heightAt(p.x, p.z)
+      if (p.y < floor) body.setTranslation(vec3(p.x, floor + 0.06, p.z), true)
+      else body.wakeUp()
+    }
+  }
+
+  addBoulder({ variant, x, y, z, yaw, scale: size }: BoulderPlacement): void {
+    const [desc] = colliderDescs(ITEM_SHAPES.rock[variant]!, size)
+    desc!.setTranslation(x, y, z).setRotation(quatFromYaw(yaw)).setFriction(0.8).setRestitution(0.3)
+      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
+    this.owners.set(this.rapier.createCollider(desc!).handle, { type: 'stone' })
+  }
+
+  /** Things in the backpack leave the world until they are taken out. */
+  setStored(item: Item, stored: boolean): void { item.body.setEnabled(!stored) }
+
+  addCapsule(a: Vec3, b: Vec3, radius: number, owner: Owner): void {
+    const axis = sub(b, a)
+    const mid = scale(add(a, b), 0.5)
+    const desc = RAPIER.ColliderDesc.capsule(length(axis) / 2, radius)
+      .setTranslation(mid.x, mid.y, mid.z)
+      .setRotation(quatFromUp(normalize(axis)))
+      .setFriction(0.6)
+      .setRestitution(TRUNK_BOUNCE)
+      .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max)
+      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | (radius < BENDING ? 0 : PLAYER)))
+    const { handle } = this.rapier.createCollider(desc)
+    this.owners.set(handle, owner)
+    this.capsules.set(handle, { a, b, radius })
+  }
+
+  addItem(spec: ItemSpec, position: Vec3, rotation: Quat): Item {
+    const shape = ITEM_SHAPES[spec.kind][spec.variant]
+    if (!shape) throw new Error(`Unknown ${spec.kind} variant ${spec.variant}`)
+    const body = this.rapier.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation)
+        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(spec.kind === 'rock' ? 0.6 : 0.9),
+    )
+    const heavy = spec.kind === 'rock' && spec.scale * shape0Radius(shape) > 0.1
+    const collision = groups(heavy ? STEPPABLE : ITEM, STATIC | ITEM | STEPPABLE)
+    const colliders = colliderDescs(shape, spec.scale).map((desc) =>
+      this.rapier.createCollider(
+        desc.setDensity(DENSITY[spec.kind]).setFriction(FRICTION[spec.kind]).setRestitution(BOUNCE[spec.kind])
+          .setCollisionGroups(collision).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS),
+        body,
+      ))
+    const mass = body.mass()
+    for (const collider of colliders) {
+      collider.setContactForceEventThreshold(mass * 45)
+      this.owners.set(collider.handle, { type: 'item', id: spec.id })
+    }
+    const item: Item = { ...spec, body, shape, mass, floats: floatPoints(shape, spec.scale), collision }
+    this.items.set(spec.id, item)
+    return item
+  }
+
+  step(): void {
+    const before = new Map<number, Vec3>()
+    this.rapier.forEachActiveRigidBody((body) => before.set(body.handle, body.linvel()))
+    this.rapier.step(this.events)
+    this.events.drainContactForceEvents((event) => {
+      const pair = [this.ownerOf(event.collider1()), this.ownerOf(event.collider2())] as const
+      const force = event.totalForceMagnitude()
+      pair.forEach((owner, index) => {
+        if (owner.type !== 'item') return
+        const item = this.items.get(owner.id)
+        if (!item) return
+        const p = item.body.translation()
+        // Something squeezed between two others feels great forces that cancel out. A hit changes its speed.
+        const change = length(sub(item.body.linvel(), before.get(item.body.handle) ?? REST))
+        this.impacts.push({
+          itemId: item.id, other: pair[1 - index]!, position: vec3(p.x, p.y, p.z), strength: Math.min(change, (force * STEP) / item.mass),
+        })
+      })
+    })
+  }
+
+  /** Hits since the last call. */
+  takeImpacts(): readonly Impact[] {
+    const taken = this.impacts
+    this.impacts = []
+    return taken
+  }
+
+  ownerOf(handle: number): Owner { return this.owners.get(handle) ?? GROUND }
+
+  castRay(origin: Vec3, direction: Vec3, reach: number, filter: number = FILTER.world): RayHit | null {
+    const hit = this.rapier.castRay(new RAPIER.Ray(origin, direction), reach, true, undefined, filter)
+    return hit && {
+      distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
+    }
+  }
+
+  setItemCollisions(item: Item, enabled: boolean): void {
+    for (let i = 0; i < item.body.numColliders(); i++) item.body.collider(i).setCollisionGroups(enabled ? item.collision : FILTER.none)
+  }
+
+  /** World position of a point given in the item's own space. */
+  toWorld(item: Item, local: Vec3): Vec3 {
+    return add(item.body.translation(), rotate(item.body.rotation(), local))
+  }
+}
+
+const shape0Radius = (shape: ItemShape): number => (shape.kind === 'rock' ? shape.radii.y : 0)
+
+/** The item as the water solver sees it. */
+export const solidOf = (item: Item): Solid => {
+  const position = item.body.translation()
+  const rotation = item.body.rotation()
+  if (item.shape.kind === 'rock') {
+    return { kind: 'ellipsoid', center: position, rotation, radii: scale(item.shape.radii, item.scale), solidity: 0.97 }
+  }
+  const place = (p: Vec3): Vec3 => add(position, rotate(rotation, scale(p, item.scale)))
+  return {
+    kind: 'capsules', solidity: 0.86,
+    segments: item.shape.capsules.map(({ a, b, radius }) => ({ a: place(a), b: place(b), radius: radius * item.scale })),
+  }
+}

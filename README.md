@@ -1,1 +1,232 @@
-# strumyk
+# Strumyk
+
+**Play it in the browser: <https://wlk.github.io/strumyk/>**
+
+[![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
+
+A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
+places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. You can pick things up, throw
+them, shake trees, dig, and build dams that really hold back the water.
+
+The hosted version needs a desktop browser with a keyboard, WebGL 2 and a real graphics card. It downloads about 5 MB.
+
+Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 20.19 or later in the 20 series, or 22.12 or later, and a browser with WebGL 2.
+
+```sh
+npm install
+npm run dev
+```
+
+Open <http://localhost:5180>. The forest takes a few seconds to load, then you can walk at once with the keyboard.
+Click into the picture to look around with the mouse; `Esc` releases it and opens the settings.
+
+The photos in `resources/` are **not** needed to run the game. They are only used to make the textures, and the
+finished textures are already in `public/textures/`.
+
+### Production build
+
+```sh
+npm run build     # type check, then writes dist/
+npm run preview   # serves dist/ on http://localhost:5181
+```
+
+`dist/` is a plain static site. It works in any folder of a web server; opening `index.html` as a file does not work.
+
+## Controls
+
+Everything can be played with the keyboard alone. The mouse makes looking around easier.
+
+| Key | Action |
+| --- | --- |
+| `W` `A` `S` `D`, or `↑` `↓` | walk |
+| Mouse, or `←` `→` `Page Up` `Page Down` | look around |
+| `Shift` | run |
+| `Space` | jump, or climb onto a trunk in front of you |
+| `E` | pick up, take the shovel, grab or release a branch, shake a tree |
+| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging) |
+| `G` or right button | put down; with the shovel: heap up soil |
+| `Q` | put down, also the shovel |
+| `R` | put the thing in your hand into the backpack |
+| `1` to `8` | take from that backpack slot, press again to put it back |
+| `I` | open or close the backpack |
+| `N` / `B` | next season / next weather |
+| `Tab`, `M` or `Esc` | settings |
+
+If the browser does not allow the mouse to be captured, drag with the left button to look around.
+
+## What you can do
+
+**Walk.** The path follows the stream for about 230 metres. From upstream to downstream: a rocky gorge with small
+falls, the ravine (location 1), the floodplain (location 2) and a shallow pond with rushes. Thickets keep you within
+12 metres of the water.
+
+**Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
+keep your balance along the trunk and your feet stay dry.
+
+**Push with your legs.** Walk into a rock, stick or branch and it moves out of the way. Heavy ones slow you down.
+
+**Pick up and throw.** Rocks and sticks can be thrown. The longer you hold the key, the harder the throw; heavy rocks
+fly less far. They bounce off trees, and a good hit shakes the tree.
+
+**Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
+the tree, the ground, the water, or something lying there to knock it away.
+
+**Shake trees.** Stand close to a trunk and press `E`. A wet tree drops water, a snowy one drops snow. It needs new
+rain or snow before it works again.
+
+**Drag branches.** Broken branches are too long to carry. Grab one with `E` and walk; it slows you down.
+
+**Collect.** While your hand is full, `E` puts the next rock or stick into the backpack. It has 8 slots (4 rocks or
+8 sticks each) and holds 40 kg. A heavy backpack makes you slower. After a throw, the next one from the same slot is
+in your hand.
+
+**Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
+one each time you load the game. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere.
+Tree roots stop the shovel.
+
+**Change the stream.** The water is simulated, not animated:
+
+- Light things float away, heavy ones sink. Things that drift out of the world return to where they started.
+- Rocks, branches and soil across the stream hold the water back. It rises, finds the lowest gap and flows over or
+  around the dam.
+- Rock dams leak at first and clog with time. Soil is tighter, but water that runs over it washes it away.
+- A trench beside the stream fills up and can lead the water somewhere else.
+- *Stream flow* in the settings changes how much water arrives.
+- In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
+  makes it freeze further. Only fast water stays open, and less water arrives. You cannot walk on the ice.
+
+The forest itself is always the same. Changes you make are not saved: reloading the page starts again.
+
+## Settings
+
+Seasons are spring, summer, autumn, late autumn and winter; weathers are clear, overcast, mist, rain and snow. Snow falls
+only in late autumn and winter, and there is no rain in winter; everything else can be combined, together with weather
+strength, wind and stream flow. The music follows them: calm and airy for
+autumn, winter and mist, brighter for spring and summer. All sounds are generated while you play.
+
+*Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
+Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+
+Settings are stored in the browser. They can also be given in the address, which takes priority over stored ones:
+
+```
+http://localhost:5180/?season=winter&weather=snow&intensity=0.8&quality=medium
+```
+
+The same works for the hosted version, for example
+[a snowy winter](https://wlk.github.io/strumyk/?season=winter&weather=snow) or
+[a sunny spring](https://wlk.github.io/strumyk/?season=spring&weather=clear).
+
+| Parameter | Values | Default |
+| --- | --- | --- |
+| `season` | `spring` `summer` `autumn` `lateAutumn` `winter` | `lateAutumn` |
+| `weather` | `clear` `overcast` `fog` `rain` `snow` | `fog` |
+| `intensity` | 0 to 1, strength of the weather | 0.5 |
+| `wind` | 0 to 1 | 0.25 |
+| `flow` | 0.2 to 3, water in the stream | 1 |
+| `quality` | `low` `medium` `high` | `high` |
+| `musicOn` | `true` `false` | `true` |
+| `music` | 0 to 1, volume of the music | 0.5 |
+| `effectsOn` | `true` `false` | `true` |
+| `volume` | 0 to 1, volume of the sound effects | 0.7 |
+| `sensitivity` | 0.2 to 3, mouse speed | 1 |
+| `shovel` | 0 to 6, place where the shovel stands | random |
+| `test` | `1` exposes `window.__strumyk` for the browser tests | off |
+
+## Tests
+
+```sh
+npm run typecheck       # TypeScript only
+npm test                # unit and simulation tests, no browser
+npm run test:watch      # the same, again after every change
+npm run test:coverage   # with coverage, fails below 80 % of lines
+npm run test:e2e        # plays the game in a real browser
+```
+
+`test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
+it if necessary. To run a part of it:
+
+```sh
+npx playwright test e2e/digging.spec.ts
+npx playwright test -g "dam"
+npx playwright test --headed
+```
+
+## Checks and hosting
+
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request: type check, production build, and all unit
+and simulation tests with the coverage limit. The browser tests are not part of it, because the runners have no graphics
+card; run `npm run test:e2e` yourself before a pull request.
+
+After every change of `main` that passes, the same workflow builds the game and `tools/publish_pages.sh` puts it on the
+branch `gh-pages`, which GitHub Pages serves. That branch holds build output only, never edit it by hand.
+
+## Textures
+
+The textures were cut from the photos and made seamless. To make them again, for example after adding photos, you need
+[uv](https://docs.astral.sh/uv/) and the photos in `resources/location_1` and `resources/location_2`:
+
+```sh
+npm run textures
+```
+
+`tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata.
+`resources/` is ignored by git.
+
+## Problems
+
+**"Found another Vite dev process for this project".** The game is already running; the message says where. Open that
+address, or stop the other process first.
+
+**"Port 5180 is already in use".** Another program uses the port. Choose a different one with
+`npm run dev -- --port 5190`. The browser tests expect 5180.
+
+**The picture stutters.** Choose *Picture quality* low or medium in the settings. A smaller window also helps. On
+laptops with two graphics cards, make sure the browser uses the fast one.
+
+**"The forest could not be loaded".** The browser has no WebGL 2, or hardware acceleration is switched off. In Chrome,
+check `chrome://gpu`.
+
+**No sound.** Browsers allow sound only after the first key or click on the page. Then check in the settings that *Music*
+and *Sound effects* are ticked and not turned down.
+
+**Some keys do nothing.** Browser extensions with their own shortcuts, such as Vimium, can take keys away from the page.
+The game keeps the focus in a hidden text field, which makes Vimium step aside. If an extension still interferes,
+switch it off for the address of the game.
+
+**The mouse does not look around.** Click into the picture to capture it again. After `Esc`, Chrome refuses to capture
+the mouse for about a second.
+
+**Strange settings after experiments.** They are stored under `strumyk.settings.v1` in the local storage of the page.
+Deleting that entry restores the defaults.
+
+## Project structure
+
+```
+src/
+  main.ts       start-up
+  config/       settings, and what a season and a weather mean in numbers
+  core/         vectors, random numbers, noise
+  world/        shape of the land, diggable ground, trees, where everything lies
+  sim/          water, dams, ice, wet and snowy trees, drifting leaves
+  physics/      Rapier world, floating and drag
+  player/       walking, climbing, pushing, hands, backpack, keyboard and mouse
+  game/         ties everything together: simulation, tools, main loop
+  render/       three.js picture: terrain, trees, water, weather, final colours
+  audio/        generated music and forest sounds
+  ui/           settings, hints, backpack
+tests/          Vitest: unit tests and headless simulation
+e2e/            Playwright: the real game in Chrome
+tools/          texture builder (Python), publishing script
+docs/PLAN.md    design decisions and their reasons
+```
+
+`config`, `core`, `world`, `sim` and `physics` do not know about the browser, so most of the game can be tested without one.
+
+## Licence
+
+[MIT](LICENSE)

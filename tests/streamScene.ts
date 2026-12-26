@@ -1,0 +1,40 @@
+import { PhysicsWorld, STEP } from '../src/physics/physicsWorld'
+import { applyWater } from '../src/physics/buoyancy'
+import { StreamWater } from '../src/sim/streamWater'
+import { Ground } from '../src/world/ground'
+import { halfWidth, zAt } from '../src/world/stream'
+import { terrainHeight } from '../src/world/terrain'
+
+export const INFLOW = 0.02
+export const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
+
+/** A stretch of the real stream with physics and water running together. */
+export const streamScene = (minX: number, maxX: number) => {
+  const world = new PhysicsWorld()
+  const ground = new Ground({ minX, maxX })
+  world.addEditableGround(ground)
+  const water = new StreamWater(ground)
+  water.prefill(INFLOW, 15)
+  const run = (seconds: number, inflow = INFLOW) => {
+    for (let t = 0; t < seconds; t += STEP) {
+      applyWater(world.items.values(), water.sim, STEP)
+      world.step()
+      water.update(world.items.values(), STEP, inflow)
+    }
+  }
+  return { world, water, ground, run }
+}
+
+/** Two layers of rocks across the channel, as a player would pile them. */
+export const pileRocks = (world: PhysicsWorld, x: number): readonly number[] => {
+  const width = halfWidth(x) + 0.35
+  let id = 100
+  for (const [layer, spacing] of [[0, 0.2], [1, 0.22]] as const) {
+    for (let d = -width; d <= width; d += spacing) {
+      const z = zAt(x, d)
+      const at = { x: x + (layer ? 0.06 : 0), y: terrainHeight(x, z) + 0.12 + layer * 0.24, z }
+      world.addItem({ id: id++, kind: 'rock', variant: id % 6, scale: 1.15 }, at, LEVEL)
+    }
+  }
+  return Array.from({ length: id - 100 }, (_, n) => n + 100)
+}

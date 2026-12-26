@@ -1,0 +1,16 @@
+import { el, show } from './dom'
+
+/** One line in the middle of the picture until the walk begins. */
+export class Loading {
+  private readonly text = el('p', { role: 'status', 'data-testid': 'status' }, 'Growing the forest…')
+  readonly root = el('section', { class: 'loading' }, el('h1', {}, 'Strumyk'), this.text)
+
+  progress(text: string): void { this.text.textContent = text }
+
+  fail(message: string): void {
+    this.root.classList.add('error')
+    this.progress(message)
+  }
+
+  done(): void { show(this.root, false) }
+}

@@ -1,0 +1,220 @@
+import type { EnvironmentState } from '../config/environment'
+import { noiseGrain, toneGrain, type Tone } from './grains'
+
+export type Knock = 'wood' | 'ground' | 'stone' | 'water'
+
+/** Bubbles are written ahead of time, so an uneven picture does not make the stream stutter. */
+const LOOKAHEAD = 0.3
+const FADE_EVERY = 0.1
+const VARIANTS = 4
+
+interface Layer { readonly gain: GainNode; readonly filter: BiquadFilterNode }
+
+export interface AmbienceState {
+  readonly env: EnvironmentState
+  /** Distance to the water's edge and how fast the stream runs there. */
+  readonly streamDistance: number
+  readonly streamSpeed: number
+  readonly birds: number
+}
+
+/** Forest sounds made from filtered noise and short tones. */
+export class Ambience {
+  private readonly output: GainNode
+  private readonly noise: AudioBuffer
+  private readonly layers: Record<'stream' | 'babble' | 'wind' | 'rain', Layer>
+  private silent = false
+  private readonly grains = new Map<string, readonly AudioBuffer[]>()
+  private nextFade = 0
+  private nextBubble = 0
+  private nextBird = 4
+  private nextGust = 0
+
+  constructor(private readonly context: AudioContext, destination: AudioNode) {
+    this.output = context.createGain()
+    this.output.connect(destination)
+    this.noise = this.makeNoise(4)
+    this.layers = {
+      stream: this.layer('bandpass', 620, 0.5), babble: this.layer('bandpass', 1700, 1.1),
+      wind: this.layer('lowpass', 420, 0.4), rain: this.layer('highpass', 2400, 0.3),
+    }
+  }
+
+  get level(): number { return this.output.gain.value }
+
+  setVolume(volume: number): void {
+    this.silent = volume === 0
+    this.output.gain.setTargetAtTime(volume * volume, this.context.currentTime, 0.2)
+  }
+
+  update({ env, streamDistance, streamSpeed, birds }: AmbienceState): void {
+    const now = this.context.currentTime
+    const near = 1 / (1 + Math.max(0, streamDistance) ** 1.5 * 0.35)
+    // Ice muffles the stream.
+    const lively = Math.min(1, 0.25 + streamSpeed * 1.1) * (1 - 0.6 * env.ice)
+    if (now > this.nextFade) {
+      this.nextFade = now + FADE_EVERY
+      this.fade(this.layers.stream, 0.1 * near * lively, 520 + streamSpeed * 320)
+      this.fade(this.layers.babble, 0.045 * near * lively, 1500 + streamSpeed * 700)
+      this.fade(this.layers.rain, env.rainRate * 0.1, 2300)
+    }
+    if (now > this.nextGust) {
+      this.nextGust = now + 2 + Math.random() * 4
+      const gust = env.wind * (0.4 + Math.random())
+      this.layers.wind.gain.gain.setTargetAtTime(0.015 + gust * 0.13, now, 1.4)
+      this.layers.wind.filter.frequency.setTargetAtTime(220 + gust * 520, now, 1.6)
+    }
+    this.nextBubble = Math.max(this.nextBubble, now)
+    while (near > 0.08 && this.nextBubble < now + LOOKAHEAD) {
+      this.bubble(near * lively * (0.2 + Math.random() * 0.8), this.nextBubble - now)
+      this.nextBubble += 0.03 + Math.random() * 0.16 / lively
+    }
+    if (birds > 0 && now > this.nextBird) {
+      this.nextBird = now + 2.5 + Math.random() * 9 / birds
+      this.chirp()
+    }
+  }
+
+  private fade(layer: Layer, level: number, frequency: number): void {
+    layer.gain.gain.setTargetAtTime(level, this.context.currentTime, 0.25)
+    layer.filter.frequency.setTargetAtTime(frequency, this.context.currentTime, 0.4)
+  }
+
+  private layer(type: BiquadFilterType, frequency: number, q: number): Layer {
+    const [source, filter, gain] = [this.context.createBufferSource(), this.context.createBiquadFilter(), this.context.createGain()]
+    source.buffer = this.noise
+    source.loop = true
+    source.playbackRate.value = 0.9 + Math.random() * 0.2
+    filter.type = type
+    filter.frequency.value = frequency
+    filter.Q.value = q
+    gain.gain.value = 0
+    source.connect(filter).connect(gain).connect(this.output)
+    source.start()
+    return { gain, filter }
+  }
+
+  /** Small rising tone: the sound of a closing air bubble. */
+  private bubble(level: number, delay = 0): void {
+    const f = 380 + Math.random() * 1100
+    this.tone(f, f * (1.15 + Math.random() * 0.5), 0.03 + Math.random() * 0.06, level * 0.022, 'sine', delay)
+  }
+
+  private chirp(): void {
+    const base = 2300 + Math.random() * 1900
+    const count = 2 + Math.floor(Math.random() * 5)
+    const level = 0.006 + Math.random() * 0.012
+    for (let i = 0; i < count; i++) this.tone(base * (1 + Math.random() * 0.2), base * (0.85 + Math.random() * 0.4), 0.07, level, 'sine', i * (0.11 + Math.random() * 0.05))
+  }
+
+  private tone(from: number, to: number, seconds: number, level: number, shape: Tone['shape'], delay = 0): void {
+    if (this.silent) return
+    this.play(this.bufferOf(toneGrain(this.context.sampleRate, { from, to, seconds, shape })), level, delay)
+  }
+
+  private burst(type: BiquadFilterType, frequency: number, q: number, seconds: number, level: number, attack = 0.003, delay = 0): void {
+    if (this.silent) return
+    const filter = this.context.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = frequency
+    filter.Q.value = q
+    this.play(this.grain(seconds, attack), level, delay, filter)
+  }
+
+  /** Each sound is complete in itself: if it comes late, it is late and not cut. */
+  private play(buffer: AudioBuffer, level: number, delay: number, filter?: BiquadFilterNode): void {
+    const [source, gain] = [this.context.createBufferSource(), this.context.createGain()]
+    source.buffer = buffer
+    gain.gain.value = level
+    ;(filter ? source.connect(filter) : source).connect(gain).connect(this.output)
+    source.start(delay > 0 ? this.context.currentTime + delay : 0)
+  }
+
+  /** A few variants of every length are enough: the filters make them different. */
+  private grain(seconds: number, attack: number): AudioBuffer {
+    const key = `${seconds}:${attack}`
+    const known = this.grains.get(key) ?? []
+    if (known.length === VARIANTS) return known[Math.floor(Math.random() * VARIANTS)]!
+    const fresh = this.bufferOf(noiseGrain(this.context.sampleRate, seconds, attack, Math.random))
+    this.grains.set(key, [...known, fresh])
+    return fresh
+  }
+
+  private bufferOf(samples: Float32Array<ArrayBuffer>): AudioBuffer {
+    const buffer = this.context.createBuffer(1, samples.length, this.context.sampleRate)
+    buffer.copyToChannel(samples, 0)
+    return buffer
+  }
+
+  step(surface: 'leaves' | 'water' | 'snow' | 'wood', running: boolean): void {
+    const level = running ? 1.35 : 1
+    if (surface === 'water') {
+      this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.28, 0.16 * level, 0.02)
+      this.bubble(3)
+    } else if (surface === 'snow') {
+      this.burst('bandpass', 1100, 0.7, 0.17, 0.09 * level, 0.03)
+      this.burst('highpass', 3800, 0.5, 0.12, 0.022 * level, 0.03, 0.05)
+    } else if (surface === 'wood') {
+      this.tone(150 + Math.random() * 40, 120, 0.09, 0.09 * level, 'triangle')
+      this.burst('bandpass', 900, 0.9, 0.07, 0.07 * level)
+    } else {
+      this.burst('highpass', 1900 + Math.random() * 900, 0.4, 0.16, 0.05 * level, 0.012)
+      this.burst('bandpass', 420, 0.8, 0.1, 0.06 * level)
+      this.burst('highpass', 3000, 0.4, 0.09, 0.03 * level, 0.01, 0.06 + Math.random() * 0.05)
+    }
+  }
+
+  knock(kind: Knock, strength: number, distance: number): void {
+    const level = Math.min(1, strength / 9) / (1 + distance * 0.13)
+    if (level < 0.01) return
+    if (kind === 'wood') {
+      const f = 210 + Math.random() * 130
+      this.tone(f, f * 0.85, 0.13, level * 0.42, 'triangle')
+      this.tone(f * 2.7, f * 2.4, 0.05, level * 0.16, 'sine')
+      this.burst('bandpass', 1300, 1.6, 0.05, level * 0.36)
+    } else if (kind === 'stone') {
+      this.tone(1700 + Math.random() * 700, 1500, 0.05, level * 0.12, 'triangle')
+      this.burst('bandpass', 2600, 2, 0.05, level * 0.3)
+    } else if (kind === 'water') {
+      this.burst('lowpass', 900, 0.6, 0.45, level * 0.55, 0.012)
+      this.burst('highpass', 2200, 0.5, 0.32, level * 0.12, 0.03)
+      for (let i = 0; i < 4; i++) this.tone(260 + Math.random() * 500, 700 + Math.random() * 500, 0.08, level * 0.08, 'sine', 0.05 + i * 0.05)
+    } else {
+      this.burst('lowpass', 240, 0.8, 0.14, level * 0.6)
+      this.burst('highpass', 2200, 0.4, 0.13, level * 0.08)
+    }
+  }
+
+  /** Blade grinding into the soil, or a load sliding off it. */
+  soil(action: 'dig' | 'heap'): void {
+    if (action === 'dig') {
+      this.burst('bandpass', 1900, 0.7, 0.2, 0.17, 0.05)
+      this.burst('highpass', 4200, 0.6, 0.12, 0.05, 0.02, 0.02)
+      this.burst('lowpass', 210, 0.8, 0.2, 0.42, 0.02, 0.05)
+    } else {
+      this.burst('lowpass', 420, 0.6, 0.3, 0.42, 0.04)
+      this.burst('bandpass', 1400, 0.5, 0.45, 0.1, 0.06, 0.04)
+    }
+  }
+
+  /** A stick or an arm cutting the air. */
+  swing(): void { this.burst('bandpass', 750, 0.9, 0.24, 0.07, 0.1) }
+
+  /** Something slips into the backpack. */
+  rustle(): void { this.burst('bandpass', 2100, 0.5, 0.16, 0.06, 0.03) }
+
+  /** Twigs rattling, then whatever falls from them. */
+  shake(drops: number, snow: number, leaves: number): void {
+    this.burst('bandpass', 1500, 0.6, 0.5, 0.12, 0.05)
+    this.burst('highpass', 3200, 0.4, 0.7, 0.03 + leaves * 0.09, 0.1, 0.08)
+    if (drops > 0.02) for (let i = 0; i < 26 * drops + 4; i++) this.burst('bandpass', 1500 + Math.random() * 3000, 2.2, 0.035, 0.05 * Math.random(), 0.002, 0.5 + Math.random() * 1.6)
+    if (snow > 0.02) for (let i = 0; i < 9 * snow + 2; i++) this.burst('lowpass', 380, 0.5, 0.22, 0.2 * Math.random() * snow + 0.02, 0.02, 0.6 + Math.random() * 1.7)
+  }
+
+  private makeNoise(seconds: number): AudioBuffer {
+    const buffer = this.context.createBuffer(1, this.context.sampleRate * seconds, this.context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    return buffer
+  }
+}

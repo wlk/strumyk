@@ -1,0 +1,134 @@
+import { clamp } from '../core/math'
+
+export const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
+export const WEATHERS = ['clear', 'overcast', 'fog', 'rain', 'snow'] as const
+export const QUALITIES = ['low', 'medium', 'high'] as const
+export type Season = (typeof SEASONS)[number]
+export type Weather = (typeof WEATHERS)[number]
+export type Quality = (typeof QUALITIES)[number]
+
+const DRY: readonly Weather[] = ['clear', 'overcast', 'fog']
+/** Snow falls when it is cold and rain when it is not; late autumn can have both. */
+const WEATHERS_OF: Readonly<Record<Season, readonly Weather[]>> = {
+  spring: [...DRY, 'rain'], summer: [...DRY, 'rain'], autumn: [...DRY, 'rain'], lateAutumn: [...DRY, 'rain', 'snow'], winter: [...DRY, 'snow'],
+}
+export const weathersOf = (season: Season): readonly Weather[] => WEATHERS_OF[season]
+
+/** Weather that does not fit the season becomes what would fall from the sky instead. */
+const fitting = (season: Season, weather: Weather): Weather =>
+  weathersOf(season).includes(weather) ? weather : weather === 'snow' ? 'rain' : 'snow'
+
+export interface Settings {
+  readonly season: Season
+  readonly weather: Weather
+  /** Strength of the chosen weather: fog thickness, rain or snow rate. */
+  readonly intensity: number
+  readonly wind: number
+  /** Multiplier on the water entering the stream. */
+  readonly flow: number
+  readonly quality: Quality
+  /** Volume of everything but the music: stream, weather, birds, steps, impacts. */
+  readonly volume: number
+  readonly effectsOn: boolean
+  /** Volume of the music. */
+  readonly music: number
+  readonly musicOn: boolean
+  readonly sensitivity: number
+}
+
+/** Late autumn in fog is what the photos show. */
+export const DEFAULT_SETTINGS: Settings = Object.freeze({
+  season: 'lateAutumn',
+  weather: 'fog',
+  intensity: 0.5,
+  wind: 0.25,
+  flow: 1,
+  quality: 'high',
+  volume: 0.7,
+  effectsOn: true,
+  music: 0.5,
+  musicOn: true,
+  sensitivity: 1,
+})
+
+export const RANGES = {
+  intensity: [0, 1],
+  wind: [0, 1],
+  flow: [0.2, 3],
+  volume: [0, 1],
+  music: [0, 1],
+  sensitivity: [0.2, 3],
+} as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
+
+export const SWITCHES = ['effectsOn', 'musicOn'] as const satisfies readonly (keyof Settings)[]
+export type Switch = (typeof SWITCHES)[number]
+
+export const STORAGE_KEY = 'strumyk.settings.v1'
+
+type Raw = Record<string, unknown>
+export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+const oneOf = <T extends string>(value: unknown, options: readonly T[], fallback: T): T =>
+  options.includes(value as T) ? (value as T) : fallback
+
+const numberIn = (value: unknown, [lo, hi]: readonly [number, number], fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? clamp(value, lo, hi) : fallback
+
+const booleanOf = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback)
+
+const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export const parseSettings = (input: unknown, fallback: Settings = DEFAULT_SETTINGS): Settings => {
+  const raw: Raw = isRecord(input) ? input : {}
+  const season = oneOf(raw.season, SEASONS, fallback.season)
+  return {
+    season,
+    weather: fitting(season, oneOf(raw.weather, WEATHERS, fallback.weather)),
+    quality: oneOf(raw.quality, QUALITIES, fallback.quality),
+    intensity: numberIn(raw.intensity, RANGES.intensity, fallback.intensity),
+    wind: numberIn(raw.wind, RANGES.wind, fallback.wind),
+    flow: numberIn(raw.flow, RANGES.flow, fallback.flow),
+    volume: numberIn(raw.volume, RANGES.volume, fallback.volume),
+    effectsOn: booleanOf(raw.effectsOn, fallback.effectsOn),
+    music: numberIn(raw.music, RANGES.music, fallback.music),
+    musicOn: booleanOf(raw.musicOn, fallback.musicOn),
+    sensitivity: numberIn(raw.sensitivity, RANGES.sensitivity, fallback.sensitivity),
+  }
+}
+
+export const updateSettings = (current: Settings, patch: Partial<Settings>): Settings =>
+  parseSettings({ ...current, ...patch }, current)
+
+/** What is heard: a switched off sound keeps its volume for later. */
+export const loudness = ({ music, musicOn, volume, effectsOn }: Settings): { readonly music: number; readonly effects: number } =>
+  ({ music: musicOn ? music : 0, effects: effectsOn ? volume : 0 })
+
+const fromText = (key: string, text: string): unknown => {
+  if (key in RANGES && text.trim() !== '') return Number(text)
+  if ((SWITCHES as readonly string[]).includes(key) && (text === 'true' || text === 'false')) return text === 'true'
+  return text
+}
+
+const fromQuery = (search: string): Raw =>
+  Object.fromEntries([...new URLSearchParams(search)].map(([key, value]) => [key, fromText(key, value)]))
+
+/** Stored settings first, then URL parameters on top. Bad data never throws. */
+export const loadSettings = (storage: SettingsStorage | null, search: string): Settings => {
+  let stored: unknown = null
+  try {
+    stored = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null')
+  } catch (error) {
+    console.warn('Saved settings could not be read, using defaults.', error)
+  }
+  return parseSettings(fromQuery(search), parseSettings(stored))
+}
+
+export const saveSettings = (storage: SettingsStorage | null, settings: Settings): boolean => {
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify(settings))
+    return storage !== null
+  } catch (error) {
+    console.warn('Settings could not be saved.', error)
+    return false
+  }
+}

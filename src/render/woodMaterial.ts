@@ -1,0 +1,127 @@
+import * as THREE from 'three'
+import { layerIndex } from './textures'
+import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
+
+/**
+ * Attributes shared by trees, fallen wood, sticks and branches (per instance or per vertex):
+ *   aShake = sway x, sway z, jitter, snow load
+ *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
+ */
+const VERTEX_HEAD = /* glsl */ `
+attribute vec4 aTwig, aShake, aLook;
+varying vec4 vLook; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
+uniform float uTime, uWind, uPixel;
+`
+
+/** Movement of a point on a tree; also used by leaves and droplets, so they stay attached. */
+export const SWAY = /* glsl */ `
+vec3 sway(vec3 at, float flex, float phase, vec4 shake, float height, vec3 root){
+  if (height <= 0.0) return vec3(0.0);
+  float h = clamp((at.y - root.y) / height, 0.0, 1.2);
+  float seed = root.x * 1.7 + root.z * 2.3;
+  float gust = 0.6 + 0.4 * sin(uTime * 0.31 + root.x * 0.08) * sin(uTime * 0.17 + root.z * 0.11);
+  float bend = pow(h, 1.7) * uWind * gust * height * 0.012;
+  vec3 move = vec3(sin(uTime * 0.9 + seed), 0.0, cos(uTime * 0.77 + seed * 1.3)) * bend;
+  move.xz += shake.xy * pow(h, 1.5);
+  float f = flex * flex;
+  move += vec3(sin(uTime * 2.6 + phase * 3.0), 0.5 * sin(uTime * 3.3 + phase * 2.0), cos(uTime * 2.2 + phase * 4.0)) * f * uWind * gust * 0.045;
+  move += vec3(sin(uTime * 23.0 + phase * 5.0), sin(uTime * 27.0 + phase * 3.0), cos(uTime * 21.0 + phase * 7.0)) * flex * shake.z * 0.05;
+  return move;
+}
+`
+
+const ORIGIN = /* glsl */ `
+  #ifdef USE_INSTANCING
+    vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    float size = length(instanceMatrix[1].xyz);
+  #else
+    vec3 root = vec3(0.0); float size = 1.0;
+  #endif
+`
+
+const vertexWorld = (thicken: boolean): string => /* glsl */ `
+  ${ORIGIN}
+  float real = aTwig.x * size;
+  vCover = 1.0;
+  ${thicken ? /* glsl */ `
+  // Never thinner than a pixel: fade it instead, or distant twigs flicker.
+  #ifdef USE_INSTANCING
+    vec3 outward = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+  #else
+    vec3 outward = normalize(mat3(modelMatrix) * normal);
+  #endif
+  float least = length(cameraPosition - world.xyz) * uPixel;
+  if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }` : ''}
+  world.xyz += sway(world.xyz, aTwig.y, aTwig.z, aShake, aLook.z, root);
+  vLook = aLook; vBarkUv = uv; vLoad = aShake.w; vRadius = real; vRise = aTwig.w * size;
+`
+
+const SURFACE = /* glsl */ `
+  float layer = floor(vLook.x + 0.5);
+  float far = length(vViewPosition);
+  vec3 tex = texture(uAlbedo, vec3(vBarkUv, layer)).rgb;
+  vec3 relief = texture(uRelief, vec3(vBarkUv, layer)).rgb;
+  float broad = fbm(vWorldPos.xz * 0.9 + vWorldPos.y * 0.7);
+  vec3 color = tex * (0.75 + 0.55 * broad);
+  // Thin twigs: dark, purple-brown and smooth, as in the photos.
+  float thin = 1.0 - smoothstep(0.006, 0.03, vRadius);
+  color = mix(color, vec3(0.105, 0.082, 0.07) * (0.7 + tex.g), thin);
+
+  // Bark relief from screen-space derivatives of the surface.
+  if (vRadius > 0.02 && far < 30.0) {
+    vec3 q0 = dFdx(vWorldPos), q1 = dFdy(vWorldPos);
+    vec2 st0 = dFdx(vBarkUv), st1 = dFdy(vBarkUv);
+    vec3 q1p = cross(q1, gNormal), q0p = cross(gNormal, q0);
+    vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;
+    float det = max(dot(T, T), dot(B, B));
+    float s = det == 0.0 ? 0.0 : inversesqrt(det);
+    vec2 m = (relief.xy * 2.0 - 1.0) * 1.35 * (1.0 - smoothstep(12.0, 30.0, far));
+    sNormal = normalize(gNormal + T * m.x * s + B * m.y * s);
+  }
+  float cavity = mix(1.0, 0.5 + 0.65 * relief.z, (1.0 - thin) * 0.8);
+
+  // Moss: on the foot, on top of lying wood and on one side of trunks.
+  float foot = exp(-vRise * 1.4) * step(0.001, vLook.z);
+  float side = dot(gNormal, normalize(vec3(-0.5, 0.35, -0.7)));
+  float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : gNormal.y)) + foot * 0.45 * (0.5 + vLook.w);
+  mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius);
+  float wet = max(uWet, vLook.y);
+  color *= mix(vec3(1.0), vec3(0.76, 0.69, 0.63), wet * 0.85);
+  if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(vWorldPos.xz * 1.3 + vWorldPos.y * 0.9, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
+  sRough = mix(mix(0.95, 0.64 + 0.28 * (1.0 - relief.z), wet * 0.8), 1.0, mossy);
+
+  // Snow lies on whatever faces up, and thinner on the weather side of trunks.
+  float lie = gNormal.y + (fbm(vWorldPos.xz * 5.0 + vWorldPos.y * 3.0) - 0.47) * 0.5;
+  float stuck = smoothstep(0.55, 0.8, side + (relief.z - 0.5) * 0.5) * 0.65 * step(0.03, vRadius);
+  float snow = max(smoothstep(0.62 - vLoad * 0.55, 0.8 - vLoad * 0.45, lie), stuck * vLoad) * smoothstep(0.03, 0.25, vLoad);
+  color = mix(color, vec3(0.83, 0.86, 0.91), snow);
+  sRough = mix(sRough, 0.85, snow);
+  sNormal = normalize(mix(sNormal, gNormal, snow * 0.8));
+  sAlbedo = color * mix(1.0, cavity, 0.7 * (1.0 - snow));
+  sOcclusion = mix(cavity, 1.0, snow) * (0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y));
+  sAlpha = vCover;
+`
+
+const FRAGMENT_HEAD = /* glsl */ `
+#define MOSS ${layerIndex('moss')}.0
+varying vec4 vLook; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
+uniform float uWet;
+uniform sampler2DArray uAlbedo, uRelief;
+${GLSL_NOISE}
+`
+
+const patch = (thicken: boolean): Patch => ({
+  vertexHead: VERTEX_HEAD + SWAY, vertexWorld: vertexWorld(thicken), fragmentHead: FRAGMENT_HEAD, surface: SURFACE,
+})
+
+export const createWoodMaterial = (ribbons = false): THREE.MeshStandardMaterial => {
+  const material = new THREE.MeshStandardMaterial({ metalness: 0, side: ribbons ? THREE.DoubleSide : THREE.FrontSide })
+  material.alphaToCoverage = true
+  return patchMaterial(material, `wood-${ribbons}`, patch(true))
+}
+
+/** Shadow pass: same movement, true thickness. */
+export const createWoodDepthMaterial = (): THREE.MeshDepthMaterial =>
+  patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'wood-depth', { vertexHead: VERTEX_HEAD + SWAY, vertexWorld: vertexWorld(false) })
+
+export const SWAY_ORIGIN = ORIGIN
