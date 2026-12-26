@@ -4,22 +4,32 @@ import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type S
 import { STEP } from '../physics/physicsWorld'
 import { Input, type Action } from '../player/input'
 import { GameView } from '../render/gameView'
+import { presetOf } from '../render/quality'
 import type { Layout } from '../world/layout'
 import { halfWidth, streamDistance } from '../world/stream'
 import { BackpackPanel } from '../ui/backpackPanel'
+import { isHandheld } from '../ui/device'
 import { Hotbar, type Belongings } from '../ui/hotbar'
 import { hints, NO_HINTS, type Situation } from '../ui/hints'
 import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
-import { NOTICES, WELCOME } from '../ui/messages'
+import { noticeFor, TOUCH_WELCOME, WELCOME } from '../ui/messages'
+import { explanation, touchButtons } from '../ui/touchButtons'
+import { TouchControls } from '../ui/touchControls'
 import { START, type GameEvent, type Simulation } from './simulation'
 
 /** After a hiccup the game slows down instead of simulating many steps at once. */
 const MAX_STEPS = 4
+/** On phones the simulation is the slow part: catching up only delays the next picture. Slow ones get twice the pictures this way. */
+const HANDHELD_STEPS = 2
 const BOB = { height: 0.022, side: 0.014, roll: 0.0022, stride: 0.78 } as const
 const FPS_WINDOW = 60
 const WELCOME_SECONDS = 12
+/** Milliseconds. Screens of phones with 120 pictures a second get every other one: more only heats the phone up. */
+const SHORTEST_FRAME = 10
+/** Milliseconds to wait for a lost graphics card before saying so. */
+const PATIENCE = 5000
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
@@ -27,11 +37,17 @@ const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1
 export class Game {
   readonly input: Input
   private readonly audio = new Audio()
-  private readonly hotbar = new Hotbar()
+  private readonly hotbar = new Hotbar((slot) => this.selectSlot(slot))
   private readonly hud = new Hud(this.hotbar.root)
   private readonly bag: BackpackPanel
   private readonly menu: Menu
   private readonly loading = new Loading()
+  private readonly touch: TouchControls
+  private readonly handheld = isHandheld()
+  /** The player uses fingers at the moment. A tablet can have a keyboard as well: the last thing used counts. */
+  private touching = false
+  /** The graphics card was taken away, which phones do to pages in the background. */
+  private blind = false
   private view: GameView | null = null
   private renderer: THREE.WebGLRenderer | null = null
   private started = false
@@ -41,9 +57,9 @@ export class Game {
   private readonly frameTimes: number[] = []
   private readonly eye = new THREE.Vector3()
 
-  constructor(private readonly canvas: HTMLCanvasElement, ui: HTMLElement, private current: Settings,
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, private current: Settings,
     private readonly storage: Storage | null) {
-    this.input = new Input(canvas, (action) => this.act(action), (slot) => this.simulation?.gear.selectSlot(slot))
+    this.input = new Input(canvas, (action) => this.act(action), (slot) => this.selectSlot(slot), () => this.useTouch(false))
     this.input.yaw = START.yaw
     this.menu = new Menu(current, { onChange: (patch) => this.change(patch), onPlay: () => this.play() })
     this.bag = new BackpackPanel({
@@ -52,7 +68,11 @@ export class Game {
       onStow: () => { this.sim?.gear.stowHeld() },
       onClose: () => this.toggleBag(false),
     })
-    ui.append(this.input.catcher, this.hud.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
+    this.touch = new TouchControls(canvas, {
+      onSteer: (steering) => this.input.steer(steering), onLook: (dx, dy) => this.input.drag(dx, dy),
+      onJump: () => this.input.jump(), onCrouch: (on) => this.input.crouch(on), onAction: (action) => this.act(action),
+    })
+    ui.append(this.input.catcher, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
       // The mouse was captured only after a panel had opened.
@@ -61,9 +81,23 @@ export class Game {
       this.hadLock = document.pointerLockElement === canvas
     })
     canvas.addEventListener('click', () => { if (this.playing) this.lockPointer() })
-    // Browsers allow sound only after the first key or click.
-    for (const type of ['keydown', 'pointerdown', 'pointerup'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.current) }, { capture: true })
+    // Browsers allow sound only after the first key or click. Touching counts when the finger leaves the screen.
+    for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.current) }, { capture: true })
     addEventListener('resize', () => this.resize())
+    // Phones change the space for the page without telling the window, for example when their bars come and go.
+    new ResizeObserver(() => this.resize()).observe(canvas)
+    addEventListener('pointerdown', ({ pointerType }) => { if (pointerType !== 'pen') this.useTouch(pointerType === 'touch') }, { capture: true })
+    document.addEventListener('visibilitychange', () => {
+      this.muteInBackground()
+      if (this.blind && !document.hidden) this.waitForSight()
+    })
+    canvas.addEventListener('webglcontextlost', () => {
+      this.blind = true
+      this.waitForSight()
+    })
+    // The renderer listens as well and has to go first.
+    canvas.addEventListener('webglcontextrestored', () => setTimeout(() => this.regainSight()))
+    this.useTouch(this.handheld)
   }
   private hadLock = false
   private sim: Simulation | null = null
@@ -79,6 +113,39 @@ export class Game {
   get framesPerSecond(): number {
     const sum = this.frameTimes.reduce((a, b) => a + b, 0)
     return sum > 0 ? this.frameTimes.length / sum : 0
+  }
+
+  private selectSlot(slot: number): void { if (this.playing) this.sim?.gear.selectSlot(slot) }
+
+  private useTouch(on: boolean): void {
+    if (on === this.touching && this.ui.dataset.device) return
+    this.touching = on
+    this.ui.dataset.device = on ? 'touch' : 'keys'
+    // Whatever a finger or a key was holding is let go.
+    this.act('cancel')
+    this.input.useKeyboard(!on)
+  }
+
+  /** On a phone nobody expects a page to go on playing after switching to something else. */
+  private muteInBackground(): void {
+    if (!this.handheld) return
+    if (document.hidden) this.audio.pause()
+    else this.audio.resume(this.current)
+  }
+
+  /** Mostly the graphics card comes back at once. In the background it may take as long as it likes. */
+  private waitForSight(): void {
+    setTimeout(() => {
+      if (!this.blind || document.hidden) return
+      this.pause()
+      this.menu.fail('The phone or computer took the graphics card away from the game. Please reload the page.')
+    }, PATIENCE)
+  }
+
+  /** Everything on the graphics card is gone: build the picture again. */
+  private regainSight(): void {
+    this.blind = false
+    void this.rebuildView()
   }
 
   progress(text: string): void { this.loading.progress(text) }
@@ -99,7 +166,7 @@ export class Game {
     requestAnimationFrame(this.frame)
     this.loading.done()
     this.enter()
-    this.hud.notify(WELCOME, WELCOME_SECONDS)
+    this.hud.notify(this.touching ? TOUCH_WELCOME : WELCOME, WELCOME_SECONDS)
   }
 
   /** Walk on, without anything that needs a click first. */
@@ -137,9 +204,10 @@ export class Game {
 
   /** Without pointer lock the game still works: arrow keys turn, and dragging looks around. */
   private lockPointer(): void {
-    if (document.pointerLockElement === this.canvas) return
-    const request = this.canvas.requestPointerLock() as Promise<void> | undefined
-    request?.catch(() => undefined)
+    if (this.touching || document.pointerLockElement === this.canvas) return
+    // Missing on phones and tablets, even with a mouse.
+    const canvas: { requestPointerLock?: () => Promise<void> | undefined } = this.canvas
+    canvas.requestPointerLock?.()?.catch(() => undefined)
   }
 
   change(patch: Partial<Settings>): void {
@@ -162,7 +230,7 @@ export class Game {
       // Nothing may draw or resize the old view once it is freed. The renderer itself is kept.
       this.view?.dispose()
       this.view = null
-      const next = await GameView.create(this.canvas, sim, layout, built, this.renderer ?? undefined)
+      const next = await GameView.create(this.canvas, sim, layout, presetOf(built, this.handheld), this.renderer ?? undefined)
       this.renderer = next.renderer
       this.view = next
       this.resize()
@@ -187,6 +255,7 @@ export class Game {
   }
 
   private act(action: Action): void {
+    if (action === 'cancel') this.touch.release()
     if (action === 'menu') {
       if (this.bag.isOpen) this.toggleBag(false)
       else if (this.playing) this.pause()
@@ -209,17 +278,18 @@ export class Game {
     else gear.putDown()
   }
 
-  private resize(): void { this.view?.resize(innerWidth, innerHeight) }
+  private resize(): void { this.view?.resize(this.canvas.clientWidth, this.canvas.clientHeight) }
 
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame)
+    if (this.handheld && now - this.last < SHORTEST_FRAME) return
     const { sim, view } = this
     const elapsed = Math.min(0.25, (now - this.last) / 1000)
     this.last = now
-    if (!sim || !view || this.rebuilding) return
+    if (!sim || !view || this.rebuilding || this.blind) return
     this.frameTimes.push(elapsed)
     if (this.frameTimes.length > FPS_WINDOW) this.frameTimes.shift()
-    this.lag = Math.min(this.lag + elapsed, STEP * MAX_STEPS)
+    this.lag = Math.min(this.lag + elapsed, STEP * (this.handheld ? HANDHELD_STEPS : MAX_STEPS))
     while (this.lag >= STEP) {
       this.lag -= STEP
       this.advance()
@@ -271,8 +341,10 @@ export class Game {
   private updateHud(): void {
     const sim = this.sim!
     const { playing, belongings, situation } = this
+    const help = this.touching ? { ...NO_HINTS, around: explanation(situation) } : hints(situation)
+    this.touch.update(playing && this.touching, touchButtons(situation))
     this.hud.update({
-      ...(playing ? hints(situation) : NO_HINTS), charge: sim.gear.charge, atLimit: sim.player.atLimit, canDig: playing && situation.canDig, active: playing,
+      ...(playing ? help : NO_HINTS), charge: sim.gear.charge, atLimit: sim.player.atLimit, canDig: playing && situation.canDig, active: playing,
     })
     this.hotbar.update(belongings)
     this.bag.update(belongings)
@@ -298,7 +370,7 @@ export class Game {
   private streamMiddle(x: number): number { return -streamDistance(x, 0) }
 
   private hear(event: GameEvent): void {
-    if (event.type === 'notice') this.hud.notify(NOTICES[event.notice])
+    if (event.type === 'notice') this.hud.notify(noticeFor(event.notice, this.touching))
     const { ambience } = this.audio
     if (!ambience) return
     const eye = this.sim!.player.feet

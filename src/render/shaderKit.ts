@@ -38,11 +38,28 @@ float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.
 
 /** dugAt(p): metres of soil taken (-) or added (+) at world position p. */
 export const GLSL_DUG = /* glsl */ `
+#include <smooth_texel>
 uniform sampler2D uDugMap;
 uniform vec4 uDugRect;
 float dugAt(vec2 p){
   vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
-  return textureLod(uDugMap, clamp(uv, 0.0, 1.0), 0.0).r;
+  return smoothTexel(uDugMap, clamp(uv, 0.0, 1.0)).r;
+}
+`
+
+/**
+ * smoothTexel(map, uv): a value between the four nearest texels of a float texture. Desktop graphics cards do this
+ * themselves. iPhones and many Android phones cannot for 32-bit numbers: there the shore and dug ground would show the cells.
+ */
+const smoothTexel = (built: boolean): string => built ? /* glsl */ `
+vec4 smoothTexel(sampler2D map, vec2 uv){ return textureLod(map, uv, 0.0); }
+` : /* glsl */ `
+vec4 smoothTexel(sampler2D map, vec2 uv){
+  ivec2 last = textureSize(map, 0) - 1;
+  vec2 at = uv * vec2(last + 1) - 0.5, f = fract(at);
+  ivec2 a = ivec2(floor(at)), b = min(a + 1, last);
+  a = max(a, ivec2(0));
+  return mix(mix(texelFetch(map, a, 0), texelFetch(map, ivec2(b.x, a.y), 0), f.x), mix(texelFetch(map, ivec2(a.x, b.y), 0), texelFetch(map, b, 0), f.x), f.y);
 }
 `
 
@@ -54,7 +71,9 @@ const FOG_FRAGMENT = /* glsl */ `
 #endif
 `
 
-export const installFog = (): void => {
+/** Changes to the building blocks of all shaders. Call before the first material is compiled. */
+export const installShaderChunks = (renderer: THREE.WebGLRenderer): void => {
+  Object.assign(THREE.ShaderChunk, { smooth_texel: smoothTexel(renderer.extensions.has('OES_texture_float_linear')) })
   THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT
   THREE.ShaderChunk.fog_vertex = /* glsl */ `
 #ifdef USE_FOG

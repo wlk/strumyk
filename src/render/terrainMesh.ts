@@ -57,7 +57,7 @@ const SURFACE = /* glsl */ `
   // Water above this spot.
   vec2 wuv = vec2((p.z - uWaterRect.y) / uWaterRect.w, (p.x - uWaterRect.x) / uWaterRect.z);
   vec4 water = vec4(0.0);
-  if (all(greaterThan(wuv, vec2(0.0))) && all(lessThan(wuv, vec2(1.0)))) water = texture2D(uWaterMap, wuv);
+  if (all(greaterThan(wuv, vec2(0.0))) && all(lessThan(wuv, vec2(1.0)))) water = smoothTexel(uWaterMap, wuv);
   float depth = water.g > 0.001 ? max(0.0, water.r - p.y) : 0.0;
   float under = smoothstep(0.002, 0.012, depth);
   float damp = smoothstep(0.0, 0.05, water.g);

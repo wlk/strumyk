@@ -11,7 +11,9 @@ export class Audio {
 
   start(settings: Settings): void {
     if (this.context) {
-      if (this.context.state === 'suspended') void this.context.resume()
+      // Phones also stop the sound on their own, for a call or in the background; iOS calls that 'interrupted'.
+      // Without a touch they may refuse to go on: the next touch tries again.
+      if (this.context.state !== 'running') this.context.resume().catch(() => undefined)
       return
     }
     try {
@@ -44,5 +46,8 @@ export class Audio {
   }
   get running(): boolean { return this.context?.state === 'running' }
 
-  pause(): void { void this.context?.suspend() }
+  /** Nothing to hear while the page is hidden. */
+  pause(): void { this.context?.suspend().catch(() => undefined) }
+  /** Continue if there was sound before. */
+  resume(settings: Settings): void { if (this.context) this.start(settings) }
 }

@@ -14,10 +14,12 @@ backend, no saved games. Every merge to `main` publishes the game to <https://wl
   photos.
 - **The water is simulated, not animated.** Whatever lies in the stream holds it back; digging and heaping change its
   way. New things in the world must take part in this, not only look right.
-- **Everything works from the keyboard alone.** The mouse only makes looking around easier.
+- **Everything works from the keyboard alone, and everything works by touch alone.** The mouse only makes looking around
+  easier. A new action needs a key *and* a button on the touch screen.
 - **The forest is the same on every load.** Only the place of the shovel changes. Reloading resets what the player did.
 - **All sound is generated** while playing. There are no audio files.
-- **Supported:** the newest Chrome and Firefox on a computer with a real graphics card. No fallbacks for older ones.
+- **Supported:** the newest Chrome, Firefox and Safari, on computers with a real graphics card and on phones and tablets.
+  No fallbacks for older browsers.
 
 ## Commands
 
@@ -27,8 +29,11 @@ npm run typecheck
 npm test                # Vitest: unit tests and headless simulation, no browser
 npx vitest run tests/water.test.ts
 npm run test:coverage   # what CI runs; fails below the limits in vite.config.ts
-npm run test:e2e        # Playwright in the installed Chrome, needs a graphics card, not part of CI
+npm run test:e2e        # Playwright in the installed Chrome and on imitated phones, needs a graphics card, not part of CI
 npx playwright test e2e/digging.spec.ts
+npx playwright install webkit firefox   # once, for the phones
+npx playwright test e2e/phone.spec.ts --project=iphone-safari   # or android-chrome, android-firefox
+npm run dev -- --host   # to open the game on a real phone in the same network
 npm run build           # type check and dist/
 ```
 
@@ -37,7 +42,7 @@ tests run into the time limit on a busy computer, use the limit of CI: `npm run 
 
 **Several checkouts:** port 5180 is fixed, and the browser tests reuse whatever already runs there. With git worktrees
 they can silently test the code of another checkout. Check with `lsof -nP -iTCP:5180 -sTCP:LISTEN` first, and do not
-stop a server that you did not start.
+stop a server that you did not start. Use a port of your own instead: `PORT=5190 npx playwright test`.
 
 ## Architecture
 
@@ -86,6 +91,34 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - Build page elements with `el()` from `ui/dom.ts`, never with markup strings.
 - Texts for the player are short, plain English. Keys are written in square brackets: `[E] Pick up the rock`.
 
+## Phones and tablets
+
+- **Two different questions.** `isHandheld()` (`ui/device.ts`) is the device: it decides once about quality, resolution and
+  sound in the background. `Game.touching` is what the player uses right now and changes at any time, because tablets have
+  keyboards. Controls and texts follow `touching`, through `data-device` on `#ui` and the classes `keys-only` and
+  `touch-only`.
+- **Where things are.** `player/touchStick.ts` turns the way of the thumb into a `Steering`, `ui/touchButtons.ts` decides
+  which buttons there are and what they say; both are tested without a browser. `ui/touchControls.ts` is the only place
+  that handles fingers. It calls the same actions as the keys: never give touch its own way into the simulation.
+- **Fingers.** Use pointer events and tell fingers apart by `pointerId`. Positions come from `clientX`/`clientY`; Safari has
+  no reliable `movementX` for touch. Whatever can be held must be let go in `TouchControls.release()`.
+- **No text field may get the focus** while touching: phones zoom in or bring up their keyboard. `Input.useKeyboard(false)`
+  takes care of the hidden one.
+- **Missing on iPhones:** pointer lock, full screen, linear filtering of 32-bit float textures. Ask before using them. In
+  shaders, read float textures with `smoothTexel` or `texelFetch`; render targets are half float.
+- **The graphics card can be taken away** at any time (`webglcontextlost`). `Game.regainSight` builds a new `GameView`. So
+  nothing that must survive may exist only on the graphics card.
+- **Layout.** Use `--left`, `--right`, `--top` and `--bottom` for distances to the edges, they include the notch. The upper
+  right corner is free for the map. `everything fits on every screen` in `e2e/phone.spec.ts` checks sizes and overlaps from
+  568 × 320 on: add new controls to its list.
+- **Buttons that react to a tap** use `onTap` from `ui/dom.ts`: browsers send no `click` for a second finger, and the first
+  one is often walking.
+- **Speed.** The processor is the limit on phones, above all `Simulation.step`; fewer pixels do not help there. Measure with
+  a slowed processor (Chrome DevTools, *Performance*, *CPU: 4× slowdown*, about a middling phone) and keep a step below
+  2.5 ms on a fast computer. `Sharpness` in `render/screenFit.ts` lowers the resolution only where that helps.
+- Imitated phones check behaviour, not speed, heat or the bars of the browser. Say in the pull request whether a real
+  phone was used.
+
 ## Rendering and speed
 
 - The goal is more than 60 frames per second at 3840 × 2160 with quality *high*. Measure before and after any change to
@@ -120,7 +153,8 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 | Change | Also update |
 | --- | --- |
 | Setting | `config/settings.ts` (type, default, range or switch, `parseSettings`), `ui/menu.ts`, `tests/settings.test.ts`, README table |
-| Key | `player/input.ts`, `Game.handle`, `CONTROLS` in `ui/menu.ts`, `ui/hints.ts`, README table |
+| Key or action | `player/input.ts`, `Game.handle`, `CONTROLS` and `TOUCH_CONTROLS` in `ui/menu.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, both README tables |
+| Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only` and `touch-only` |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
 | Design rule or new risk | `docs/PLAN.md` |
