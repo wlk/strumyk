@@ -173,6 +173,17 @@ Tree roots stop the shovel.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
   makes it freeze further. Only fast water stays open, and less water arrives. You cannot walk on the ice.
 
+**Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
+flee, fly off or, like the hedgehog, roll up. No two look quite the same.
+
+- A squirrel comes by every one or two minutes. Roe deer are less common, and wild boar hardly ever show up.
+- Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
+- Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
+  bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.
+- Butterflies fly on dry days from spring to autumn, above all in the summer sun, with bumblebees, demoiselles and midges.
+- Birds sing all around you: cuckoo and chaffinch in spring, the oriole in summer, the robin in autumn. In winter and in
+  the rain the forest is nearly silent.
+
 The forest itself is always the same. Changes you make are not saved: reloading the page starts again.
 
 ## Settings

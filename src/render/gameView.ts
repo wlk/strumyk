@@ -9,6 +9,8 @@ import { DriftingLeaves } from '../sim/drift'
 import { daylightAt, isSheltered } from '../world/daylight'
 import type { Layout, TreePlacement } from '../world/layout'
 import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
+import { AnimalRenderer } from './animals/animalRenderer'
+import { InsectRenderer } from './animals/insectRenderer'
 import { Effects, treesNear } from './effects'
 import { adaptEyes, settledEyes } from './eyes'
 import { FloatingLeaves } from './floatingLeaves'
@@ -71,6 +73,8 @@ export class GameView {
   private readonly ground: GroundCover
   private readonly items: ItemRenderer
   private readonly ruins: RuinsView
+  private readonly animals: AnimalRenderer
+  private readonly insects: InsectRenderer
   private readonly surface: WaterSurface
   private readonly dug: DugMap
   /** Pieces of the surroundings that are made while the player walks, the most important ones first. */
@@ -114,6 +118,8 @@ export class GameView {
     this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre)
     this.rows = [...this.terrain.rows, ...this.ground.rows]
     this.items = new ItemRenderer(layout.items)
+    this.animals = new AnimalRenderer(preset.furLayers)
+    this.insects = new InsectRenderer((x, z) => Math.max(sim.water.sim.surfaceAt(x, z) ?? -Infinity, sim.ground.heightAt(x, z)))
     this.particles = new Particles(Math.floor(5000 * preset.particles), textures.leaves)
     const random = createRandom(12)
     const spawn = () => {
@@ -129,9 +135,9 @@ export class GameView {
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
       this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group,
-      this.items.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
+      this.items.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
-    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group, this.ruins.details]
+    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group, this.ruins.details, this.animals.group, this.insects.group]
     this.camera.rotation.order = 'YXZ'
   }
 
@@ -159,6 +165,9 @@ export class GameView {
     this.camera.updateProjectionMatrix()
     shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, height) * ratio)
   }
+
+  /** Butterflies, demoiselles and bumblebees in the picture. */
+  get insectCount(): number { return this.insects.count }
 
   /** Call before every physics step. */
   beforeStep(): void { this.items.beforeStep(this.sim.physics.nearby) }
@@ -191,6 +200,8 @@ export class GameView {
     this.ground.update(env)
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
+    this.animals.update(sim.wildlife.animals, alpha, dt, pose.eye)
+    this.insects.update(Math.min(dt, 0.05), pose.eye, sim.insects)
     this.surface.update(dt, pose.eye.x)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim, pose.eye.x, LEAF_REACH + 3)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
@@ -270,6 +281,7 @@ export class GameView {
       for (const material of [object.material, object.customDepthMaterial ?? []].flat() as THREE.Material[]) material.dispose()
       if (object instanceof THREE.InstancedMesh) object.dispose()
     })
+    this.animals.dispose()
     this.terrain.dispose()
     this.ground.dispose()
     this.surface.dispose()

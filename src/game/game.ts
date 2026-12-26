@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { Audio } from '../audio/audio'
+import type { Listener } from '../audio/birds'
+import { choirIn } from '../config/fauna'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
 import { STEP } from '../physics/physicsWorld'
 import { Input, type Action } from '../player/input'
@@ -356,10 +358,9 @@ export class Game {
     if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered)
     const { ambience } = this.audio
     if (!ambience) return
-    const { season, weather } = this.current
-    const birds = weather === 'rain' || weather === 'snow' ? 0 : season === 'spring' ? 1 : season === 'summer' ? 0.7 : season === 'winter' ? 0.05 : 0.16
     ambience.update({
-      env: sim.environment, streamDistance: Math.abs(streamDistance(feet.x, feet.z)) - halfWidth(feet.x), streamSpeed: this.speedNear(feet.x), birds,
+      env: sim.environment, streamDistance: Math.abs(streamDistance(feet.x, feet.z)) - halfWidth(feet.x), streamSpeed: this.speedNear(feet.x),
+      choir: choirIn(this.current), listener: this.listener,
     })
   }
 
@@ -373,6 +374,8 @@ export class Game {
   }
 
   private streamMiddle(x: number): number { return -streamDistance(x, 0) }
+
+  private get listener(): Listener { return { x: this.sim!.player.feet.x, z: this.sim!.player.feet.z, yaw: this.input.yaw } }
 
   private hear(event: GameEvent): void {
     if (event.type === 'notice') this.hud.notify(noticeFor(event.notice, this.touching))
@@ -388,6 +391,7 @@ export class Game {
     else if (event.type === 'grab') ambience.rustle()
     else if (event.type === 'swing') ambience.swing()
     else if (event.type === 'flush') ambience.flush()
+    else if (event.type === 'call') ambience.cry(event.voice, event.position, this.listener)
     else if (event.type === 'shake') ambience.shake(event.drops, event.snow, this.sim!.environment.understorey)
   }
 }

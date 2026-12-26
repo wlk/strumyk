@@ -1,0 +1,62 @@
+import type { Layout } from '../../world/layout'
+import { distanceToWalls } from '../../world/site'
+import { WORLD } from '../../world/stream'
+import { SPECIES } from '../../world/treeSkeleton'
+import type { TreeIndex } from '../../world/woods'
+
+/** Side of the squares by which things in the way are looked up, metres. */
+const CELL = 4
+/** Radius of a boulder per unit of scale, metres. */
+const BOULDER = 0.11
+/** Fallen wood thicker than this is walked around, looked at every so many metres. */
+const LOG = { radius: 0.08, every: 0.4 } as const
+/** The ground that can be seen ends further out, metres. */
+const EDGE = { x: 24, z: 56 } as const
+
+interface Circle { readonly x: number; readonly z: number; readonly r: number }
+
+export interface Land {
+  heightAt(x: number, z: number): number
+  /** Height of the water, or null where it is dry. */
+  surfaceAt(x: number, z: number): number | null
+}
+
+const keyOf = (i: number, k: number): number => i * 4096 + k
+
+/** The forest as animals know it: where to go, what is in the way, what to climb. */
+export class Habitat {
+  private readonly cells: ReadonlyMap<number, readonly Circle[]>
+
+  constructor(layout: Pick<Layout, 'trees' | 'boulders' | 'wood'>, readonly trees: TreeIndex, private readonly land: Land) {
+    const circles: Circle[] = [
+      ...layout.trees.map(({ x, z, species, scale }) => ({ x, z, r: (SPECIES[species]!.radius * 1.5 + SPECIES[species]!.footprint) * scale })),
+      ...layout.boulders.map(({ x, z, scale }) => ({ x, z, r: BOULDER * scale })),
+      ...layout.wood.filter(({ solid, nodes }) => solid && nodes[0]!.r > LOG.radius).flatMap(({ nodes }) => nodes.slice(1).flatMap((b, n) => {
+        const a = nodes[n]!
+        const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / LOG.every))
+        return Array.from({ length: parts }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / parts, z: a.z + ((b.z - a.z) * i) / parts, r: a.r }))
+      })),
+    ]
+    this.cells = Map.groupBy(circles, ({ x, z }) => keyOf(Math.floor(x / CELL), Math.floor(z / CELL)))
+  }
+
+  /** Whether something this wide can stand here without touching a trunk, a rock or the tower. */
+  isFree(x: number, z: number, room: number): boolean {
+    if (x < WORLD.playMinX - EDGE.x || x > WORLD.playMaxX + EDGE.x || Math.abs(z) > EDGE.z || distanceToWalls(x, z) < room) return false
+    const [i, k] = [Math.floor(x / CELL), Math.floor(z / CELL)]
+    for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
+      for (const circle of this.cells.get(keyOf(i + di, k + dk)) ?? []) {
+        if ((circle.x - x) ** 2 + (circle.z - z) ** 2 < (circle.r + room) ** 2) return false
+      }
+    }
+    return true
+  }
+
+  heightAt(x: number, z: number): number { return this.land.heightAt(x, z) }
+  /** Ground, or water where there is some. */
+  levelAt(x: number, z: number): number { return Math.max(this.land.surfaceAt(x, z) ?? -Infinity, this.land.heightAt(x, z)) }
+  depthAt(x: number, z: number): number {
+    const surface = this.land.surfaceAt(x, z)
+    return surface === null ? 0 : Math.max(0, surface - this.land.heightAt(x, z))
+  }
+}

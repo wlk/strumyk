@@ -1,6 +1,8 @@
 import type { EnvironmentState } from '../config/environment'
+import type { Choir, Voice } from '../config/fauna'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
+import { Birds, type Listener } from './birds'
 import { noiseGrain, toneGrain, type Tone } from './grains'
 
 export type Knock = 'wood' | 'ground' | 'stone' | 'water'
@@ -18,7 +20,8 @@ export interface AmbienceState {
   /** Distance to the water's edge and how fast the stream runs there. */
   readonly streamDistance: number
   readonly streamSpeed: number
-  readonly birds: number
+  readonly choir: Choir
+  readonly listener: Listener
 }
 
 /** Forest sounds made from filtered noise and short tones. */
@@ -30,12 +33,13 @@ export class Ambience {
   private readonly grains = new Map<string, readonly AudioBuffer[]>()
   private nextFade = 0
   private nextBubble = 0
-  private nextBird = 4
+  private readonly birds: Birds
   private nextGust = 0
 
   constructor(private readonly context: AudioContext, destination: AudioNode) {
     this.output = context.createGain()
     this.output.connect(destination)
+    this.birds = new Birds(context, this.output)
     this.noise = this.makeNoise(4)
     this.layers = {
       stream: this.layer('bandpass', 620, 0.5), babble: this.layer('bandpass', 1700, 1.1),
@@ -50,7 +54,7 @@ export class Ambience {
     this.output.gain.setTargetAtTime(volume * volume, this.context.currentTime, 0.2)
   }
 
-  update({ env, streamDistance, streamSpeed, birds }: AmbienceState): void {
+  update({ env, streamDistance, streamSpeed, choir, listener }: AmbienceState): void {
     const now = this.context.currentTime
     const near = 1 / (1 + Math.max(0, streamDistance) ** 1.5 * 0.35)
     // Ice muffles the stream.
@@ -72,10 +76,7 @@ export class Ambience {
       this.bubble(near * lively * (0.2 + Math.random() * 0.8), this.nextBubble - now)
       this.nextBubble += 0.03 + Math.random() * 0.16 / lively
     }
-    if (birds > 0 && now > this.nextBird) {
-      this.nextBird = now + 2.5 + Math.random() * 9 / birds
-      this.chirp()
-    }
+    if (!this.silent) this.birds.update(choir, listener)
   }
 
   private fade(layer: Layer, level: number, frequency: number): void {
@@ -103,11 +104,9 @@ export class Ambience {
     this.tone(f, f * (1.15 + Math.random() * 0.5), 0.03 + Math.random() * 0.06, level * 0.022, 'sine', delay)
   }
 
-  private chirp(): void {
-    const base = 2300 + Math.random() * 1900
-    const count = 2 + Math.floor(Math.random() * 5)
-    const level = 0.006 + Math.random() * 0.012
-    for (let i = 0; i < count; i++) this.tone(base * (1 + Math.random() * 0.2), base * (0.85 + Math.random() * 0.4), 0.07, level, 'sine', i * (0.11 + Math.random() * 0.05))
+  /** An animal calls. */
+  cry(voice: Voice, at: { readonly x: number; readonly z: number }, listener: Listener): void {
+    if (!this.silent) this.birds.call(voice, at, listener)
   }
 
   private tone(from: number, to: number, seconds: number, level: number, shape: Tone['shape'], delay = 0): void {

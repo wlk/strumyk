@@ -11,6 +11,8 @@ export interface QualityPreset {
   readonly shadowSize: number
   readonly occlusion: boolean
   readonly particles: number
+  /** Layers of fur on animals nearby, including the skin; 1 is no fur. */
+  readonly furLayers: number
   readonly reflectionSize: number
   /** Drawn even if `pixelRatio` alone gives fewer: small screens have few, but very dense CSS pixels. */
   readonly leastPixels: number
@@ -21,9 +23,9 @@ export interface QualityPreset {
 const DESK = { leastPixels: 0, adaptive: false } as const
 
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { pixelRatio: 0.8, samples: 2, textureSize: 512, terrainCell: 0.25, nearTrees: 8, leavesPerMetre: 8, shadowSize: 1024, occlusion: false, particles: 0.35, reflectionSize: 64, ...DESK },
-  medium: { pixelRatio: 1, samples: 4, textureSize: 1024, terrainCell: 0.15, nearTrees: 14, leavesPerMetre: 20, shadowSize: 2048, occlusion: true, particles: 0.7, reflectionSize: 128, ...DESK },
-  high: { pixelRatio: 1.5, samples: 4, textureSize: 1024, terrainCell: 0.1, nearTrees: 20, leavesPerMetre: 36, shadowSize: 2048, occlusion: true, particles: 1, reflectionSize: 192, ...DESK },
+  low: { pixelRatio: 0.8, samples: 2, textureSize: 512, terrainCell: 0.25, nearTrees: 8, leavesPerMetre: 8, shadowSize: 1024, occlusion: false, particles: 0.35, furLayers: 1, reflectionSize: 64, ...DESK },
+  medium: { pixelRatio: 1, samples: 4, textureSize: 1024, terrainCell: 0.15, nearTrees: 14, leavesPerMetre: 20, shadowSize: 2048, occlusion: true, particles: 0.7, furLayers: 9, reflectionSize: 128, ...DESK },
+  high: { pixelRatio: 1.5, samples: 4, textureSize: 1024, terrainCell: 0.1, nearTrees: 20, leavesPerMetre: 36, shadowSize: 2048, occlusion: true, particles: 1, furLayers: 14, reflectionSize: 192, ...DESK },
 }
 
 const HANDHELD_PIXELS: Readonly<Record<Quality, number>> = { low: 600_000, medium: 900_000, high: 1_400_000 }

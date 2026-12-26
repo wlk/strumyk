@@ -1,0 +1,205 @@
+import { visitsIn, type AnimalKind, type Voice } from '../../config/fauna'
+import type { Season, Settings } from '../../config/settings'
+import type { Vec3 } from '../../core/math'
+import { between, type Random } from '../../core/random'
+import type { TreePlacement } from '../../world/layout'
+import { climbAway, escapeUpTree, isBehindTrunk } from './climbing'
+import { flyAway } from './flying'
+import type { Habitat } from './habitat'
+import { individual } from './individual'
+import { PLANS, type Member } from './plans'
+import { advance, restOfWay, setOut, stay, turnBack, type Animal, type Leg } from './route'
+import { runAway, WALKERS, type Runner, type Scene } from './walking'
+import { canSee, distanceTo, type Watcher } from './watcher'
+
+interface Visitor {
+  readonly kind: AnimalKind
+  readonly animal: Animal
+  /** Seconds until it sets out. */
+  readonly wait: number
+  /** It has noticed the player and is on its way out. */
+  readonly isLeaving: boolean
+  /** Nobody has seen or heard it yet. */
+  readonly isNew: boolean
+  /** The trees it climbs. */
+  readonly trunks?: readonly TreePlacement[]
+}
+export interface Call { readonly voice: Voice; readonly position: Vec3 }
+
+/** They notice somebody walking at this distance, metres. High in the sky nobody cares. */
+const ALARM: Readonly<Partial<Record<AnimalKind, number>>> = {
+  squirrel: 3, roeDeer: 9, wildBoar: 9, fox: 8, hare: 6, hedgehog: 2.2, tits: 2.2, blackbird: 3.5, jay: 5, woodpecker: 4.5, bullfinches: 3, mallards: 5,
+}
+/** Who runs is noticed earlier, who sneaks later. Speeds in m/s. */
+const NOISE = { slow: 1.3, fast: 3, quiet: 0.6, loud: 1.5 } as const
+const HIGH_IN_THE_SKY: ReadonlySet<AnimalKind> = new Set(['cranes', 'geese', 'buzzard'])
+const BIRDS: ReadonlySet<AnimalKind> = new Set(['tits', 'blackbird', 'jay', 'woodpecker', 'bullfinches', 'kingfisher', 'mallards'])
+const FLIGHT_SPEED = 9
+const CURLED_UP = 7
+/** Left behind this far away, metres. */
+const LOST = 95
+/** Somebody small may disappear in the undergrowth here, metres. */
+const TOO_FAR_TO_TELL = 32
+/** Seconds between two attempts to find a place for somebody, and the part of the usual time until the first visits. */
+const RETRY = 0.5
+const FIRST = [0.15, 0.9] as const
+/** Around the usual time between two visits. */
+const SPREAD = [0.67, 1.33] as const
+/** With so many around, others wait. */
+const CROWD = 14
+/** Slowest and fastest groups, in parts of the usual speed. */
+const PACE = [0.86, 1.16] as const
+
+/**
+ * Animals that live their own life around the player: they come from out of sight, follow a way that is planned
+ * when they come, and leave again. Nothing in the game depends on them.
+ */
+export class Wildlife {
+  private visitors: readonly Visitor[] = []
+  private due: ReadonlyMap<AnimalKind, number> = new Map()
+  private usual: ReadonlyMap<AnimalKind, number> = new Map()
+  private climate: Pick<Settings, 'season' | 'weather'> | null = null
+  private untilRetry = 0
+  private lastId = 0
+  private before: { readonly x: number; readonly z: number } | null = null
+  private pace: readonly [x: number, z: number] = [0, 0]
+
+  constructor(private readonly habitat: Habitat, private readonly random: Random) {}
+
+  get animals(): readonly Animal[] { return this.visitors.filter(({ wait }) => wait <= 0).map(({ animal }) => animal) }
+  get kinds(): readonly AnimalKind[] { return [...new Set(this.visitors.map(({ kind }) => kind))] }
+
+  configure({ season, weather }: Pick<Settings, 'season' | 'weather'>): void {
+    if (this.climate?.season === season && this.climate.weather === weather) return
+    this.climate = { season, weather }
+    this.usual = visitsIn(this.climate)
+    this.due = new Map([...this.usual].map(([kind, seconds]) => [kind, Math.min(this.due.get(kind) ?? Infinity, seconds * between(this.random, ...FIRST))]))
+  }
+
+  /** `at` is where the player stands and looks. Returns the calls to be heard. */
+  step(dt: number, at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, isFrozen = false): readonly Call[] {
+    const scene: Scene = { habitat: this.habitat, random: this.random, isFrozen, watcher: this.watch(at, dt) }
+    const calls: Call[] = []
+    this.visitors = this.visitors.flatMap((visitor) => {
+      const next = this.live(visitor, scene, dt)
+      const leg = next?.animal.legs[0]
+      if (next && leg?.voice && next.wait <= 0 && (leg !== visitor.animal.legs[0] || visitor.isNew)) calls.push({ voice: leg.voice, position: next.animal.position })
+      return next ? [{ ...next, isNew: next.wait > 0 }] : []
+    })
+    this.invite(scene, dt)
+    return calls
+  }
+
+  /** Somebody comes right now if there is a place for them. */
+  summon(kind: AnimalKind, season: Season, scene: Scene): boolean {
+    const members = PLANS[kind](scene, season)
+    if (!members) return false
+    // Those who come together keep together.
+    const pace = between(this.random, ...PACE)
+    this.visitors = [...this.visitors, ...members.filter(({ legs }) => legs.some(({ type }) => type === 'move')).map((member) => this.enter(kind, member, pace))]
+    return true
+  }
+
+  /** The scene for `summon`, as it was at the last step. */
+  sceneAt(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>): Scene {
+    return { habitat: this.habitat, random: this.random, isFrozen: false, watcher: { ...at, speedX: 0, speedZ: 0 } }
+  }
+
+  private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number): Visitor {
+    const self = individual(this.random, look)
+    return { kind, wait, isLeaving: false, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
+  }
+
+  private watch(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, dt: number): Watcher {
+    const { before, pace } = this
+    this.before = at
+    const [x, z] = before ? [(at.x - before.x) / dt, (at.z - before.z) / dt] : [0, 0]
+    // A jump to another place is no movement.
+    const share = Math.hypot(x, z) > 12 ? 1 : Math.min(1, dt * 1.5)
+    this.pace = share === 1 ? [0, 0] : [pace[0] + (x - pace[0]) * share, pace[1] + (z - pace[1]) * share]
+    return { x: at.x, z: at.z, yaw: at.yaw, range: at.range, speedX: this.pace[0], speedZ: this.pace[1] }
+  }
+
+  private invite(scene: Scene, dt: number): void {
+    this.untilRetry -= dt
+    if (this.untilRetry > 0) return
+    this.untilRetry += RETRY
+    this.due = new Map([...this.due].map(([kind, seconds]) => [kind, seconds - RETRY]))
+    if (this.visitors.length > CROWD) return
+    const here = new Set(this.visitors.map(({ kind }) => kind))
+    // At most one plan at a time: looking for a way takes a moment. Who waits longest comes first.
+    const next = [...this.due].filter(([kind, seconds]) => seconds <= 0 && !here.has(kind)).toSorted(([, a], [, b]) => a - b)[0]
+    if (!next || !this.climate) return
+    const [kind] = next
+    if (this.summon(kind, this.climate.season, scene)) this.due = new Map([...this.due, [kind, this.usual.get(kind)! * between(this.random, ...SPREAD)]])
+    // Nobody must keep the others waiting because the place does not suit it.
+    else this.due = new Map([...this.due, [kind, between(this.random, 0, 2)]])
+  }
+
+  private live(visitor: Visitor, scene: Scene, dt: number): Visitor | null {
+    if (visitor.wait > 0) return { ...visitor, wait: visitor.wait - dt }
+    const animal = advance(visitor.animal, dt)
+    const { kind } = visitor
+    const { watcher } = scene
+    if (HIGH_IN_THE_SKY.has(kind)) return animal.legs.length > 0 ? { ...visitor, animal } : null
+    const distance = distanceTo(watcher, animal.position)
+    if (distance > LOST) return null
+    if (animal.legs.length === 0) return this.isGone(animal, scene, distance) ? null : this.leave({ ...visitor, animal }, scene)
+    if (!visitor.isLeaving && this.isOver(kind, scene)) return this.leave({ ...visitor, animal }, scene)
+    if (visitor.isLeaving || distance > this.alarmAt(kind, watcher) * animal.self.shyness) return { ...visitor, animal }
+    return this.startle({ ...visitor, animal }, scene)
+  }
+
+  /** The season or the ice drives it away. */
+  private isOver(kind: AnimalKind, { isFrozen }: Scene): boolean {
+    return (this.climate !== null && !this.usual.has(kind)) || (isFrozen && kind === 'mallards')
+  }
+
+  private alarmAt(kind: AnimalKind, { speedX, speedZ }: Watcher): number {
+    const speed = Math.hypot(speedX, speedZ)
+    return (ALARM[kind] ?? 0) * (speed < NOISE.slow ? NOISE.quiet : speed > NOISE.fast ? NOISE.loud : 1)
+  }
+
+  private isGone({ position, up }: Animal, { watcher }: Scene, distance: number): boolean {
+    return !canSee(watcher, position) || distance > TOO_FAR_TO_TELL || isBehindTrunk(watcher, position, up)
+  }
+
+  /** The player came too close. */
+  private startle(visitor: Visitor, scene: Scene): Visitor {
+    const { kind, animal } = visitor
+    if (kind === 'hedgehog') return this.follow(visitor, [stay('sit', CURLED_UP), ...restOfWay(animal)])
+    if (BIRDS.has(kind)) return animal.action === 'fly' ? visitor : this.follow(visitor, [flyAway(scene, animal.position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
+    if (kind === 'squirrel') return this.startleSquirrel(visitor, scene)
+    const { flight } = WALKERS[kind as Runner]
+    const leg = runAway(scene, WALKERS[kind as Runner], animal.position, flight)
+    return leg ? this.follow(visitor, [leg]) : visitor
+  }
+
+  private startleSquirrel(visitor: Visitor, scene: Scene): Visitor {
+    const { animal } = visitor
+    const isOnTrunk = Math.abs(animal.up.y) < 0.5
+    if (isOnTrunk) {
+      const back = animal.forward.y < 0 ? turnBack(animal, 'climb', 2.6) : null
+      return back ? this.follow(visitor, [back]) : visitor
+    }
+    const escape = escapeUpTree(scene, animal.position)
+    if (escape) return { ...this.follow(visitor, escape.legs), trunks: escape.trunks }
+    const leg = runAway(scene, WALKERS.squirrel, animal.position, WALKERS.squirrel.flight)
+    return leg ? this.follow(visitor, [leg]) : visitor
+  }
+
+  private follow(visitor: Visitor, legs: readonly Leg[]): Visitor { return { ...visitor, isLeaving: true, animal: { ...visitor.animal, legs, progress: 0 } } }
+
+  /** At the end of its way, but still in view: it goes on until it is not. */
+  private leave(visitor: Visitor, scene: Scene): Visitor | null {
+    const { kind, animal, trunks = [] } = visitor
+    const { position, up } = animal
+    const [trunk] = trunks.toSorted((a, b) => distanceTo(position, a) - distanceTo(position, b))
+    if (trunk && Math.abs(up.y) < 0.5) return this.follow(visitor, [climbAway(scene, trunk, position.y - trunk.y, Math.atan2(up.z, up.x))])
+    if (BIRDS.has(kind)) return this.follow(visitor, [flyAway(scene, position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
+    const walker = WALKERS[kind as Runner]
+    const leg = runAway(scene, walker, position, walker.quick)
+    // Nowhere to go: rest a little and try again.
+    return this.follow(visitor, [leg ?? stay('stand', 3)])
+  }
+}

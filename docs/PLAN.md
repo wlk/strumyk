@@ -38,6 +38,15 @@ overgrown with ivy.
 - Ivy, ferns and grass of the ruins belong to `world/ruins` too (`ivy.ts`, `growth.ts`): they know the walls, their broken
   edges and their doors, and stay out of the way of people and of the view from the top.
 - The jackdaws on the tower are a function of the time since they were startled (`sim/jackdaws.ts`). The picture only reads it.
+- Animals are background: they move, flee and are heard, but nothing in the forest changes because of them, and they have
+  random numbers of their own. Who comes when is one table in `config/fauna.ts`. `sim/fauna` plans a whole visit at once
+  (`plans.ts`, `walking.ts`, `flying.ts`, `climbing.ts`) as a list of legs, and `route.ts` moves the animal along them. A
+  plan that finds no way out of sight of the player is given up, so nobody appears out of nothing.
+- `sim/fauna/individual.ts` gives every animal its own build, coat, posture and pace. The picture only applies them.
+- Bodies are described by rings and joints (`render/animals/shells.ts`) and built once while the game loads. Fur is the
+  same body drawn in several layers; how many is part of the picture quality.
+- Songs are lists of notes (`audio/birdsong.ts`), written so that they can be tested without a browser. `audio/concert.ts`
+  decides who sings when.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
@@ -77,14 +86,18 @@ overgrown with ivy.
 | Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
 | Few but dense pixels on phones: *low* was a blur of 590 × 270 | Least number of pixels per quality, fewer again if that makes a slow phone faster |
 | Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
+| Animals walk through trunks, rocks or the tower | Ways are searched step by step in `Habitat`, tests follow whole visits |
+| A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
+| Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
+| Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  backpack, digging, landmarks, map.
+  backpack, digging, landmarks, map, animals and their ways, insects, bodies, songs.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, pushing with the legs, blows, discoveries, walking up the tower and over the fallen tree.
-- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, ruins, map, settings, all looks.
+- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, ruins, map, animals, settings, all looks.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.
