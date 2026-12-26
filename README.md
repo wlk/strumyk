@@ -4,6 +4,9 @@
 
 **Play it in the browser: <https://wlk.github.io/strumyk/>**
 
+**Phones and tablets are supported:** open the same address in Safari, Chrome or Firefox and play with
+[touch controls](#on-a-phone-or-tablet). There is nothing to install.
+
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
@@ -19,8 +22,8 @@ dig, and build dams that really hold back the water.
 | ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![A row of rocks and soil across the stream, a rock in the hand and the empty backpack below](docs/screenshots/dam.webp) |
 | The floodplain in the mist | A dam of rocks and soil |
 
-The hosted version runs in the newest Chrome, Firefox or Safari, on a computer with a real graphics card and on
-[phones and tablets](#on-a-phone-or-tablet). It downloads about 5 MB.
+The hosted version needs the newest Chrome, Firefox or Safari, and on a computer a real graphics card. It downloads
+about 5 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 
@@ -127,6 +130,11 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 **See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
 close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw
 a shadow; under clouds and in fog the ground is only a little darker around your feet.
+
+**Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
+where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such
+as falls, fallen trunks, old oaks or the pond get a sign once you have been there; so does the shovel, wherever you leave it.
+Signs at the edge point to found places up to 90 metres away.
 
 **Explore the tower.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
 stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
@@ -327,7 +335,7 @@ src/
   game/         ties everything together: simulation, tools, main loop
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack, controls for touch screens
+  ui/           settings, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 tools/          texture builder (Python), publishing script

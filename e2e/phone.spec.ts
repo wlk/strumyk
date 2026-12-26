@@ -6,7 +6,10 @@ import { besideIce, iceAt } from './ice'
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
 /** Upright and lying, from the smallest phones to a tablet. */
 const SCREENS = [[360, 640], [393, 659], [568, 320], [734, 343], [932, 430], [820, 1180]] as const
-const CONTROLS = ['stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch', 'hotbar'] as const
+const CONTROLS = [
+  'stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch',
+  'hotbar', 'map', 'map-caption',
+] as const
 
 const at = (page: Page, across: number, down: number): readonly [number, number] => {
   const { width, height } = page.viewportSize()!
@@ -178,6 +181,9 @@ test('everything fits on every screen, lying and upright', async ({ game }) => {
   const { page } = game
   await game.open(LOOK)
   await takeShovel(game)
+  // Close to a known place its name stays below the map.
+  await page.evaluate(() => { const g = window.__strumyk!; g.teleport(69, 1); g.advance(0.5) })
+  await expect(page.getByTestId('map-caption')).toContainText('Old oaks')
   for (const [width, height] of SCREENS) {
     await page.setViewportSize({ width, height })
     // The most crowded case: all buttons, all slots in use.
@@ -337,4 +343,19 @@ test('says so when the graphics card does not come back', async ({ game }) => {
   await page.evaluate(() => document.querySelector<HTMLCanvasElement>('#view')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext())
   await expect(page.getByText('Please reload the page')).toBeVisible({ timeout: 12_000 })
   expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
+})
+
+test('says while loading and in the settings that phones are supported', async ({ game }) => {
+  const { page } = game
+  let load = (): void => undefined
+  const wait = new Promise<void>((resolve) => { load = resolve })
+  await page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
+  await page.goto(`/?test=1${LOOK}`)
+  await expect(page.getByTestId('loading-devices')).toContainText('phones and tablets')
+  await expect(page.getByTestId('loading-devices')).toBeInViewport({ ratio: 1 })
+  load()
+  await game.started()
+  await page.getByTestId('touch-menu').tap()
+  await expect(page.getByTestId('menu-devices')).toContainText('phones and tablets')
+  await expect(page.getByTestId('menu-devices')).toBeInViewport({ ratio: 1 })
 })

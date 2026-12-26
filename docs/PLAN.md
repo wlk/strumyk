@@ -54,6 +54,9 @@ overgrown with ivy.
 - The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
+- The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
+  stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
+  something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
 
 ## Risks that shaped the design
 
@@ -98,10 +101,10 @@ overgrown with ivy.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, backpack, digging, posture of the body (feet, limbs, grips, eyes), shape of the body.
+  broken ice, boot marks, backpack, digging, landmarks, map, posture of the body (feet, limbs, grips, eyes), shape of the body.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, walking up the tower and over the fallen tree.
+  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, ruins, settings, all looks, body in the picture, shadows of the body.
+  tracks in snow, ruins, map, settings, all looks, body in the picture, shadows of the body.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

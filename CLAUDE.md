@@ -109,7 +109,7 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - **The graphics card can be taken away** at any time (`webglcontextlost`). `Game.regainSight` builds a new `GameView`. So
   nothing that must survive may exist only on the graphics card.
 - **Layout.** Use `--left`, `--right`, `--top` and `--bottom` for distances to the edges, they include the notch. The upper
-  right corner is free for the map. `everything fits on every screen` in `e2e/phone.spec.ts` checks sizes and overlaps from
+  right corner belongs to the map. `everything fits on every screen` in `e2e/phone.spec.ts` checks sizes and overlaps from
   568 × 320 on: add new controls to its list.
 - **Buttons that react to a tap** use `onTap` from `ui/dom.ts`: browsers send no `click` for a second finger, and the first
   one is often walking.

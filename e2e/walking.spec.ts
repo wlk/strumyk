@@ -1,15 +1,18 @@
 import { expect, test } from './game'
 
-test('a computer never shows the controls for fingers, not even while loading', async ({ game }) => {
+test('a computer says that phones work too, but never shows the controls for fingers', async ({ game }) => {
   let load = (): void => undefined
   const wait = new Promise<void>((resolve) => { load = resolve })
   await game.page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
   await game.page.goto('/?test=1&quality=low')
   await expect(game.page.getByTestId('status')).toBeVisible()
   await expect(game.page.getByTestId('touch')).toBeHidden()
+  await expect(game.page.getByTestId('loading-devices')).toContainText('phones and tablets')
   load()
   await game.started()
   await expect(game.page.getByTestId('touch')).toBeHidden()
+  await game.menu()
+  await expect(game.page.getByTestId('menu-devices')).toContainText('phones and tablets')
 })
 
 test.describe('walking', () => {
