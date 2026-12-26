@@ -17,7 +17,11 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
   shifts the terrain) all follow `Ground.onChange`.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
-
+- `iceCover` says where water freezes, `IceSheet` how broken the ice is there. Everything that breaks ice goes through
+  `Footwork.breakIce`. The shader draws the pieces from the same damage and the same limits (`LOOSE`).
+- `BootMarks` records how deep a boot went into snow, earth and leaves. The ground shader shows each of them only where
+  that material really is, so a mark on the edge of a snow patch is right on both sides. `Footwork` runs a `Gait` like
+  the one that moves the visible boots, so every mark lies under a boot.
 - The player's body has no animation files. `Gait` places the feet, `grips.ts` the hands, and `Figure` bends the limbs
   between them; `PlayerBody` only draws the result. Hands follow the thing they hold as it is drawn, never the other way round.
 - `eyesAt` is the only place that knows where the eyes are. Camera and aim both use it.
@@ -43,6 +47,7 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 | The only shovel floats away | It returns to its place |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
+| Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
@@ -57,9 +62,9 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 
 ## Tests
 
-- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging,
-  posture of the body (feet, limbs, grips, eyes), shape of the body.
+- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, broken ice, boot marks,
+  backpack, digging, posture of the body (feet, limbs, grips, eyes), shape of the body.
 - Integration (headless Rapier): trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows.
-- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, settings, all looks,
-  body in the picture, shadows of the body.
+  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground.
+- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
+  tracks in snow, settings, all looks, body in the picture, shadows of the body.

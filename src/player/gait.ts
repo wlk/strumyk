@@ -55,7 +55,8 @@ const STUCK = 0.12
 const LOST = 1.4
 
 const TURN = 2 * Math.PI
-const turnBetween = (from: number, to: number): number => ((((to - from + Math.PI) % TURN) + TURN) % TURN) - Math.PI
+/** The short way round from one direction to another. */
+export const turnBetween = (from: number, to: number): number => ((((to - from + Math.PI) % TURN) + TURN) % TURN) - Math.PI
 
 /** Puts one foot in front of the other: a foot on the ground stays where it is until it takes its next step. */
 export class Gait {
@@ -73,6 +74,9 @@ export class Gait {
     if (!this.poses) throw new Error('Gait.update has to be called first')
     return this.poses[side]
   }
+
+  /** The foot carries weight, or hangs down in the air: it is not taking a step. */
+  stands(side: Side): boolean { return this.poses?.[side].move.type === 'stand' }
 
   /** How far the right foot is ahead of the left one, metres. */
   get spread(): number { return dot(sub(this.foot('right').at, this.foot('left').at), aheadOf(this.hips)) }

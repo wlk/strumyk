@@ -2,11 +2,11 @@ import {
   add, clamp, clamp01, cross, ease, length, lerp, lerp3, normalize, quatBetween, quatFromAxes, quatFromAxis, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate,
   scale, smoothstep, sub, vec3, type Quat, type Vec3,
 } from '../core/math'
-import { Gait, type Walk } from './gait'
+import { Gait, turnBetween, type FootPose, type Walk } from './gait'
 import { handTurn, withinReach, type Grips, type HandPose } from './grips'
 import { aheadOf, eyesAt, nod, rightOf } from './head'
 import {
-  bend, BODY, boneAlong, fingerBone, FOREARM, HAND, PHALANGES, SHIN, signOf, SIDES, square, THIGH, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Side,
+  bend, BODY, boneAlong, fingerBone, FOREARM, HAND, PHALANGES, SHIN, signOf, SIDES, SOLE, square, THIGH, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Side,
 } from './skeleton'
 
 export interface Posture extends Walk {
@@ -18,7 +18,10 @@ export interface Posture extends Walk {
   readonly thrown: boolean
   /** Free way ahead of the chest, metres. */
   readonly free: number
+  readonly kick: Swing | null
 }
+/** A kick of the right leg: how far it is stretched, 0..1, and the place that the middle of the boot goes to. */
+export interface Swing { readonly stretch: number; readonly at: Vec3 }
 
 const UP = vec3(0, 1, 0)
 /** Height of the eyes of somebody who stands upright, and of somebody who crouches. */
@@ -30,6 +33,9 @@ const SPINE = BODY.neck - BODY.hip.y
 const LEAN = { crouched: 0.62, perSpeed: 0.035 } as const
 /** The whole foot from the ankle to the ball, metres. */
 const BALL = 0.13
+/** In a kick the boot is lifted on its way, with the toes up, and the hip follows. */
+const KICK = { side: 'right', lift: 0.16, toes: -0.4, hip: 0.12 } as const
+const LEG = (THIGH + SHIN) * 0.998
 /** A shoulder gives way this far before the hand has to let go, metres. */
 const SHOULDER_GIVES = 0.17
 const ARM = (UPPER_ARM + FOREARM) * 0.985
@@ -85,7 +91,7 @@ export class Figure {
     const chest = this.upright(add(hip, scale(spine, BODY.waist - BODY.hip.y)), spine, rightOf(posture.yaw))
     return new Map<Bone, BonePose>([
       ['pelvis', pelvis], ['chest', chest],
-      ...SIDES.flatMap((side) => [...this.leg(side, pelvis), ...this.arm(side, chest, posture, crouched, dt)]),
+      ...SIDES.flatMap((side) => [...this.leg(side, pelvis, side === KICK.side ? posture.kick : null, posture.yaw), ...this.arm(side, chest, posture, crouched, dt)]),
     ])
   }
 
@@ -94,14 +100,16 @@ export class Figure {
     return { position, rotation: quatFromAxes(x, spine, cross(x, spine)) }
   }
 
-  private leg(side: Side, pelvis: BonePose): readonly (readonly [Bone, BonePose])[] {
-    const { at, yaw, tilt } = this.gait.foot(side)
+  private leg(side: Side, pelvis: BonePose, kick: Swing | null, view: number): readonly (readonly [Bone, BonePose])[] {
+    const { at, yaw, tilt } = kick ? swung(this.gait.foot(side), kick, view) : this.gait.foot(side)
     const toes = aheadOf(yaw)
-    const hip = add(pelvis.position, rotate(pelvis.rotation, vec3(signOf(side) * BODY.hip.x, 0, 0)))
+    const joined = add(pelvis.position, rotate(pelvis.rotation, vec3(signOf(side) * BODY.hip.x, 0, 0)))
+    const way = sub(add(at, scale(UP, BODY.ankle)), joined)
+    const hip = kick ? add(joined, scale(normalize(way), clamp(length(way) - LEG, 0, KICK.hip))) : joined
     const outward = scale(rightOf(this.gait.yaw), signOf(side) * 0.22)
     const { joint, end } = bend(hip, add(at, scale(UP, BODY.ankle)), THIGH, SHIN, add(aheadOf(this.gait.yaw), outward))
     // A leg that is too short for the step lifts its heel.
-    const heel = Math.asin(clamp((end.y - at.y - BODY.ankle) / BALL, 0, 0.85))
+    const heel = kick ? 0 : Math.asin(clamp((end.y - at.y - BODY.ankle) / BALL, 0, 0.85))
     return [
       [`${side}:thigh`, boneAlong(hip, sub(joint, hip), toes)],
       [`${side}:shin`, boneAlong(joint, sub(end, joint), toes)],
@@ -173,6 +181,15 @@ export class Figure {
       ...facing(side, add(add(scale(UP, -1), scale(ahead, 0.42 - own.turn)), scale(right, -sign * 0.12)), add(scale(right, -sign), scale(ahead, -0.45 - own.turn))),
     }
     return mixHands(raised, hanging, smoothstep(HANGING.from, HANGING.to, -pitch))
+  }
+}
+
+/** From where the foot stands to where it kicks. */
+const swung = (foot: FootPose, { stretch, at }: Swing, yaw: number): FootPose => {
+  const ankle = sub(at, scale(aheadOf(yaw), SOLE))
+  return {
+    at: add(lerp3(foot.at, ankle, stretch), scale(UP, KICK.lift * Math.sin(stretch * Math.PI))),
+    yaw: foot.yaw + turnBetween(foot.yaw, yaw) * stretch, tilt: lerp(foot.tilt, KICK.toes, stretch),
   }
 }
 

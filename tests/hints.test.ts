@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hints, type Situation } from '../src/ui/hints'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, ...patch })
 const PUT_DOWN = /\[(G|Q)\] put down/
 
 describe('hints', () => {
@@ -33,6 +33,14 @@ describe('hints', () => {
     expect(hints(situation({ held: 'shovel' })).hand).toBe('[Q] put down   [R] backpack')
     expect(hints(situation({ held: 'shovel', canDig: true })).hand).toBe('[F] dig   [Q] put down   [R] backpack')
     expect(hints(situation({ held: 'shovel', canDig: true, hasSoil: true })).hand).toBe('[F] dig   [G] heap up soil   [Q] put down   [R] backpack')
+  })
+
+  it('ice within reach of a boot can be broken, if nothing more important is ahead', () => {
+    expect(hints(situation({ icy: true })).around).toBe('[F] Break the ice')
+    // With something in the hand F belongs to that thing.
+    for (const held of ['rock', 'stick', 'shovel'] as const) expect(hints(situation({ icy: true, held })).around).toBe('[X] Break the ice')
+    expect(hints(situation({ icy: true, target: 'stick' })).around).toBe('[E] Pick up the stick')
+    expect(hints(situation({ icy: true, climbable: true })).around).toBe('[Space] Climb onto the trunk')
   })
 
   it('a dragged branch can only be let go', () => {

@@ -60,6 +60,10 @@ export const createTestApi = (game: Game) => {
     dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),
     /** Raise or lower the ground without walking there. */
     heap: (x: number, distance: number, volume: number) => sim().ground.heap(x, zAt(x, distance), volume),
+    /** Ice at world x, z: 0 open water, 1 closed. */
+    iceAt: (x: number, z: number) => sim().ice.coverAt(x, z),
+    kickTarget: () => sim().footwork.kickTarget(),
+    marks: () => sim().marks.slots.filter((mark) => mark !== null),
     load: (id: number) => sim().forest.load(id),
     water: (x: number, distance: number) => {
       const field = sim().water.sim

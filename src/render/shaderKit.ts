@@ -27,6 +27,11 @@ export const shared = {
   uDugRect: { value: new THREE.Vector4() },
   /** Part of the water grid around the player: min x, min z, size x, size z. */
   uWaterRect: { value: new THREE.Vector4() },
+  /** How badly the ice is broken, for the same part of the grid. */
+  uIceMap: { value: null as THREE.DataTexture | null },
+  /** Boot marks: which ones touch a small piece of ground, and the list of them. */
+  uMarkCells: { value: null as THREE.DataTexture | null },
+  uMarks: { value: null as THREE.DataTexture | null },
   ...shadeUniforms,
 }
 
