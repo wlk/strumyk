@@ -2,8 +2,22 @@
 
 A first-person walk through a small forest stream, rebuilt from photos of two spots:
 location 1 is a ravine with eroded banks and a pale sand bed, location 2 is a flat
-floodplain with a meandering muddy stream. Two invented sections continue the walk in the same style:
-a rocky gorge with small falls upstream, and a shallow pond with rushes downstream.
+floodplain with a meandering muddy stream. Invented places continue the walk in the same style in both
+directions, from the source between rocks to a lake, 1.1 km in all.
+
+## The long stream
+
+- `world/places.ts` is the list of places. Each is a set of numbers (slope, width, banks, trees, meadow, wet ground)
+  that blend into the next one; terrain, plants, trees and water all read from it. Single things (mill, beaver dam,
+  footbridge, jetty) are in `world/structures.ts`.
+- Nothing exists for the whole length at once except the list of what lies where. Ground, colliders, pictures of
+  terrain and plants are made in pieces around the player: `core/rolling.ts` follows the player and spends a limited
+  time per picture. A jump to another place makes everything at once.
+- The water solver has one grid for the whole stream, but only a window around the player moves. Water outside stands
+  still and keeps its state, and loose things there sleep. Water at the upper end of the window is fed with
+  the flow the stream has there.
+- Positions are computed relative to the camera on the graphics card. With absolute ones, 32-bit numbers
+  are too coarse 600 m away from the origin and fine patterns flicker.
 
 ## Rules
 
@@ -34,6 +48,8 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 | Item released inside a trunk | Release point is ray-tested first |
 | Dams leak because the table of blocked cells is full | Capacity test on the full world |
 | The only shovel floats away | It returns to its place |
+| Pieces of the world appear late or make the picture stutter | Pieces are made beyond the visible range, 2.5 ms per picture at most; a test runs along the stream and checks the ground ahead |
+| Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
@@ -47,6 +63,6 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging, landmarks, map.
-- Integration (headless Rapier): trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
+- Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, pushing with the legs, blows, discoveries.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, map, settings, all looks.

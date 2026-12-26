@@ -18,7 +18,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
-.hud p { margin: 0; white-space: nowrap; }
+/* The texts use three spaces between keys and line breaks: keep both. */
+.hud p { margin: 0; white-space: pre; }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgb(255 255 255 / 0.8); box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
 /* Help and bar at the bottom. The bar grows with the window, so it stays readable on large screens. */
 .below { --slot: clamp(44px, min(6.6vmin, 8.2vw), 92px); position: absolute; left: 0; right: 0; bottom: calc(var(--slot) * 0.45); display: grid; justify-items: center; gap: 8px; font-size: calc(var(--slot) * 0.28); }
@@ -27,7 +28,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 0.15em; border-radius: 4px; background: rgb(0 0 0 / 0.5); border: 1px solid var(--line); font: inherit; font-size: 0.88em; text-align: center; }
 .limit { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 17px; opacity: 0; transition: opacity 0.5s; }
 .limit.on { opacity: 1; }
-.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw, max(260px, 100vw - 2 * (var(--map) + 32px))); text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw, max(260px, 100vw - 2 * (var(--map) + 32px))); white-space: pre-wrap; text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .notice.on { opacity: 1; }
 .minimap { position: absolute; right: 16px; top: 16px; width: var(--map); }
 .minimap canvas { display: block; width: 100%; height: var(--map); }

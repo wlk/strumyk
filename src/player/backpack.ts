@@ -1,7 +1,7 @@
 import type { ItemKind } from '../world/layout'
 
 export interface Stowable { readonly id: number; readonly kind: ItemKind; readonly mass: number }
-export type SlotKind = Exclude<ItemKind, 'branch'>
+export type SlotKind = Exclude<ItemKind, 'branch' | 'log'>
 export interface Slot { readonly kind: SlotKind; readonly items: readonly Stowable[] }
 
 export interface Backpack {
@@ -38,7 +38,7 @@ const withSlot = (pack: Backpack, index: number, slot: Slot | null): Backpack =>
 /** Put a thing in: back into the preferred slot, onto a stack of its kind, or into the first free slot. */
 export const stow = (pack: Backpack, item: Stowable, preferred: number | null = null): StowResult => {
   const { kind } = item
-  if (kind === 'branch') return { stowed: false, pack, reason: 'tooLong' }
+  if (kind === 'branch' || kind === 'log') return { stowed: false, pack, reason: 'tooLong' }
   if (weightOf(pack) + item.mass > BACKPACK.maxWeight) return { stowed: false, pack, reason: 'tooHeavy' }
   const hasRoom = (slot: Slot | null | undefined): boolean => slot?.kind === kind && slot.items.length < BACKPACK.stack[kind]
   const wanted = preferred === null ? undefined : pack.slots[preferred]

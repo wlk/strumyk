@@ -52,7 +52,7 @@ export class BackpackPanel {
       return [el('li', {}, icon(slot.kind), el('span', {}, name, el('small', {}, `${mass.toFixed(1)} kg, key ${index + 1}`)),
         button('Take', `take-${index + 1}`, () => onTake(index)), button('Put down', `drop-${index + 1}`, () => onDrop(index)))]
     })
-    const inHand = held && held !== 'branch'
+    const inHand = held && held !== 'branch' && held !== 'log'
       ? [el('li', {}, icon(held), el('span', {}, NAMES[held], el('small', {}, 'in your hand')), button('Put in backpack', 'stow', onStow))]
       : []
     const empty = rows.length + inHand.length === 0 ? [el('li', { class: 'empty' }, 'Nothing yet. Pick things up with E and put them away with R.')] : []

@@ -33,10 +33,10 @@ describe('discoveries on a walk', () => {
   })
 
   it('reports a place once and remembers it', () => {
-    sim.player.teleport(oaks.x + 2, oaks.z + 2)
+    sim.teleport(oaks.x + 2, oaks.z + 2)
     expect(discoveries(0.6)).toEqual(['oaks'])
     expect(discoveries(0.6)).toEqual([])
-    sim.player.teleport(90, 0)
+    sim.teleport(90, 0)
     discoveries(0.6)
     expect(known()).toEqual(['oaks'])
   })
@@ -44,7 +44,7 @@ describe('discoveries on a walk', () => {
   it('shows the shovel where it lies now, but not while it is carried', () => {
     const shovel = sim.physics.items.get(sim.shovelId)!
     const { x, z } = shovel.body.translation()
-    sim.player.teleport(x + 1.5, z)
+    sim.teleport(x + 1.5, z)
     expect(discoveries(0.6)).toContain('shovel')
     const mark = () => sim.discovered.find(({ id }) => id === 'shovel')
     expect(mark()).toMatchObject({ x, z })
@@ -60,14 +60,14 @@ describe('discoveries on a walk', () => {
   })
 
   it('does not give away where a lost shovel turns up again', () => {
-    sim.player.teleport(90, 0)
+    sim.teleport(90, 0)
     const shovel = sim.physics.items.get(sim.shovelId)!
     shovel.body.setTranslation({ x: WORLD.maxX - 1, y: 5, z: 0 }, true)
     discoveries(1.2)
     const { x, z } = shovel.body.translation()
     expect(x, 'back at a hiding place').toBeLessThan(0)
     expect(known()).not.toContain('shovel')
-    sim.player.teleport(x + 1.5, z)
+    sim.teleport(x + 1.5, z)
     expect(discoveries(0.6)).toContain('shovel')
   })
 })

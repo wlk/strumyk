@@ -34,4 +34,11 @@ describe('DriftingLeaves', () => {
     for (let i = 0; i < 6000; i++) leaves.update(0.02, river(1))
     for (const p of leaves.poses) expect(p.x).toBeLessThan(41)
   })
+
+  it('stays around the player', () => {
+    const wide: WaterField = { surfaceAt: () => 0.2, velocityAt: () => ({ x: 1, z: 0 }) }
+    const leaves = new DriftingLeaves(30, (random) => ({ x: 300 + random() * 10, z: 0 }), createRandom(1))
+    for (let i = 0; i < 1000; i++) leaves.update(0.02, wide, 305, 12)
+    for (const p of leaves.poses) expect(Math.abs(p.x - 305)).toBeLessThan(12.1)
+  })
 })

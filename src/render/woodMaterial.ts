@@ -76,7 +76,7 @@ const SURFACE = /* glsl */ `
 
   // Bark relief from screen-space derivatives of the surface.
   if (vRadius > 0.02 && far < 30.0) {
-    vec3 q0 = dFdx(vWorldPos), q1 = dFdy(vWorldPos);
+    vec3 q0 = dFdx(vFromEye), q1 = dFdy(vFromEye);
     vec2 st0 = dFdx(vBarkUv), st1 = dFdy(vBarkUv);
     vec3 q1p = cross(q1, gNormal), q0p = cross(gNormal, q0);
     vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;

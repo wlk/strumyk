@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { START } from '../src/game/simulation'
 import { discover, LANDMARKS, type Landmark, type LandmarkKind } from '../src/world/landmarks'
 import { createLayout } from '../src/world/layout'
+import { START } from '../src/world/places'
 import { bedHeight, halfWidth, limitToCorridor, pondWeight, streamDistance, zAt } from '../src/world/stream'
 import { SPECIES } from '../src/world/treeSkeleton'
 

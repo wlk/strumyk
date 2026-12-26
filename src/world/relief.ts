@@ -1,5 +1,5 @@
-import { clamp, clamp01, lerp } from '../core/math'
-import { bedHeight, halfWidth, streamDistance } from './stream'
+import { clamp, clamp01, lerp, smoothstep } from '../core/math'
+import { bedHeight, halfWidth, islandHeight, SOURCE_X, streamDistance } from './stream'
 import { terrainHeight } from './terrain'
 
 /** Part of the ground as seen from above: columns run along +x, rows along +z. */
@@ -33,6 +33,13 @@ const contour = (height: number, rise: number): number => {
   return 1 - clamp01(off / Math.max(rise * CONTOUR.width, 1e-6))
 }
 
+/** How much of a pixel is water: a shore without steps, and islands stay dry. */
+const waterAt = (x: number, z: number, width: number, cell: number): number => {
+  const distance = streamDistance(x, z)
+  const between = x < SOURCE_X ? 0 : clamp01((width - Math.abs(distance)) / cell + 0.5)
+  return between > 0 ? between * (1 - smoothstep(0.12, 0.3, islandHeight(x, distance))) : 0
+}
+
 /** The bare land: slopes, lines of equal height and the stream. RGBA, row by row. */
 export const paintRelief = ({ minX, minZ, columns, rows, cell }: ReliefArea, heightAt = terrainHeight): Uint8ClampedArray<ArrayBuffer> => {
   // One more sample on every side for the slopes.
@@ -48,8 +55,7 @@ export const paintRelief = ({ minX, minZ, columns, rows, cell }: ReliefArea, hei
       const height = heights[i]!
       const east = (heights[i + 1]! - heights[i - 1]!) / (2 * cell)
       const south = (heights[i + stride]! - heights[i - stride]!) / (2 * cell)
-      // How much of the pixel is water: a shore without steps.
-      const wet = clamp01((width - Math.abs(streamDistance(x, minZ + (row + 0.5) * cell))) / cell + 0.5)
+      const wet = waterAt(x, minZ + (row + 0.5) * cell, width, cell)
       const light = clamp(1 + (east + south) * LIGHT.slope, LIGHT.darkest, LIGHT.brightest)
       const land = shade(mix(LOW, HIGH, clamp01((height - bed) / TOP)), light)
       const colour = mix(mix(land, LINE, contour(height, Math.hypot(east, south) * cell) * CONTOUR.strength), WATER, wet)

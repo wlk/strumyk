@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { paintRelief, type ReliefArea } from '../src/world/relief'
-import { centerSlope, centerZ, halfWidth, zAt } from '../src/world/stream'
+import { centerSlope, centerZ, halfWidth, ISLANDS, SOURCE_X, zAt } from '../src/world/stream'
 
 const area = (patch: Partial<ReliefArea> = {}): ReliefArea => ({ minX: 60, minZ: -8, columns: 24, rows: 32, cell: 0.5, ...patch })
 const pixel = (pixels: Uint8ClampedArray, columns: number, column: number, row: number) => {
@@ -27,6 +27,16 @@ describe('relief for the map', () => {
     const [water, land] = [at(centerZ(x)), at(zAt(x, 5))]
     expect(water.b).toBeGreaterThan(water.r)
     expect(land.r).toBeGreaterThan(land.b)
+  })
+
+  it('shows islands as land, and no stream above the source', () => {
+    const at = (x: number, z: number) => pixel(paintRelief({ minX: x - 0.25, minZ: z - 0.25, columns: 1, rows: 1, cell: 0.5 }), 1, 0, 0)
+    for (const { x, distance } of ISLANDS) {
+      const island = at(x, zAt(x, distance))
+      expect(island.r, `island at ${x}`).toBeGreaterThan(island.b)
+    }
+    const hill = at(SOURCE_X - 5, centerZ(SOURCE_X - 5))
+    expect(hill.r).toBeGreaterThan(hill.b)
   })
 
   it('has a soft shore instead of steps', () => {

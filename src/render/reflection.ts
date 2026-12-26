@@ -15,12 +15,15 @@ export class Reflection {
     this.cube.updateCoordinateSystem()
   }
 
-  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, wanted: THREE.Vector3, hidden: readonly THREE.Object3D[], faces = 1): void {
+  /** Go on with the next face, or, for the first picture of a place, make the whole mirror image at once. */
+  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, wanted: THREE.Vector3, hidden: readonly THREE.Object3D[], whole = false): void {
     const visible = hidden.map((object) => object.visible)
     hidden.forEach((object) => { object.visible = false })
     const shadows = renderer.shadowMap.needsUpdate
     renderer.shadowMap.needsUpdate = false
-    for (let i = 0; i < faces; i++) this.renderFace(renderer, scene, wanted)
+    if (whole) this.face = 0
+    do this.renderFace(renderer, scene, wanted)
+    while (whole && this.face !== 0)
     renderer.shadowMap.needsUpdate = shadows
     hidden.forEach((object, i) => { object.visible = visible[i]! })
   }
