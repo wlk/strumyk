@@ -57,6 +57,19 @@ const normalsOf = (shape: Shape, position: readonly number[], cell: number): Flo
   return normal
 }
 
+/** Distances from the surface at which its surroundings are felt, metres, the closest one counts most. */
+const FEELERS = [[0.004, 0.45], [0.01, 0.33], [0.022, 0.22]] as const
+
+/** For every corner how open its surroundings are: 1 on a free surface, close to 0 deep in a gap or a fold. */
+export const openness = ({ position: p, normal: n }: Surface, around: Shape): Float32Array =>
+  Float32Array.from({ length: p.length / 3 }, (_, corner) => {
+    const i = corner * 3
+    return FEELERS.reduce((sum, [reach, weight]) => {
+      const free = around(p[i]! + n[i]! * reach, p[i + 1]! + n[i + 1]! * reach, p[i + 2]! + n[i + 2]! * reach) / reach
+      return sum + weight * Math.min(1, Math.max(0, free))
+    }, 0)
+  })
+
 /** Every grid edge that passes through the surface is surrounded by four cells: they form two triangles. */
 const facesOf = (values: Float32Array, cornerOf: Int32Array, [nx, ny, nz]: readonly [number, number, number]): Uint32Array => {
   const index: number[] = []

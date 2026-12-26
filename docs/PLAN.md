@@ -22,6 +22,9 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
   between them; `PlayerBody` only draws the result. Hands follow the thing they hold as it is drawn, never the other way round.
 - `eyesAt` is the only place that knows where the eyes are. Camera and aim both use it.
 - The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
+  Large folds are part of the shape. Creases, seams and grain are drawn in `bodyMaterial.ts`, and how much light reaches a
+  gap is worked out once from the same shapes.
+- The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
 

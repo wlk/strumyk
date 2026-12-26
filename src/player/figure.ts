@@ -35,9 +35,18 @@ const SHOULDER_GIVES = 0.17
 const ARM = (UPPER_ARM + FOREARM) * 0.985
 
 /** Free hands, seen from the eyes: raised in front while looking ahead, hanging beside the body while looking down. */
-const RAISED = { side: 0.235, up: -0.26, ahead: 0.4, follow: 0.85, highest: 0.45 } as const
-const HANGING = { side: 0.29, up: -0.66, ahead: 0.13, from: 0.5, to: 1.05 } as const
-const RELAXED: HandPose['curl'] = [0.3, 0.42, 0.3]
+const RAISED = { side: 0.225, up: -0.248, ahead: 0.41, follow: 0.85, highest: 0.45 } as const
+const HANGING = { side: 0.275, up: -0.68, ahead: 0.14, from: 0.8, to: 1.3 } as const
+/** Nobody holds both hands alike: the left one is a little lower, closer and further out. */
+const UNEVEN: Readonly<Record<Side, { readonly side: number; readonly up: number; readonly ahead: number; readonly turn: number }>> = {
+  left: { side: 0.012, up: -0.01, ahead: -0.022, turn: 0.16 }, right: { side: 0, up: 0, ahead: 0, turn: 0 },
+}
+const RELAXED: HandPose['curl'] = [0.36, 0.5, 0.32]
+/** A relaxed hand closes more from finger to finger, the little one most. The thumb is not counted. */
+const CASCADE = [0, 0.62, 0.92, 1.14, 1.32] as const
+const LOOSE_THUMB = 0.08
+/** Breathing lifts the shoulders, and the hands are never quite still: metres, and turns per second. */
+const BREATH = { shoulders: 0.0045, hands: 0.003, rate: 0.24, sway: 0.0035, swayRate: 0.13 } as const
 const SWING = 0.17
 /** Closer to a trunk than this the hands are drawn back, metres. */
 const ROOM = 0.62
@@ -59,8 +68,10 @@ export class Figure {
   private readonly gait = new Gait()
   private holds: Readonly<Record<Side, Hold>> = { left: FREE, right: FREE }
   private room = 1
+  private clock = 0
 
   update(posture: Posture, dt: number): FigurePose {
+    this.clock += dt
     this.gait.update(posture, dt)
     this.room = lerp(this.room, clamp((posture.free - 0.14) / (ROOM - 0.14), 0.3, 1), ease(10, dt))
     const crouched = clamp01((EYES.upright - (posture.level.y - posture.feet.y)) / (EYES.upright - EYES.crouched))
@@ -100,11 +111,11 @@ export class Figure {
 
   private arm(side: Side, chest: BonePose, posture: Posture, crouched: number, dt: number): readonly (readonly [Bone, BonePose])[] {
     const sign = signOf(side)
-    const socket = add(chest.position, rotate(chest.rotation, vec3(sign * BODY.shoulder.x, BODY.shoulder.y - BODY.waist, 0)))
+    const socket = add(chest.position, rotate(chest.rotation, vec3(sign * BODY.shoulder.x, BODY.shoulder.y - BODY.waist + BREATH.shoulders * this.wave(BREATH.rate), 0)))
     const hand = withinReach(this.hand(side, posture, crouched, dt), socket, ARM + SHOULDER_GIVES)
     const way = sub(hand.position, socket)
     const shoulder = add(socket, scale(normalize(way), Math.max(0, length(way) - ARM)))
-    const pole = add(scale(UP, -1), add(scale(rightOf(posture.yaw), sign * 0.5), scale(aheadOf(posture.yaw), -0.25)))
+    const pole = add(scale(UP, -1), add(scale(rightOf(posture.yaw), sign * 0.38), scale(aheadOf(posture.yaw), -0.3)))
     const { joint } = bend(shoulder, hand.position, UPPER_ARM, FOREARM, pole)
     const front = aheadOf(posture.yaw)
     return [
@@ -114,6 +125,9 @@ export class Figure {
       ...fingersOf(side, hand),
     ]
   }
+
+  /** -1..1 */
+  private wave(rate: number, phase = 0): number { return Math.sin((this.clock * rate + phase) * 2 * Math.PI) }
 
   /** The free hand, what it holds, or something in between. */
   private hand(side: Side, posture: Posture, crouched: number, dt: number): HandPose {
@@ -144,16 +158,19 @@ export class Figure {
     const speed = Math.hypot(motion.x, motion.z)
     // The arm goes with the opposite leg.
     const swing = -sign * this.gait.spread * SWING * (1 + speed * 0.18)
+    const own = UNEVEN[side]
+    const alive = add(scale(UP, BREATH.hands * this.wave(BREATH.rate, -0.08)), scale(right, BREATH.sway * this.wave(BREATH.swayRate, sign * 0.2)))
     const tilt = Math.min(pitch, RAISED.highest) * RAISED.follow
     const view = add(scale(ahead, Math.cos(tilt)), scale(UP, Math.sin(tilt)))
     const above = cross(right, view)
     const raised: HandPose = {
-      position: add(eyesAt(level, yaw, pitch), add(scale(right, sign * (RAISED.side - Math.max(0, swing) * 0.25)), add(scale(above, RAISED.up + Math.abs(swing) * 0.15), scale(view, (RAISED.ahead + swing) * this.room)))),
-      ...facing(side, add(add(view, scale(above, 0.12)), scale(right, -sign * 0.06)), add(scale(right, -sign * 0.42), scale(above, -0.9))),
+      position: add(eyesAt(level, yaw, pitch), add(alive, add(scale(right, sign * (RAISED.side + own.side - Math.max(0, swing) * 0.25)), add(scale(above, RAISED.up + own.up + Math.abs(swing) * 0.15), scale(view, (RAISED.ahead + own.ahead + swing) * this.room))))),
+      // The palms face each other and a little down, with loose wrists.
+      ...facing(side, add(add(view, scale(above, -0.1 - own.turn)), scale(right, -sign * (0.3 + own.turn))), add(scale(right, -sign * (0.85 - own.turn)), scale(above, -0.62))),
     }
     const hanging: HandPose = {
-      position: add(level, add(scale(right, sign * HANGING.side), add(scale(UP, HANGING.up * (1 - 0.45 * crouched)), scale(ahead, HANGING.ahead + swing * 1.5)))),
-      ...facing(side, add(scale(UP, -1), scale(ahead, 0.45)), add(scale(right, -sign), scale(ahead, -0.35))),
+      position: add(level, add(alive, add(scale(right, sign * (HANGING.side + own.side)), add(scale(UP, (HANGING.up + own.up) * (1 - 0.45 * crouched)), scale(ahead, HANGING.ahead + own.ahead + swing * 1.1))))),
+      ...facing(side, add(add(scale(UP, -1), scale(ahead, 0.42 - own.turn)), scale(right, -sign * 0.12)), add(scale(right, -sign), scale(ahead, -0.45 - own.turn))),
     }
     return mixHands(raised, hanging, smoothstep(HANGING.from, HANGING.to, -pitch))
   }
@@ -161,7 +178,7 @@ export class Figure {
 
 const facing = (side: Side, fingers: Vec3, palm: Vec3): Omit<HandPose, 'position'> => {
   const along = normalize(fingers)
-  return { rotation: handTurn(side, along, square(palm, along)), curl: RELAXED, thumb: 0.08 }
+  return { rotation: handTurn(side, along, square(palm, along)), curl: RELAXED, thumb: LOOSE_THUMB }
 }
 
 const seenFrom = (eyes: Vec3, camera: Quat, hand: HandPose): HandPose => {
@@ -175,6 +192,8 @@ const placedAt = (eyes: Vec3, camera: Quat, hand: HandPose): HandPose =>
 const THUMB = [normalize(vec3(-0.55, -0.7, -0.45)), normalize(vec3(-0.62, -0.72, 0.3)), normalize(vec3(-0.35, -0.55, 0.75))] as const
 
 const fingersOf = (side: Side, hand: HandPose): readonly (readonly [Bone, BonePose])[] => HAND.flatMap((shape, n) => {
+  // Whatever is held is touched by all fingers alike.
+  const more = lerp(CASCADE[n]!, 1, clamp01((hand.thumb - LOOSE_THUMB) / 0.25))
   // The left hand is the mirror image of the right one.
   const mirror = (v: Vec3): Vec3 => (side === 'right' ? v : vec3(-v.x, v.y, v.z))
   const straight = mirror(shape.direction)
@@ -186,7 +205,7 @@ const fingersOf = (side: Side, hand: HandPose): readonly (readonly [Bone, BonePo
   let turn: Quat = { x: 0, y: 0, z: 0, w: 1 }
   return Array.from({ length: PHALANGES }, (_, joint): readonly [Bone, BonePose] => {
     if (n === 0) turn = quatBetween(straight, normalize(lerp3(straight, mirror(THUMB[joint]!), hand.thumb)))
-    else turn = quatMultiply(joint === 0 ? together : turn, quatFromAxis(axis, hand.curl[joint]!))
+    else turn = quatMultiply(joint === 0 ? together : turn, quatFromAxis(axis, hand.curl[joint]! * more))
     const pose = { position: add(hand.position, rotate(hand.rotation, at)), rotation: quatMultiply(hand.rotation, turn) }
     at = add(at, rotate(turn, scale(straight, shape.lengths[joint]!)))
     return [fingerBone(side, n, joint), pose]

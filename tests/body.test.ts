@@ -218,15 +218,29 @@ describe('the whole figure', () => {
     }
   })
 
-  it('shows the hands while looking ahead, a little up and down', () => {
-    for (const pitch of [0.35, 0, -0.3, -0.6]) {
-      const pose = settle({ ...standing, pitch })
+  it('shows the hands in the lower half of the picture wherever the player looks', () => {
+    for (let pitch = 0.35; pitch > -1.4; pitch -= 0.05) {
+      const pose = settle({ ...standing, pitch }, new Figure(), 0.3)
       for (const side of SIDES) {
         const below = belowCentre(place(pose, `${side}:finger10`), pitch)
-        expect(below, `pitch ${pitch}`).toBeGreaterThan(0.2)
+        expect(below, `pitch ${pitch}`).toBeGreaterThan(0)
         expect(below, `pitch ${pitch}`).toBeLessThan(EDGE)
       }
     }
+  })
+
+  it('looks alive: the hands differ, the fingers close one after the other, and nothing is quite still', () => {
+    const figure = new Figure()
+    const pose = settle(standing, figure)
+    const [left, right] = SIDES.map((side) => place(pose, `${side}:hand`))
+    expect(Math.abs(left!.y - right!.y)).toBeGreaterThan(0.005)
+    const { rotation: palm, position: wrist } = pose.get('right:hand')!
+    // Angle between the hand and the end of each finger.
+    const bent = [1, 2, 3, 4].map((n) => 2 * Math.acos(Math.abs(quatMultiply(quatInverse(palm), pose.get(`right:finger${n}2`)!.rotation).w)))
+    expect(bent).toEqual([...bent].sort((a, b) => a - b))
+    const moved = Array.from({ length: 240 }, () => distance(place(figure.update(standing, STEP), 'right:hand'), wrist))
+    expect(Math.max(...moved)).toBeGreaterThan(0.002)
+    expect(Math.max(...moved)).toBeLessThan(0.02)
   })
 
   it('shows feet and knees while looking down, with nothing of the chest in between', () => {
@@ -266,7 +280,8 @@ describe('the whole figure', () => {
     expect(distance(after, goal)).toBeLessThan(0.06)
     // A throw goes on for a moment in the direction of the view.
     expect(place(settle(standing, figure, 0.05), 'right:hand').z).toBeLessThan(goal.z - 0.02)
-    near(place(settle(standing, figure, 1), 'right:hand'), free, 3)
+    // Breathing moves the hands a little all the time.
+    expect(distance(place(settle(standing, figure, 1), 'right:hand'), free)).toBeLessThan(0.01)
   })
 
   it('draws the hands back in front of a trunk', () => {

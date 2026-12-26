@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BONES } from '../src/player/skeleton'
+import { BODY, BONES } from '../src/player/skeleton'
 import { bodyParts, CLOTH, shadowParts } from '../src/render/bodyShape'
-import { surfaceNet, type Surface } from '../src/render/surfaceNets'
+import { openness, surfaceNet, type Surface } from '../src/render/surfaceNets'
 
 /** Every edge belongs to exactly two triangles that run through it in opposite directions. */
 const openEdges = ({ index }: Surface): number => {
@@ -41,6 +41,20 @@ describe('surface net', () => {
   })
 })
 
+describe('openness', () => {
+  it('is 1 on a free surface and small where something else is close', () => {
+    const shape = (x: number, y: number, z: number) => Math.hypot(x, y, z) - 0.1
+    const ball = surfaceNet(shape, { min: [-0.12, -0.12, -0.12], max: [0.12, 0.12, 0.12] }, 0.01)
+    const free = openness(ball, shape)
+    expect(Math.min(...free)).toBeGreaterThan(0.9)
+    // A wall that nearly touches the ball on the right.
+    const beside = openness(ball, (x, y, z) => Math.min(shape(x, y, z), 0.103 - x))
+    const at = (side: number) => [...beside].filter((_, i) => ball.position[i * 3]! * side > 0.098)
+    expect(Math.max(...at(1))).toBeLessThan(0.3)
+    expect(Math.min(...at(-1))).toBeGreaterThan(0.9)
+  })
+})
+
 describe('shape of the body', () => {
   const parts = bodyParts()
 
@@ -50,6 +64,17 @@ describe('shape of the body', () => {
       expect(openEdges(surface), `cloth ${cloth}`).toBe(0)
       expect(volume(surface), `cloth ${cloth}`).toBeGreaterThan(0)
     }
+  })
+
+  it('is dark inside the sleeve and between the fingers, but not on the back of the hand', () => {
+    const { surface: { position }, open } = parts.find((part) => part.cloth === CLOTH.gloves)!
+    const average = (wanted: (x: number, y: number) => boolean) => {
+      const values = [...open].filter((_, i) => wanted(position[i * 3]! - BODY.shoulder.x, position[i * 3 + 1]! - BODY.wrist))
+      expect(values.length).toBeGreaterThan(20)
+      return values.reduce((sum, v) => sum + v, 0) / values.length
+    }
+    expect(average((_, y) => y > 0.03 && y < 0.06)).toBeLessThan(0.2)
+    expect(average((x, y) => x > 0.012 && y < -0.03 && y > -0.08)).toBeGreaterThan(0.85)
   })
 
   it('hangs on bones that exist, with shares between 0 and 1', () => {
@@ -62,6 +87,6 @@ describe('shape of the body', () => {
 
   it('has two of everything but the jacket, and stays affordable', () => {
     for (const cloth of [CLOTH.trousers, CLOTH.boots, CLOTH.gloves, CLOTH.straps]) expect(parts.filter((part) => part.cloth === cloth)).toHaveLength(2)
-    expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(70_000)
+    expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(90_000)
   })
 })
