@@ -1,5 +1,8 @@
 import type { Notice } from '../game/gear'
 
+/** Shown while loading and in the settings. */
+export const DEVICES = 'Plays on computers, phones and tablets, with keyboard and mouse or by touch.'
+
 /** Shown when the walk begins. */
 export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
 export const TOUCH_WELCOME = 'Left thumb: walk, pull further to run. Right thumb: look around. More buttons appear when there is something to do.'

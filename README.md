@@ -4,6 +4,9 @@
 
 **Play it in the browser: <https://wlk.github.io/strumyk/>**
 
+**Phones and tablets are supported:** open the same address in Safari, Chrome or Firefox and play with
+[touch controls](#on-a-phone-or-tablet). There is nothing to install.
+
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
@@ -19,8 +22,8 @@ dig, and build dams that really hold back the water.
 | ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![A row of rocks and soil across the stream, a rock in the hand and the empty backpack below](docs/screenshots/dam.webp) |
 | The floodplain in the mist | A dam of rocks and soil |
 
-The hosted version runs in the newest Chrome, Firefox or Safari, on a computer with a real graphics card and on
-[phones and tablets](#on-a-phone-or-tablet). It downloads about 5 MB.
+The hosted version needs the newest Chrome, Firefox or Safari, and on a computer a real graphics card. It downloads
+about 5 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 

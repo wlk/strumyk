@@ -71,7 +71,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--panel); }
 .loading h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
 .loading p { margin: 8px 0 0; color: var(--dim); max-width: 34em; }
-.loading small { margin-top: 14px; color: var(--dim); }
+.loading small { margin-top: 14px; padding: 0 16px; color: var(--dim); }
 .loading.error p { color: #ffb59c; }
 fieldset { border: 0; margin: 18px 0 0; padding: 0; }
 legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
