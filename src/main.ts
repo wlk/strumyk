@@ -1,9 +1,10 @@
 import './ui/style.css'
-import { loadSettings } from './config/settings'
+import { defaultsFor, loadSettings } from './config/settings'
 import { Game } from './game/game'
 import { Simulation } from './game/simulation'
 import { createTestApi } from './game/testApi'
 import { loadRapier } from './physics/physicsWorld'
+import { isHandheld } from './ui/device'
 import { createLayout } from './world/layout'
 
 const storage = (): Storage | null => {
@@ -29,7 +30,7 @@ const start = async (): Promise<void> => {
   const ui = document.querySelector<HTMLElement>('#ui')
   if (!canvas || !ui) throw new Error('The page is missing its canvas')
   const store = storage()
-  const game = new Game(canvas, ui, loadSettings(store, location.search), store)
+  const game = new Game(canvas, ui, loadSettings(store, location.search, defaultsFor(isHandheld())), store)
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) window.__strumyk = createTestApi(game)
   try {
     await loadRapier()

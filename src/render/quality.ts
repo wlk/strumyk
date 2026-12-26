@@ -12,10 +12,22 @@ export interface QualityPreset {
   readonly occlusion: boolean
   readonly particles: number
   readonly reflectionSize: number
+  /** Drawn even if `pixelRatio` alone gives fewer: small screens have few, but very dense CSS pixels. */
+  readonly leastPixels: number
+  /** Draw fewer pixels when the device cannot keep up. */
+  readonly adaptive: boolean
 }
 
+const DESK = { leastPixels: 0, adaptive: false } as const
+
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { pixelRatio: 0.8, samples: 2, textureSize: 512, terrainCell: 0.25, nearTrees: 8, leavesPerMetre: 8, shadowSize: 1024, occlusion: false, particles: 0.35, reflectionSize: 64 },
-  medium: { pixelRatio: 1, samples: 4, textureSize: 1024, terrainCell: 0.15, nearTrees: 14, leavesPerMetre: 20, shadowSize: 2048, occlusion: true, particles: 0.7, reflectionSize: 128 },
-  high: { pixelRatio: 1.5, samples: 4, textureSize: 1024, terrainCell: 0.1, nearTrees: 20, leavesPerMetre: 36, shadowSize: 2048, occlusion: true, particles: 1, reflectionSize: 192 },
+  low: { pixelRatio: 0.8, samples: 2, textureSize: 512, terrainCell: 0.25, nearTrees: 8, leavesPerMetre: 8, shadowSize: 1024, occlusion: false, particles: 0.35, reflectionSize: 64, ...DESK },
+  medium: { pixelRatio: 1, samples: 4, textureSize: 1024, terrainCell: 0.15, nearTrees: 14, leavesPerMetre: 20, shadowSize: 2048, occlusion: true, particles: 0.7, reflectionSize: 128, ...DESK },
+  high: { pixelRatio: 1.5, samples: 4, textureSize: 1024, terrainCell: 0.1, nearTrees: 20, leavesPerMetre: 36, shadowSize: 2048, occlusion: true, particles: 1, reflectionSize: 192, ...DESK },
 }
+
+const HANDHELD_PIXELS: Readonly<Record<Quality, number>> = { low: 600_000, medium: 900_000, high: 1_400_000 }
+
+/** Phones and tablets draw the same forest, but fit the number of pixels to the screen and to their speed. */
+export const presetOf = (quality: Quality, handheld: boolean): QualityPreset =>
+  handheld ? { ...QUALITY[quality], leastPixels: HANDHELD_PIXELS[quality], adaptive: true } : QUALITY[quality]
