@@ -6,7 +6,8 @@ export default defineConfig({
   server: { port: 5180, strictPort: true },
   preview: { port: 5181, strictPort: true },
   // Most of the bundle is the physics engine, which is needed from the first frame.
-  build: { target: 'es2023', chunkSizeWarningLimit: 5500 },
+  // Only the newest Chrome and Firefox are supported.
+  build: { target: 'esnext', chunkSizeWarningLimit: 5500 },
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',

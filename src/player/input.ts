@@ -1,6 +1,7 @@
 import { clamp } from '../core/math'
 import { el } from '../ui/dom'
-import type { MoveIntent } from './player'
+import { DoubleTap } from './doubleTap'
+import { IDLE, type MoveIntent } from './player'
 
 export type Action =
   | 'use' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
@@ -15,6 +16,9 @@ const PRESS: Readonly<Record<string, Action>> = {
 /** These also work while a panel is open. */
 const PANEL_KEYS: Readonly<Record<string, Action>> = { Escape: 'menu', Tab: 'menu', KeyM: 'menu', KeyI: 'backpack' }
 const SLOT_KEY = /^Digit([1-8])$/
+const CONTROL_KEYS = ['ControlLeft', 'ControlRight'] as const
+const CROUCH_KEYS = [...CONTROL_KEYS, 'KeyC'] as const
+const SLOW_KEYS = ['ShiftLeft', 'ShiftRight'] as const
 const TURN_SPEED = 1.9
 const MOUSE = 0.0021
 const MAX_PITCH = 1.45
@@ -33,12 +37,15 @@ export class Input {
     class: 'keyboard', 'aria-label': 'Game controls', tabindex: '-1', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: 'none', 'data-testid': 'keyboard',
   })
   private readonly held = new Set<string>()
+  /** Forward, tapped twice and held: run. */
+  private readonly dash = new DoubleTap()
   private jumpQueued = false
 
   constructor(private readonly canvas: HTMLElement, private readonly onAction: (action: Action) => void, private readonly onSlot: (index: number) => void) {
     addEventListener('keydown', this.keyDown)
     addEventListener('keyup', this.keyUp)
     addEventListener('blur', this.release)
+    addEventListener('beforeunload', this.beforeUnload)
     document.addEventListener('visibilitychange', this.release)
     document.addEventListener('mousemove', this.mouseMove)
     canvas.addEventListener('mousedown', this.mouseDown)
@@ -65,12 +72,13 @@ export class Input {
   /** Forget held keys, so nobody keeps walking or digging after switching windows. */
   readonly release = (): void => {
     this.held.clear()
+    this.dash.release()
     this.jumpQueued = false
     this.onAction('cancel')
   }
 
   intent(dt: number): MoveIntent {
-    if (!this.enabled) return { forward: 0, right: 0, run: false, jump: false, yaw: this.yaw }
+    if (!this.enabled) return { ...IDLE, yaw: this.yaw }
     let [forward, right] = [0, 0]
     for (const code of this.held) {
       const move = MOVE_KEYS[code]
@@ -81,7 +89,24 @@ export class Input {
     if (this.held.has('PageDown')) this.look(0, -TURN_SPEED * 0.6 * dt)
     const jump = this.jumpQueued
     this.jumpQueued = false
-    return { forward: clamp(forward, -1, 1), right: clamp(right, -1, 1), run: this.held.has('ShiftLeft') || this.held.has('ShiftRight'), jump, yaw: this.yaw }
+    return {
+      forward: clamp(forward, -1, 1), right: clamp(right, -1, 1), run: this.dash.active, slow: this.holds(SLOW_KEYS), crouch: this.holds(CROUCH_KEYS), jump, yaw: this.yaw,
+    }
+  }
+
+  private holds(codes: readonly string[]): boolean { return codes.some((code) => this.held.has(code)) }
+
+  /** Outside macOS Ctrl+W closes the tab and pages cannot prevent it: at least let the browser ask first. */
+  private readonly beforeUnload = (event: BeforeUnloadEvent): void => {
+    if (this.enabled && this.holds(CONTROL_KEYS)) event.preventDefault()
+  }
+
+  /** Ctrl crouches while playing. Together with keys the game does not know it still belongs to the browser. */
+  private isShortcut({ code, metaKey, altKey, ctrlKey }: KeyboardEvent): boolean {
+    if (metaKey || altKey) return true
+    if (!ctrlKey) return false
+    const known = code in MOVE_KEYS || code in TURN_KEYS || code in PRESS || code === 'Space' || SLOT_KEY.test(code) || (CROUCH_KEYS as readonly string[]).includes(code)
+    return !this.enabled || !(known || code.startsWith('Shift') || code.startsWith('Page') || (code in PANEL_KEYS && code !== 'Tab'))
   }
 
   look(dYaw: number, dPitch: number): void {
@@ -90,7 +115,7 @@ export class Input {
   }
 
   private readonly keyDown = (event: KeyboardEvent): void => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (this.isShortcut(event)) return
     const panel = PANEL_KEYS[event.code]
     // Inside a panel Tab moves between the buttons as on every page.
     if (panel && (this.enabled || event.code !== 'Tab')) {
@@ -104,6 +129,7 @@ export class Input {
     if (event.repeat) return
     this.held.add(event.code)
     if (event.code === 'Space') this.jumpQueued = true
+    if (MOVE_KEYS[event.code]?.[0] === 1) this.dash.press(event.timeStamp)
     const slot = SLOT_KEY.exec(event.code)
     if (slot) this.onSlot(Number(slot[1]) - 1)
     const action = PRESS[event.code]
@@ -113,6 +139,7 @@ export class Input {
   private readonly keyUp = (event: KeyboardEvent): void => {
     // macOS does not report keys that are let go while Command is down.
     if (event.code.startsWith('Meta')) this.release()
+    if (MOVE_KEYS[event.code]?.[0] === 1) this.dash.release()
     if (this.held.delete(event.code) && event.code === 'KeyF') this.onAction('primaryEnd')
   }
 

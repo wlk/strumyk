@@ -369,6 +369,41 @@ export class WaterSim {
     this.totals = { ...this.totals, inflow: this.totals.inflow + depth * this.cell * this.cell }
   }
 
+  /**
+   * The whole stream follows a change of its flow at once. By itself the change would travel from the
+   * source at walking pace. `rise` tells how much higher the water of a column stands afterwards.
+   */
+  scaleFlow(ratio: number, rise: (i: number) => number): void {
+    const { nx, nz, depth, qx, qz } = this
+    let added = 0
+    for (let i = 0; i < nx; i++) {
+      const lift = rise(i)
+      for (let k = this.lo[i]!; k <= this.hi[i]!; k++) {
+        const c = i * nz + k
+        const d = depth[c]!
+        if (d > FILM) {
+          // Thin water shrinks in proportion, so that nothing runs dry.
+          const next = lift < 0 ? Math.max(d + lift, d * Math.min(1, ratio)) : d + lift
+          depth[c] = next
+          added += next - d
+          this.deepest = Math.max(this.deepest, next)
+        }
+        qx[c] = qx[c]! * ratio
+        qz[i * (nz + 1) + k] = qz[i * (nz + 1) + k]! * ratio
+      }
+    }
+    const volume = added * this.cell * this.cell
+    this.totals = { ...this.totals, inflow: this.totals.inflow + volume }
+  }
+
+  /** Water passing by, m3/s. */
+  dischargeAt(x: number): number {
+    const i = clamp(this.columnAt(x), 0, this.nx)
+    let sum = 0
+    for (let k = 0; k < this.nz; k++) sum += this.qx[i * this.nz + k]!
+    return sum * this.cell
+  }
+
   /** Push water outward from a point, as a rock does on impact. Moves water, adds none. */
   disturb(x: number, z: number, radius: number, amount: number): void {
     if (!(amount > 0)) return

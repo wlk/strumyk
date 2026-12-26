@@ -1,7 +1,7 @@
 import { el, show } from './dom'
+import type { Hints } from './hints'
 
-export interface HudState {
-  readonly prompt: string
+export interface HudState extends Hints {
   readonly charge: number
   readonly atLimit: boolean
   /** The shovel reaches the ground under the crosshair. */
@@ -11,10 +11,11 @@ export interface HudState {
 
 const NOTICE_SECONDS = 4.5
 
-/** Crosshair, one line of help, short messages and the throw bar. */
+/** Crosshair, two lines of help, short messages and the throw bar. */
 export class Hud {
   readonly root: HTMLElement
-  private readonly prompt = el('p', { class: 'prompt', 'data-testid': 'prompt' })
+  private readonly around = el('p', { 'data-testid': 'prompt' })
+  private readonly hand = el('p', { 'data-testid': 'hand-keys' })
   private readonly bar = el('span')
   private readonly power = el('div', { class: 'power', 'data-testid': 'power' }, this.bar)
   private readonly limit = el('p', { class: 'limit', 'data-testid': 'limit' }, 'The brambles get too thick here. Stay near the stream.')
@@ -25,7 +26,7 @@ export class Hud {
   private last: HudState | null = null
 
   constructor(...parts: readonly HTMLElement[]) {
-    this.root = el('div', { class: 'hud' }, this.crosshair, this.power, this.prompt, this.limit, ...parts)
+    this.root = el('div', { class: 'hud' }, this.crosshair, this.power, this.limit, el('div', { class: 'below' }, this.around, this.hand, ...parts))
   }
 
   /** Keys in square brackets are drawn as key caps. */
@@ -38,10 +39,11 @@ export class Hud {
 
   update(state: HudState): void {
     const { last } = this
-    if (last && last.prompt === state.prompt && last.charge === state.charge && last.atLimit === state.atLimit && last.active === state.active && last.canDig === state.canDig) return
+    if (last && last.around === state.around && last.hand === state.hand && last.charge === state.charge && last.atLimit === state.atLimit && last.active === state.active && last.canDig === state.canDig) return
     this.last = state
     show(this.root, state.active)
-    if (last?.prompt !== state.prompt) this.prompt.replaceChildren(...this.withKeys(state.prompt))
+    if (last?.around !== state.around) this.around.replaceChildren(...this.withKeys(state.around))
+    if (last?.hand !== state.hand) this.hand.replaceChildren(...this.withKeys(state.hand))
     show(this.power, state.charge > 0)
     this.bar.style.transform = `scaleX(${state.charge})`
     this.crosshair.classList.toggle('dig', state.canDig)

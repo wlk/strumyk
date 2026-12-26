@@ -5,7 +5,7 @@ export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all 
 
 /** What the player reads when something is found or cannot be done. */
 export const NOTICES: Readonly<Record<Notice, string>> = {
-  tooLong: 'A branch is too long for the backpack. Empty your hands first, then drag it.',
+  tooLong: 'You need both hands for a branch. Put down what you hold first: [G], or [Q] with the shovel.',
   tooHeavy: 'Too heavy. The backpack cannot take more weight.',
   full: 'No free slot left in the backpack.',
   roots: 'Only roots here. Dig further away from the tree.',

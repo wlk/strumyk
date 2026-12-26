@@ -57,6 +57,22 @@ test.describe('things on the ground', () => {
     expect((await game.state()).hands).toMatchObject({ mode: 'holding', itemId: id })
   })
 
+  test('with a rock in the hand and a branch ahead, the rock can still be put down', async ({ game }) => {
+    const rock = await game.presentItem('rock')
+    await game.page.keyboard.press('KeyE')
+    const branch = await game.presentItem('branch')
+    await expect(game.page.getByTestId('prompt')).toContainText('put the rock down first')
+    await expect(game.page.getByTestId('hand-keys')).toContainText('put down')
+    await game.page.keyboard.press('KeyG')
+    expect((await game.state()).hands.mode).toBe('empty')
+    await expect(game.page.getByTestId('hand-keys')).toBeEmpty()
+    const [feet, lying] = [(await game.state()).feet, await game.item(rock)]
+    expect(Math.hypot(lying.x - feet.x, lying.z - feet.z)).toBeLessThan(1.6)
+    const at = await game.item(branch)
+    await game.page.evaluate(({ x, y, z }) => { window.__strumyk!.lookAt(x, y, z); window.__strumyk!.advance(0.05) }, at)
+    await expect(game.page.getByTestId('prompt')).toContainText('Drag the branch')
+  })
+
   test('a broken branch can be dragged', async ({ game }) => {
     const id = await game.presentItem('branch')
     await expect(game.page.getByTestId('prompt')).toContainText('Drag the branch')

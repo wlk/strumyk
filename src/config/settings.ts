@@ -54,7 +54,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
 export const RANGES = {
   intensity: [0, 1],
   wind: [0, 1],
-  flow: [0.2, 3],
+  flow: [0.2, 6],
   volume: [0, 1],
   music: [0, 1],
   sensitivity: [0.2, 3],

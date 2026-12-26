@@ -3,8 +3,9 @@ import { length } from '../core/math'
 import { solidOf, type Item } from '../physics/physicsWorld'
 import type { FallenWood } from '../world/layout'
 import type { Area, Ground } from '../world/ground'
-import { bedHeight, centerZ, halfWidth, streamDistance } from '../world/stream'
+import { centerZ, halfWidth, streamDistance } from '../world/stream'
 import { rasterizeSolids, type Solid } from './rasterize'
+import { StreamProfile } from './streamProfile'
 import { WaterSim } from './waterSim'
 
 /** Items faster than this are still tumbling or drifting and do not hold back water. */
@@ -22,6 +23,9 @@ const solidOfWood = (wood: FallenWood): Solid => ({
   segments: wood.nodes.slice(1).map((b, i) => ({ a: wood.nodes[i]!, b, radius: (wood.nodes[i]!.r + b.r) / 2 })),
 })
 
+/** Smaller changes of the flow are collected first. */
+const NOTABLE_CHANGE = 0.004
+
 interface Lodged { readonly since: number; readonly x: number; readonly y: number; readonly z: number }
 
 /** The real stream: the solver on the real terrain, plus everything lying in it. */
@@ -37,6 +41,9 @@ export class StreamWater {
   /** What the blocked cells were worked out for; null forces a new round. */
   private signature: string | null = ''
   private untilRebuild = 0
+  private readonly profile: StreamProfile
+  /** The discharge that the water in the bed belongs to, m3/s. */
+  private flow = 0
   private clock = 0
 
   constructor(private readonly ground: Ground, wood: readonly FallenWood[] = [], boulders: readonly Solid[] = []) {
@@ -45,6 +52,7 @@ export class StreamWater {
     this.sim = new WaterSim({
       nx, nz, cell, minX, minZ, bed: (x, z) => ground.cellHeight(Math.floor((x - minX) / cell) * nz + Math.floor((z - minZ) / cell)),
     })
+    this.profile = new StreamProfile(this.sim)
     this.fixed = [...wood.filter((w) => w.solid).map(solidOfWood), ...boulders.filter((b) => b.kind === 'capsules' || nearWater(b.center.x, b.center.z))]
     ground.onChange((area) => this.followGround(area))
     this.rebuild([])
@@ -64,14 +72,13 @@ export class StreamWater {
 
   /** Start with a filled channel instead of waiting minutes for water to arrive. */
   prefill(inflow: number, seconds: number): void {
-    const { sim } = this
-    const depth = 0.015 + inflow * 0.6
-    // From the lower end up: a hollow is full when its water reaches the next sill downstream.
-    let level = -Infinity
-    for (let i = sim.nx - 1; i >= 0; i--) {
+    const { sim, profile } = this
+    const levels = profile.levels(inflow)
+    this.flow = inflow
+    for (let i = 0; i < sim.nx; i++) {
       const x = sim.minX + (i + 0.5) * sim.cell
-      level = Math.max(level, bedHeight(x) + depth)
-      const width = halfWidth(x) + (level - bedHeight(x) > 0.2 ? 0.8 : 0)
+      const level = levels[i]!
+      const width = profile.shore(i, x, level)
       for (let z = centerZ(x) - width; z <= centerZ(x) + width; z += sim.cell) {
         const c = sim.indexAt(x, z)
         if (c >= 0) sim.addWater(c, Math.max(0, level - sim.bed[c]!))
@@ -82,12 +89,22 @@ export class StreamWater {
 
   update(items: Iterable<Item>, dt: number, inflow: number): void {
     this.clock += dt
+    this.followFlow(inflow)
     this.untilRebuild -= dt
     if (this.untilRebuild <= 0) {
       this.untilRebuild = REBUILD_SECONDS
       this.trackLodged(items)
     }
     this.sim.step(dt, inflow)
+  }
+
+  /** Rain, frost and the flow setting change the whole stream, not only its upper end. */
+  private followFlow(inflow: number): void {
+    const ratio = this.flow > 0 ? inflow / this.flow : 1
+    if (Math.abs(ratio - 1) < NOTABLE_CHANGE || inflow <= 0) return
+    const [before, after] = [this.profile.levels(this.flow), this.profile.levels(inflow)]
+    this.sim.scaleFlow(ratio, (i) => after[i]! - before[i]!)
+    this.flow = inflow
   }
 
   /** Number of items that currently hold back water. */

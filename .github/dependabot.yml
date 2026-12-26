@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    # A package belongs to the first group that matches. Packages of one group only fit together in matching versions.
+    groups:
+      three:
+        patterns: ["three", "@types/three"]
+      build-and-tests:
+        patterns: ["vite", "vitest", "@vitest/*", "@playwright/*", "typescript", "@types/node"]
+      physics:
+        patterns: ["@dimforge/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

@@ -14,7 +14,7 @@ const RANGE_LABELS: Readonly<Record<RangeKey, string>> = {
 }
 
 const CONTROLS: readonly (readonly [string, string])[] = [
-  ['W A S D', 'walk'], ['Mouse or ← →', 'look around'], ['Shift', 'run'], ['Space', 'jump, climb onto a trunk'], ['E', 'pick up, drag a branch, shake a tree'],
+  ['W A S D', 'walk'], ['W W', 'tap twice and hold: run'], ['Shift', 'hold: walk slowly'], ['Ctrl or C', 'hold: crouch'], ['Mouse or ← →', 'look around'], ['Space', 'jump, climb onto a trunk'], ['E', 'pick up, drag a branch, shake a tree'],
   ['F or left button', 'tap to hit, hold to throw, with the shovel: dig'], ['G or right button', 'put down, with the shovel: heap up soil'],
   ['Q', 'put down, also the shovel'], ['R', 'put into the backpack'], ['1 – 8', 'take from the backpack'], ['I', 'open the backpack'],
   ['N', 'next season'], ['B', 'next weather'], ['Tab', 'this panel'],
