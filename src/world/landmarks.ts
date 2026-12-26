@@ -1,0 +1,48 @@
+import { zAt } from './stream'
+
+export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'shovel'
+
+/** A place worth finding. The map shows it once the player has been there. */
+export interface Landmark {
+  readonly id: string
+  readonly name: string
+  readonly kind: LandmarkKind
+  readonly x: number
+  readonly z: number
+  /** From this close it counts as found, metres. */
+  readonly reach: number
+}
+
+type Row = readonly [id: string, name: string, kind: LandmarkKind, x: number, distance: number, reach: number]
+
+/** From upstream to downstream. Distances are from the stream centre, + is the right bank. */
+const ROWS: readonly Row[] = [
+  ['upperFalls', 'Upper falls', 'falls', -52, 0, 7],
+  ['wedgedTrunk', 'Wedged trunk', 'trunk', -30.2, 0.2, 6],
+  ['lowerFalls', 'Lower falls', 'falls', -17, 0, 6],
+  ['roots', 'Bare roots', 'roots', 15.2, 2.2, 5],
+  ['mossyTrunk', 'Mossy trunk', 'trunk', 20.3, 5.9, 6],
+  ['trunkBridge', 'Trunk bridge', 'trunk', 32.3, 1.4, 6],
+  ['tangle', 'Tangle of branches', 'tangle', 56.4, 3.7, 6],
+  ['oaks', 'Old oaks', 'tree', 71.4, 3.7, 7],
+  ['driftwood', 'Driftwood', 'tangle', 101.6, 1.2, 6],
+  ['pond', 'Pond', 'pond', 132, 0, 14],
+]
+
+export const LANDMARKS: readonly Landmark[] = ROWS.map(([id, name, kind, x, distance, reach]) => ({ id, name, kind, x, z: zAt(x, distance), reach }))
+
+export const SHOVEL_ID = 'shovel'
+/** The shovel is somewhere else in every game, and the player carries it around. */
+export const shovelLandmark = (x: number, z: number): Landmark => ({ id: SHOVEL_ID, name: 'Shovel', kind: 'shovel', x, z, reach: 5 })
+
+export interface Discovery {
+  readonly known: ReadonlySet<string>
+  /** Seen for the first time. */
+  readonly found: readonly Landmark[]
+}
+
+/** What somebody who stands at x, z adds to the places already known. */
+export const discover = (known: ReadonlySet<string>, landmarks: readonly Landmark[], x: number, z: number): Discovery => {
+  const found = landmarks.filter((mark) => !known.has(mark.id) && Math.hypot(mark.x - x, mark.z - z) <= mark.reach)
+  return found.length > 0 ? { known: new Set([...known, ...found.map(({ id }) => id)]), found } : { known, found }
+}

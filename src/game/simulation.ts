@@ -15,6 +15,7 @@ import { StreamWater } from '../sim/streamWater'
 import { Ground } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
 import { daylightAt, isSheltered } from '../world/daylight'
+import { discover, LANDMARKS, SHOVEL_ID, shovelLandmark, type Landmark } from '../world/landmarks'
 import type { BoulderPlacement, Layout } from '../world/layout'
 import { START } from '../world/places'
 import { NO_SIGHTS, seeSights } from '../world/sights'
@@ -38,6 +39,7 @@ export type GameEvent =
   | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number }
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
   | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3 }
+  | { readonly type: 'discovery'; readonly landmark: Landmark }
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -103,6 +105,7 @@ export class Simulation {
   private untilGather = 0
   private untilWash = WASH_SECONDS
   private untilLook = LOOK_SECONDS
+  private known: ReadonlySet<string> = new Set()
   private sights = NO_SIGHTS
   private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
@@ -174,6 +177,8 @@ export class Simulation {
   get environment(): EnvironmentState { return this.env }
   get targetEnvironment(): EnvironmentState { return this.target }
   get time(): number { return this.clock }
+  /** Places the player has been to. */
+  get discovered(): readonly Landmark[] { return this.landmarks.filter(({ id }) => this.known.has(id)) }
   /** When the jackdaws flew up, by the clock of this walk, or null while they sit on the tower. */
   get birdsUp(): number | null { return this.flushedAt }
   configure(settings: Settings): void { this.target = targetEnvironment(settings) }
@@ -253,6 +258,14 @@ export class Simulation {
     const before = this.flushedAt
     this.flushedAt = startle(before, this.player.feet, this.clock)
     if (before === null && this.flushedAt !== null) this.emit({ type: 'flush', position: SEATS[0]! })
+    this.discover()
+  }
+
+  private discover(): void {
+    const { feet } = this.player
+    const { known, found } = discover(this.known, this.landmarks, feet.x, feet.z)
+    this.known = known
+    this.emit(...found.map((landmark) => ({ type: 'discovery', landmark }) as const))
   }
 
   private washSoil(): void {
@@ -260,6 +273,14 @@ export class Simulation {
     if (this.untilWash > 0) return
     this.untilWash = WASH_SECONDS
     this.ground.wash(WASH_SECONDS, this.water.current)
+  }
+
+  /** The shovel is a place of its own as long as nobody carries it. */
+  private get landmarks(): readonly Landmark[] {
+    const shovel = this.physics.items.get(this.shovelId)
+    if (!shovel?.body.isEnabled() || this.hands.item?.id === this.shovelId) return LANDMARKS
+    const { x, z } = shovel.body.translation()
+    return [...LANDMARKS, shovelLandmark(x, z)]
   }
 
   /** Ice holds on to whatever floats: the current only moves things where the stream is open. */
@@ -330,7 +351,11 @@ export class Simulation {
     const item = this.physics.items.get(this.shovelId)
     if (!item || !item.body.isEnabled() || !item.body.isDynamic()) return
     const p = item.body.translation()
-    if (p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5) this.hideShovel(0)
+    if (p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5) {
+      this.hideShovel(0)
+      // It has to be found again: the map must not show the hiding place.
+      this.known = new Set([...this.known].filter((id) => id !== SHOVEL_ID))
+    }
   }
 
   /** What floats away or leaves the world comes back where it started, out of sight. */

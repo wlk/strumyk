@@ -19,7 +19,7 @@ export const createTestApi = (game: Game) => {
       return {
         feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, mood: game.mood, sound: game.sound, soundRunning: game.soundRunning,
-        backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId,
+        backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
       }
     },

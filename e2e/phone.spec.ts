@@ -5,7 +5,7 @@ import { expect, test, type GamePage } from './game'
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
 /** Upright and lying, from the smallest phones to a tablet. */
 const SCREENS = [[360, 640], [393, 659], [568, 320], [734, 343], [932, 430], [820, 1180]] as const
-const CONTROLS = ['stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch', 'hotbar'] as const
+const CONTROLS = ['stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch', 'hotbar', 'map', 'map-caption'] as const
 
 const at = (page: Page, across: number, down: number): readonly [number, number] => {
   const { width, height } = page.viewportSize()!
@@ -156,6 +156,9 @@ test('everything fits on every screen, lying and upright', async ({ game }) => {
   const { page } = game
   await game.open(LOOK)
   await takeShovel(game)
+  // Close to a known place its name stays below the map.
+  await page.evaluate(() => { const g = window.__strumyk!; g.teleport(69, 1); g.advance(0.5) })
+  await expect(page.getByTestId('map-caption')).toContainText('Old oaks')
   for (const [width, height] of SCREENS) {
     await page.setViewportSize({ width, height })
     // The most crowded case: all buttons, all slots in use.

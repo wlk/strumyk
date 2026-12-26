@@ -125,6 +125,11 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 14. an old forest with fallen giants
 15. a lake with reeds and a jetty
 
+**Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
+where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such
+as falls, fallen trunks, old oaks or the pond get a sign once you have been there; so does the shovel, wherever you leave it.
+Signs at the edge point to found places up to 90 metres away.
+
 **Explore the tower.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
 stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
 most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
@@ -310,7 +315,7 @@ src/
   game/         ties everything together: simulation, tools, main loop
   render/       three.js picture: terrain, trees, water, weather, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack, controls for touch screens
+  ui/           settings, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 tools/          texture builder (Python), publishing script

@@ -4,6 +4,8 @@
   --panel: rgb(24 22 19 / 0.82);
   --line: rgb(236 232 225 / 0.16);
   --leaf: #d98a45;
+  /* Width of the round map in the corner. */
+  --map: clamp(120px, min(27vmin, 20vw), 300px);
   font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink);
   background: #a9a9a7;
@@ -27,8 +29,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 0.15em; border-radius: 4px; background: rgb(0 0 0 / 0.5); border: 1px solid var(--line); font: inherit; font-size: 0.88em; text-align: center; }
 .limit { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 17px; opacity: 0; transition: opacity 0.5s; }
 .limit.on { opacity: 1; }
-.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw); white-space: pre-wrap; text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw, max(260px, 100vw - 2 * (var(--map) + 32px))); white-space: pre-wrap; text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .notice.on { opacity: 1; }
+.minimap { position: absolute; right: 16px; top: 16px; width: var(--map); }
+.minimap canvas { display: block; width: 100%; height: var(--map); }
+.minimap p { margin-top: 4px; font-size: clamp(13px, var(--map) * 0.075, 20px); text-align: center; white-space: normal; }
+.minimap p.new { color: #ffc48c; font-weight: 600; }
 .crosshair.dig { width: 26px; height: 13px; margin: -6.5px -13px; background: none; border: 2px solid rgb(255 255 255 / 0.75); }
 
 .hotbar { position: relative; display: flex; align-items: center; gap: calc(var(--slot) * 0.1); padding: calc(var(--slot) * 0.1); border-radius: 14px; background: rgb(20 18 16 / 0.5); text-shadow: none; }
@@ -92,6 +98,8 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
   --thumb: clamp(50px, 15vmin, 68px);
   --left: calc(14px + env(safe-area-inset-left)); --right: calc(14px + env(safe-area-inset-right));
   --top: calc(12px + env(safe-area-inset-top)); --bottom: calc(12px + env(safe-area-inset-bottom));
+  /* On the lowest screens there are only 130 pixels above the buttons for map and caption. */
+  --map: clamp(88px, 27vmin, 200px);
 }
 .touch { position: fixed; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .touch button { pointer-events: auto; touch-action: none; margin: 0; padding: 0; font: inherit; color: var(--ink); background: rgb(20 18 16 / 0.5); border: 1.5px solid rgb(236 232 225 / 0.45); cursor: pointer; }
@@ -118,7 +126,9 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 [data-device='touch'] .soil { left: 0; bottom: calc(100% + 6px); font-size: 13px; }
 [data-device='touch'] :is(.below p, .limit) { white-space: normal; text-align: center; max-width: 60vw; }
 [data-device='touch'] .limit { width: max-content; }
-[data-device='touch'] .notice { max-width: min(480px, 90vw); padding: 6px 14px; border-radius: 10px; font-size: 15px; background: rgb(20 18 16 / 0.55); }
+[data-device='touch'] .minimap { right: var(--right); top: var(--top); }
+[data-device='touch'] .minimap p { position: absolute; right: 0; width: max-content; max-width: max(100%, 160px); text-align: right; }
+[data-device='touch'] .notice { max-width: min(480px, 100vw - 2 * (var(--map) + var(--right) + 12px)); padding: 6px 14px; border-radius: 10px; font-size: 15px; background: rgb(20 18 16 / 0.55); }
 [data-device='touch'] .menu { padding: calc(16px + env(safe-area-inset-top)) 26px calc(28px + env(safe-area-inset-bottom)) calc(26px + env(safe-area-inset-left)); width: min(360px + env(safe-area-inset-left), 100vw); }
 [data-device='touch'] :is(.menu, .bag) button { min-height: 44px; }
 [data-device='touch'] :is(.slider, .switch) { min-height: 36px; }
@@ -128,5 +138,5 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 [data-device='touch']:has(.menu:not([hidden])) .notice { opacity: 0; }
 @media (orientation: portrait) {
   [data-device='touch'] { --slots: calc(100vw - 28px); --rest: calc(var(--bottom) + 72px); }
-  [data-device='touch'] .notice { top: calc(var(--top) + 60px); }
+  [data-device='touch'] .notice { top: calc(var(--top) + var(--map) + 48px); max-width: min(480px, 90vw); }
 }
