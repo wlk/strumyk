@@ -44,9 +44,9 @@ const isFree = (world: PhysicsWorld, from: Vec3, to: Vec3, body: Body): boolean 
 
 /** Tells whether the body has room with its feet at a place. */
 export const roomFor = (world: PhysicsWorld, { radius, half }: Body): ((feet: Vec3) => boolean) => {
-  // A slimmer body, lifted off the ground: touching is no obstacle.
-  const shape = new RAPIER.Capsule(half - 0.05, radius - 0.05)
-  const middle = radius + half + 0.06
+  // A slimmer body, lifted off the ground: touching is no obstacle. Its top is as high as that of the real one.
+  const shape = new RAPIER.Capsule(half - 0.025, radius - 0.05)
+  const middle = radius + half + 0.085
   return ({ x, y, z }) => world.rapier.intersectionWithShape(vec3(x, y + middle, z), LEVEL, shape, undefined, FILTER.walk) === null
 }
 

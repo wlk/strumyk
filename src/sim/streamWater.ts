@@ -103,7 +103,12 @@ export class StreamWater {
     const ratio = this.flow > 0 ? inflow / this.flow : 1
     if (Math.abs(ratio - 1) < NOTABLE_CHANGE || inflow <= 0) return
     const [before, after] = [this.profile.levels(this.flow), this.profile.levels(inflow)]
-    this.sim.scaleFlow(ratio, (i) => after[i]! - before[i]!)
+    const { sim } = this
+    this.sim.scaleFlow(ratio, (i) => after[i]! - before[i]!, (i) => {
+      const x = sim.minX + (i + 0.5) * sim.cell
+      const width = this.profile.shore(i, x, after[i]!)
+      return [sim.rowAt(centerZ(x) - width), sim.rowAt(centerZ(x) + width)]
+    })
     this.flow = inflow
   }
 
