@@ -181,13 +181,20 @@ export const bedHeight = tabled(
 /** The same for the ground beside the water, where steps are worn down and nothing holds the water back. */
 export const valleyHeight = tabled((x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_BESIDE) - hollowAt(x), 0.25)
 
+/** The thickets leave room around the ruins on the right bank, see site.ts. */
+const CLEARING = { from: 82, wide: 87, narrow: 98, to: 105, room: 6.5 } as const
+
+/** How far from the stream the player gets: to the left (side -1) or to the right (side 1). */
+export const corridorWidth = (x: number, side: number): number =>
+  WORLD.corridor + (side > 0 ? CLEARING.room * smoothstep(CLEARING.from, CLEARING.wide, x) * (1 - smoothstep(CLEARING.narrow, CLEARING.to, x)) : 0)
+
 export interface CorridorPoint { readonly x: number; readonly z: number; readonly limited: boolean }
 
 /** Nearest allowed spot for the player. */
 export const limitToCorridor = (x: number, z: number): CorridorPoint => {
   const cx = clamp(x, WORLD.playMinX, WORLD.playMaxX)
   const distance = streamDistance(cx, z)
-  const cd = clamp(distance, -WORLD.corridor, WORLD.corridor)
+  const cd = clamp(distance, -corridorWidth(cx, -1), corridorWidth(cx, 1))
   const limited = cx !== x || cd !== distance
   return { x: cx, z: cd === distance ? z : zAt(cx, cd), limited }
 }

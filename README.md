@@ -106,7 +106,7 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 ## What you can do
 
 **Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
-12 metres of the water. From upstream to downstream:
+12 metres of the water, a little more around the tower. From upstream to downstream:
 
 1. the source, where the water comes out between rocks
 2. a narrow brook through wet ground with ferns
@@ -115,7 +115,7 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 5. a wooded valley with a footbridge
 6. a gorge with small falls
 7. the ravine (location 1 of the photos)
-8. the floodplain (location 2 of the photos)
+8. the floodplain (location 2 of the photos), with the ruins of a tower
 9. a shallow pond with rushes, and its outlet
 10. a meadow with tall grass and flowers
 11. the ruin of a water mill
@@ -127,6 +127,11 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 **See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
 close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw
 a shadow; under clouds and in fog the ground is only a little darker around your feet.
+
+**Explore the tower.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
+stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
+most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
+good look around from the top: one sees the stream and the pond over the mist. The jackdaws up there do not expect visitors.
 
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
 keep your balance along the trunk and your feet stay dry.

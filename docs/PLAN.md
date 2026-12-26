@@ -3,7 +3,8 @@
 A first-person walk through a small forest stream, rebuilt from photos of two spots:
 location 1 is a ravine with eroded banks and a pale sand bed, location 2 is a flat
 floodplain with a meandering muddy stream. Invented places continue the walk in the same style in both
-directions, from the source between rocks to a lake, 1.1 km in all.
+directions, from the source between rocks to a lake, 1.1 km in all. On the floodplain stand the ruins of a tower,
+overgrown with ivy.
 
 ## The long stream
 
@@ -30,6 +31,13 @@ directions, from the source between rocks to a lake, 1.1 km in all.
 - `terrainHeight(x, z)` is the single source of truth for the original ground. `Ground` adds what the player dug
   out or heaped up, on the same 10 cm grid as the water. Water bed, colliders and the picture (as a texture that
   shifts the terrain) all follow `Ground.onChange`.
+- The ruins are described once, in `world/ruins`: walls with openings give both the colliders and the single stones
+  that are drawn. `world/site.ts` says where they stand and levels the ground for them.
+- `daylightAt(p)` tells how much light of the sky gets into the tower. The shaders use the same formula and numbers
+  (`render/daylightShader.ts`), so light, haze, snow, rain and the exposure of the eye agree with each other.
+- Ivy, ferns and grass of the ruins belong to `world/ruins` too (`ivy.ts`, `growth.ts`): they know the walls, their broken
+  edges and their doors, and stay out of the way of people and of the view from the top.
+- The jackdaws on the tower are a function of the time since they were startled (`sim/jackdaws.ts`). The picture only reads it.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
 - `iceCover` says where water freezes, `IceSheet` how broken the ice is there. Everything that breaks ice goes through
@@ -75,6 +83,11 @@ directions, from the source between rocks to a lake, 1.1 km in all.
 | Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
 | An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
 | The body mirrors as a headless figure | It is hidden while the reflections are drawn |
+| Character controller does not climb steps of 20 cm | The player walks on a smooth slope along each flight, things lie on the real steps |
+| Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
+| From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
+| Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
+| The ruins change the forest that people know | The forest grows as before; only trees in the way are taken out afterwards |
 | A finger is lost, for example behind a panel or a phone call, and the player walks on | Losing the window, opening a panel and changing the device all end in `TouchControls.release()` |
 | Phones cannot filter 32-bit textures: shore and dug ground show the cells | `smoothTexel` does it in the shader where the graphics card does not |
 | Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
@@ -84,11 +97,11 @@ directions, from the source between rocks to a lake, 1.1 km in all.
 
 ## Tests
 
-- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, broken ice, boot marks,
-  backpack, digging, posture of the body (feet, limbs, grips, eyes), shape of the body.
+- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
+  broken ice, boot marks, backpack, digging, posture of the body (feet, limbs, grips, eyes), shape of the body.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground.
+  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, settings, all looks, body in the picture, shadows of the body.
+  tracks in snow, ruins, settings, all looks, body in the picture, shadows of the body.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

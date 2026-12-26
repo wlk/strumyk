@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
+import { placeIn, TOWER } from '../src/world/site'
 import { streamDistance, zAt } from '../src/world/stream'
 import { rotate, vec3 } from '../src/core/math'
 import { Figure } from '../src/player/figure'
@@ -205,6 +206,17 @@ describe('in a frozen forest', () => {
       expect(mark.snow).toBeGreaterThan(0.5)
       expect(sim.water.sim.depthAt(mark.x, mark.z)).toBeLessThan(0.01)
     }
+  })
+
+  it('leaves no prints of snow where a roof keeps it away', () => {
+    const [x, z] = placeIn(TOWER, TOWER.door, -1.6)
+    const [toX, toZ] = placeIn(TOWER, TOWER.door, 0.6)
+    sim.teleport(x, z)
+    const { total } = sim.marks
+    run(0.8, { forward: 1, yaw: Math.atan2(x - toX, z - toZ) })
+    const made = sim.marks.slots.slice(total, sim.marks.total)
+    expect(made.length).toBeGreaterThan(0)
+    for (const mark of made) expect(mark?.snow ?? 0).toBe(0)
   })
 
   it('every mark lies under the boot that is drawn there', () => {

@@ -12,6 +12,7 @@ import { SIDES, SOLE, type Side } from '../player/skeleton'
 import { BOOT, FLOODED, imprint, type BootMarks } from '../sim/bootMarks'
 import type { IceSheet } from '../sim/iceSheet'
 import type { WaterSim } from '../sim/waterSim'
+import { isSheltered } from '../world/daylight'
 import type { Ground } from '../world/ground'
 import { terrainMasks } from '../world/terrain'
 import type { Strike } from './gear'
@@ -134,7 +135,8 @@ export class Footwork {
     const { sand, soil } = terrainMasks(x, z)
     const bare = Math.abs(ground.changeAt(x, z)) > TURNED ? 1 : Math.max(sand, soil)
     const rise = (dx: number, dz: number): number => (ground.heightAt(x + dx, z + dz) - ground.heightAt(x - dx, z - dz)) / (2 * SLOPE)
-    const print = imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover: env.snowCover, wetness: env.wetness })
+    const snowCover = isSheltered(vec3(x, feet.y, z)) ? 0 : env.snowCover
+    const print = imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness: env.wetness })
     if (print) marks.add({ x, z, yaw, side }, print)
   }
 

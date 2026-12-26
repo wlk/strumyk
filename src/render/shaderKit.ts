@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLSL_DAYLIGHT } from './daylightShader'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
 
@@ -81,10 +82,14 @@ vec4 smoothTexel(sampler2D map, vec2 uv){
 }
 `
 
-/** Uniform air: haze grows with distance, a little thicker low over the stream. */
+/** Uniform air: haze grows with distance, a little thicker low over the stream. Dark rooms have no bright haze, only what is in front of them. */
 const FOG_FRAGMENT = /* glsl */ `
+#define HAZE_IN_FRONT 0.3
 #ifdef USE_FOG
   float fogFactor = 1.0 - exp( - pow( fogDensity * vFogDepth, 1.5 ) );
+  #ifdef DAYLIGHT
+    fogFactor *= max( openSky, HAZE_IN_FRONT * daylight( cameraPosition ) );
+  #endif
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 #endif
 `
@@ -133,6 +138,16 @@ export interface Patch {
   readonly unshaded?: boolean
 }
 
+/** Light that finds its way into the ruins. Comes after all lights were added up. */
+const SHELTER = /* glsl */ `
+  float openSky = daylight( vWorldPos );
+  reflectedLight.indirectDiffuse *= openSky;
+  reflectedLight.indirectSpecular *= openSky;
+  float sunlit = smoothstep( 0.15, 0.5, openSky );
+  reflectedLight.directDiffuse *= sunlit;
+  reflectedLight.directSpecular *= sunlit;
+`
+
 const PROJECT = (code: string): string => /* glsl */ `
 vec4 world = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
@@ -165,10 +180,15 @@ export const patchMaterial = <T extends THREE.Material>(material: T, key: string
       .replace('#include <project_vertex>', PROJECT(patch.vertexWorld ?? ''))
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = world;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>\nvWorldN = ${worldNormal};`)
+    if (lit) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `${VARYINGS}\n#define DAYLIGHT\n${GLSL_DAYLIGHT}\nvoid main() {`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${SHELTER}`)
+    }
     if (!hasSurface) return
     const shaded = lit && !patch.unshaded
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${VARYINGS}\n${shaded ? GLSL_SKY_SHADE : ''}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
+      .replace('void main() {', `${lit ? '' : VARYINGS}\n${shaded ? GLSL_SKY_SHADE : ''}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 sAlbedo = vec3( 0.5 ); float sRough = 0.9; float sAlpha = 1.0; float sOcclusion = 1.0; vec3 sGlow = vec3( 0.0 );
         vec3 gNormal = normalize( vWorldN ) * ( gl_FrontFacing ? 1.0 : -1.0 );

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { fbm2 } from '../core/noise'
 import { between, createRandom, type Random } from '../core/random'
 import { Rolling } from '../core/rolling'
+import { leafShare } from '../world/site'
 import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { layOnGround } from './onGround'
@@ -56,9 +57,13 @@ const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
 const KINDS = [0.3, 0.52, 0.62, 0.76, 0.8, 0.85, 0.9] as const
 const kindOf = (roll: number): number => KINDS.filter((until) => roll >= until).length
 
-/** Whether a leaf stays where it fell: few do in the stream and in the meadow. */
-const settles = (x: number, z: number, inBed: boolean, random: Random): boolean =>
-  !(inBed && random() > 0.07) && !(random() < meadowWeight(x) * 0.9) && !(fbm2(x * 0.9, z * 0.9, 2) < -0.28 && random() < 0.7)
+/** Whether a leaf stays where it fell: few do in the stream, in the meadow, and where people walk to the tower. */
+const settles = (x: number, z: number, inBed: boolean, random: Random): boolean => {
+  if ((inBed && random() > 0.07) || random() < meadowWeight(x) * 0.9 || (fbm2(x * 0.9, z * 0.9, 2) < -0.28 && random() < 0.7)) return false
+  const share = leafShare(x, z)
+  // Elsewhere no random number is used up, so that all other leaves lie where they always did.
+  return share === 1 || random() < share
+}
 
 /** Loose leaves on top of the litter texture: they give the forest floor its depth. Only lie around the player. */
 export class LooseLeaves {

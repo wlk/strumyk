@@ -1,4 +1,5 @@
 import type { EnvironmentState } from '../config/environment'
+import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
 import { noiseGrain, toneGrain, type Tone } from './grains'
 
@@ -148,7 +149,7 @@ export class Ambience {
     return buffer
   }
 
-  step(surface: 'leaves' | 'water' | 'snow' | 'wood', pace: Pace): void {
+  step(surface: StepSurface, pace: Pace): void {
     const level = STEP_LEVEL[pace]
     if (surface === 'water') {
       this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.28, 0.16 * level, 0.02)
@@ -159,6 +160,10 @@ export class Ambience {
     } else if (surface === 'wood') {
       this.tone(150 + Math.random() * 40, 120, 0.09, 0.09 * level, 'triangle')
       this.burst('bandpass', 900, 0.9, 0.07, 0.07 * level)
+    } else if (surface === 'stone') {
+      this.burst('bandpass', 1500 + Math.random() * 500, 1.2, 0.05, 0.1 * level)
+      this.burst('lowpass', 260, 0.8, 0.08, 0.16 * level)
+      this.burst('highpass', 3600, 0.5, 0.09, 0.02 * level, 0.01, 0.05)
     } else {
       this.burst('highpass', 1900 + Math.random() * 900, 0.4, 0.16, 0.05 * level, 0.012)
       this.burst('bandpass', 420, 0.8, 0.1, 0.06 * level)
@@ -218,6 +223,20 @@ export class Ambience {
 
   /** Something slips into the backpack. */
   rustle(): void { this.burst('bandpass', 2100, 0.5, 0.16, 0.06, 0.03) }
+
+  /** Jackdaws that were startled: wings, and their voices. */
+  flush(): void {
+    const beats = 16
+    for (let i = 0; i < beats; i++) this.burst('bandpass', 620 * (0.8 + Math.random() * 0.5), 0.9, 0.05, 0.1 * (1 - (0.7 * i) / beats), 0.012, i * 0.1 + Math.random() * 0.06)
+    for (let i = 0; i < 9; i++) this.call(0.15 + i * 0.42 + Math.random() * 0.4)
+  }
+
+  /** "Tchack" of a jackdaw. */
+  private call(delay: number): void {
+    const base = 920 + Math.random() * 260
+    this.tone(base * 1.25, base * 0.72, 0.13, 0.02, 'sine', delay)
+    this.burst('bandpass', base * 1.6, 3, 0.12, 0.07, 0.01, delay)
+  }
 
   /** Twigs rattling, then whatever falls from them. */
   shake(drops: number, snow: number, leaves: number): void {
