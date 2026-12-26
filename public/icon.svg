@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Strumyk</title>
+  <defs>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#f0b25e"/><stop offset="1" stop-color="#f8e6c4"/></linearGradient>
+    <linearGradient id="ground" x2="0" y2="1"><stop stop-color="#a4552a"/><stop offset="1" stop-color="#5a2a17"/></linearGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#f2fbfa"/><stop offset="1" stop-color="#7fc4cf"/></linearGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <path fill="url(#mist)" d="M0 0h512v200H0z"/>
+    <path fill="#d99a5b" d="M150 0h16v160h-16zM214 0h12v160h-12zM286 0h14v160h-14zM356 0h12v160h-12z"/>
+    <path fill="url(#ground)" d="M0 134Q130 158 256 148T512 122V512H0Z"/>
+    <!-- The stream is an S, for Strumyk. The dark edge is the bank that the water undercuts. -->
+    <path fill="#3b1c12" d="M330 140C226 150 122 180 142 236 160 284 256 296 266 342 274 390 146 424 40 512H200L300 380 300 330 215 236 230 190Z"/>
+    <path fill="url(#water)" d="M330 140C246 154 144 182 162 234 178 280 276 292 286 342 294 394 166 424 66 512H358C432 448 474 394 450 330 424 268 278 256 256 218 242 190 302 162 360 141Z"/>
+    <path fill="#3a2219" d="M32 0H92L98 290Q100 314 120 328 74 318 14 332 34 312 34 290ZM428 0H478L476 214Q478 234 498 246 456 239 410 248 426 233 428 214Z"/>
+    <path fill="#e8742c" d="M386 366C342 352 298 368 276 410 318 432 366 420 386 366Z"/>
+    <path fill="none" stroke="#a94a17" stroke-width="6" stroke-linecap="round" d="M362 380Q316 392 258 424"/>
+  </g>
+</svg>

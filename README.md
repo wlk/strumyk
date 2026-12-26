@@ -1,3 +1,5 @@
+<img src="public/icon.svg" alt="" width="96" height="96">
+
 # Strumyk
 
 **Play it in the browser: <https://wlk.github.io/strumyk/>**
@@ -7,6 +9,14 @@
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
 places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. You can pick things up, throw
 them, shake trees, dig, and build dams that really hold back the water.
+
+![The pond in autumn: low sun on the water, rushes and orange trees](docs/screenshots/autumn-pond.webp)
+
+| ![A small fall between mossy rocks in the mist](docs/screenshots/mist-falls.webp) | ![The same fall in winter, with ice and snow](docs/screenshots/winter-falls.webp) |
+| --- | --- |
+| A small fall in the gorge, late autumn | The same place in winter |
+| ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![A row of rocks and soil across the stream, a rock in the hand and the empty backpack below](docs/screenshots/dam.webp) |
+| The floodplain in the mist | A dam of rocks and soil |
 
 The hosted version needs the newest Chrome or Firefox on a computer with a keyboard and a real graphics card. It downloads about 5 MB.
 
@@ -115,6 +125,9 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+
+The loading screen and the top of the settings show which version is running: the date and time when it was built, in
+your time zone. With `npm run dev` they say *Development version*.
 
 Settings are stored in the browser. They can also be given in the address, which takes priority over stored ones:
 
@@ -227,7 +240,8 @@ src/
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome
 tools/          texture builder (Python), publishing script
-docs/PLAN.md    design decisions and their reasons
+public/         textures and icons, copied into the build as they are
+docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file
 ```
 
 `config`, `core`, `world`, `sim` and `physics` do not know about the browser, so most of the game can be tested without one.

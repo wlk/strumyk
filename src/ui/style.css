@@ -55,6 +55,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .menu { position: fixed; top: 0; bottom: 0; left: 0; width: min(360px, 100vw); padding: 28px 26px; overflow-y: auto; background: var(--panel); backdrop-filter: blur(14px); }
 .menu h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
 .intro { margin: 2px 0 18px; color: var(--dim); }
+.intro small { display: block; }
 .status { margin: 10px 0 0; color: var(--dim); }
 .status.error { color: #ffb59c; }
 .menu button, .bag button { font: inherit; color: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: transparent; padding: 5px 11px; }
@@ -67,6 +68,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--panel); }
 .loading h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
 .loading p { margin: 8px 0 0; color: var(--dim); max-width: 34em; }
+.loading small { margin-top: 14px; color: var(--dim); }
 .loading.error p { color: #ffb59c; }
 fieldset { border: 0; margin: 18px 0 0; padding: 0; }
 legend { padding: 0; margin-bottom: 7px; color: var(--dim); }

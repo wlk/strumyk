@@ -1,4 +1,5 @@
 import { QUALITIES, RANGES, SEASONS, WEATHERS, weathersOf, type Settings, type Switch, type Weather } from '../config/settings'
+import { VERSION } from '../config/version'
 import { el, show } from './dom'
 
 const NAMES: Readonly<Record<string, string>> = {
@@ -37,7 +38,7 @@ export class Menu {
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
     this.play.addEventListener('click', () => callbacks.onPlay())
     this.root = el('section', { class: 'menu', 'aria-label': 'Settings', hidden: '' },
-      el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.'),
+      el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.', el('small', { 'data-testid': 'version' }, VERSION)),
       this.play, this.status,
       this.choice('Season', 'season', SEASONS), this.choice('Weather', 'weather', WEATHERS),
       ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
