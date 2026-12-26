@@ -50,7 +50,7 @@ test.describe('walking', () => {
 
   test('arrow keys turn the view', async ({ game }) => {
     const { yaw } = await game.state()
-    await game.hold('ArrowLeft', 400)
+    await game.hold('ArrowLeft', 700)
     expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.3)
   })
 

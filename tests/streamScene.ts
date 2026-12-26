@@ -1,4 +1,4 @@
-import { PhysicsWorld, STEP } from '../src/physics/physicsWorld'
+import { PhysicsWorld, STEP, TILE } from '../src/physics/physicsWorld'
 import { applyWater } from '../src/physics/buoyancy'
 import { StreamWater } from '../src/sim/streamWater'
 import { Ground } from '../src/world/ground'
@@ -8,13 +8,20 @@ import { terrainHeight } from '../src/world/terrain'
 export const INFLOW = 0.02
 export const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
 
+/** All of the ground at once; the game adds it tile by tile. */
+export const addEditableGround = (world: PhysicsWorld, ground: Ground): void => {
+  for (let n = 0; n < Math.ceil((ground.nx - 1) / TILE); n++) world.addGroundTile(ground, n)
+  world.followGround(ground)
+}
+
 /** A stretch of the real stream with physics and water running together. */
-export const streamScene = (minX: number, maxX: number) => {
+export const streamScene = (minX: number, maxX: number, settleSeconds = 15) => {
   const world = new PhysicsWorld()
   const ground = new Ground({ minX, maxX })
-  world.addEditableGround(ground)
+  addEditableGround(world, ground)
   const water = new StreamWater(ground)
-  water.prefill(INFLOW, 15)
+  water.open(0, water.sim.nx, INFLOW)
+  water.settle(INFLOW, settleSeconds)
   const run = (seconds: number, inflow = INFLOW) => {
     for (let t = 0; t < seconds; t += STEP) {
       applyWater(world.items.values(), water.sim, STEP)

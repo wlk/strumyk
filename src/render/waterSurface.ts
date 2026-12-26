@@ -3,7 +3,7 @@ import type { WaterSim } from '../sim/waterSim'
 import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
 import { ICE_GLSL } from '../sim/ice'
-import { GLSL_NOISE, shared } from './shaderKit'
+import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 
 const WET = 0.002
 const RINGS = 20
@@ -13,8 +13,6 @@ const VELOCITY_EASE = 0.25
 /** Columns of water that are drawn: about 48 m up and down the stream. */
 const WINDOW = 960
 const WINDOW_STEP = 40
-/** Average wet cells per column that the index has room for. */
-const WIDEST = 130
 const DRY = -999
 
 /** Tiling slope map of small waves, made from a few hundred random directions. */
@@ -50,19 +48,25 @@ const makeRippleTexture = (): THREE.DataTexture => {
 }
 
 const VERTEX = /* glsl */ `
-uniform sampler2D uWaterMap, uDugMap;
-uniform int uRows, uFirst;
+uniform sampler2D uWaterMap, uBed;
+uniform vec4 uWaterRect;
+uniform int uRows;
 uniform float uCell;
+${GLSL_DUG}
 varying vec3 vPos; varying vec2 vVel, vGrad; varying float vEta, vBed, vFogDepth;
 float eta(ivec2 c, float fallback){ vec4 w = texelFetch(uWaterMap, clamp(c, ivec2(0), textureSize(uWaterMap, 0) - 1), 0); return w.r > -900.0 ? w.r : fallback; }
 void main(){
-  ivec2 cell = ivec2(gl_VertexID % uRows, gl_VertexID / uRows);
-  ivec2 c = cell - ivec2(0, uFirst);
+  // The points have no data of their own: their number tells the cell.
+  ivec2 c = ivec2(gl_VertexID % uRows, gl_VertexID / uRows);
+  vec2 place = uWaterRect.xy + (vec2(c.yx) + 0.5) * uCell;
   vec4 w = texelFetch(uWaterMap, c, 0);
-  vEta = w.r; vBed = position.y + texelFetch(uDugMap, cell, 0).r; vVel = w.ba;
+  vEta = w.r; vBed = texelFetch(uBed, c, 0).r + dugAt(place); vVel = w.ba;
   vGrad = vec2(eta(c + ivec2(0, 1), w.r) - eta(c - ivec2(0, 1), w.r), eta(c + ivec2(1, 0), w.r) - eta(c - ivec2(1, 0), w.r)) / (2.0 * uCell);
-  vPos = vec3(position.x, w.r, position.z);
-  vec4 mv = viewMatrix * vec4(vPos, 1.0);
+  // Where it falls the sheet of water is much thinner than the steps of the grid: draw it a little further out,
+  // or it disappears in the rock behind.
+  float above = max(max(eta(c + ivec2(0, 1), w.r), eta(c - ivec2(0, 1), w.r)), max(eta(c + ivec2(1, 0), w.r), eta(c - ivec2(1, 0), w.r))) - w.r;
+  vPos = vec3(place.x, w.r + above * 0.55 * smoothstep(0.1, 0.25, above), place.y);
+  vec4 mv = vec4(mat3(viewMatrix) * (vPos - cameraPosition), 1.0);
   vFogDepth = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
 }`
@@ -122,7 +126,8 @@ void main(){
     slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * 1.7) * uRings[i].w;
   }
   if (uRain > 0.01) slope += rainRings(q) * 0.55 * (1.0 - far);
-  float ragged = uIce > 0.0 ? fbm(q * 2.0) - 0.47 : 0.0;
+  float ragged = 0.0, cloudy = 0.0;
+  if (uIce > 0.0) { ragged = fbm(q * 2.0) - 0.47; cloudy = fbm(q * 6.0); }
   float ice = iceCover(uIce, max(0.0, speed + ragged * 0.3), max(0.0, depth + ragged * 0.2));
   slope *= 1.0 - 0.95 * ice;
 
@@ -141,9 +146,15 @@ void main(){
   float path = depth * (1.0 + 0.6 / max(view.y, 0.25));
   float clear = exp(-path * mix(2.6, 3.8, plain) * (1.0 + uRain * 0.8));
 
+  // Falling water tears into white strands and mirrors nothing.
+  float falling = smoothstep(0.5, 1.3, steep);
+  float across = q.y + q.x * 0.3; // the stream mostly runs along x
+  float strands = vnoise(vec2(across * 34.0, vPos.y * 5.0 + uTime * 6.0)) * 0.55 + vnoise(vec2(across * 13.0 + 7.0, vPos.y * 2.0 + uTime * 3.8)) * 0.45;
+  fresnel *= 1.0 - 0.8 * falling;
+
   float white = smoothstep(0.55, 1.5, speed + steep * 1.5);
   float bubbles = smoothstep(0.52, 0.78, waves.z * 0.7 + vnoise((q - vVel * uTime * 0.0) * 34.0 + waves.xy * 2.0) * 0.45);
-  float foam = white * bubbles * 0.75;
+  float foam = max(white * bubbles * 0.75 * (1.0 - falling), falling * (0.25 + 0.6 * smoothstep(0.3, 0.75, strands)));
   // Scum gathers where the water stands still against something.
   float edge = smoothstep(0.0, 0.007, depth);
 
@@ -154,7 +165,7 @@ void main(){
   color = mix(color, vec3(0.8, 0.8, 0.77) * uLight, foam); alpha = mix(alpha, 1.0, foam);
   if (ice > 0.001) {
     // Thin ice lets the bed show through; thick ice is milky, with fine cracks, and snow stays on it.
-    float cloudy = fbm(q * 6.0), crack = smoothstep(0.03, 0.0, abs(vnoise(q * 2.3 + cloudy) - 0.5)) * 0.35;
+    float crack = smoothstep(0.03, 0.0, abs(vnoise(q * 2.3 + cloudy) - 0.5)) * 0.35;
     vec3 frost = mix(vec3(0.5, 0.57, 0.62), vec3(0.78, 0.82, 0.86), cloudy + crack) * 0.75;
     float dusting = smoothstep(0.35, 0.65, cloudy + uSnowfall * 0.55 - 0.15 + (uIce - 0.5) * 0.3) * step(0.01, uSnowfall);
     frost = mix(frost, vec3(0.8, 0.84, 0.89), dusting) * uLight;
@@ -171,13 +182,16 @@ void main(){
 export class WaterSurface {
   readonly mesh: THREE.Mesh
   readonly texture: THREE.DataTexture
+  /** Height of the original ground under the map, the same numbers that the ground itself uses. */
+  private readonly bed: THREE.DataTexture
   readonly probe: THREE.WebGLCubeRenderTarget
   private readonly data: Float32Array
   private readonly index: THREE.BufferAttribute
   private readonly oldLo: Int16Array
   private readonly oldHi: Int16Array
   private readonly material: THREE.ShaderMaterial
-  private readonly velocity = new Float32Array(2)
+  /** Velocities of one column, x and z in turn. */
+  private readonly velocity: Float32Array
   private sinceUpload = Infinity
   private readonly columns: number
   /** First column of the ground grid that is in the map. */
@@ -185,27 +199,22 @@ export class WaterSurface {
   private nextRing = 0
   private readonly rings: THREE.Vector4[] = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0))
 
-  constructor(private readonly sim: WaterSim, ground: Ground, reflectionSize: number) {
+  constructor(private readonly sim: WaterSim, private readonly ground: Ground, reflectionSize: number) {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
     this.texture = new THREE.DataTexture(this.data, nz, this.columns, THREE.RGBAFormat, THREE.FloatType)
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
+    this.velocity = new Float32Array(nz * 2)
     this.oldLo = new Int16Array(this.columns)
     this.oldHi = new Int16Array(this.columns)
     this.probe = new THREE.WebGLCubeRenderTarget(reflectionSize, {
       type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
-    const position = new Float32Array(nx * nz * 3)
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-      const at = (i * nz + k) * 3
-      position[at] = sim.minX + (i + 0.5) * sim.cell
-      position[at + 1] = ground.base[i * nz + k]!
-      position[at + 2] = sim.minZ + (k + 0.5) * sim.cell
-    }
+    this.bed = new THREE.DataTexture(this.bedFrom(0), nz, this.columns, THREE.RedFormat, THREE.FloatType)
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-    this.index = new THREE.BufferAttribute(new Uint32Array(this.columns * WIDEST * 6), 1)
+    // Room for water from one side to the other: only the part in use goes to the graphics card.
+    this.index = new THREE.BufferAttribute(new Uint32Array(this.columns * nz * 6), 1)
     this.index.setUsage(THREE.DynamicDrawUsage)
     geometry.setIndex(this.index)
     geometry.setDrawRange(0, 0)
@@ -213,9 +222,9 @@ export class WaterSurface {
       vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
-        uWaterMap: { value: this.texture }, uDugMap: shared.uDugMap, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
-        uRows: { value: nz }, uFirst: { value: 0 }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
-        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, uRain: shared.uRain, uIce: shared.uIce, uSnowfall: shared.uSnowfall,
+        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
+        uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
+        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uSnowfall: shared.uSnowfall,
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
     })
@@ -229,6 +238,7 @@ export class WaterSurface {
   /** Mesh and material belong to the scene; the textures are freed here. */
   dispose(): void {
     this.texture.dispose()
+    this.bed.dispose()
     this.probe.dispose()
     ;(this.material.uniforms.uRipple!.value as THREE.Texture).dispose()
   }
@@ -272,8 +282,14 @@ export class WaterSurface {
     for (let at = 0; at < data.length; at += 4) data[at] = DRY
     this.oldLo.fill(sim.nz)
     this.oldHi.fill(-1)
-    this.material.uniforms.uFirst!.value = first
+    this.bed.image = { data: this.bedFrom(first), width: sim.nz, height: columns }
+    this.bed.needsUpdate = true
     shared.uWaterRect.value.set(sim.minX + first * sim.cell, sim.minZ, columns * sim.cell, sim.nz * sim.cell)
+  }
+
+  private bedFrom(first: number): Float32Array<ArrayBuffer> {
+    const { base, nz } = this.ground
+    return base.subarray(first * nz, (first + this.columns) * nz) as Float32Array<ArrayBuffer>
   }
 
   private writeState(): void {
@@ -285,17 +301,18 @@ export class WaterSurface {
       const to = Math.min(nz - 1, Math.max(this.oldHi[n]!, hi[i]!) + 2)
       this.oldLo[n] = lo[i]!
       this.oldHi[n] = hi[i]!
-      for (let k = from; k <= to; k++) {
+      sim.columnVelocity(i, from, to, velocity)
+      for (let k = from, v = 0, at = (n * nz + from) * 4; k <= to; k++, v += 2, at += 4) {
         const c = i * nz + k
-        const at = (n * nz + k) * 4
         const d = depth[c]!
         if (d > WET) {
-          sim.cellVelocity(c, velocity)
-          const fresh = data[at + 1] === 0
+          const ease = data[at + 1] === 0 ? 1 : VELOCITY_EASE
+          const oldX = data[at + 2]!
+          const oldZ = data[at + 3]!
           data[at] = bed[c]! + d
           data[at + 1] = d
-          data[at + 2] = fresh ? velocity[0]! : data[at + 2]! + (velocity[0]! - data[at + 2]!) * VELOCITY_EASE
-          data[at + 3] = fresh ? velocity[1]! : data[at + 3]! + (velocity[1]! - data[at + 3]!) * VELOCITY_EASE
+          data[at + 2] = oldX + (velocity[v]! - oldX) * ease
+          data[at + 3] = oldZ + (velocity[v + 1]! - oldZ) * ease
         } else {
           data[at] = DRY
           data[at + 1] = data[at + 2] = data[at + 3] = 0
@@ -336,7 +353,7 @@ export class WaterSurface {
     const { nz, lo, hi } = this.sim
     const out = index.array as Uint32Array
     let count = 0
-    for (let n = 1; n < this.columns - 2 && count < out.length - nz * 6; n++) {
+    for (let n = 1; n < this.columns - 2; n++) {
       const i = n + first
       const from = Math.max(1, Math.min(lo[i]!, lo[i + 1]!) - 1)
       const to = Math.min(nz - 3, Math.max(hi[i]!, hi[i + 1]!) + 1)
@@ -344,7 +361,7 @@ export class WaterSurface {
         const w = (n * nz + k) * 4
         const wet = data[w + 1]! + data[w + 5]! + data[w + nz * 4 + 1]! + data[w + nz * 4 + 5]!
         if (wet === 0) continue
-        const a = i * nz + k
+        const a = n * nz + k
         out[count] = a; out[count + 1] = a + 1; out[count + 2] = a + nz
         out[count + 3] = a + 1; out[count + 4] = a + nz + 1; out[count + 5] = a + nz
         count += 6

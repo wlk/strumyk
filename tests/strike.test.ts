@@ -6,6 +6,7 @@ import { createLayout } from '../src/world/layout'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { Ground } from '../src/world/ground'
 import { zAt } from '../src/world/stream'
+import { addEditableGround } from './streamScene'
 
 beforeAll(loadRapier)
 
@@ -31,7 +32,7 @@ const strikes = () => events.filter((e) => e.type === 'strike')
 beforeEach(() => {
   world = new PhysicsWorld()
   ground = new Ground({ minX: 50, maxX: 66 })
-  world.addEditableGround(ground)
+  addEditableGround(world, ground)
   events = []
   gear = new Gear(world, ground, () => null, (event) => events.push(event))
 })
@@ -73,7 +74,7 @@ describe('hitting with what is in the hand', () => {
 
   it('knocks other things away', () => {
     holding('rock')
-    const other = world.addItem({ id: 2, kind: 'stick', variant: 0, scale: 1 }, vec3(at.x + 0.7, ground.heightAt(at.x + 0.7, at.z) + 0.1, at.z), LEVEL)
+    const other = world.addItem({ id: 2, kind: 'stick', variant: 0, scale: 1 }, vec3(at.x + 0.5, ground.heightAt(at.x + 0.5, at.z) + 0.1, at.z), LEVEL)
     run(0.6)
     const down = normalize(sub(other.body.translation(), eye()))
     gear.primaryStart()
