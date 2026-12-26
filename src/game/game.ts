@@ -12,6 +12,7 @@ import { hints, NO_HINTS, type Situation } from '../ui/hints'
 import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
+import { Minimap } from '../ui/minimap'
 import { NOTICES, WELCOME } from '../ui/messages'
 import { START, type GameEvent, type Simulation } from './simulation'
 
@@ -29,6 +30,7 @@ export class Game {
   private readonly audio = new Audio()
   private readonly hotbar = new Hotbar()
   private readonly hud = new Hud(this.hotbar.root)
+  private readonly map = new Minimap()
   private readonly bag: BackpackPanel
   private readonly menu: Menu
   private readonly loading = new Loading()
@@ -52,6 +54,7 @@ export class Game {
       onStow: () => { this.sim?.gear.stowHeld() },
       onClose: () => this.toggleBag(false),
     })
+    this.hud.root.append(this.map.root)
     ui.append(this.input.catcher, this.hud.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
@@ -276,9 +279,10 @@ export class Game {
     })
     this.hotbar.update(belongings)
     this.bag.update(belongings)
+    const { feet } = sim.player
+    if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered)
     const { ambience } = this.audio
     if (!ambience) return
-    const { feet } = sim.player
     const { season, weather } = this.current
     const birds = weather === 'rain' || weather === 'snow' ? 0 : season === 'spring' ? 1 : season === 'summer' ? 0.7 : season === 'winter' ? 0.05 : 0.16
     ambience.update({
@@ -299,6 +303,7 @@ export class Game {
 
   private hear(event: GameEvent): void {
     if (event.type === 'notice') this.hud.notify(NOTICES[event.notice])
+    else if (event.type === 'discovery') this.map.announce(event.landmark.name)
     const { ambience } = this.audio
     if (!ambience) return
     const eye = this.sim!.player.feet

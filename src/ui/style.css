@@ -4,6 +4,8 @@
   --panel: rgb(24 22 19 / 0.82);
   --line: rgb(236 232 225 / 0.16);
   --leaf: #d98a45;
+  /* Width of the round map in the corner. */
+  --map: clamp(120px, min(27vmin, 20vw), 300px);
   font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink);
   background: #a9a9a7;
@@ -25,8 +27,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 0.15em; border-radius: 4px; background: rgb(0 0 0 / 0.5); border: 1px solid var(--line); font: inherit; font-size: 0.88em; text-align: center; }
 .limit { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 17px; opacity: 0; transition: opacity 0.5s; }
 .limit.on { opacity: 1; }
-.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw); text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw, max(260px, 100vw - 2 * (var(--map) + 32px))); text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .notice.on { opacity: 1; }
+.minimap { position: absolute; right: 16px; top: 16px; width: var(--map); }
+.minimap canvas { display: block; width: 100%; height: var(--map); }
+.minimap p { margin-top: 4px; font-size: clamp(13px, var(--map) * 0.075, 20px); text-align: center; white-space: normal; }
+.minimap p.new { color: #ffc48c; font-weight: 600; }
 .crosshair.dig { width: 26px; height: 13px; margin: -6.5px -13px; background: none; border: 2px solid rgb(255 255 255 / 0.75); }
 
 .hotbar { position: relative; display: flex; align-items: center; gap: calc(var(--slot) * 0.1); padding: calc(var(--slot) * 0.1); border-radius: 14px; background: rgb(20 18 16 / 0.5); text-shadow: none; }

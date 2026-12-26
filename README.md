@@ -78,6 +78,11 @@ If the browser does not allow the mouse to be captured, drag with the left butto
 falls, the ravine (location 1), the floodplain (location 2) and a shallow pond with rushes. Thickets keep you within
 12 metres of the water.
 
+**Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
+where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such
+as falls, fallen trunks, old oaks or the pond get a sign once you have been there; so does the shovel, wherever you leave it.
+Signs at the edge point to found places up to 90 metres away.
+
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
 keep your balance along the trunk and your feet stay dry.
 
@@ -236,7 +241,7 @@ src/
   game/         ties everything together: simulation, tools, main loop
   render/       three.js picture: terrain, trees, water, weather, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack
+  ui/           settings, hints, backpack, map
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome
 tools/          texture builder (Python), publishing script

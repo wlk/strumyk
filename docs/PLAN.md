@@ -17,6 +17,9 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
   shifts the terrain) all follow `Ground.onChange`.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
+- The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
+  stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
+  something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
 
 ## Risks that shaped the design
 
@@ -43,7 +46,7 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 
 ## Tests
 
-- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging.
+- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging, landmarks, map.
 - Integration (headless Rapier): trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows.
-- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, settings, all looks.
+  crossing trunks, pushing with the legs, blows, discoveries.
+- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, map, settings, all looks.
