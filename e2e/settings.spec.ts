@@ -91,6 +91,7 @@ test('Tab opens the panel, stops the walk and continues afterwards', async ({ ga
   await game.open()
   await game.page.keyboard.press('Tab')
   await expect(game.page.getByTestId('play')).toHaveText('Continue')
+  await expect(game.page.getByTestId('version')).toHaveText('Development version')
   expect((await game.state()).playing).toBe(false)
   await game.page.getByTestId('play').click()
   await expect(game.page.getByTestId('play')).toBeHidden()

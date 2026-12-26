@@ -1,8 +1,10 @@
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   // Relative addresses: the build works in any folder of a host, such as /strumyk/ on GitHub Pages.
   base: './',
+  // Shown in the game as its version. A development server has no build time.
+  define: { __BUILD_TIME__: JSON.stringify(command === 'build' ? new Date().toISOString() : '') },
   server: { port: 5180, strictPort: true },
   preview: { port: 5181, strictPort: true },
   // Most of the bundle is the physics engine, which is needed from the first frame.
@@ -21,4 +23,4 @@ export default defineConfig({
       thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
     },
   },
-})
+}))

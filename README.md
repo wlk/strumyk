@@ -126,6 +126,9 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
 
+The loading screen and the top of the settings show which version is running: the date and time when it was built, in
+your time zone. With `npm run dev` they say *Development version*.
+
 Settings are stored in the browser. They can also be given in the address, which takes priority over stored ones:
 
 ```

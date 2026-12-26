@@ -1,9 +1,10 @@
+import { VERSION } from '../config/version'
 import { el, show } from './dom'
 
 /** One line in the middle of the picture until the walk begins. */
 export class Loading {
   private readonly text = el('p', { role: 'status', 'data-testid': 'status' }, 'Growing the forest…')
-  readonly root = el('section', { class: 'loading' }, el('h1', {}, 'Strumyk'), this.text)
+  readonly root = el('section', { class: 'loading' }, el('h1', {}, 'Strumyk'), this.text, el('small', {}, VERSION))
 
   progress(text: string): void { this.text.textContent = text }
 
