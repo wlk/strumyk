@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { skyDistance } from '../config/environment'
-import type { Quality } from '../config/settings'
 import { clamp } from '../core/math'
 import { createRandom } from '../core/random'
 import type { AnyRow } from '../core/rolling'
@@ -16,8 +15,9 @@ import { Boulders } from './boulders'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
 import { PostPipeline } from './post'
-import { QUALITY, type QualityPreset } from './quality'
+import type { QualityPreset } from './quality'
 import { Reflection } from './reflection'
+import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
 import { Sky } from './sky'
 import { Terrain } from './terrainMesh'
@@ -26,7 +26,6 @@ import { loadTextures, type GameTextures } from './textures'
 import { TreeRenderer } from './treeRenderer'
 import { WaterSurface } from './waterSurface'
 
-const FIELD_OF_VIEW = 68
 const NEAR = 0.08
 const FAR = 190
 const SETTLED = 0.002
@@ -53,7 +52,7 @@ const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
 
 /** Everything visible. Reads the simulation, never changes it. */
 export class GameView {
-  readonly camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR)
+  readonly camera = new THREE.PerspectiveCamera(fieldOfView(1), 1, NEAR, FAR)
   readonly particles: Particles
   private readonly scene = new THREE.Scene()
   private readonly sky: Sky
@@ -75,18 +74,21 @@ export class GameView {
   private readonly post: PostPipeline
   private readonly reflection: Reflection
   private readonly hiddenInMirror: readonly THREE.Object3D[]
+  private readonly sharpness: Sharpness | null
+  /** CSS pixels, and drawn pixels for each of them. */
+  private size = { width: 0, height: 0, ratio: 0 }
   private near: readonly TreePlacement[] = []
   private frame = 0
 
-  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, quality: Quality, renderer = createRenderer(canvas)): Promise<GameView> {
-    const preset = QUALITY[quality]
+  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
     const textures = await loadTextures(preset.textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
 
   private constructor(readonly renderer: THREE.WebGLRenderer, private readonly sim: Simulation, layout: Layout,
     private readonly preset: QualityPreset, private readonly textures: GameTextures) {
-    installShaderChunks()
+    installShaderChunks(renderer)
+    this.sharpness = preset.adaptive ? new Sharpness() : null
     shared.uAlbedo.value = textures.albedo
     shared.uRelief.value = textures.relief
     shared.uNoise.value = this.noise.value
@@ -132,13 +134,17 @@ export class GameView {
   }
 
   resize(width: number, height: number): void {
-    const ratio = Math.min(devicePixelRatio, this.preset.pixelRatio)
+    const ratio = pixelRatio(this.preset, { width, height, density: devicePixelRatio }) * (this.sharpness?.scale ?? 1)
+    // Window and page both report changes, and every change means new buffers.
+    if (this.size.width === width && this.size.height === height && this.size.ratio === ratio) return
+    this.size = { width, height, ratio }
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
     this.post.resize(width, height, ratio)
-    this.camera.aspect = width / Math.max(1, height)
+    this.camera.aspect = Math.max(1, width) / Math.max(1, height)
+    this.camera.fov = fieldOfView(this.camera.aspect)
     this.camera.updateProjectionMatrix()
-    shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2)) / (height * ratio)
+    shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, height) * ratio)
   }
 
   /** Call before every physics step. */
@@ -155,6 +161,7 @@ export class GameView {
     const { sim, camera, scene } = this
     const env = sim.environment
     this.frame++
+    if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     this.renderer.info.reset()
     shared.uTime.value += dt
     this.applyEnvironment(dt)

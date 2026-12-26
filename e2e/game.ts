@@ -1,12 +1,18 @@
 import { expect, test as base, type Page } from '@playwright/test'
 import type {} from '../src/game/testApi'
 
+/** Firefox tells how it could be faster. That is no mistake of the game. */
+const ADVICE = /incurring lazy initialization|no further warnings will be reported/
+
 /** One loaded game per test. Any console error fails the test. */
 export class GamePage {
   readonly errors: string[] = []
 
   constructor(readonly page: Page) {
-    page.on('console', (message) => { if (message.type() === 'error' || /GL_INVALID|WebGL/.test(message.text())) this.errors.push(message.text()) })
+    page.on('console', (message) => {
+      const text = message.text()
+      if (message.type() === 'error' || (/GL_INVALID|WebGL/.test(text) && !ADVICE.test(text))) this.errors.push(text)
+    })
     page.on('pageerror', (error) => this.errors.push(String(error)))
   }
 

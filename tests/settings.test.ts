@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SETTINGS, loadSettings, loudness, parseSettings, saveSettings, SEASONS, STORAGE_KEY, updateSettings, weathersOf,
+  DEFAULT_SETTINGS, defaultsFor, loadSettings, loudness, parseSettings, saveSettings, SEASONS, STORAGE_KEY, updateSettings, weathersOf,
 } from '../src/config/settings'
 
 const memoryStorage = (initial: Record<string, string> = {}) => {
@@ -61,6 +61,15 @@ describe('settings', () => {
     expect(saveSettings(storage, updateSettings(DEFAULT_SETTINGS, { season: 'winter', weather: 'snow' }))).toBe(true)
     expect(loadSettings(storage, '')).toMatchObject({ season: 'winter', weather: 'snow' })
     expect(loadSettings(storage, '?season=summer&flow=2')).toMatchObject({ season: 'summer', weather: 'rain', flow: 2 })
+  })
+
+  it('starts phones and tablets with a low picture quality, until something else is chosen', () => {
+    expect(defaultsFor(false)).toEqual(DEFAULT_SETTINGS)
+    expect(defaultsFor(true)).toEqual({ ...DEFAULT_SETTINGS, quality: 'low' })
+    expect(loadSettings(memoryStorage(), '', defaultsFor(true)).quality).toBe('low')
+    expect(loadSettings(memoryStorage(), '?quality=high', defaultsFor(true)).quality).toBe('high')
+    const chosen = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ quality: 'medium' }) })
+    expect(loadSettings(chosen, '', defaultsFor(true)).quality).toBe('medium')
   })
 
   it('switches music and sound effects separately and keeps their volume', () => {
