@@ -66,6 +66,9 @@ export const SPECIES: readonly Species[] = [
   { ...base, name: 'pole', bark: 'smooth', height: 11, radius: 0.055, clear: 0.45, limbs: 11, limbLength: 0.2, bend: 0.12, forks: [4, 4], flare: 0.5 },
 ]
 
+/** Every species grows in so many different shapes. */
+export const SHAPES_PER_SPECIES = 2
+
 export const speciesIndex = (name: string): number => {
   const index = SPECIES.findIndex((s) => s.name === name)
   if (index < 0) throw new Error(`Unknown species: ${name}`)

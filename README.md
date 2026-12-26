@@ -7,8 +7,9 @@
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
-places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. You can pick things up, throw
-them, shake trees, dig, and build dams that really hold back the water.
+places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream runs
+1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
+dig, and build dams that really hold back the water.
 
 ![The pond in autumn: low sun on the water, rushes and orange trees](docs/screenshots/autumn-pond.webp)
 
@@ -75,9 +76,24 @@ If the browser does not allow the mouse to be captured, drag with the left butto
 
 ## What you can do
 
-**Walk.** The path follows the stream for about 230 metres. From upstream to downstream: a rocky gorge with small
-falls, the ravine (location 1), the floodplain (location 2) and a shallow pond with rushes. Thickets keep you within
-12 metres of the water.
+**Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
+12 metres of the water. From upstream to downstream:
+
+1. the source, where the water comes out between rocks
+2. a narrow brook through wet ground with ferns
+3. cascades between rock walls, with a high fall
+4. a beaver pond with its dam, lodge and gnawed stumps
+5. a wooded valley with a footbridge
+6. a gorge with small falls
+7. the ravine (location 1 of the photos)
+8. the floodplain (location 2 of the photos)
+9. a shallow pond with rushes, and its outlet
+10. a meadow with tall grass and flowers
+11. the ruin of a water mill
+12. rapids between large boulders
+13. a wide stretch with islands
+14. an old forest with fallen giants
+15. a lake with reeds and a jetty
 
 **See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
 close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw
@@ -86,7 +102,8 @@ a shadow; under clouds and in fog the ground is only a little darker around your
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
 keep your balance along the trunk and your feet stay dry.
 
-**Push with your legs.** Walk into a rock, stick or branch and it moves out of the way. Heavy ones slow you down.
+**Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
+run; big ones move only a little and slow you down, and you can step onto them.
 
 **Pick up and throw.** Rocks and sticks can be thrown. The longer you hold the key, the harder the throw; heavy rocks
 fly less far. They bounce off trees, and a good hit shakes the tree.
@@ -129,6 +146,7 @@ Tree roots stop the shovel.
 - Rock dams leak at first and clog with time. Soil is tighter, but water that runs over it washes it away.
 - A trench beside the stream fills up and can lead the water somewhere else.
 - *Stream flow* in the settings changes how much water arrives.
+- Water and loose things rest while you are far away. Your dams and trenches are still there when you come back.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
   makes it freeze further. Only fast water stays open, and less water arrives. The ice does not carry you, it breaks under your boots.

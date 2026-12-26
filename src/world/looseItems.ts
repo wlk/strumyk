@@ -1,0 +1,68 @@
+import { between, pick, type Random } from '../core/random'
+import { lerp } from '../core/math'
+import { LOG_SIZES, VARIANTS, type ItemKind } from './kinds'
+import type { ItemSpawn, TreePlacement } from './layout'
+import { halfWidth, SOURCE_X, WORLD, zAt } from './stream'
+import { terrainHeight } from './terrain'
+import { TreeIndex } from './woods'
+
+interface ItemPlan {
+  readonly kind: ItemKind
+  /** Number on every ten metres of the stream. */
+  readonly dense: number
+  readonly reach: readonly [number, number]
+  readonly scale: readonly [number, number]
+  /** Room to the next tree, metres. */
+  readonly room: number
+  /** Steepest ground on which it stays, rise per run. */
+  readonly steepest?: number
+}
+const ITEM_PLANS: readonly ItemPlan[] = [
+  { kind: 'rock', dense: 6.7, reach: [0.2, 3.4], scale: [0.62, 1.5], room: 0.5, steepest: 0.5 },
+  { kind: 'stick', dense: 5.6, reach: [0.6, 6], scale: [0.75, 1.25], room: 0.5, steepest: 0.6 },
+  { kind: 'branch', dense: 1.4, reach: [1.4, 6], scale: [0.8, 1.15], room: 1.1, steepest: 0.45 },
+  { kind: 'log', dense: 0.9, reach: [1.2, 7], scale: [0.9, 1.12], room: 1.2, steepest: 0.22 },
+]
+/** Half of the stretch over which the slope counts, metres. */
+const LIE = 0.9
+
+const slopeAt = (x: number, z: number): number =>
+  Math.hypot(terrainHeight(x + LIE, z) - terrainHeight(x - LIE, z), terrainHeight(x, z + LIE) - terrainHeight(x, z - LIE)) / (LIE * 2)
+
+const SECTION = 10
+
+/** Logs that belong to the photos: from x, distance to x, distance. */
+const PLACED_LOGS: readonly (readonly [number, number, number, number])[] = [
+  [29.6, 1.5, 31.2, 2.9], [16.4, 5.6, 18.2, 5.5], [17.4, 6.2, 19, 5.1], [12.6, 0.75, 14.3, 1.5], [7.4, -4.6, 9.2, -3.8], [68, 1.7, 69.7, 2.5], [78.2, 7, 80, 8.6],
+  // Old wood in the shallow stream of location 2.
+  [65.2, -0.7, 66.9, 0.35], [63.6, 0.2, 64.8, -0.15], [-38.5, -2.2, -36.6, -0.9],
+]
+
+const placeLog = (id: number, [x0, d0, x1, d1]: readonly [number, number, number, number]): ItemSpawn => {
+  const [z0, z1] = [zAt(x0, d0), zAt(x1, d1)]
+  const length = Math.hypot(x1 - x0, z1 - z0)
+  const variant = LOG_SIZES.reduce((best, [size], n) => (Math.abs(size - length) < Math.abs(LOG_SIZES[best]![0] - length) ? n : best), 0)
+  return { id, kind: 'log', variant, x: (x0 + x1) / 2, z: (z0 + z1) / 2, yaw: Math.atan2(z0 - z1, x1 - x0), scale: length / LOG_SIZES[variant]![0] }
+}
+
+export const scatterItems = (trees: readonly TreePlacement[], random: Random): readonly ItemSpawn[] => {
+  const index = new TreeIndex(trees)
+  const items: ItemSpawn[] = PLACED_LOGS.map((log, id) => placeLog(id, log))
+  for (let from = SOURCE_X + 3; from < WORLD.playMaxX - 4; from += SECTION) for (const { kind, dense, reach, scale, room, steepest = Infinity } of ITEM_PLANS) {
+    const wanted = Math.floor(dense + random())
+    for (let placed = 0, tries = 0; placed < wanted && tries < 60; tries++) {
+      const x = from + random() * SECTION
+      const aside = lerp(reach[0], reach[1], random() ** 1.4)
+      // Where the water is wide, things lie along the shore.
+      const distance = kind === 'rock' && random() < 0.3 ? aside : aside + Math.max(0, halfWidth(x) - 1.3)
+      const z = zAt(x, distance * (random() < 0.5 ? -1 : 1))
+      if (!index.isFree(x, z, room) || (steepest < Infinity && slopeAt(x, z) > steepest)) continue
+      items.push({
+        id: items.length, kind, variant: Math.floor(random() * VARIANTS[kind]), x, z,
+        yaw: pick(random, [0, 1.3, 2.2, 3.6, 4.4, 5.5]) + between(random, -0.5, 0.5), scale: between(random, ...scale),
+      })
+      placed++
+    }
+  }
+  return items
+}

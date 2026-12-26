@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
-import { GLSL_NOISE, shared } from './shaderKit'
+import { GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 
 const FRAGMENT = /* glsl */ `
 varying vec3 vDir;
@@ -13,9 +13,9 @@ void main(){
   vec3 col = mix(uHorizon, uTop, 1.0 - exp(-up * mix(4.5, 1.6, uHaze)));
   float s = max(dot(d, normalize(uSun)), 0.0);
   float clear = 1.0 - uClouds;
+  vec2 p = d.xz / (up + 0.12) * 0.9 + uTime * 0.004;
+  float n = fbm(p) * 0.65 + fbm(p * 2.7 + 5.0) * 0.35;
   if (d.y > 0.02 && uClouds > 0.02) {
-    vec2 p = d.xz / (d.y + 0.12) * 0.9 + uTime * 0.004;
-    float n = fbm(p) * 0.65 + fbm(p * 2.7 + 5.0) * 0.35;
     float cover = smoothstep(0.62 - uClouds * 0.45, 0.85 - uClouds * 0.3, n);
     vec3 cloud = mix(uHorizon * 1.12, uHorizon * 0.82, smoothstep(0.4, 0.8, n));
     col = mix(col, cloud, cover * smoothstep(0.02, 0.25, d.y) * (0.35 + 0.65 * min(1.0, clear * 1.3)));
@@ -38,7 +38,7 @@ const makeMaterial = (disc: boolean): THREE.ShaderMaterial =>
     uniforms: {
       uHorizon: { value: new THREE.Color() }, uTop: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
       uSunColor: { value: new THREE.Color() }, uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime,
-      uClouds: { value: 1 }, uHaze: { value: 1 },
+      uClouds: { value: 1 }, uHaze: { value: 1 }, ...noiseUniforms,
     },
     vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: FRAGMENT,

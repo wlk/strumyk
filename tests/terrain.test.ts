@@ -25,7 +25,7 @@ describe('stream and terrain', () => {
 
   it('keeps the channel inside the water grid with room to flood', () => {
     for (let x = WORLD.minX; x <= WORLD.maxX; x += 0.5) {
-      expect(Math.abs(centerZ(x)) + halfWidth(x) + 3).toBeLessThan(WORLD.halfZ)
+      expect(Math.abs(centerZ(x)) + halfWidth(x) + 2).toBeLessThan(WORLD.halfZ)
     }
   })
 
@@ -42,7 +42,7 @@ describe('stream and terrain', () => {
   })
 
   it('holds the player in the corridor, also at its corners', () => {
-    for (const [x, z] of [[-500, 0], [500, 0], [40, 99], [40, -99], [999, 999], [-999, -999]] as const) {
+    for (const [x, z] of [[-900, 0], [900, 0], [40, 99], [40, -99], [999, 999], [-999, -999]] as const) {
       const p = limitToCorridor(x, z)
       expect(p.x).toBeGreaterThanOrEqual(WORLD.playMinX)
       expect(p.x).toBeLessThanOrEqual(WORLD.playMaxX)

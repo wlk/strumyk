@@ -6,7 +6,7 @@ export class GamePage {
   readonly errors: string[] = []
 
   constructor(readonly page: Page) {
-    page.on('console', (message) => { if (message.type() === 'error') this.errors.push(message.text()) })
+    page.on('console', (message) => { if (message.type() === 'error' || /GL_INVALID|WebGL/.test(message.text())) this.errors.push(message.text()) })
     page.on('pageerror', (error) => this.errors.push(String(error)))
   }
 

@@ -5,6 +5,7 @@ import { vec3 } from '../src/core/math'
 import { countOf } from '../src/player/backpack'
 import { Ground } from '../src/world/ground'
 import { zAt } from '../src/world/stream'
+import { addEditableGround } from './streamScene'
 
 beforeAll(loadRapier)
 
@@ -29,7 +30,7 @@ const put = (id: number, kind: 'rock' | 'stick' | 'branch' | 'shovel', dx = 1.1)
 beforeEach(() => {
   world = new PhysicsWorld()
   ground = new Ground({ minX: 50, maxX: 66 })
-  world.addEditableGround(ground)
+  addEditableGround(world, ground)
   events = []
   gear = new Gear(world, ground, () => null, (event) => events.push(event))
 })

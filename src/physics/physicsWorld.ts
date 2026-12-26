@@ -34,14 +34,20 @@ export const FILTER = {
   none: 0,
 } as const
 
-const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, shovel: 1500 }
-const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.7, shovel: 0.7 }
-const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, shovel: 0.2 }
+const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, log: 620, shovel: 1500 }
+const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.7, log: 0.8, shovel: 0.7 }
+const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, log: 0.1, shovel: 0.2 }
+/** How fast something that rolls on leaves comes to rest. */
+const ROLLING: Record<ItemKind, number> = { rock: 0.6, stick: 0.9, branch: 0.9, log: 2.4, shovel: 0.9 }
+/** Things thicker than this, measured from the middle, are stepped onto and not just kicked away, metres. */
+const STEP_ON: Record<ItemKind, number> = { rock: 0.1, stick: Infinity, branch: Infinity, log: 0.08, shovel: Infinity }
 const TRUNK_BOUNCE = 0.52
 /** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
 const BENDING = 0.04
 /** Columns of cells per ground collider: only the pieces under a hole are built again. */
-const TILE = 80
+export const TILE = 80
+/** Things further away than this along the stream are left alone, metres. */
+const NEARBY = 90
 
 export interface ItemSpec { readonly id: number; readonly kind: ItemKind; readonly variant: number; readonly scale: number }
 
@@ -112,7 +118,9 @@ export class PhysicsWorld {
   private readonly events = new RAPIER.EventQueue(true)
   private readonly owners = new Map<number, Owner>()
   private readonly capsules = new Map<number, Segment>()
+  private readonly tiles = new Map<number, RAPIER.Collider>()
   private impacts: Impact[] = []
+  private close: readonly Item[] | null = null
 
   constructor() { this.rapier.timestep = STEP }
 
@@ -131,19 +139,24 @@ export class PhysicsWorld {
     this.owners.set(this.rapier.createCollider(desc).handle, GROUND)
   }
 
-  /** Ground that can be dug: tiles of the shared height grid, replaced where it changes. */
-  addEditableGround(ground: Ground): void {
-    const count = Math.ceil((ground.nx - 1) / TILE)
-    const tiles = Array.from({ length: count }, (_, n) => this.buildTile(ground, n))
+  /** Colliders of the ground are replaced where somebody digs. */
+  followGround(ground: Ground): void {
     ground.onChange((area) => {
-      for (let n = Math.max(0, Math.floor((area.i0 - 1) / TILE)); n <= Math.min(count - 1, Math.floor(area.i1 / TILE)); n++) {
-        const old = tiles[n]!
+      for (let n = Math.max(0, Math.floor((area.i0 - 1) / TILE)); n <= Math.floor(area.i1 / TILE); n++) {
+        const old = this.tiles.get(n)
+        if (!old) continue
         this.owners.delete(old.handle)
         this.rapier.removeCollider(old, true)
-        tiles[n] = this.buildTile(ground, n)
+        this.addGroundTile(ground, n)
       }
       this.liftBuried(ground, area)
     })
+  }
+
+  /** Ground that can be dug: one tile of the shared height grid. */
+  addGroundTile(ground: Ground, n: number): void {
+    ground.prepare(n * TILE, (n + 1) * TILE + 1)
+    this.tiles.set(n, this.buildTile(ground, n))
   }
 
   private buildTile(ground: Ground, n: number): RAPIER.Collider {
@@ -181,8 +194,26 @@ export class PhysicsWorld {
     this.owners.set(this.rapier.createCollider(desc!).handle, { type: 'stone' })
   }
 
+  /** Things close enough to the player to be moved by water and hands; all of them until somebody calls gather. */
+  get nearby(): Iterable<Item> { return this.close ?? this.items.values() }
+
+  /** Choose them anew. What is left behind stays where it is. */
+  gather(x: number): void {
+    const next = [...this.items.values()].filter(({ body }) => Math.abs(body.translation().x - x) < NEARBY)
+    const before = new Set(this.close)
+    const left: RAPIER.RigidBody[] = []
+    this.rapier.forEachActiveRigidBody((body) => { if (Math.abs(body.translation().x - x) >= NEARBY) left.push(body) })
+    for (const body of left) body.sleep()
+    // Some fell asleep in the air when they were left alone.
+    for (const item of next) if (this.close && !before.has(item)) item.body.wakeUp()
+    this.close = next
+  }
+
   /** Things in the backpack leave the world until they are taken out. */
-  setStored(item: Item, stored: boolean): void { item.body.setEnabled(!stored) }
+  setStored(item: Item, stored: boolean): void {
+    item.body.setEnabled(!stored)
+    if (!stored && this.close && !this.close.includes(item)) this.close = [...this.close, item]
+  }
 
   addCapsule(a: Vec3, b: Vec3, radius: number, owner: Owner): void {
     const axis = sub(b, a)
@@ -204,10 +235,11 @@ export class PhysicsWorld {
     if (!shape) throw new Error(`Unknown ${spec.kind} variant ${spec.variant}`)
     const body = this.rapier.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation)
-        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(spec.kind === 'rock' ? 0.6 : 0.9),
+        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]),
     )
-    const heavy = spec.kind === 'rock' && spec.scale * shape0Radius(shape) > 0.1
-    const collision = groups(heavy ? STEPPABLE : ITEM, STATIC | ITEM | STEPPABLE)
+    // The player steps onto these; smaller things are shoved aside.
+    const heavy = halfThickness(shape) * spec.scale > STEP_ON[spec.kind]
+    const collision = heavy ? groups(STEPPABLE, STATIC | ITEM | STEPPABLE | PLAYER) : groups(ITEM, STATIC | ITEM | STEPPABLE)
     const colliders = colliderDescs(shape, spec.scale).map((desc) =>
       this.rapier.createCollider(
         desc.setDensity(DENSITY[spec.kind]).setFriction(FRICTION[spec.kind]).setRestitution(BOUNCE[spec.kind])
@@ -227,7 +259,7 @@ export class PhysicsWorld {
   step(): void {
     const before = new Map<number, Vec3>()
     this.rapier.forEachActiveRigidBody((body) => before.set(body.handle, body.linvel()))
-    this.rapier.step(this.events)
+    this.stepPipeline()
     this.events.drainContactForceEvents((event) => {
       const pair = [this.ownerOf(event.collider1()), this.ownerOf(event.collider2())] as const
       const force = event.totalForceMagnitude()
@@ -243,6 +275,17 @@ export class PhysicsWorld {
         })
       })
     })
+  }
+
+  /**
+   * What World.step of the library does, without its second half: looking through all bodies and colliders for some that
+   * appeared or vanished during the step. That only happens with soft bodies, and takes longer than the step itself.
+   */
+  private stepPipeline(): void {
+    const w = this.rapier
+    w.physicsPipeline.step(
+      w.gravity, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, this.events,
+    )
   }
 
   /** Hits since the last call. */
@@ -271,7 +314,7 @@ export class PhysicsWorld {
   }
 }
 
-const shape0Radius = (shape: ItemShape): number => (shape.kind === 'rock' ? shape.radii.y : 0)
+const halfThickness = (shape: ItemShape): number => (shape.kind === 'rock' ? shape.radii.y : Math.max(...shape.capsules.map(({ radius }) => radius)))
 
 /** The item as the water solver sees it. */
 export const solidOf = (item: Item): Solid => {
