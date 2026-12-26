@@ -3,12 +3,13 @@ import { hints, type Situation } from '../src/ui/hints'
 import { NOTICES, noticeFor, TOUCH_WELCOME } from '../src/ui/messages'
 import { explanation, touchButtons } from '../src/ui/touchButtons'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, ...patch })
 const shown = (patch: Partial<Situation>): Record<string, string> =>
   Object.fromEntries(Object.entries(touchButtons(situation(patch))).filter((entry): entry is [string, string] => entry[1] !== null))
 
 const ALL: readonly Situation[] = ([null, 'rock', 'stick', 'shovel'] as const).flatMap((held) => ([null, 'tree', 'rock', 'stick', 'branch', 'log', 'shovel'] as const).flatMap((target) =>
-  [false, true].flatMap((climbable) => [false, true].flatMap((canDig) => [false, true].map((hasSoil) => situation({ held, target, climbable, canDig, hasSoil }))))))
+  [false, true].flatMap((climbable) => [false, true].flatMap((canDig) => [false, true].flatMap((hasSoil) => [false, true].map((icy) =>
+    situation({ held, target, climbable, canDig, hasSoil, icy, kickable: icy })))))))
 
 describe('buttons on the screen', () => {
   it('always offer to jump and to crouch, and nothing else without a reason', () => {
@@ -32,18 +33,24 @@ describe('buttons on the screen', () => {
     expect(shown({ held: 'shovel', canDig: true, hasSoil: true })).toMatchObject({ primary: 'Dig', secondary: 'Heap up' })
   })
 
+  it('offer a kick, with full hands too, when the boot would meet something', () => {
+    expect(shown({ kickable: true })).toEqual({ kick: 'Kick', jump: 'Jump', crouch: 'Crouch' })
+    expect(shown({ held: 'shovel', canDig: true, hasSoil: true, icy: true, kickable: true })).toMatchObject({ kick: 'Kick', primary: 'Dig', secondary: 'Heap up' })
+  })
+
   it('a dragged branch can only be let go', () => {
     expect(shown({ held: 'branch', dragging: true, target: 'rock' })).toEqual({ use: 'Let go', jump: 'Jump', crouch: 'Crouch' })
   })
 
   it('are there for every key that the hints for the keyboard name', () => {
-    const keyOf = { E: 'use', F: 'primary', R: 'stow', Q: 'drop', Space: 'jump' } as const
+    const keyOf = { E: 'use', X: 'kick', R: 'stow', Q: 'drop', Space: 'jump' } as const
     for (const now of ALL) {
       const buttons = touchButtons(now)
       const { around, hand } = hints(now)
       for (const [, key] of `${around} ${hand}`.matchAll(/\[([^\]]+)\]/g)) {
-        // G puts down, but with the shovel it heaps up soil.
-        const button = key === 'G' ? (now.held === 'shovel' ? 'secondary' : 'drop') : keyOf[key as keyof typeof keyOf]
+        // G puts down, but with the shovel it heaps up soil. F kicks when the hands are empty.
+        const button = key === 'G' ? (now.held === 'shovel' ? 'secondary' : 'drop')
+          : key === 'F' ? (now.held === null ? 'kick' : 'primary') : keyOf[key as keyof typeof keyOf]
         expect(buttons[button], `${key} with ${JSON.stringify(now)}`).not.toBeNull()
       }
     }

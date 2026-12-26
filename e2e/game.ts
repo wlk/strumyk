@@ -40,7 +40,7 @@ export class GamePage {
   }
 
   advance(seconds: number) { return this.page.evaluate((s) => window.__strumyk!.advance(s), seconds) }
-  particles(kind: 'drop' | 'snow' | 'leaf') { return this.page.evaluate((k) => window.__strumyk!.particles(k), kind) }
+  particles(kind: 'drop' | 'snow' | 'leaf' | 'ice') { return this.page.evaluate((k) => window.__strumyk!.particles(k), kind) }
 
   /** Stand on level ground at location 2 with no tree in the way. */
   openGround(): Promise<void> {

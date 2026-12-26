@@ -2,7 +2,7 @@ import type { ItemKind } from '../world/layout'
 import { hints, type Situation } from './hints'
 
 /** Every button has its fixed place, so that the thumb finds it without looking. */
-export type TouchButton = 'use' | 'primary' | 'secondary' | 'drop' | 'stow' | 'jump' | 'crouch'
+export type TouchButton = 'use' | 'primary' | 'secondary' | 'kick' | 'drop' | 'stow' | 'jump' | 'crouch'
 /** What is written on a button; null hides it. */
 export type TouchLabels = Readonly<Record<TouchButton, string | null>>
 
@@ -18,13 +18,14 @@ const use = ({ held, dragging, target }: Situation): string | null => {
 
 /** The buttons for the right thumb: the same as the hints for the keyboard, in one or two words. */
 export const touchButtons = (now: Situation): TouchLabels => {
-  const { held, dragging, climbable, canDig, hasSoil } = now
+  const { held, dragging, climbable, canDig, hasSoil, kickable } = now
   const holding = held !== null && !dragging
   const shovel = held === 'shovel'
   return {
     use: use(now),
     primary: !holding ? null : !shovel ? 'Hit / throw' : canDig ? 'Dig' : null,
     secondary: shovel && canDig && hasSoil ? 'Heap up' : null,
+    kick: kickable ? 'Kick' : null,
     drop: holding ? 'Put down' : null,
     stow: holding ? 'Put away' : null,
     jump: climbable ? 'Climb' : 'Jump',

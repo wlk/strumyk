@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { clamp, ease, lerp, vec3, type Vec3 } from '../core/math'
+import { clamp, ease, lerp, lerp3, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { isIndoors } from '../world/site'
 import { limitToCorridor } from '../world/stream'
@@ -109,7 +109,13 @@ export class Player {
   get motion(): Vec3 { return this.velocity }
   get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z) }
 
-  /** Eye position between the last two physics steps. */
+  /** Point between the feet, between the last two physics steps. */
+  feetAt(alpha: number): Vec3 {
+    const { x, y, z } = lerp3(this.previous, this.position, alpha)
+    return vec3(x, y - this.center, z)
+  }
+
+  /** Eye position between the last two physics steps, with the head held level. */
   eye(alpha = 1): Vec3 {
     const { previous: a, position: b } = this
     return vec3(lerp(a.x, b.x, alpha), lerp(a.y - this.bend[1] + this.eyes[1], b.y - this.bend[0] + this.eyes[0], alpha) - this.center, lerp(a.z, b.z, alpha))

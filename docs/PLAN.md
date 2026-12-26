@@ -49,6 +49,20 @@ overgrown with ivy.
   decides who sings when.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
+- `iceCover` says where water freezes, `IceSheet` how broken the ice is there. Everything that breaks ice goes through
+  `Footwork.breakIce`. The shader draws the pieces from the same damage and the same limits (`LOOSE`).
+- `BootMarks` records how deep a boot went into snow, earth and leaves. The ground shader shows each of them only where
+  that material really is, so a mark on the edge of a snow patch is right on both sides. `Footwork` runs a `Gait` like
+  the one that moves the visible boots, so every mark lies under a boot.
+- The player's body has no animation files. `Gait` places the feet, `grips.ts` the hands, and `Figure` bends the limbs
+  between them; `PlayerBody` only draws the result. Hands follow the thing they hold as it is drawn, never the other way round.
+- `eyesAt` is the only place that knows where the eyes are. Camera and aim both use it.
+- The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
+  Large folds are part of the shape. Creases, seams and grain are drawn in `bodyMaterial.ts`, and how much light reaches a
+  gap is worked out once from the same shapes.
+- The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
+- The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
+  which is all there is in fog and rain.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
@@ -70,12 +84,17 @@ overgrown with ivy.
 | Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
+| Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
 | Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
 | Things wedged under water thud all the time | Impact strength is the real change of speed, not the contact force |
 | Sound starts late when the main thread is busy | Fades are part of the samples; bubbles are planned 0.3 s ahead |
+| Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
+| Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
+| An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
+| The body mirrors as a headless figure | It is hidden while the reflections are drawn |
 | Character controller does not climb steps of 20 cm | The player walks on a smooth slope along each flight, things lie on the real steps |
 | Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
 | From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
@@ -95,9 +114,11 @@ overgrown with ivy.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  backpack, digging, landmarks, map, animals and their ways, insects, bodies, songs.
+  broken ice, boot marks, backpack, digging, landmarks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
+  animals and their ways, insects, bodies of animals, songs.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows, discoveries, walking up the tower and over the fallen tree.
-- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, ruins, map, animals, settings, all looks.
+  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
+- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
+  tracks in snow, ruins, map, animals, settings, all looks, body in the picture, shadows of the body.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

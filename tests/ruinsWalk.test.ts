@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
+import { footingAround } from '../src/player/footing'
 import { IDLE, Player } from '../src/player/player'
 import { daylightAt } from '../src/world/daylight'
 import { Ground } from '../src/world/ground'
@@ -66,6 +67,17 @@ describe('walking in the tower', () => {
     for (let t = 0; t < 2; t += STEP) { player.step(IDLE, STEP); world.step() }
     expect(player.feet.y - SITE_LEVEL).toBeCloseTo(floors[2], 1)
     expect(daylightAt(player.eye())).toBeGreaterThan(0.95)
+  })
+
+  it('puts the boots on the steps, and not on the slope that carries the player', () => {
+    const player = newPlayer(...placeIn(TOWER, -1.95, 0.6))
+    follow(player, [[-1.95, lane], [0, lane]])
+    const footing = footingAround(world, player.feet)
+    const rise = floors[1] / 13
+    for (let a = -0.3; a <= 0.3; a += 0.05) {
+      const steps = (footing(...placeIn(TOWER, a, lane))! - SITE_LEVEL) / rise
+      expect(Math.abs(steps - Math.round(steps)), `at ${a}: ${steps} steps up`).toBeLessThan(0.02)
+    }
   })
 
   it('leads back down as well', () => {

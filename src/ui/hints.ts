@@ -8,6 +8,10 @@ export interface Situation {
   readonly climbable: boolean
   readonly canDig: boolean
   readonly hasSoil: boolean
+  /** Ice that a boot can reach. */
+  readonly icy: boolean
+  /** Ice, a tree or a loose thing that a boot can reach. */
+  readonly kickable: boolean
 }
 
 export interface Hints {
@@ -23,9 +27,9 @@ const PICK_UP: Readonly<Record<ItemKind, string>> = {
   rock: '[E] Pick up the rock', stick: '[E] Pick up the stick', branch: '[E] Drag the branch', log: '[E] Drag the log', shovel: '[E] Take the shovel',
 }
 
-const around = ({ held, target, climbable }: Situation): string => {
+const around = ({ held, target, climbable, icy }: Situation): string => {
   if (climbable) return '[Space] Climb onto the trunk'
-  if (target === null) return ''
+  if (target === null) return icy ? `[${held === null ? 'F' : 'X'}] Break the ice` : ''
   if (target === 'tree') return '[E] Shake the tree'
   if (held === null) return PICK_UP[target]
   return target === 'branch' || target === 'log' ? `To drag the ${target}, put the ${held} down first` : `[E] Put the ${target} into the backpack`

@@ -15,8 +15,8 @@ export type GearEvent =
   | { readonly type: 'swing' }
   | Strike
 
-/** A blow with the thing in the hand that landed on something. */
-export interface Strike { readonly type: 'strike'; readonly target: Owner; readonly position: Vec3; readonly tool: 'rock' | 'stick'; readonly mass: number }
+/** A blow with the thing in the hand, or with a boot, that landed on something. */
+export interface Strike { readonly type: 'strike'; readonly target: Owner; readonly position: Vec3; readonly tool: 'rock' | 'stick' | 'boot'; readonly mass: number }
 
 const DIG_REACH = 2.8
 /** Soil that leaves the bag with one stroke, cubic metres: about what one scoop brings in. */
@@ -81,8 +81,10 @@ export class Gear {
   use(): void {
     if (this.hands.state.mode === 'dragging') { this.putDown(); return }
     const target = this.aim()
-    if (target?.type === 'tree') this.emit({ type: 'shakeTree', treeId: target.id })
-    else if (target?.type === 'item') this.grab(target.id, target.point)
+    if (target?.type === 'tree') {
+      this.hands.startShake(target.point)
+      this.emit({ type: 'shakeTree', treeId: target.id })
+    } else if (target?.type === 'item') this.grab(target.id, target.point)
   }
 
   private grab(id: number, point: Vec3): void {
@@ -148,6 +150,9 @@ export class Gear {
     this.world.setStored(item, false)
     this.hands.setFree(item, this.view)
   }
+
+  /** Nothing in the hands, and nothing on its way from the backpack. */
+  get isEmptyHanded(): boolean { return !this.hands.item && !this.refill }
 
   /** Left button or F: dig with the shovel, otherwise get ready to throw. */
   primaryStart(): void {

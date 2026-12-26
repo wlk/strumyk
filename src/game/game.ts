@@ -3,9 +3,11 @@ import { Audio } from '../audio/audio'
 import type { Listener } from '../audio/birds'
 import { choirIn } from '../config/fauna'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
+import { vec3 } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
+import { eyesAt } from '../player/head'
 import { Input, type Action } from '../player/input'
-import { GameView } from '../render/gameView'
+import { GameView, type Pose } from '../render/gameView'
 import { presetOf } from '../render/quality'
 import type { Layout } from '../world/layout'
 import { halfWidth, streamDistance } from '../world/stream'
@@ -28,12 +30,16 @@ const MAX_STEPS = 4
 /** On phones the simulation is the slow part: catching up only delays the next picture. Slow ones get twice the pictures this way. */
 const HANDHELD_STEPS = 2
 const BOB = { height: 0.022, side: 0.014, roll: 0.0022, stride: 0.78 } as const
+/** The body goes down on one knee a little and leans back while the other leg kicks. */
+const KICK_LEAN = { down: 0.07, back: 0.03, roll: 0.012 } as const
 const FPS_WINDOW = 60
 const WELCOME_SECONDS = 12
 /** Milliseconds. Screens of phones with 120 pictures a second get every other one: more only heats the phone up. */
 const SHORTEST_FRAME = 10
 /** Milliseconds to wait for a lost graphics card before saying so. */
 const PATIENCE = 5000
+
+const WARM_UP_PICTURES = 3
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
@@ -60,7 +66,6 @@ export class Game {
   private last = 0
   private lag = 0
   private readonly frameTimes: number[] = []
-  private readonly eye = new THREE.Vector3()
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, private current: Settings,
     private readonly storage: Storage | null) {
@@ -165,6 +170,7 @@ export class Game {
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)
+      await this.warmUp()
     } finally {
       this.rebuilding = false
     }
@@ -173,6 +179,14 @@ export class Game {
     this.loading.done()
     this.enter()
     this.hud.notify(this.touching ? TOUCH_WELCOME : WELCOME, WELCOME_SECONDS)
+  }
+
+  /** The first pictures take long, because the graphics card gets its programs then. Nobody should be walking yet. */
+  private async warmUp(): Promise<void> {
+    for (let i = 0; i < WARM_UP_PICTURES; i++) {
+      this.view?.render(this.pose(1), 1, STEP)
+      await new Promise(requestAnimationFrame)
+    }
   }
 
   /** Walk on, without anything that needs a click first. */
@@ -274,8 +288,10 @@ export class Game {
     if (this.sim) this.handle(action, this.sim)
   }
 
-  private handle(action: Exclude<Action, 'menu' | 'backpack' | 'nextSeason' | 'nextWeather'>, { gear, player }: Simulation): void {
-    if (action === 'use') gear.use()
+  private handle(action: Exclude<Action, 'menu' | 'backpack' | 'nextSeason' | 'nextWeather'>, { gear, player, footwork }: Simulation): void {
+    // Empty hands have nothing to hit with, but there are still the boots.
+    if (action === 'kick' || (action === 'primaryStart' && gear.isEmptyHanded)) footwork.kick()
+    else if (action === 'use') gear.use()
     else if (action === 'primaryStart') gear.primaryStart()
     else if (action === 'primaryEnd') gear.primaryEnd(player.motion)
     else if (action === 'cancel') gear.cancel()
@@ -316,26 +332,32 @@ export class Game {
     for (const event of events) this.hear(event)
   }
 
-  private pose(alpha: number) {
-    const { player } = this.sim!
+  private pose(alpha: number): Pose {
+    const { player, footwork } = this.sim!
     const eye = player.eye(alpha)
+    const lean = footwork.swing?.stretch ?? 0
     const phase = (player.distanceWalked / BOB.stride) * Math.PI
     const size = Math.min(1, player.speed / 2) * (player.isGrounded ? 1 : 0)
     const sway = Math.sin(phase) * size
     const { yaw, pitch } = this.input
-    this.eye.set(
-      eye.x + Math.cos(yaw) * sway * BOB.side, eye.y - Math.abs(Math.sin(phase)) * size * BOB.height + BOB.height * 0.5 * size, eye.z - Math.sin(yaw) * sway * BOB.side,
+    const level = vec3(
+      eye.x + Math.cos(yaw) * sway * BOB.side + Math.sin(yaw) * lean * KICK_LEAN.back,
+      eye.y - Math.abs(Math.sin(phase)) * size * BOB.height + BOB.height * 0.5 * size - lean * KICK_LEAN.down,
+      eye.z - Math.sin(yaw) * sway * BOB.side + Math.cos(yaw) * lean * KICK_LEAN.back,
     )
-    return { eye: this.eye, yaw, pitch, roll: sway * BOB.roll }
+    const { x, y, z } = eyesAt(level, yaw, pitch)
+    return { eye: new THREE.Vector3(x, y, z), level, yaw, pitch, roll: sway * BOB.roll + lean * KICK_LEAN.roll }
   }
 
   private get situation(): Situation {
-    const { gear, physics, player } = this.sim!
+    const { gear, physics, player, footwork } = this.sim!
     const target = gear.aim()
+    const kick = footwork.kickTarget()
     return {
       held: gear.hands.item?.kind ?? null, dragging: gear.hands.state.mode === 'dragging',
       target: target?.type === 'item' ? physics.items.get(target.id)?.kind ?? null : target ? 'tree' : null,
-      climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil,
+      climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil, icy: kick?.type === 'ice',
+      kickable: kick?.type === 'ice' || kick?.owner.type === 'tree' || kick?.owner.type === 'item',
     }
   }
 
@@ -388,6 +410,7 @@ export class Game {
     else if (event.type === 'splash') ambience.knock('water', event.strength * 9, distance)
     else if (event.type === 'step') ambience.step(event.surface, event.pace)
     else if (event.type === 'soil') ambience.soil(event.action)
+    else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)
     else if (event.type === 'grab') ambience.rustle()
     else if (event.type === 'swing') ambience.swing()
     else if (event.type === 'flush') ambience.flush()

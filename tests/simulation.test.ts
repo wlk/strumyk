@@ -47,6 +47,20 @@ describe('a play session', () => {
     expect(events.filter((e) => e.type === 'step').length).toBeGreaterThan(1)
   })
 
+  it('tells how far the player is into a step, and begins the next one when it is heard', () => {
+    const walk = { ...IDLE, forward: 1, yaw: -Math.PI / 2 }
+    let { count, progress } = sim.stride
+    for (let t = 0; t < 2; t += STEP) {
+      const heard = run(STEP / 2, walk).filter((e) => e.type === 'step').length
+      const now = sim.stride
+      expect(now.count).toBe(count + heard)
+      expect(now.progress).toBeGreaterThanOrEqual(heard ? 0 : progress)
+      expect(now.progress).toBeLessThanOrEqual(1)
+      ;({ count, progress } = now)
+    }
+    expect(count).toBeGreaterThan(3)
+  })
+
   it('shakes a wet tree by hand and releases drops', () => {
     run(8)
     const tree = layout.trees.find((t) => t.x > 10 && t.x < 80 && Math.abs(streamDistance(t.x, t.z)) < 4)!
@@ -79,7 +93,8 @@ describe('a play session', () => {
   it('brings lost items back', () => {
     const { feet } = sim.player
     const item = [...sim.physics.nearby].find((i) => i.kind === 'stick' && Math.hypot(i.body.translation().x - feet.x, i.body.translation().z - feet.z) > 40)!
-    const { x, z } = item.body.translation()
+    // Not where it lies now: the stream may have carried it along.
+    const { x, z } = layout.items[item.id]!
     item.body.setTranslation({ x: feet.x, y: -30, z: feet.z }, true)
     run(1.5)
     const p = item.body.translation()

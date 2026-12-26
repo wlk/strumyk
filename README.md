@@ -66,7 +66,8 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
 | `E` | pick up, take the shovel, grab or release a branch, shake a tree |
-| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging) |
+| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
+| `X` | kick, also with something in your hands |
 | `G` or right button | put down; with the shovel: heap up soil |
 | `Q` | put down, also the shovel |
 | `R` | put the thing in your hand into the backpack |
@@ -91,6 +92,7 @@ counts: a key hides them, a touch brings them back.
 | **Pick up**, **Take**, **Drag**, **Shake**, **Collect**, **Let go** | what you can do with the thing in the middle of the picture |
 | **Hit / throw** | tap to hit, hold and let go to throw |
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
+| **Kick** | when ice, a tree or a loose thing is in reach of your boots, also with something in your hands |
 | **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
@@ -125,6 +127,10 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 14. an old forest with fallen giants
 15. a lake with reeds and a jetty
 
+**See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
+close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw
+a shadow; under clouds and in fog the ground is only a little darker around your feet.
+
 **Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
 where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such
 as falls, fallen trunks, old oaks or the pond get a sign once you have been there; so does the shovel, wherever you leave it.
@@ -146,6 +152,20 @@ fly less far. They bounce off trees, and a good hit shakes the tree.
 
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away.
+
+**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a tree shakes, and ice breaks.
+`X`, or **Kick** on a touch screen, does the same when your hands are full.
+
+**Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
+make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
+shovel break it as well. Light things drift where the ice is gone, and in the frost the hole slowly closes again.
+
+**Leave tracks.** What your boots leave behind depends on the ground:
+
+- Snow takes every print, exactly where your boots stand. New snow fills it again, and it melts with the snow.
+- Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
+- Leaves and moss are only pressed flat, and spring back within a minute.
+- Rocks, trunks and the bed under water keep nothing.
 
 **Shake trees.** Stand close to a trunk and press `E`. A wet tree drops water, a snowy one drops snow. It needs new
 rain or snow before it works again.
@@ -171,7 +191,7 @@ Tree roots stop the shovel.
 - Water and loose things rest while you are far away. Your dams and trenches are still there when you come back.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
-  makes it freeze further. Only fast water stays open, and less water arrives. You cannot walk on the ice.
+  makes it freeze further. Only fast water stays open, and less water arrives. The ice does not carry you, it breaks under your boots.
 
 **Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
 flee, fly off or, like the hedgehog, roll up. No two look quite the same.
@@ -320,11 +340,11 @@ src/
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
-  sim/          water, dams, ice, wet and snowy trees, drifting leaves
+  sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
-  player/       walking, climbing, pushing, hands, backpack, keyboard, mouse and the stick on touch screens
+  player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
   game/         ties everything together: simulation, tools, main loop
-  render/       three.js picture: terrain, trees, water, weather, final colours
+  render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
   ui/           settings, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation

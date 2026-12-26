@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLSL_DAYLIGHT } from './daylightShader'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
+import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -30,6 +31,12 @@ export const shared = {
   uDugRect: { value: new THREE.Vector4() },
   /** Part of the water grid around the player: min x, min z, size x, size z. */
   uWaterRect: { value: new THREE.Vector4() },
+  /** How badly the ice is broken, for the same part of the grid. */
+  uIceMap: { value: null as THREE.DataTexture | null },
+  /** Boot marks: which ones touch a small piece of ground, and the list of them. */
+  uMarkCells: { value: null as THREE.DataTexture | null },
+  uMarks: { value: null as THREE.DataTexture | null },
+  ...shadeUniforms,
 }
 
 export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
@@ -127,6 +134,8 @@ export interface Patch {
   readonly fragmentHead?: string
   /** Must set sAlbedo and sRough, may set sNormal (world space) and sAlpha. */
   readonly surface?: string
+  /** The player's own body does not stand in its own shade. */
+  readonly unshaded?: boolean
 }
 
 /** Light that finds its way into the ruins. Comes after all lights were added up. */
@@ -177,8 +186,9 @@ export const patchMaterial = <T extends THREE.Material>(material: T, key: string
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${SHELTER}`)
     }
     if (!hasSurface) return
+    const shaded = lit && !patch.unshaded
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${lit ? '' : VARYINGS}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
+      .replace('void main() {', `${lit ? '' : VARYINGS}\n${shaded ? GLSL_SKY_SHADE : ''}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 sAlbedo = vec3( 0.5 ); float sRough = 0.9; float sAlpha = 1.0; float sOcclusion = 1.0; vec3 sGlow = vec3( 0.0 );
         vec3 gNormal = normalize( vWorldN ) * ( gl_FrontFacing ? 1.0 : -1.0 );
@@ -188,6 +198,7 @@ export const patchMaterial = <T extends THREE.Material>(material: T, key: string
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( sRough, 0.06, 1.0 );')
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( sNormal, 0.0 ) ).xyz );')
       .replace('#include <aomap_fragment>', !lit ? '' : /* glsl */ `
+        ${shaded ? 'sOcclusion *= skyShade( vWorldPos );' : ''}
         reflectedLight.indirectDiffuse *= sOcclusion;
         reflectedLight.indirectSpecular *= sOcclusion * sOcclusion;
         totalEmissiveRadiance += sGlow;`)

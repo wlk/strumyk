@@ -120,6 +120,8 @@ describe('collecting', () => {
     run(0.3)
     gear.primaryEnd(vec3(0, 0, 0))
     expect(gear.hands.state.mode).toBe('empty')
+    // The next rock is on its way: the same key must not kick in between.
+    expect(gear.isEmptyHanded).toBe(false)
     run(0.6)
     expect(gear.hands.item?.kind).toBe('rock')
     expect(gear.hands.item?.id).not.toBe(first)
