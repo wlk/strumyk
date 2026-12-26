@@ -26,7 +26,8 @@ test('the shovel can be found, and digs a hole whose soil makes a heap', async (
   await expect(game.page.getByTestId('notice')).toContainText('You have a shovel')
   await game.openGround()
   await game.page.evaluate(() => { const g = window.__strumyk!; g.look(-Math.PI / 2, -0.85); g.advance(0.05) })
-  await expect(game.page.getByTestId('prompt')).toContainText('dig')
+  await expect(game.page.getByTestId('hand-keys')).toContainText('dig')
+  await expect(game.page.getByTestId('hand-keys')).toContainText('put down')
   const spot = (await game.state()).digSpot!
   await game.hold('KeyF', 1600)
   const change = (x: number, z: number) => game.page.evaluate(([px, pz]) => window.__strumyk!.dugAt(px!, pz!), [x, z] as const)

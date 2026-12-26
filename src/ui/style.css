@@ -16,26 +16,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
-.hud p { margin: 0; position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.hud p { margin: 0; white-space: nowrap; }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgb(255 255 255 / 0.8); box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
-.prompt { bottom: 96px; font-size: 16px; }
+/* Help and bar at the bottom. The bar grows with the window, so it stays readable on large screens. */
+.below { --slot: clamp(44px, min(6.6vmin, 8.2vw), 92px); position: absolute; left: 0; right: 0; bottom: calc(var(--slot) * 0.45); display: grid; justify-items: center; gap: 8px; font-size: calc(var(--slot) * 0.28); }
+.below p { padding: 0.1em 0.8em; border-radius: 8px; }
+.below p:not(:empty) { background: rgb(20 18 16 / 0.55); }
 kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 0.15em; border-radius: 4px; background: rgb(0 0 0 / 0.5); border: 1px solid var(--line); font: inherit; font-size: 0.88em; text-align: center; }
-.limit { top: 24%; opacity: 0; transition: opacity 0.5s; }
+.limit { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 17px; opacity: 0; transition: opacity 0.5s; }
 .limit.on { opacity: 1; }
 .notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw); text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .notice.on { opacity: 1; }
 .crosshair.dig { width: 26px; height: 13px; margin: -6.5px -13px; background: none; border: 2px solid rgb(255 255 255 / 0.75); }
 
-.hotbar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; text-shadow: none; }
-.slot { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--line); background: rgb(20 18 16 / 0.42); }
-.slot.hand { margin-right: 9px; border-radius: 50%; }
-.slot.on { border-color: var(--leaf); }
-.slot svg { width: 30px; height: 30px; }
-.slot b, .slot em, .slot small { position: absolute; font-size: 11px; font-weight: 500; font-style: normal; line-height: 1; color: var(--ink); }
-.slot b { left: 5px; top: 5px; opacity: 0.65; }
-.slot em { right: 5px; bottom: 5px; font-size: 13px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-.slot.hand small { bottom: -13px; opacity: 0.75; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
-.soil { position: absolute; left: calc(100% + 14px); white-space: nowrap; font-size: 13px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
+.hotbar { position: relative; display: flex; align-items: center; gap: calc(var(--slot) * 0.1); padding: calc(var(--slot) * 0.1); border-radius: 14px; background: rgb(20 18 16 / 0.5); text-shadow: none; }
+.slot { position: relative; width: var(--slot); height: var(--slot); display: grid; place-items: center; border-radius: 9px; border: 1.5px solid rgb(236 232 225 / 0.45); background: rgb(20 18 16 / 0.5); }
+.slot.hand { margin-right: calc(var(--slot) * 0.18); border-radius: 50%; }
+.slot.on { border-color: var(--leaf); box-shadow: 0 0 0 1.5px var(--leaf); }
+.slot svg { width: 72%; height: 72%; }
+.slot b, .slot em, .slot small { position: absolute; font-size: calc(var(--slot) * 0.24); font-weight: 500; font-style: normal; line-height: 1; color: var(--ink); }
+.slot b { left: 9%; top: 9%; opacity: 0.85; }
+.slot em { right: 9%; bottom: 9%; font-size: calc(var(--slot) * 0.28); font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.slot.hand small { top: calc(100% + var(--slot) * 0.13); opacity: 0.9; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
+.soil { position: absolute; left: calc(100% + 14px); white-space: nowrap; font-size: calc(var(--slot) * 0.27); text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
 
 .bag { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, 94vw); max-height: 86vh; overflow-y: auto; padding: 20px 22px; border-radius: 12px; background: var(--panel); backdrop-filter: blur(14px); }
 .bag header { display: flex; justify-content: space-between; align-items: center; }

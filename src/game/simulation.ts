@@ -6,7 +6,7 @@ import { applyWater, type WaterField } from '../physics/buoyancy'
 import { PhysicsWorld, STEP, type Impact, type Item } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
-import { Player, type MoveIntent } from '../player/player'
+import { Player, type MoveIntent, type Pace } from '../player/player'
 import { Forest } from '../sim/forest'
 import type { Solid } from '../sim/rasterize'
 import { StreamWater } from '../sim/streamWater'
@@ -28,14 +28,15 @@ export type GameEvent =
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
   | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number }
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
-  | { readonly type: 'step'; readonly surface: 'leaves' | 'water' | 'snow' | 'wood'; readonly running: boolean; readonly position: Vec3 }
+  | { readonly type: 'step'; readonly surface: 'leaves' | 'water' | 'snow' | 'wood'; readonly pace: Pace; readonly position: Vec3 }
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
 
 /** Start of the walk: left bank at location 1, where the first photo was taken. */
 export const START = { x: 9.3, distance: -2.45, yaw: -1.64 } as const
-const STRIDE = 0.78
+/** Metres between two steps that can be heard. */
+const STRIDE: Readonly<Record<Pace, number>> = { quiet: 0.6, walk: 0.78, run: 1.05 }
 /** Ground beyond the diggable grid only has to catch things. */
 const OUTER = { cell: 0.5, width: 9, overlap: 0.4 } as const
 const WASH_SECONDS = 0.5
@@ -78,7 +79,7 @@ export class Simulation {
   private submerged: ReadonlyMap<number, number> = new Map()
   private readonly legs: Legs
   private legLoad = 1
-  private nextStep = STRIDE
+  private nextStep = STRIDE.walk
   private clock = 0
   private untilRecycle = RECYCLE_SECONDS
   private untilWash = WASH_SECONDS
@@ -207,7 +208,7 @@ export class Simulation {
     this.moveWater()
     this.physics.step()
     this.reportImpacts(this.physics.takeImpacts())
-    this.reportSteps(intent.run, waterDepth)
+    this.reportSteps(waterDepth)
     this.forest.update(STEP, { ...this.env, settling: false })
     this.washSoil()
     this.recycle()
@@ -270,14 +271,14 @@ export class Simulation {
     }
   }
 
-  private reportSteps(running: boolean, waterDepth: number): void {
+  private reportSteps(waterDepth: number): void {
     const { player } = this
     if (player.distanceWalked < this.nextStep) return
-    this.nextStep = player.distanceWalked + STRIDE * (running ? 1.35 : 1)
+    this.nextStep = player.distanceWalked + STRIDE[player.pace]
     const { feet } = player
     const surface = player.standsOnWood ? 'wood' : waterDepth > 0.02 ? 'water' : this.env.snowCover > 0.4 ? 'snow' : 'leaves'
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)
-    this.emit({ type: 'step', surface, running, position: feet })
+    this.emit({ type: 'step', surface, pace: player.pace, position: feet })
   }
 
   /** The only shovel must never be lost for good. */

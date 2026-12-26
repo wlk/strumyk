@@ -3,7 +3,7 @@ import { clamp, ease, lerp, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { limitToCorridor } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
-import { CLIMB, climbPosition, findTrunkTop, startClimb, type Climb } from './climb'
+import { CLIMB, climbPosition, findTrunkTop, roomFor, startClimb, type Body, type Climb } from './climb'
 
 export interface MoveIntent {
   /** -1..1, forward is positive. */
@@ -11,18 +11,25 @@ export interface MoveIntent {
   /** -1..1, right is positive. */
   readonly right: number
   readonly run: boolean
+  /** Wins over running. */
+  readonly slow: boolean
+  readonly crouch: boolean
   readonly jump: boolean
   /** View direction around +y; 0 looks toward -z. */
   readonly yaw: number
 }
-export const IDLE: MoveIntent = Object.freeze({ forward: 0, right: 0, run: false, jump: false, yaw: 0 })
+export const IDLE: MoveIntent = Object.freeze({ forward: 0, right: 0, run: false, slow: false, crouch: false, jump: false, yaw: 0 })
+
+/** How the player moves; decides how loud and how long the steps are. */
+export type Pace = 'quiet' | 'walk' | 'run'
 
 const RADIUS = 0.27
-const HALF = 0.6
-const CENTER = RADIUS + HALF
-export const EYE_HEIGHT = 1.64
-const WALK = 2.1
-const RUN = 4.3
+const UPRIGHT: Body = { radius: RADIUS, half: 0.6 }
+const CROUCHED: Body = { radius: RADIUS, half: 0.2 }
+/** Height of the eyes above the feet, metres, and how fast they move between the two. */
+const EYES = { upright: 1.64, crouched: 0.86, rate: 9 } as const
+/** Metres per second. */
+const SPEED: Readonly<Record<Pace, number>> = { quiet: 1.05, walk: 2.1, run: 4.3 }
 const JUMP = 3.7
 const GRAVITY = -14
 const RESPONSE = 9
@@ -31,7 +38,6 @@ const MAX_SLOPE = (52 * Math.PI) / 180
 /** Below this speed without a key pressed the player stands, m/s. */
 const STANDING = 0.12
 const FOOT = 0.15
-const BODY = { radius: RADIUS, half: HALF } as const
 /** Covering less than this share of the wanted way means that something is in the way. */
 const BLOCKED = 0.35
 /** On a trunk: slower, and drawn to its middle as long as the way leads along it. */
@@ -59,11 +65,15 @@ export class Player {
   private walked = 0
   /** How far the eyes are still behind the feet, now and one step ago. */
   private bend: readonly [now: number, before: number] = [0, 0]
+  private body: Body = UPRIGHT
+  /** Height of the eyes above the feet, now and one step ago. */
+  private eyes: readonly [now: number, before: number] = [EYES.upright, EYES.upright]
+  private lastPace: Pace = 'walk'
   private climb: Climb | null = null
   private footing: RayHit | null = null
 
   constructor(private readonly world: PhysicsWorld, x: number, z: number, private readonly groundAt: (x: number, z: number) => number = terrainHeight) {
-    this.position = vec3(x, groundAt(x, z) + CENTER + 0.06, z)
+    this.position = vec3(x, groundAt(x, z) + this.center + 0.06, z)
     this.previous = this.position
     this.controller = world.rapier.createCharacterController(0.02)
     this.controller.enableAutostep(0.38, 0.12, true)
@@ -72,17 +82,21 @@ export class Player {
     this.controller.setMinSlopeSlideAngle(MAX_SLOPE)
     this.controller.setApplyImpulsesToDynamicBodies(false)
     this.collider = world.rapier.createCollider(
-      RAPIER.ColliderDesc.capsule(HALF, RADIUS).setTranslation(this.position.x, this.position.y, this.position.z)
+      RAPIER.ColliderDesc.capsule(this.body.half, RADIUS).setTranslation(this.position.x, this.position.y, this.position.z)
         // Only queried by the controller: the capsule never pushes items around.
         .setCollisionGroups(FILTER.none),
     )
   }
 
-  get feet(): Vec3 { return vec3(this.position.x, this.position.y - CENTER, this.position.z) }
+  /** Height of the middle of the body above the feet. */
+  private get center(): number { return RADIUS + this.body.half }
+  get feet(): Vec3 { return vec3(this.position.x, this.position.y - this.center, this.position.z) }
   get atLimit(): boolean { return this.limited }
   get isGrounded(): boolean { return this.grounded }
   get standsOnWood(): boolean { return this.grounded && this.footing?.owner.type === 'wood' }
   get isClimbing(): boolean { return this.climb !== null }
+  get isCrouching(): boolean { return this.body === CROUCHED }
+  get pace(): Pace { return this.lastPace }
   get distanceWalked(): number { return this.walked }
   /** Current movement, metres per second. */
   get motion(): Vec3 { return this.velocity }
@@ -91,12 +105,14 @@ export class Player {
   /** Eye position between the last two physics steps. */
   eye(alpha = 1): Vec3 {
     const { previous: a, position: b } = this
-    return vec3(lerp(a.x, b.x, alpha), lerp(a.y - this.bend[1], b.y - this.bend[0], alpha) - CENTER + EYE_HEIGHT, lerp(a.z, b.z, alpha))
+    return vec3(lerp(a.x, b.x, alpha), lerp(a.y - this.bend[1] + this.eyes[1], b.y - this.bend[0] + this.eyes[0], alpha) - this.center, lerp(a.z, b.z, alpha))
   }
 
   teleport(x: number, z: number): void {
     const spot = limitToCorridor(x, z)
-    this.position = vec3(spot.x, this.groundAt(spot.x, spot.z) + CENTER + 0.06, spot.z)
+    this.changeBody(UPRIGHT)
+    this.eyes = [EYES.upright, EYES.upright]
+    this.position = vec3(spot.x, this.groundAt(spot.x, spot.z) + this.center + 0.06, spot.z)
     this.previous = this.position
     this.velocity = vec3(0, 0, 0)
     this.climb = this.footing = null
@@ -104,15 +120,34 @@ export class Player {
     this.collider.setTranslation(this.position)
   }
 
+  /** The feet stay where they are. */
+  private changeBody(body: Body): void {
+    const lift = body.half - this.body.half
+    const raised = ({ x, y, z }: Vec3): Vec3 => vec3(x, y + lift, z)
+    this.body = body
+    this.position = raised(this.position)
+    this.previous = raised(this.previous)
+    this.collider.setHalfHeight(body.half)
+    this.collider.setTranslation(this.position)
+  }
+
+  /** Crouch, or stand up as soon as there is room above. */
+  private crouch(wanted: boolean, dt: number): void {
+    if (wanted && !this.isCrouching) this.changeBody(CROUCHED)
+    else if (!wanted && this.isCrouching && roomFor(this.world, UPRIGHT)(this.feet)) this.changeBody(UPRIGHT)
+    this.eyes = [lerp(this.eyes[0], this.isCrouching ? EYES.crouched : EYES.upright, ease(EYES.rate, dt)), this.eyes[0]]
+  }
+
   /** There is a trunk ahead that takes the jump key to get onto. */
   climbable(yaw: number): boolean {
-    if (!this.grounded || this.climb) return false
-    const top = findTrunkTop(this.world, this.feet, yaw, CLIMB.highest, BODY)
+    if (!this.grounded || this.climb || this.isCrouching) return false
+    const top = findTrunkTop(this.world, this.feet, yaw, CLIMB.highest, UPRIGHT)
     return top !== null && top.y - this.feet.y > CLIMB.walking
   }
 
   private beginClimb(yaw: number, reach: number): boolean {
-    const top = findTrunkTop(this.world, this.feet, yaw, reach, BODY)
+    if (this.isCrouching) return false
+    const top = findTrunkTop(this.world, this.feet, yaw, reach, UPRIGHT)
     if (top) this.climb = startClimb(this.feet, top)
     return top !== null
   }
@@ -123,7 +158,8 @@ export class Player {
     const spot = limitToCorridor(feet.x, feet.z)
     this.previous = this.position
     this.bendKnees(0, dt)
-    this.position = vec3(spot.x, feet.y + CENTER + 0.02, spot.z)
+    this.eyes = [lerp(this.eyes[0], EYES.upright, ease(EYES.rate, dt)), this.eyes[0]]
+    this.position = vec3(spot.x, feet.y + this.center + 0.02, spot.z)
     this.collider.setTranslation(this.position)
     this.velocity = vec3(0, 0, 0)
     this.climb = next.time < next.seconds ? next : null
@@ -137,7 +173,7 @@ export class Player {
   }
 
   private lookDown(): RayHit | null {
-    return this.world.castRay(vec3(this.position.x, this.position.y - HALF, this.position.z), DOWN, RADIUS + 0.2, FILTER.walk)
+    return this.world.castRay(vec3(this.position.x, this.position.y - this.body.half, this.position.z), DOWN, RADIUS + 0.2, FILTER.walk)
   }
 
   /** Walking along a trunk leads back to its middle; walking across it leads down. */
@@ -166,16 +202,18 @@ export class Player {
 
   step(intent: MoveIntent, dt: number, around: Surroundings = { waterDepth: 0, load: 1 }): void {
     if (this.climb) return this.continueClimb(this.climb, dt)
+    this.crouch(intent.crouch, dt)
+    this.lastPace = intent.slow || this.isCrouching ? 'quiet' : intent.run ? 'run' : 'walk'
     const size = Math.max(1, Math.hypot(intent.forward, intent.right))
     const wading = lerp(1, 0.45, clamp((around.waterDepth - 0.05) / 0.4, 0, 1))
-    const top = (intent.run ? RUN : WALK) * wading * around.load
+    const top = SPEED[this.pace] * wading * around.load
     const [sin, cos] = [Math.sin(intent.yaw), Math.cos(intent.yaw)]
     const [wantX, wantZ] = this.balance(
       ((-sin * intent.forward + cos * intent.right) / size) * top, ((-cos * intent.forward - sin * intent.right) / size) * top,
     )
     const k = ease(this.grounded ? RESPONSE : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, CLIMB.highest)) return
-    const jumping = intent.jump && this.grounded
+    const jumping = intent.jump && this.grounded && !this.isCrouching
     const vy = jumping ? JUMP : this.grounded ? -0.6 : this.velocity.y + GRAVITY * dt
     this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
 
@@ -193,7 +231,7 @@ export class Player {
     this.limited = next.limited
     this.previous = this.position
     // Never below the ground, whatever the solver says.
-    const y = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + CENTER - 0.12)
+    const y = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - 0.12)
     this.bendKnees(this.grounded && !jumping ? y - this.position.y : 0, dt)
     this.position = vec3(next.x, y, next.z)
     this.collider.setTranslation(this.position)

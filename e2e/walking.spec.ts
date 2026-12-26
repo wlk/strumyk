@@ -66,9 +66,51 @@ test.describe('walking', () => {
     expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeLessThan(0.02)
   })
 
+  test('walks slowly with Shift, runs after a double tap', async ({ game }) => {
+    const { keyboard } = game.page
+    const pace = async (): Promise<number> => { await game.page.waitForTimeout(700); return (await game.state()).speed }
+    await game.openGround()
+    await keyboard.down('KeyW')
+    const walk = await pace()
+    await keyboard.down('ShiftLeft')
+    const slow = await pace()
+    await keyboard.up('ShiftLeft')
+    await keyboard.up('KeyW')
+    await game.page.waitForTimeout(400)
+    await game.openGround()
+    await keyboard.press('KeyW')
+    await keyboard.down('KeyW')
+    const run = await pace()
+    await keyboard.up('KeyW')
+    expect(slow).toBeLessThan(walk * 0.7)
+    expect(run).toBeGreaterThan(walk * 1.4)
+  })
+
+  for (const key of ['ControlLeft', 'KeyC']) {
+    test(`crouches while ${key} is held, and walks and picks up like that`, async ({ game }) => {
+      const { keyboard } = game.page
+      const id = await game.presentItem('rock')
+      await keyboard.down(key)
+      await expect.poll(async () => (await game.state()).crouching).toBe(true)
+      const at = await game.item(id)
+      await game.page.waitForTimeout(500)
+      await game.page.evaluate(({ x, y, z }) => window.__strumyk!.lookAt(x, y, z), at)
+      await expect(game.page.getByTestId('prompt')).toContainText('Pick up the rock')
+      await keyboard.press('KeyE')
+      expect((await game.state()).hands).toMatchObject({ mode: 'holding', itemId: id })
+      const from = (await game.state()).feet
+      await game.hold('KeyS', 700)
+      const to = (await game.state()).feet
+      expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeGreaterThan(0.25)
+      expect((await game.state()).crouching).toBe(true)
+      await keyboard.up(key)
+      await expect.poll(async () => (await game.state()).crouching).toBe(false)
+    })
+  }
+
   test('cannot leave the stream', async ({ game }) => {
     await game.page.evaluate(() => { const g = window.__strumyk!; g.teleport(60, 11); g.look(Math.PI, 0) })
-    await game.page.keyboard.down('ShiftLeft')
+    await game.page.keyboard.press('KeyW')
     await game.page.keyboard.down('KeyW')
     await expect(game.page.getByTestId('limit')).toHaveClass(/on/, { timeout: 6000 })
     await game.page.waitForTimeout(500)

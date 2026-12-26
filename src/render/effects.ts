@@ -2,6 +2,7 @@ import { between, createRandom } from '../core/random'
 import { rotate, type Vec3 } from '../core/math'
 import type { EnvironmentState } from '../config/environment'
 import type { GameEvent } from '../game/simulation'
+import type { Pace } from '../player/player'
 import type { WaterSim } from '../sim/waterSim'
 import type { Forest } from '../sim/forest'
 import type { TreePlacement } from '../world/layout'
@@ -12,6 +13,7 @@ import type { Particles, ParticleKind } from './particles'
 import type { WaterSurface } from './waterSurface'
 
 const NEAR = 14
+const STEP_SPLASH: Readonly<Record<Pace, number>> = { quiet: 0.06, walk: 0.16, run: 0.4 }
 const MAX_CHANCE = 0.5
 
 /** Turns game events and weather into falling drops, snow, leaves and splashes. */
@@ -30,7 +32,7 @@ export class Effects {
     else if (event.type === 'soil') this.clods(event.position, event.action === 'dig' ? 26 : 34, event.action === 'dig' ? 1.5 : 0.7)
     else if (event.type === 'step' && event.surface === 'water') {
       this.surface.addRing(event.position.x, event.position.z, 0.5)
-      this.splash(event.position.x, event.position.z, event.running ? 0.4 : 0.16, 0.05)
+      this.splash(event.position.x, event.position.z, STEP_SPLASH[event.pace], 0.05)
     }
   }
 

@@ -8,6 +8,7 @@ import type { Layout } from '../world/layout'
 import { halfWidth, streamDistance } from '../world/stream'
 import { BackpackPanel } from '../ui/backpackPanel'
 import { Hotbar, type Belongings } from '../ui/hotbar'
+import { hints, NO_HINTS, type Situation } from '../ui/hints'
 import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
@@ -19,10 +20,6 @@ const MAX_STEPS = 4
 const BOB = { height: 0.022, side: 0.014, roll: 0.0022, stride: 0.78 } as const
 const FPS_WINDOW = 60
 const WELCOME_SECONDS = 12
-
-const PROMPTS = {
-  rock: '[E] Pick up the rock', stick: '[E] Pick up the stick', branch: '[E] Drag the branch', shovel: '[E] Take the shovel',
-} as const
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
@@ -56,7 +53,7 @@ export class Game {
       onClose: () => this.toggleBag(false),
     })
     ui.append(this.input.catcher, this.hud.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
-    this.hud.update({ prompt: '', charge: 0, atLimit: false, canDig: false, active: false })
+    this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
       // The mouse was captured only after a panel had opened.
       if (document.pointerLockElement && !this.playing) document.exitPointerLock()
@@ -256,17 +253,14 @@ export class Game {
     return { eye: this.eye, yaw, pitch, roll: sway * BOB.roll }
   }
 
-  private promptText(): string {
+  private get situation(): Situation {
     const { gear, physics, player } = this.sim!
-    const { hands } = gear
-    if (hands.state.mode === 'dragging') return '[E] Let go of the branch'
-    if (player.climbable(this.input.yaw)) return '[Space] Climb onto the trunk'
     const target = gear.aim()
-    const item = target?.type === 'item' ? physics.items.get(target.id) : undefined
-    if (hands.state.mode === 'empty') return item ? PROMPTS[item.kind] : target ? '[E] Shake the tree' : ''
-    if (item && item.kind !== 'branch') return `[E] Put the ${item.kind} into the backpack`
-    if (!gear.hasShovel) return '[F] hit, hold to throw   [G] put down   [R] backpack'
-    return gear.digSpot() ? `[F] dig${gear.hasSoil ? '   [G] heap up soil' : ''}` : ''
+    return {
+      held: gear.hands.item?.kind ?? null, dragging: gear.hands.state.mode === 'dragging',
+      target: target?.type === 'item' ? physics.items.get(target.id)?.kind ?? null : target ? 'tree' : null,
+      climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil,
+    }
   }
 
   private get belongings(): Belongings {
@@ -276,9 +270,9 @@ export class Game {
 
   private updateHud(): void {
     const sim = this.sim!
-    const { playing, belongings } = this
+    const { playing, belongings, situation } = this
     this.hud.update({
-      prompt: playing ? this.promptText() : '', charge: sim.gear.charge, atLimit: sim.player.atLimit, canDig: playing && sim.gear.digSpot() !== null, active: playing,
+      ...(playing ? hints(situation) : NO_HINTS), charge: sim.gear.charge, atLimit: sim.player.atLimit, canDig: playing && situation.canDig, active: playing,
     })
     this.hotbar.update(belongings)
     this.bag.update(belongings)
@@ -311,7 +305,7 @@ export class Game {
     const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
     else if (event.type === 'splash') ambience.knock('water', event.strength * 9, distance)
-    else if (event.type === 'step') ambience.step(event.surface, event.running)
+    else if (event.type === 'step') ambience.step(event.surface, event.pace)
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'grab') ambience.rustle()
     else if (event.type === 'swing') ambience.swing()

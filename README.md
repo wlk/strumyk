@@ -44,7 +44,9 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | --- | --- |
 | `W` `A` `S` `D`, or `↑` `↓` | walk |
 | Mouse, or `←` `→` `Page Up` `Page Down` | look around |
-| `Shift` | run |
+| `W` `W` | tap twice and keep holding: run |
+| `Shift` | hold to walk slowly |
+| `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
 | `E` | pick up, take the shovel, grab or release a branch, shake a tree |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging) |

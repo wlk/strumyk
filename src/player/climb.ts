@@ -37,14 +37,17 @@ export const findTrunkTop = (world: PhysicsWorld, feet: Vec3, yaw: number, reach
 }
 
 /** Whether nothing is in the way at the height of the trunk, from above the player to the place on top. */
-const isFree = (world: PhysicsWorld, from: Vec3, to: Vec3, { radius, half }: Body): boolean => {
-  // A slimmer body, lifted off the trunk: touching is no obstacle.
+const isFree = (world: PhysicsWorld, from: Vec3, to: Vec3, body: Body): boolean => {
+  const fits = roomFor(world, body)
+  return PATH.every((t) => fits(vec3(lerp(from.x, to.x, t), to.y, lerp(from.z, to.z, t))))
+}
+
+/** Tells whether the body has room with its feet at a place. */
+export const roomFor = (world: PhysicsWorld, { radius, half }: Body): ((feet: Vec3) => boolean) => {
+  // A slimmer body, lifted off the ground: touching is no obstacle.
   const shape = new RAPIER.Capsule(half - 0.05, radius - 0.05)
-  const height = to.y + radius + half + 0.06
-  return PATH.every((t) => {
-    const middle = vec3(lerp(from.x, to.x, t), height, lerp(from.z, to.z, t))
-    return world.rapier.intersectionWithShape(middle, LEVEL, shape, undefined, FILTER.walk) === null
-  })
+  const middle = radius + half + 0.06
+  return ({ x, y, z }) => world.rapier.intersectionWithShape(vec3(x, y + middle, z), LEVEL, shape, undefined, FILTER.walk) === null
 }
 
 /** One climb: up first, then forward. */

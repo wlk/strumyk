@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { hints, type Situation } from '../src/ui/hints'
+
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, ...patch })
+const PUT_DOWN = /\[(G|Q)\] put down/
+
+describe('hints', () => {
+  it('say what the empty hand can do', () => {
+    expect(hints(situation({}))).toEqual({ around: '', hand: '' })
+    expect(hints(situation({ target: 'branch' })).around).toBe('[E] Drag the branch')
+    expect(hints(situation({ target: 'tree' })).around).toBe('[E] Shake the tree')
+    expect(hints(situation({ climbable: true, target: 'tree' })).around).toBe('[Space] Climb onto the trunk')
+  })
+
+  it('always say how to put down what is in the hand, whatever the player looks at', () => {
+    for (const held of ['rock', 'stick', 'shovel'] as const) for (const target of [null, 'tree', 'rock', 'stick', 'branch', 'shovel'] as const) {
+      for (const climbable of [false, true]) for (const canDig of [false, true]) for (const hasSoil of [false, true]) {
+        const { hand } = hints(situation({ held, target, climbable, canDig, hasSoil }))
+        expect(hand, `${held} in hand, ${target} ahead`).toMatch(PUT_DOWN)
+        // With the shovel G heaps up soil.
+        expect(hand.includes('[Q] put down')).toBe(held === 'shovel')
+      }
+    }
+  })
+
+  it('with something in the hand: explain the way to a branch, collect other things', () => {
+    expect(hints(situation({ held: 'rock', target: 'branch' })).around).toBe('To drag the branch, put the rock down first')
+    expect(hints(situation({ held: 'rock', target: 'stick' })).around).toBe('[E] Put the stick into the backpack')
+    expect(hints(situation({ held: 'rock', target: 'tree' })).around).toBe('[E] Shake the tree')
+  })
+
+  it('shovel: dig and heap only where it works', () => {
+    expect(hints(situation({ held: 'shovel' })).hand).toBe('[Q] put down   [R] backpack')
+    expect(hints(situation({ held: 'shovel', canDig: true })).hand).toBe('[F] dig   [Q] put down   [R] backpack')
+    expect(hints(situation({ held: 'shovel', canDig: true, hasSoil: true })).hand).toBe('[F] dig   [G] heap up soil   [Q] put down   [R] backpack')
+  })
+
+  it('a dragged branch can only be let go', () => {
+    expect(hints(situation({ held: 'branch', dragging: true, target: 'rock' }))).toEqual({ around: '', hand: '[E] let go of the branch' })
+  })
+})
