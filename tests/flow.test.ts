@@ -36,6 +36,19 @@ describe('the flow setting', () => {
     })
   })
 
+  it('a puddle on the bank does not grow when the stream rises', () => {
+    const { water, run, ground } = streamScene(FROM, TO)
+    const [x, z] = [50, centerZ(50) + 5]
+    for (let i = 0; i < 6; i++) ground.dig(x, z)
+    const cell = water.sim.indexAt(x, z)
+    water.sim.addWater(cell, 0.05)
+    run(0.5)
+    const before = water.sim.depth[cell]!
+    expect(before).toBeGreaterThan(0.001)
+    for (let t = 0; t < 4; t++) run(0.5, INFLOW * (1.5 + t))
+    expect(water.sim.depth[cell]!).toBeLessThan(before * 1.05)
+  })
+
   it('stays as it is when nothing changes', () => {
     const { water, run } = streamScene(FROM, TO)
     const volume = water.sim.volume()

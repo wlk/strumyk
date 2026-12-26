@@ -144,7 +144,7 @@ export class GameView {
     this.trees.assign(pose.eye, pose.yaw)
     this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
     this.ground.update(pose.eye, env.snowCover < 0.92)
-    this.items.update(alpha, dt, env.snowCover)
+    this.items.update(alpha, dt, env.snowCover, (id) => sim.snow.of(id))
     this.surface.update(dt, pose.eye.x)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)

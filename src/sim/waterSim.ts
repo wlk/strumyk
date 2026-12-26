@@ -373,17 +373,18 @@ export class WaterSim {
    * The whole stream follows a change of its flow at once. By itself the change would travel from the
    * source at walking pace. `rise` tells how much higher the water of a column stands afterwards.
    */
-  scaleFlow(ratio: number, rise: (i: number) => number): void {
+  scaleFlow(ratio: number, rise: (i: number) => number, shore: (i: number) => readonly [k0: number, k1: number]): void {
     const { nx, nz, depth, qx, qz } = this
     let added = 0
     for (let i = 0; i < nx; i++) {
       const lift = rise(i)
+      const [from, to] = shore(i)
       for (let k = this.lo[i]!; k <= this.hi[i]!; k++) {
         const c = i * nz + k
         const d = depth[c]!
         if (d > FILM) {
-          // Thin water shrinks in proportion, so that nothing runs dry.
-          const next = lift < 0 ? Math.max(d + lift, d * Math.min(1, ratio)) : d + lift
+          // Thin water shrinks in proportion, so that nothing runs dry. Puddles beside the stream do not rise with it.
+          const next = lift < 0 ? Math.max(d + lift, d * Math.min(1, ratio)) : k >= from && k <= to ? d + lift : d
           depth[c] = next
           added += next - d
           this.deepest = Math.max(this.deepest, next)

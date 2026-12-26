@@ -100,6 +100,7 @@ Tree roots stop the shovel.
 - Rock dams leak at first and clog with time. Soil is tighter, but water that runs over it washes it away.
 - A trench beside the stream fills up and can lead the water somewhere else.
 - *Stream flow* in the settings changes how much water arrives.
+- Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
   makes it freeze further. Only fast water stays open, and less water arrives. You cannot walk on the ice.
 

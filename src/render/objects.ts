@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Item } from '../physics/physicsWorld'
+import type { SnowCap } from '../sim/snowCaps'
 import { ITEM_SHAPES, SHOVEL, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement, FallenWood, ItemKind } from '../world/layout'
 import { layerIndex } from './textures'
@@ -40,11 +41,13 @@ const rockGeometry = (shape: Extract<ItemShape, { kind: 'rock' }>, detail = 9): 
 
 const createRockMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'rock', {
-    vertexHead: 'attribute vec4 aLook, aShake; varying vec3 vLocal, vLocalN; varying vec4 vLook; varying float vLoad;',
+    // aShake = direction of the snowy side in the world (zero for fixed boulders), snow load
+    vertexHead: 'attribute vec4 aLook, aShake; varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad;',
     vertexLocal: /* glsl */ `
-      vLocal = position; vLocalN = normal; vLook = aLook; vLoad = aShake.w;`,
+      vLocal = position; vLocalN = normal; vLook = aLook; vLoad = aShake.w;
+      vSky = dot(aShake.xyz, aShake.xyz) > 0.01 ? aShake.xyz : vec3(0.0, 1.0, 0.0);`,
     fragmentHead: /* glsl */ `
-      varying vec3 vLocal, vLocalN; varying vec4 vLook; varying float vLoad;
+      varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad;
       uniform float uWet, uSnow; uniform sampler2DArray uAlbedo, uRelief;
       ${GLSL_NOISE}`,
     surface: /* glsl */ `
@@ -55,12 +58,14 @@ const createRockMaterial = (): THREE.MeshStandardMaterial =>
       color *= mix(vec3(1.0), mix(vec3(1.12, 0.98, 0.8), vec3(0.8, 0.88, 0.9), fract(vLook.z * 3.7)), 0.8) * 0.85;
       float wet = max(uWet, vLook.y);
       color *= mix(1.0, 0.58, wet);
-      float moss = smoothstep(0.55, 0.75, gNormal.y * 0.5 + 0.35 * vnoise(vLocal.xz * 14.0 + vLook.z * 9.0) + vLook.w * 0.35);
+      float moss = smoothstep(0.55, 0.75, normalize(vLocalN).y * 0.5 + 0.35 * vnoise(vLocal.xz * 14.0 + vLook.z * 9.0) + vLook.w * 0.35);
       color = mix(color, texture(uAlbedo, vec3(q.xz * 0.8, MOSS)).rgb * vec3(0.8, 0.95, 0.6), moss * 0.85);
       sNormal = normalize(gNormal + (relief.x - 0.5) * vec3(0.9, 0.0, 0.0) + (relief.y - 0.5) * vec3(0.0, 0.3, 0.9));
       sRough = mix(0.92, 0.32 + 0.3 * relief.z, wet * (1.0 - moss));
       float load = vLoad < 0.0 ? uSnow : vLoad; // fixed boulders follow the ground cover
-      float snow = smoothstep(0.35, 0.65, gNormal.y + (vnoise(vWorldPos.xz * 20.0) - 0.5) * 0.4) * smoothstep(0.1, 0.5, load);
+      // On things that move the pattern sticks to the thing.
+      vec2 grain = vLoad < 0.0 ? vWorldPos.xz * 20.0 : vLocal.xz * 20.0 + vLook.z;
+      float snow = smoothstep(0.35, 0.65, dot(gNormal, normalize(vSky)) + (vnoise(grain) - 0.5) * 0.4) * smoothstep(0.1, 0.5, load);
       sAlbedo = mix(color, vec3(0.83, 0.86, 0.91), snow);
       sRough = mix(sRough, 0.85, snow);
       sOcclusion = 0.6 + 0.4 * smoothstep(-0.8, 0.4, gNormal.y);`
@@ -78,7 +83,7 @@ export const createBoulders = (boulders: readonly BoulderPlacement[]): THREE.Gro
     geometry.setAttribute('aLook', new THREE.InstancedBufferAttribute(Float32Array.from(own.flatMap((b, i) => [0, 0.15, i * 0.71 + b.scale, 0.85])), 4))
     const mesh = new THREE.InstancedMesh(geometry, material, own.length)
     // Full load: snow settles on them like on the ground (scaled by the cover in the shader).
-    geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(new Float32Array(own.length * 4).fill(-1), 4))
+    geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(Float32Array.from({ length: own.length * 4 }, (_, i) => (i % 4 === 3 ? -1 : 0)), 4))
     own.forEach((b, i) => {
       const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw)
       mesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(b.x, b.y, b.z), turn, new THREE.Vector3().setScalar(b.scale)))
@@ -192,8 +197,9 @@ export class ItemRenderer {
     rotation.slerpQuaternions(before.rotation, rotation.clone(), alpha)
   }
 
-  update(alpha: number, dt: number, snow: number): void {
-    const [position, rotation, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()]
+  /** `cover` is the snow on things that have none of their own yet. */
+  update(alpha: number, dt: number, cover: number, snowOn: (id: number) => SnowCap | null): void {
+    const [position, rotation, size, sky] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()]
     if (this.shovel) {
       const { mesh, item } = this.shovel
       this.place(item, alpha, mesh.position, mesh.quaternion)
@@ -209,8 +215,9 @@ export class ItemRenderer {
         this.wetness.set(item.id, wet)
         const layer = item.kind === 'rock' ? 0 : BARK[item.id % 3]!
         look.setXYZW(slot, layer, wet, item.kind === 'rock' ? item.id * 0.37 : 0, item.id % 4 === 0 ? 0.6 : 0.05)
-        // Snow stays only on things that have been left alone.
-        shake.setW(slot, item.body.isSleeping() && wet < 0.2 ? snow : 0)
+        const cap = snowOn(item.id)
+        const side = cap && sky.copy(cap.up).normalize().applyQuaternion(rotation)
+        shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover)
       })
       mesh.instanceMatrix.needsUpdate = true
       look.needsUpdate = true

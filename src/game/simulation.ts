@@ -8,6 +8,7 @@ import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
 import { Player, type MoveIntent, type Pace } from '../player/player'
 import { Forest } from '../sim/forest'
+import { SnowCaps } from '../sim/snowCaps'
 import type { Solid } from '../sim/rasterize'
 import { StreamWater } from '../sim/streamWater'
 import { Ground } from '../world/ground'
@@ -70,6 +71,7 @@ export class Simulation {
   readonly ground = new Ground()
   readonly water: StreamWater
   readonly forest: Forest
+  readonly snow = new SnowCaps()
   readonly player: Player
   readonly gear: Gear
   readonly shovelId: number
@@ -210,6 +212,7 @@ export class Simulation {
     this.reportImpacts(this.physics.takeImpacts())
     this.reportSteps(waterDepth)
     this.forest.update(STEP, { ...this.env, settling: false })
+    this.snow.update(this.physics.items.values(), this.submerged, this.env, STEP)
     this.washSoil()
     this.recycle()
   }

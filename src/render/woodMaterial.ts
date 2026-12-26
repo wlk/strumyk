@@ -6,10 +6,11 @@ import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
  * Attributes shared by trees, fallen wood, sticks and branches (per instance or per vertex):
  *   aShake = sway x, sway z, jitter, snow load
  *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
+ * Things that can be carried do not sway: their aShake starts with the direction of the snowy side.
  */
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 aTwig, aShake, aLook;
-varying vec4 vLook; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
+varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
 uniform float uTime, uWind, uPixel;
 `
 
@@ -54,6 +55,10 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
   if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }` : ''}
   world.xyz += sway(world.xyz, aTwig.y, aTwig.z, aShake, aLook.z, root);
   vLook = aLook; vBarkUv = uv; vLoad = aShake.w; vRadius = real; vRise = aTwig.w * size;
+  // Moss, snow and stains stick to things that move; w tells them apart.
+  bool loose = aLook.z <= 0.0 && dot(aShake.xyz, aShake.xyz) > 0.01;
+  vSky = loose ? aShake.xyz : vec3(0.0, 1.0, 0.0);
+  vSpot = loose ? vec4(position * size, 1.0) : vec4(world.xyz, 0.0);
 `
 
 const SURFACE = /* glsl */ `
@@ -61,7 +66,9 @@ const SURFACE = /* glsl */ `
   float far = length(vViewPosition);
   vec3 tex = texture(uAlbedo, vec3(vBarkUv, layer)).rgb;
   vec3 relief = texture(uRelief, vec3(vBarkUv, layer)).rgb;
-  float broad = fbm(vWorldPos.xz * 0.9 + vWorldPos.y * 0.7);
+  vec3 spot = vSpot.xyz;
+  float skyward = dot(gNormal, normalize(vSky));
+  float broad = fbm(spot.xz * 0.9 + spot.y * 0.7);
   vec3 color = tex * (0.75 + 0.55 * broad);
   // Thin twigs: dark, purple-brown and smooth, as in the photos.
   float thin = 1.0 - smoothstep(0.006, 0.03, vRadius);
@@ -83,16 +90,16 @@ const SURFACE = /* glsl */ `
   // Moss: on the foot, on top of lying wood and on one side of trunks.
   float foot = exp(-vRise * 1.4) * step(0.001, vLook.z);
   float side = dot(gNormal, normalize(vec3(-0.5, 0.35, -0.7)));
-  float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : gNormal.y)) + foot * 0.45 * (0.5 + vLook.w);
+  float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : skyward)) + foot * 0.45 * (0.5 + vLook.w);
   mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius);
   float wet = max(uWet, vLook.y);
   color *= mix(vec3(1.0), vec3(0.76, 0.69, 0.63), wet * 0.85);
-  if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(vWorldPos.xz * 1.3 + vWorldPos.y * 0.9, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
+  if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(spot.xz * 1.3 + spot.y * 0.9, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
   sRough = mix(mix(0.95, 0.64 + 0.28 * (1.0 - relief.z), wet * 0.8), 1.0, mossy);
 
   // Snow lies on whatever faces up, and thinner on the weather side of trunks.
-  float lie = gNormal.y + (fbm(vWorldPos.xz * 5.0 + vWorldPos.y * 3.0) - 0.47) * 0.5;
-  float stuck = smoothstep(0.55, 0.8, side + (relief.z - 0.5) * 0.5) * 0.65 * step(0.03, vRadius);
+  float lie = skyward + (fbm(spot.xz * 5.0 + spot.y * 3.0) - 0.47) * 0.5;
+  float stuck = smoothstep(0.55, 0.8, side + (relief.z - 0.5) * 0.5) * 0.65 * step(0.03, vRadius) * (1.0 - vSpot.w);
   float snow = max(smoothstep(0.62 - vLoad * 0.55, 0.8 - vLoad * 0.45, lie), stuck * vLoad) * smoothstep(0.03, 0.25, vLoad);
   color = mix(color, vec3(0.83, 0.86, 0.91), snow);
   sRough = mix(sRough, 0.85, snow);
@@ -104,7 +111,7 @@ const SURFACE = /* glsl */ `
 
 const FRAGMENT_HEAD = /* glsl */ `
 #define MOSS ${layerIndex('moss')}.0
-varying vec4 vLook; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
+varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
 uniform float uWet;
 uniform sampler2DArray uAlbedo, uRelief;
 ${GLSL_NOISE}

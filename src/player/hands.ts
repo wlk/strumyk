@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, cross, dot, length, lerp, normalize, quatMultiply, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, cross, dot, length, lerp, normalize, quatFromYaw, quatMultiply, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 
 export interface View { readonly eye: Vec3; readonly direction: Vec3 }
@@ -35,6 +35,9 @@ const SHOVEL_ROLL = 0.55
 export const STROKE_SECONDS = 0.5
 /** A blow with a stick or a rock: drawn back, then down. It lands halfway. */
 export const SWING_SECONDS = 0.42
+/** Sticks point forward and a little up, like something held by one end. */
+const STICK_GRIP: Quat = { x: 0.09, y: 0.6, z: 0.12, w: 0.78 }
+
 /** Throws fly to the point under the crosshair, not beside it. */
 const AIM_RANGE = 30
 const NEAREST_AIM = 2
@@ -44,11 +47,25 @@ const turn = (axis: Vec3, angle: number): Quat => {
   return { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: Math.cos(angle / 2) }
 }
 
+const inverse = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w })
+const yawOf = ({ direction }: View): number => Math.atan2(-direction.x, -direction.z)
+
+/** How a thing is held, as seen by the player: the side that lay on top stays on top, with its snow and moss. */
+const gripFor = (item: Item, view: View): Quat => {
+  const lain = item.body.rotation()
+  if (item.shape.kind === 'rock') return quatMultiply(inverse(quatFromYaw(yawOf(view))), lain)
+  // A stick can only be rolled about its length.
+  const top = rotate(inverse(lain), vec3(0, 1, 0))
+  const wanted = rotate(inverse(STICK_GRIP), vec3(0, 1, 0))
+  return quatMultiply(STICK_GRIP, turn(vec3(1, 0, 0), Math.atan2(wanted.z, wanted.y) - Math.atan2(top.z, top.y)))
+}
+
 const rightOf = (direction: Vec3): Vec3 => normalize(cross(direction, vec3(0, 1, 0)))
 
 /** What the player's hands do: aim, carry, throw and drag. */
 export class Hands {
   private current: HandState = EMPTY
+  private grip: Quat | null = null
   /** Seconds left of the current shovel stroke. */
   private stroke = 0
   /** Seconds left of a blow. */
@@ -109,6 +126,7 @@ export class Hands {
     item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true)
     this.world.setItemCollisions(item, false)
     this.current = { mode: 'holding', itemId: id }
+    this.grip = null
     return 'held'
   }
 
@@ -123,6 +141,8 @@ export class Hands {
     const { item } = this
     if (!item || this.current.mode !== 'holding') return null
     this.current = EMPTY
+    // Also in the middle of a blow it goes in the way it is held.
+    if (this.grip) item.body.setRotation(this.grip, false)
     this.world.setStored(item, true)
     return item
   }
@@ -168,17 +188,14 @@ export class Hands {
       return
     }
     const target = this.handPosition(item, view)
-    const yaw = Math.atan2(-view.direction.x, -view.direction.z)
-    const facing = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
-    // Sticks point forward and a little up, like something held by one end.
-    const grip = item.shape.kind === 'rock' ? { x: 0, y: 0, z: 0, w: 1 } : { x: 0.09, y: 0.6, z: 0.12, w: 0.78 }
+    this.grip ??= gripFor(item, view)
     const phase = this.swing > 0 ? 1 - this.swing / SWING_SECONDS : 0
     const raised = smoothstep(0, 0.3, phase) * (1 - smoothstep(0.3, 0.5, phase))
     const struck = smoothstep(0.3, 0.5, phase) * (1 - smoothstep(0.6, 1, phase))
     const move = add(scale(view.direction, 0.5 * struck - 0.12 * raised), vec3(0, 0.26 * raised - 0.06 * struck, 0))
     const arc = turn(rightOf(view.direction), 0.75 * raised - 0.95 * struck)
     item.body.setNextKinematicTranslation(add(target, move))
-    item.body.setNextKinematicRotation(quatMultiply(arc, quatMultiply(facing, grip)))
+    item.body.setNextKinematicRotation(quatMultiply(arc, quatMultiply(quatFromYaw(yawOf(view)), this.grip)))
   }
 
   private drag(item: Item, anchor: Vec3, view: View, dt: number): void {
