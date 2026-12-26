@@ -185,6 +185,13 @@ export class ItemRenderer {
 
   markWet(id: number): void { this.wetness.set(id, 1) }
 
+  /** Where a thing is drawn, for hands that hold it. */
+  poseOf(item: Item, alpha: number): ItemPose {
+    const pose = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() }
+    this.place(item, alpha, pose.position, pose.rotation)
+    return pose
+  }
+
   /** Position between the last two physics steps. */
   private place(item: Item, alpha: number, position: THREE.Vector3, rotation: THREE.Quaternion): void {
     const [p, q] = [item.body.translation(), item.body.rotation()]

@@ -1,0 +1,82 @@
+import { add, cross, dot, length, normalize, quatFromAxes, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+
+export type Side = 'left' | 'right'
+export const SIDES = ['left', 'right'] as const satisfies readonly Side[]
+/** +1 on the right. */
+export const signOf = (side: Side): number => (side === 'right' ? 1 : -1)
+
+/**
+ * Joints of a person of about 1.75 m who stands upright with hanging arms. Metres: x to the right, y up from the
+ * ground, -z ahead. Everything about the body, its shape as well as its movement, follows from these.
+ */
+export const BODY = {
+  hip: { x: 0.095, y: 0.93 }, knee: 0.51, ankle: 0.1,
+  waist: 1.13, neck: 1.43,
+  shoulder: { x: 0.18, y: 1.385 }, elbow: 1.1, wrist: 0.84,
+} as const
+export const THIGH = BODY.hip.y - BODY.knee
+export const SHIN = BODY.knee - BODY.ankle
+export const UPPER_ARM = BODY.shoulder.y - BODY.elbow
+export const FOREARM = BODY.elbow - BODY.wrist
+
+/** Three joints for each finger, the thumb first. */
+export const FINGERS = 5
+export const PHALANGES = 3
+type FingerBone = `finger${number}${number}`
+type LimbBone = 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'foot' | FingerBone
+export type Bone = 'pelvis' | 'chest' | `${Side}:${LimbBone}`
+const LIMBS: readonly LimbBone[] = ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot']
+export const fingerBone = (side: Side, finger: number, joint: number): Bone => `${side}:finger${finger}${joint}`
+
+export const BONES: readonly Bone[] = [
+  'pelvis', 'chest',
+  ...SIDES.flatMap((side): Bone[] => [
+    ...LIMBS.map((limb): Bone => `${side}:${limb}`),
+    ...Array.from({ length: FINGERS * PHALANGES }, (_, i) => fingerBone(side, Math.floor(i / PHALANGES), i % PHALANGES)),
+  ]),
+]
+
+/** Place and turn of a bone, compared with the upright person above. */
+export interface BonePose { readonly position: Vec3; readonly rotation: Quat }
+export type FigurePose = ReadonlyMap<Bone, BonePose>
+
+/** The hand hangs with the fingers down, the thumb ahead and the palm toward the body. */
+interface Finger { readonly base: Vec3; readonly direction: Vec3; readonly lengths: readonly [number, number, number]; readonly radius: number }
+/** The shape is made with spread fingers, so that they do not grow together; the pose closes them. */
+const finger = (z: number, y: number, fan: number, lengths: Finger['lengths'], radius: number): Finger =>
+  ({ base: vec3(0, y, z), direction: vec3(0, -Math.cos(fan), Math.sin(fan)), lengths, radius })
+
+/** Right hand, seen from the wrist. The palm faces -x. */
+export const HAND: readonly Finger[] = [
+  { base: vec3(-0.008, -0.026, -0.03), direction: normalize(vec3(-0.3, -0.7, -0.62)), lengths: [0.04, 0.033, 0.028], radius: 0.0125 },
+  finger(-0.0325, -0.092, -0.2, [0.042, 0.027, 0.022], 0.0102),
+  finger(-0.0105, -0.097, -0.06, [0.046, 0.03, 0.023], 0.0104),
+  finger(0.011, -0.094, 0.08, [0.043, 0.028, 0.022], 0.0101),
+  finger(0.0315, -0.086, 0.22, [0.034, 0.022, 0.02], 0.0092),
+]
+
+/** Direction with a right angle to `axis`, as close to `wanted` as possible. */
+export const square = (wanted: Vec3, axis: Vec3): Vec3 => {
+  const flat = sub(wanted, scale(axis, dot(wanted, axis)))
+  if (length(flat) > 1e-4) return normalize(flat)
+  return normalize(cross(axis, Math.abs(axis.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0)))
+}
+
+/** A bone that hung straight down now points along `down`, with its front turned toward `front`. */
+export const boneAlong = (position: Vec3, down: Vec3, front: Vec3): BonePose => {
+  const y = scale(normalize(down), -1)
+  const z = scale(square(front, y), -1)
+  return { position, rotation: quatFromAxes(cross(y, z), y, z) }
+}
+
+export interface Bend { readonly joint: Vec3; readonly end: Vec3 }
+
+/** Knee or elbow between two fixed points. It points toward `pole`; what is too far away is not reached. */
+export const bend = (from: Vec3, to: Vec3, upper: number, lower: number, pole: Vec3): Bend => {
+  const way = sub(to, from)
+  const direction = normalize(way)
+  const reach = Math.min(Math.max(length(way), Math.abs(upper - lower) + 0.02), (upper + lower) * 0.998)
+  const along = (upper * upper - lower * lower + reach * reach) / (2 * reach)
+  const out = Math.sqrt(Math.max(0, upper * upper - along * along))
+  return { joint: add(from, add(scale(direction, along), scale(square(pole, direction), out))), end: add(from, scale(direction, reach)) }
+}

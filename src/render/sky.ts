@@ -71,8 +71,9 @@ export class Sky {
     this.sun = new THREE.DirectionalLight(0xffffff, 1)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(shadowSize, shadowSize)
-    this.sun.shadow.bias = -0.0006
-    this.sun.shadow.normalBias = 0.04
+    // Just enough against stripes on the ground: with more, the shadow of a boot would begin beside the boot.
+    this.sun.shadow.bias = -0.0002
+    this.sun.shadow.normalBias = 0.02
     this.sun.shadow.radius = 2.2
     const camera = this.sun.shadow.camera
     camera.left = camera.bottom = -SHADOW_REACH

@@ -1,11 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
 import type { Settings } from '../config/settings'
-import { quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
+import { clamp01, quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
 import { applyWater, type WaterField } from '../physics/buoyancy'
 import { PhysicsWorld, STEP, type Impact, type Item } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
+import type { Stride } from '../player/gait'
+import { eyesAt } from '../player/head'
 import { Player, type MoveIntent, type Pace } from '../player/player'
 import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
@@ -82,6 +84,8 @@ export class Simulation {
   private readonly legs: Legs
   private legLoad = 1
   private nextStep = STRIDE.walk
+  private stepLength: number = STRIDE.walk
+  private steps = 0
   private clock = 0
   private untilRecycle = RECYCLE_SECONDS
   private untilWash = WASH_SECONDS
@@ -176,6 +180,10 @@ export class Simulation {
   }
 
   get hands(): Hands { return this.gear.hands }
+  /** The step that the player is making. A foot comes down exactly when it is heard. */
+  get stride(): Stride {
+    return { count: this.steps, length: this.stepLength, progress: clamp01(1 - (this.nextStep - this.player.distanceWalked) / this.stepLength) }
+  }
   get environment(): EnvironmentState { return this.env }
   get targetEnvironment(): EnvironmentState { return this.target }
   get time(): number { return this.clock }
@@ -205,7 +213,7 @@ export class Simulation {
     const waterDepth = Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
     this.player.step(intent, STEP, { waterDepth, load: this.legLoad * this.hands.slowdown() * (1 - PACK_LOAD * weightOf(this.gear.backpack) / BACKPACK.maxWeight) })
     this.legLoad = this.legs.step(this.player, this.hands.item?.id ?? null, STEP)
-    this.view = { eye: this.player.eye(1), direction: viewDirection(intent.yaw, pitch) }
+    this.view = { eye: eyesAt(this.player.eye(1), intent.yaw, pitch), direction: viewDirection(intent.yaw, pitch) }
     this.gear.step(this.view, STEP)
     this.moveWater()
     this.physics.step()
@@ -277,7 +285,9 @@ export class Simulation {
   private reportSteps(waterDepth: number): void {
     const { player } = this
     if (player.distanceWalked < this.nextStep) return
-    this.nextStep = player.distanceWalked + STRIDE[player.pace]
+    this.stepLength = STRIDE[player.pace]
+    this.nextStep = player.distanceWalked + this.stepLength
+    this.steps++
     const { feet } = player
     const surface = player.standsOnWood ? 'wood' : waterDepth > 0.02 ? 'water' : this.env.snowCover > 0.4 ? 'snow' : 'leaves'
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)

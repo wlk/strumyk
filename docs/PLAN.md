@@ -18,6 +18,13 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
 
+- The player's body has no animation files. `Gait` places the feet, `grips.ts` the hands, and `Figure` bends the limbs
+  between them; `PlayerBody` only draws the result. Hands follow the thing they hold as it is drawn, never the other way round.
+- `eyesAt` is the only place that knows where the eyes are. Camera and aim both use it.
+- The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
+- The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
+  which is all there is in fog and rain.
+
 ## Risks that shaped the design
 
 | Risk | Answer |
@@ -39,11 +46,17 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 | Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
 | Things wedged under water thud all the time | Impact strength is the real change of speed, not the contact force |
 | Sound starts late when the main thread is busy | Fades are part of the samples; bubbles are planned 0.3 s ahead |
+| Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
+| Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
+| An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
+| The body mirrors as a headless figure | It is hidden while the reflections are drawn |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
 
-- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging.
+- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging,
+  posture of the body (feet, limbs, grips, eyes), shape of the body.
 - Integration (headless Rapier): trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, pushing with the legs, blows.
-- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, settings, all looks.
+- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, settings, all looks,
+  body in the picture, shadows of the body.

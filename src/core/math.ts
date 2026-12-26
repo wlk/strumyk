@@ -32,6 +32,45 @@ export const rotate = (q: Quat, v: Vec3): Vec3 => {
   return add(add(v, scale(t, q.w)), cross(u, t))
 }
 export const quatFromYaw = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+export const quatInverse = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w })
+/** Turn around a unit axis. */
+export const quatFromAxis = (axis: Vec3, angle: number): Quat => {
+  const s = Math.sin(angle / 2)
+  return { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: Math.cos(angle / 2) }
+}
+/** Shortest rotation that turns one unit direction into another. */
+export const quatBetween = (from: Vec3, to: Vec3): Quat => {
+  const w = 1 + dot(from, to)
+  if (w < 1e-6) return quatFromAxis(normalize(cross(from, Math.abs(from.x) < 0.9 ? vec3(1, 0, 0) : vec3(0, 1, 0))), Math.PI)
+  const { x, y, z } = cross(from, to)
+  const l = Math.hypot(x, y, z, w)
+  return { x: x / l, y: y / l, z: z / l, w: w / l }
+}
+/** The rotation that turns the world axes into three directions at right angles, right-handed. */
+export const quatFromAxes = (x: Vec3, y: Vec3, z: Vec3): Quat => {
+  const trace = x.x + y.y + z.z
+  if (trace > 0) {
+    const s = 2 * Math.sqrt(trace + 1)
+    return { x: (y.z - z.y) / s, y: (z.x - x.z) / s, z: (x.y - y.x) / s, w: s / 4 }
+  }
+  if (x.x > y.y && x.x > z.z) {
+    const s = 2 * Math.sqrt(1 + x.x - y.y - z.z)
+    return { x: s / 4, y: (y.x + x.y) / s, z: (z.x + x.z) / s, w: (y.z - z.y) / s }
+  }
+  if (y.y > z.z) {
+    const s = 2 * Math.sqrt(1 + y.y - x.x - z.z)
+    return { x: (y.x + x.y) / s, y: s / 4, z: (z.y + y.z) / s, w: (z.x - x.z) / s }
+  }
+  const s = 2 * Math.sqrt(1 + z.z - x.x - y.y)
+  return { x: (z.x + x.z) / s, y: (z.y + y.z) / s, z: s / 4, w: (x.y - y.x) / s }
+}
+/** Part of the way from one rotation to another, the short way round. */
+export const quatMix = (a: Quat, b: Quat, t: number): Quat => {
+  const sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1
+  const [x, y, z, w] = [lerp(a.x, b.x * sign, t), lerp(a.y, b.y * sign, t), lerp(a.z, b.z * sign, t), lerp(a.w, b.w * sign, t)]
+  const l = Math.hypot(x, y, z, w)
+  return l > 1e-9 ? { x: x / l, y: y / l, z: z / l, w: w / l } : a
+}
 /** Shortest rotation that turns +Y into the given unit direction. */
 export const quatFromUp = (dir: Vec3): Quat => {
   const w = 1 + dir.y

@@ -3,6 +3,8 @@ import type { Settings } from '../config/settings'
 import type { ParticleKind } from '../render/particles'
 import { createLayout } from '../world/layout'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
+import { eyesAt } from '../player/head'
+import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
@@ -30,10 +32,15 @@ export const createTestApi = (game: Game) => {
     teleport: (x: number, distance: number) => sim().player.teleport(x, zAt(x, distance)),
     standAt: (x: number, z: number) => sim().player.teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
+    /** Where a joint of the player appears in the picture: -1..1 from left to right and from bottom to top. Null behind the camera. */
+    onScreen: (bone: Bone) => game.gameView?.onScreen(bone) ?? null,
     lookAt(x: number, y: number, z: number) {
-      const eye = sim().player.eye(1)
-      const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z]
-      this.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)))
+      // The eyes move when the head turns: a few rounds get close enough.
+      for (let i = 0; i < 6; i++) {
+        const eye = eyesAt(sim().player.eye(1), game.input.yaw, game.input.pitch)
+        const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z]
+        this.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)))
+      }
     },
     set: (patch: Partial<Settings>) => game.change(patch),
     settle: () => sim().settleEnvironment(),

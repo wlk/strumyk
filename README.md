@@ -78,6 +78,10 @@ If the browser does not allow the mouse to be captured, drag with the left butto
 falls, the ravine (location 1), the floodplain (location 2) and a shallow pond with rushes. Thickets keep you within
 12 metres of the water.
 
+**See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
+close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw
+a shadow; under clouds and in fog the ground is only a little darker around your feet.
+
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
 keep your balance along the trunk and your feet stay dry.
 
@@ -232,9 +236,9 @@ src/
   world/        shape of the land, diggable ground, trees, where everything lies
   sim/          water, dams, ice, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
-  player/       walking, climbing, pushing, hands, backpack, keyboard and mouse
+  player/       walking, climbing, pushing, hands, posture of the body, backpack, keyboard and mouse
   game/         ties everything together: simulation, tools, main loop
-  render/       three.js picture: terrain, trees, water, weather, final colours
+  render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
   ui/           settings, hints, backpack
 tests/          Vitest: unit tests and headless simulation

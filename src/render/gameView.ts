@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { skyDistance } from '../config/environment'
 import type { Quality } from '../config/settings'
+import type { Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import type { GameEvent, Simulation } from '../game/simulation'
 import { DriftingLeaves } from '../sim/drift'
+import type { Bone } from '../player/skeleton'
 import type { Layout, TreePlacement } from '../world/layout'
 import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
 import { Effects, treesNear } from './effects'
@@ -12,6 +14,7 @@ import { GroundCover } from './groundCover'
 import { bindDugMap } from './dugMap'
 import { createBoulders, createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
+import { PlayerView } from './playerView'
 import { PostPipeline } from './post'
 import { QUALITY, type QualityPreset } from './quality'
 import { Reflection } from './reflection'
@@ -29,7 +32,14 @@ const SETTLED = 0.002
 const LEAF_COUNT = 520
 const SHADOW_SUN = 0.4
 
-export interface Pose { readonly eye: THREE.Vector3; readonly yaw: number; readonly pitch: number; readonly roll: number }
+export interface Pose {
+  readonly eye: THREE.Vector3
+  /** The eyes while the head is held level: the body hangs below them. */
+  readonly level: Vec3
+  readonly yaw: number
+  readonly pitch: number
+  readonly roll: number
+}
 
 const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
@@ -50,6 +60,7 @@ export class GameView {
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
   private readonly items: ItemRenderer
+  readonly body = new PlayerView()
   private readonly surface: WaterSurface
   private readonly releaseDugMap: () => void
   private readonly drift: DriftingLeaves
@@ -93,9 +104,9 @@ export class GameView {
     this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
     this.scene.add(
       createTerrain(layout, preset.terrainCell), createFallenWood(layout.wood), createBoulders(layout.boulders), this.trees.group, this.ground.group,
-      this.items.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
+      this.items.group, this.body.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
-    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group]
+    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group, this.body.group]
     this.camera.rotation.order = 'YXZ'
   }
 
@@ -108,6 +119,14 @@ export class GameView {
   get drawInfo(): { readonly calls: number; readonly triangles: number } {
     const { calls, triangles } = this.renderer.info.render
     return { calls, triangles }
+  }
+
+  /** Where a joint of the player is in the picture, -1..1, or null behind the camera. */
+  onScreen(bone: Bone): { readonly x: number; readonly y: number } | null {
+    const place = this.body.placeOf(bone)
+    const ahead = place.clone().applyMatrix4(this.camera.matrixWorldInverse).z < 0
+    place.project(this.camera)
+    return ahead ? { x: place.x, y: place.y } : null
   }
 
   resize(width: number, height: number): void {
@@ -145,6 +164,7 @@ export class GameView {
     this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
     this.ground.update(pose.eye, env.snowCover < 0.92)
     this.items.update(alpha, dt, env.snowCover, (id) => sim.snow.of(id))
+    this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.surface.update(dt, pose.eye.x)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
@@ -195,6 +215,7 @@ export class GameView {
       for (const material of [object.material, object.customDepthMaterial ?? []].flat() as THREE.Material[]) material.dispose()
       if (object instanceof THREE.InstancedMesh) object.dispose()
     })
+    this.body.dispose()
     this.surface.dispose()
     this.releaseDugMap()
     for (const texture of Object.values(this.textures) as THREE.Texture[]) texture.dispose()

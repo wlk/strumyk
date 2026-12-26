@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -26,6 +27,7 @@ export const shared = {
   uDugRect: { value: new THREE.Vector4() },
   /** Part of the water grid around the player: min x, min z, size x, size z. */
   uWaterRect: { value: new THREE.Vector4() },
+  ...shadeUniforms,
 }
 
 export const GLSL_NOISE = /* glsl */ `
@@ -74,6 +76,8 @@ export interface Patch {
   readonly fragmentHead?: string
   /** Must set sAlbedo and sRough, may set sNormal (world space) and sAlpha. */
   readonly surface?: string
+  /** The player's own body does not stand in its own shade. */
+  readonly unshaded?: boolean
 }
 
 const PROJECT = (code: string): string => /* glsl */ `
@@ -103,8 +107,9 @@ export const patchMaterial = <T extends THREE.Material>(material: T, key: string
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = world;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>\nvWorldN = ${worldNormal};`)
     if (!hasSurface) return
+    const shaded = lit && !patch.unshaded
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `varying vec3 vWorldPos;\nvarying vec3 vWorldN;\n${patch.fragmentHead ?? ''}\nvoid main() {`)
+      .replace('void main() {', `varying vec3 vWorldPos;\nvarying vec3 vWorldN;\n${shaded ? GLSL_SKY_SHADE : ''}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 sAlbedo = vec3( 0.5 ); float sRough = 0.9; float sAlpha = 1.0; float sOcclusion = 1.0; vec3 sGlow = vec3( 0.0 );
         vec3 gNormal = normalize( vWorldN ) * ( gl_FrontFacing ? 1.0 : -1.0 );
@@ -114,6 +119,7 @@ export const patchMaterial = <T extends THREE.Material>(material: T, key: string
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( sRough, 0.06, 1.0 );')
       .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( sNormal, 0.0 ) ).xyz );')
       .replace('#include <aomap_fragment>', !lit ? '' : /* glsl */ `
+        ${shaded ? 'sOcclusion *= skyShade( vWorldPos );' : ''}
         reflectedLight.indirectDiffuse *= sOcclusion;
         reflectedLight.indirectSpecular *= sOcclusion * sOcclusion;
         totalEmissiveRadiance += sGlow;`)

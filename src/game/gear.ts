@@ -80,8 +80,10 @@ export class Gear {
   use(): void {
     if (this.hands.state.mode === 'dragging') { this.putDown(); return }
     const target = this.aim()
-    if (target?.type === 'tree') this.emit({ type: 'shakeTree', treeId: target.id })
-    else if (target?.type === 'item') this.grab(target.id, target.point)
+    if (target?.type === 'tree') {
+      this.hands.startShake(target.point)
+      this.emit({ type: 'shakeTree', treeId: target.id })
+    } else if (target?.type === 'item') this.grab(target.id, target.point)
   }
 
   private grab(id: number, point: Vec3): void {

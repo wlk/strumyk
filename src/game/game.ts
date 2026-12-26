@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { Audio } from '../audio/audio'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
+import { vec3 } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
+import { eyesAt } from '../player/head'
 import { Input, type Action } from '../player/input'
-import { GameView } from '../render/gameView'
+import { GameView, type Pose } from '../render/gameView'
 import type { Layout } from '../world/layout'
 import { halfWidth, streamDistance } from '../world/stream'
 import { BackpackPanel } from '../ui/backpackPanel'
@@ -39,7 +41,6 @@ export class Game {
   private last = 0
   private lag = 0
   private readonly frameTimes: number[] = []
-  private readonly eye = new THREE.Vector3()
 
   constructor(private readonly canvas: HTMLCanvasElement, ui: HTMLElement, private current: Settings,
     private readonly storage: Storage | null) {
@@ -240,17 +241,18 @@ export class Game {
     for (const event of events) this.hear(event)
   }
 
-  private pose(alpha: number) {
+  private pose(alpha: number): Pose {
     const { player } = this.sim!
     const eye = player.eye(alpha)
     const phase = (player.distanceWalked / BOB.stride) * Math.PI
     const size = Math.min(1, player.speed / 2) * (player.isGrounded ? 1 : 0)
     const sway = Math.sin(phase) * size
     const { yaw, pitch } = this.input
-    this.eye.set(
+    const level = vec3(
       eye.x + Math.cos(yaw) * sway * BOB.side, eye.y - Math.abs(Math.sin(phase)) * size * BOB.height + BOB.height * 0.5 * size, eye.z - Math.sin(yaw) * sway * BOB.side,
     )
-    return { eye: this.eye, yaw, pitch, roll: sway * BOB.roll }
+    const { x, y, z } = eyesAt(level, yaw, pitch)
+    return { eye: new THREE.Vector3(x, y, z), level, yaw, pitch, roll: sway * BOB.roll }
   }
 
   private get situation(): Situation {
