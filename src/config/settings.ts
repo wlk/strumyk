@@ -51,6 +51,9 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   sensitivity: 1,
 })
 
+/** Phones and tablets start with the low picture quality: most of them could not draw more smoothly. */
+export const defaultsFor = (handheld: boolean): Settings => (handheld ? Object.freeze({ ...DEFAULT_SETTINGS, quality: 'low' }) : DEFAULT_SETTINGS)
+
 export const RANGES = {
   intensity: [0, 1],
   wind: [0, 1],
@@ -113,14 +116,14 @@ const fromQuery = (search: string): Raw =>
   Object.fromEntries([...new URLSearchParams(search)].map(([key, value]) => [key, fromText(key, value)]))
 
 /** Stored settings first, then URL parameters on top. Bad data never throws. */
-export const loadSettings = (storage: SettingsStorage | null, search: string): Settings => {
+export const loadSettings = (storage: SettingsStorage | null, search: string, defaults: Settings = DEFAULT_SETTINGS): Settings => {
   let stored: unknown = null
   try {
     stored = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null')
   } catch (error) {
     console.warn('Saved settings could not be read, using defaults.', error)
   }
-  return parseSettings(fromQuery(search), parseSettings(stored))
+  return parseSettings(fromQuery(search), parseSettings(stored, defaults))
 }
 
 export const saveSettings = (storage: SettingsStorage | null, settings: Settings): boolean => {

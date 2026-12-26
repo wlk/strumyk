@@ -49,11 +49,28 @@ float fbm(vec2 p){ return texture2D(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}).r; }
 
 /** dugAt(p): metres of soil taken (-) or added (+) at world position p. */
 export const GLSL_DUG = /* glsl */ `
+#include <smooth_texel>
 uniform sampler2D uDugMap;
 uniform vec4 uDugRect;
 float dugAt(vec2 p){
   vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
-  return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? textureLod(uDugMap, uv, 0.0).r : 0.0;
+  return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? smoothTexel(uDugMap, uv).r : 0.0;
+}
+`
+
+/**
+ * smoothTexel(map, uv): a value between the four nearest texels of a float texture. Desktop graphics cards do this
+ * themselves. iPhones and many Android phones cannot for 32-bit numbers: there the shore and dug ground would show the cells.
+ */
+const smoothTexel = (built: boolean): string => built ? /* glsl */ `
+vec4 smoothTexel(sampler2D map, vec2 uv){ return textureLod(map, uv, 0.0); }
+` : /* glsl */ `
+vec4 smoothTexel(sampler2D map, vec2 uv){
+  ivec2 last = textureSize(map, 0) - 1;
+  vec2 at = uv * vec2(last + 1) - 0.5, f = fract(at);
+  ivec2 a = ivec2(floor(at)), b = min(a + 1, last);
+  a = max(a, ivec2(0));
+  return mix(mix(texelFetch(map, a, 0), texelFetch(map, ivec2(b.x, a.y), 0), f.x), mix(texelFetch(map, ivec2(a.x, b.y), 0), texelFetch(map, b, 0), f.x), f.y);
 }
 `
 
@@ -80,8 +97,9 @@ ${after.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct
 
 let installed = false
 
-/** Changes to the shader parts of three.js that all materials share. */
-export const installShaderChunks = (): void => {
+/** Changes to the shader parts of three.js that all materials share. Call before the first material is compiled. */
+export const installShaderChunks = (renderer: THREE.WebGLRenderer): void => {
+  Object.assign(THREE.ShaderChunk, { smooth_texel: smoothTexel(renderer.extensions.has('OES_texture_float_linear')) })
   if (installed) return
   installed = true
   THREE.ShaderChunk.lights_fragment_begin = skipDarkSide(THREE.ShaderChunk.lights_fragment_begin)

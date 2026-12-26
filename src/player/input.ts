@@ -2,6 +2,7 @@ import { clamp } from '../core/math'
 import { el } from '../ui/dom'
 import { DoubleTap } from './doubleTap'
 import { IDLE, type MoveIntent } from './player'
+import { NO_STEERING, type Steering } from './touchStick'
 
 export type Action =
   | 'use' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
@@ -21,14 +22,19 @@ const CROUCH_KEYS = [...CONTROL_KEYS, 'KeyC'] as const
 const SLOW_KEYS = ['ShiftLeft', 'ShiftRight'] as const
 const TURN_SPEED = 1.9
 const MOUSE = 0.0021
+/** Radians per pixel: one swipe across half a phone turns the player by about a quarter. */
+const FINGER = 0.0055
 const MAX_PITCH = 1.45
 
-/** Keyboard and mouse. Everything works from the keyboard alone; the mouse looks around. */
+/** Keyboard and mouse, and what the controls on a touch screen ask for. Everything works from the keyboard alone and by touch alone. */
 export class Input {
   yaw = 0
   pitch = -0.08
   sensitivity = 1
   private enabled = false
+  private keys = true
+  private thumb: Steering = NO_STEERING
+  private ducked = false
   /**
    * Holds the keyboard focus while playing. Extensions with single-key shortcuts, such as Vimium,
    * would otherwise swallow F, G, N and the digits; they leave text fields alone.
@@ -41,7 +47,9 @@ export class Input {
   private readonly dash = new DoubleTap()
   private jumpQueued = false
 
-  constructor(private readonly canvas: HTMLElement, private readonly onAction: (action: Action) => void, private readonly onSlot: (index: number) => void) {
+  constructor(private readonly canvas: HTMLElement, private readonly onAction: (action: Action) => void, private readonly onSlot: (index: number) => void,
+    /** A key of the game was pressed: there is a keyboard. */
+    private readonly onKeyboard: () => void) {
     addEventListener('keydown', this.keyDown)
     addEventListener('keyup', this.keyUp)
     addEventListener('blur', this.release)
@@ -57,16 +65,31 @@ export class Input {
   /** Start or stop listening. */
   listen(on: boolean): void {
     this.enabled = on
-    if (on) this.catcher.focus({ preventScroll: true })
+    if (on) this.holdFocus()
     else {
       this.release()
       this.catcher.blur()
     }
   }
 
+  /** On a touch screen the text field stays without focus: phones would zoom in on it or bring up their keyboard. */
+  useKeyboard(on: boolean): void {
+    this.keys = on
+    if (!on) this.catcher.blur()
+    else if (this.enabled) this.holdFocus()
+  }
+
+  private holdFocus(): void { if (this.keys) this.catcher.focus({ preventScroll: true }) }
+
+  steer(thumb: Steering): void { this.thumb = thumb }
+  crouch(on: boolean): void { this.ducked = on }
+  jump(): void { this.jumpQueued = this.enabled }
+  /** The view was dragged with a finger, by pixels. */
+  drag(dx: number, dy: number): void { if (this.enabled) this.look(-dx * FINGER * this.sensitivity, -dy * FINGER * this.sensitivity) }
+
   /** Something else on the page took the keyboard, or an extension used Escape to leave the text field. */
   private readonly focusLost = (): void => {
-    if (this.enabled && document.hasFocus()) this.onAction('menu')
+    if (this.enabled && this.keys && document.hasFocus()) this.onAction('menu')
   }
 
   /** Forget held keys, so nobody keeps walking or digging after switching windows. */
@@ -79,7 +102,7 @@ export class Input {
 
   intent(dt: number): MoveIntent {
     if (!this.enabled) return { ...IDLE, yaw: this.yaw }
-    let [forward, right] = [0, 0]
+    let { forward, right } = this.thumb
     for (const code of this.held) {
       const move = MOVE_KEYS[code]
       if (move) { forward += move[0]; right += move[1] }
@@ -90,7 +113,8 @@ export class Input {
     const jump = this.jumpQueued
     this.jumpQueued = false
     return {
-      forward: clamp(forward, -1, 1), right: clamp(right, -1, 1), run: this.dash.active, slow: this.holds(SLOW_KEYS), crouch: this.holds(CROUCH_KEYS), jump, yaw: this.yaw,
+      forward: clamp(forward, -1, 1), right: clamp(right, -1, 1), run: this.dash.active || this.thumb.run, slow: this.thumb.slow || this.holds(SLOW_KEYS),
+      crouch: this.ducked || this.holds(CROUCH_KEYS), jump, yaw: this.yaw,
     }
   }
 
@@ -105,8 +129,11 @@ export class Input {
   private isShortcut({ code, metaKey, altKey, ctrlKey }: KeyboardEvent): boolean {
     if (metaKey || altKey) return true
     if (!ctrlKey) return false
-    const known = code in MOVE_KEYS || code in TURN_KEYS || code in PRESS || code === 'Space' || SLOT_KEY.test(code) || (CROUCH_KEYS as readonly string[]).includes(code)
-    return !this.enabled || !(known || code.startsWith('Shift') || code.startsWith('Page') || (code in PANEL_KEYS && code !== 'Tab'))
+    return !this.enabled || !(this.isPlayKey(code) || code.startsWith('Shift') || code.startsWith('Page') || (code in PANEL_KEYS && code !== 'Tab'))
+  }
+
+  private isPlayKey(code: string): boolean {
+    return code in MOVE_KEYS || code in TURN_KEYS || code in PRESS || code === 'Space' || SLOT_KEY.test(code) || (CROUCH_KEYS as readonly string[]).includes(code)
   }
 
   look(dYaw: number, dPitch: number): void {
@@ -116,6 +143,8 @@ export class Input {
 
   private readonly keyDown = (event: KeyboardEvent): void => {
     if (this.isShortcut(event)) return
+    // Not any key: phones report their volume buttons as well.
+    if (this.isPlayKey(event.code) || event.code in PANEL_KEYS) this.onKeyboard()
     const panel = PANEL_KEYS[event.code]
     // Inside a panel Tab moves between the buttons as on every page.
     if (panel && (this.enabled || event.code !== 'Tab')) {
