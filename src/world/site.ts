@@ -85,10 +85,5 @@ export const distanceToWalls = (x: number, z: number): number => {
 /** Indoors nothing grows and no leaves pile up. */
 export const isIndoors = (x: number, z: number): boolean => distanceToWalls(x, z) === 0
 
-/** Share of the loose leaves that stay: fewer where people walk, some that the wind carried into the tower, none on stairs and walls. */
-export const leafShare = (x: number, z: number): number => {
-  if (!isIndoors(x, z)) return 1 - 0.7 * onTrail(x, z)
-  const [a, b] = localOf(TOWER, x, z)
-  const { inner, stairs } = TOWER
-  return Math.max(Math.abs(a), Math.abs(b)) < inner - 0.1 && b < inner - stairs - 0.1 ? 0.35 : 0
-}
+/** Share of the loose leaves that stay: fewer where people walk. They do not lie as far from the stream as the tower stands. */
+export const leafShare = (x: number, z: number): number => 1 - 0.7 * onTrail(x, z)

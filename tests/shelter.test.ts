@@ -20,16 +20,9 @@ describe('what falls from the trees', () => {
 })
 
 describe('leaves on the ground', () => {
-  const share = (a: number, b: number): number => leafShare(...placeIn(TOWER, a, b))
-  it('lie everywhere in the forest, thinner on the trail and in the tower', () => {
+  it('lie everywhere in the forest, thinner on the trail', () => {
     expect(leafShare(0, 5)).toBe(1)
-    expect(share(TOWER.door, -4.6)).toBeLessThan(0.5)
-    expect(share(0, 0)).toBeGreaterThan(0.1)
-    expect(share(0, 0)).toBeLessThan(0.6)
-  })
-  it('do not lie on walls and stairs', () => {
-    expect(share(0, TOWER.inner + 0.3)).toBe(0)
-    expect(share(0, TOWER.inner - 0.4)).toBe(0)
+    expect(leafShare(...placeIn(TOWER, TOWER.door, -4.6))).toBeLessThan(0.5)
   })
 })
 

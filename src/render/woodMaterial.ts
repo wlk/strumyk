@@ -64,7 +64,7 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
 const SURFACE = /* glsl */ `
   float layer = floor(vLook.x + 0.5);
   // Boards in the ruins: snow lies on them where the roof is gone.
-  float load = vLoad < 0.0 ? uSnow * smoothstep(0.55, 0.9, daylight(vWorldPos)) : vLoad;
+  float load = vLoad < 0.0 ? uSnow * snowReaches(vWorldPos) : vLoad;
   float far = length(vViewPosition);
   vec3 tex = texture(uAlbedo, vec3(vBarkUv, layer)).rgb;
   vec3 relief = texture(uRelief, vec3(vBarkUv, layer)).rgb;

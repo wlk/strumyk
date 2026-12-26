@@ -10,7 +10,10 @@ const local = ({ x, z, yaw }: { readonly x: number; readonly z: number; readonly
 }
 const { inner, floors } = TOWER
 
-/** daylight(p): how much of the sky's light reaches a place, the same as daylightAt in world/daylight.ts. */
+/**
+ * daylight(p): how much of the sky's light reaches a place, the same as daylightAt in world/daylight.ts.
+ * snowReaches(p): 1 where snow can lie, 0 under a floor.
+ */
 export const GLSL_DAYLIGHT = /* glsl */ `
 float daylight(vec3 p){
   if (abs(p.x - ${f(TOWER.x)}) > ${f(NEAR)}) return 1.0;
@@ -21,4 +24,5 @@ float daylight(vec3 p){
   float above = mix(${f(LIGHT.upper)}, 1.0, smoothstep(${f(floors[1] + 1)}, ${f(floors[2] + 0.4)}, y));
   return mix(1.0, mix(hall, above, smoothstep(${f(floors[1] - 0.15)}, ${f(floors[1] + 0.25)}, y)), inside);
 }
+float snowReaches(vec3 p){ return smoothstep(0.55, 0.9, daylight(p)); }
 `

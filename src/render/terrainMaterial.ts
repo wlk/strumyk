@@ -67,7 +67,7 @@ const SURFACE = /* glsl */ `
   // Snow settles on flat ground first and never under water.
   float lying = -1.0;
   // None falls on the floor of the tower.
-  float open = smoothstep(0.55, 0.9, daylight(p));
+  float open = snowReaches(p);
   if (uSnow > 0.0) {
     float steep = 1.0 - smoothstep(0.5, 0.92, vLevel);
     // On a bank it clings to ledges and clumps of earth.

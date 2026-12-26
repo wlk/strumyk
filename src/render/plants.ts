@@ -33,7 +33,7 @@ export const createPlantMaterial = (key: string, strength: THREE.IUniform<number
     surface: /* glsl */ `
       vec3 green = mix(vec3(0.055, 0.12, 0.022), vec3(0.17, 0.27, 0.05), clamp(vTone, 0.0, 1.0));
       if (vTone < 0.0) green = mix(vec3(0.34, 0.25, 0.13), vec3(0.09, 0.16, 0.035), uHerbs) * (0.7 - vTone * 0.5);
-      sAlbedo = vTone > 1.5 ? (vTone > 3.5 ? vec3(0.42, 0.16, 0.5) : vTone > 2.5 ? vec3(0.85, 0.6, 0.03) : vec3(0.86, 0.86, 0.84)) : mix(green, vec3(0.8, 0.84, 0.9), uSnow * 0.7 * smoothstep(0.4, 0.9, abs(gNormal.y)));
+      sAlbedo = vTone > 1.5 ? (vTone > 3.5 ? vec3(0.42, 0.16, 0.5) : vTone > 2.5 ? vec3(0.85, 0.6, 0.03) : vec3(0.86, 0.86, 0.84)) : mix(green, vec3(0.8, 0.84, 0.9), uSnow * 0.7 * snowReaches(vWorldPos) * smoothstep(0.4, 0.9, abs(gNormal.y)));
       sRough = mix(0.8, 0.45, uWet);
       sNormal = normalize(gNormal + vec3(0.0, 0.9, 0.0));
       sGlow = sAlbedo * 0.05;`,

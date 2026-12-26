@@ -52,7 +52,7 @@ const SURFACE = /* glsl */ `
   // Whole parts of an old plant are lighter or darker than others.
   color *= 0.62 + 0.8 * vnoise(vec2(vWorldPos.x + vWorldPos.z, vWorldPos.y) * 1.7);
   vec3 n = normalize(vIvyN);
-  sAlbedo = mix(color * mix(1.0, 0.82, uWet), vec3(0.82, 0.86, 0.91), uSnow * smoothstep(0.42, 0.72, n.y + 0.3 * vnoise(vWorldPos.xz * 1.9 + vWorldPos.y * 2.3)) * 0.85);
+  sAlbedo = mix(color * mix(1.0, 0.82, uWet), vec3(0.82, 0.86, 0.91), uSnow * snowReaches(vWorldPos) * smoothstep(0.42, 0.72, n.y + 0.3 * vnoise(vWorldPos.xz * 1.9 + vWorldPos.y * 2.3)) * 0.85);
   sRough = mix(0.52, 0.3, uWet);
   sNormal = n;
   sOcclusion = 0.35 + 0.65 * fract(vSeed * 41.0);
