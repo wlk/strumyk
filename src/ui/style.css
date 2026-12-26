@@ -10,13 +10,15 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; overflow: hidden; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+/* Pulling down must not reload the page: that would start the walk again. Two taps must not zoom. */
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 .keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
-.hud p { margin: 0; white-space: nowrap; }
+/* The texts use three spaces between keys and line breaks: keep both. */
+.hud p { margin: 0; white-space: pre; }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgb(255 255 255 / 0.8); box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
 /* Help and bar at the bottom. The bar grows with the window, so it stays readable on large screens. */
 .below { --slot: clamp(44px, min(6.6vmin, 8.2vw), 92px); position: absolute; left: 0; right: 0; bottom: calc(var(--slot) * 0.45); display: grid; justify-items: center; gap: 8px; font-size: calc(var(--slot) * 0.28); }
@@ -25,7 +27,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 0.15em; border-radius: 4px; background: rgb(0 0 0 / 0.5); border: 1px solid var(--line); font: inherit; font-size: 0.88em; text-align: center; }
 .limit { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 17px; opacity: 0; transition: opacity 0.5s; }
 .limit.on { opacity: 1; }
-.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw); text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+.notice { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(560px, 90vw); white-space: pre-wrap; text-align: center; font-size: 16px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .notice.on { opacity: 1; }
 .crosshair.dig { width: 26px; height: 13px; margin: -6.5px -13px; background: none; border: 2px solid rgb(255 255 255 / 0.75); }
 
@@ -52,9 +54,11 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .power { position: absolute; left: 50%; top: calc(50% + 26px); width: 110px; height: 4px; margin-left: -55px; border-radius: 2px; background: rgb(0 0 0 / 0.45); overflow: hidden; }
 .power span { display: block; height: 100%; background: var(--leaf); transform-origin: left; transform: scaleX(0); }
 
+.menu, .bag { overscroll-behavior: contain; touch-action: pan-y; }
 .menu { position: fixed; top: 0; bottom: 0; left: 0; width: min(360px, 100vw); padding: 28px 26px; overflow-y: auto; background: var(--panel); backdrop-filter: blur(14px); }
 .menu h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
 .intro { margin: 2px 0 18px; color: var(--dim); }
+.intro small { display: block; }
 .status { margin: 10px 0 0; color: var(--dim); }
 .status.error { color: #ffb59c; }
 .menu button, .bag button { font: inherit; color: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: transparent; padding: 5px 11px; }
@@ -67,6 +71,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--panel); }
 .loading h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
 .loading p { margin: 8px 0 0; color: var(--dim); max-width: 34em; }
+.loading small { margin-top: 14px; color: var(--dim); }
 .loading.error p { color: #ffb59c; }
 fieldset { border: 0; margin: 18px 0 0; padding: 0; }
 legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
@@ -80,3 +85,48 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 22px 0 0; font-size: 13.5px; color: var(--dim); }
 .controls dt { color: var(--ink); }
 .controls dd { margin: 0; }
+
+/* Touch screens. Notches and rounded corners take their part of the edges. */
+[data-device='touch'] .keys-only, [data-device='keys'] .touch-only { display: none; }
+[data-device='touch'] {
+  --thumb: clamp(50px, 15vmin, 68px);
+  --left: calc(14px + env(safe-area-inset-left)); --right: calc(14px + env(safe-area-inset-right));
+  --top: calc(12px + env(safe-area-inset-top)); --bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.touch { position: fixed; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch button { pointer-events: auto; touch-action: none; margin: 0; padding: 0; font: inherit; color: var(--ink); background: rgb(20 18 16 / 0.5); border: 1.5px solid rgb(236 232 225 / 0.45); cursor: pointer; }
+.touch button:active, .touch button.down, .touch button[aria-pressed='true'] { background: rgb(217 138 69 / 0.75); border-color: var(--leaf); }
+.stick { position: absolute; left: 0; top: 0; width: calc(var(--thumb) * 1.9); height: calc(var(--thumb) * 1.9); border-radius: 50%; border: 2px solid rgb(236 232 225 / 0.35); background: rgb(20 18 16 / 0.22); translate: var(--left) calc(100dvh - 100% - var(--rest)); opacity: 0.7; }
+.stick.held { opacity: 1; }
+.stick.run { border-color: var(--leaf); }
+.stick i { position: absolute; inset: 29%; border-radius: 50%; background: rgb(236 232 225 / 0.55); }
+.stick.run i { background: var(--leaf); }
+.actions { position: absolute; right: var(--right); bottom: var(--rest); display: grid; gap: calc(var(--thumb) * 0.16); grid: 'drop stow use' var(--thumb) '. secondary primary' var(--thumb) '. crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb); }
+.actions button { border-radius: 50%; font-size: calc(var(--thumb) * 0.215); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+.actions .use { grid-area: use; } .actions .primary { grid-area: primary; } .actions .secondary { grid-area: secondary; } .actions .drop { grid-area: drop; }
+.actions .stow { grid-area: stow; } .actions .jump { grid-area: jump; } .actions .crouch { grid-area: crouch; }
+.touch .bar { position: absolute; left: var(--left); top: var(--top); display: flex; gap: 8px; }
+.touch .bar button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
+.touch .bar svg { width: 26px; height: 26px; }
+
+/* The bar at the bottom fits between the thumbs, on an upright phone below them. Free slots are left out. */
+[data-device='touch'] { --rest: var(--bottom); --slots: calc(100vw - var(--thumb) * 6.4 - var(--left) - var(--right)); }
+[data-device='touch'] .below { --slot: clamp(30px, var(--slots) / 10.4, 52px); bottom: var(--bottom); font-size: 14px; }
+[data-device='touch'] .hotbar { pointer-events: auto; }
+[data-device='touch'] .slot { cursor: pointer; }
+[data-device='touch'] .slot.empty, [data-device='touch'] .slot.hand small, [data-device='touch'] .slot b { display: none; }
+[data-device='touch'] .soil { left: 0; bottom: calc(100% + 6px); font-size: 13px; }
+[data-device='touch'] :is(.below p, .limit) { white-space: normal; text-align: center; max-width: 60vw; }
+[data-device='touch'] .limit { width: max-content; }
+[data-device='touch'] .notice { max-width: min(480px, 90vw); padding: 6px 14px; border-radius: 10px; font-size: 15px; background: rgb(20 18 16 / 0.55); }
+[data-device='touch'] .menu { padding: calc(16px + env(safe-area-inset-top)) 26px calc(28px + env(safe-area-inset-bottom)) calc(26px + env(safe-area-inset-left)); width: min(360px + env(safe-area-inset-left), 100vw); }
+[data-device='touch'] :is(.menu, .bag) button { min-height: 44px; }
+[data-device='touch'] :is(.slider, .switch) { min-height: 36px; }
+[data-device='touch'] .slider input[type='range'] { height: 32px; margin: 0; }
+[data-device='touch'] .switch input { width: 22px; height: 22px; }
+/* On a small screen the settings lie on top of the message. */
+[data-device='touch']:has(.menu:not([hidden])) .notice { opacity: 0; }
+@media (orientation: portrait) {
+  [data-device='touch'] { --slots: calc(100vw - 28px); --rest: calc(var(--bottom) + 72px); }
+  [data-device='touch'] .notice { top: calc(var(--top) + 60px); }
+}

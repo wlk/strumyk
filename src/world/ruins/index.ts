@@ -1,7 +1,7 @@
 import { clamp01 } from '../../core/math'
 import { createRandom } from '../../core/random'
 import type { FallenWood, TreePlacement } from '../layout'
-import { distanceToWalls, localOf, onTrail, placeIn, TOWER } from '../site'
+import { distanceToWalls, localOf, onTrail, placeIn, TOWER, type Place } from '../site'
 import { SITE_LEVEL, terrainHeight } from '../terrain'
 import { SPECIES, speciesIndex } from '../treeSkeleton'
 import type { Board, Solid, Stone } from './blocks'
@@ -49,10 +49,11 @@ export const plantRuins = (firstId: number): readonly TreePlacement[] => {
 }
 
 /** Room that trees leave around the walls; crowns need more of it. */
-const ROOM = { big: 1.5, small: 0.5, fallen: 0.55 } as const
-/** Distance from the trunk that leads up to the first floor, metres. */
-const fromFallenTree = (x: number, z: number): number => {
-  const { root, tip } = FALLEN_TREE
+const ROOM = { big: 1.5, small: 0.5, fallen: 0.55, view: 2.2 } as const
+/** Seen from the top, the first metres of the way to the pond. In summer a crown there would hide everything behind it. */
+const VIEW: { readonly from: Place; readonly to: Place } = { from: [2, -1.6], to: [12, -3.1] }
+/** Distance from a straight line between two places of the tower, metres. */
+const fromLine = (root: Place, tip: Place, x: number, z: number): number => {
   const [a, b] = localOf(TOWER, x, z)
   const [da, db] = [tip[0] - root[0], tip[1] - root[1]]
   const t = clamp01(((a - root[0]) * da + (b - root[1]) * db) / (da * da + db * db))
@@ -64,5 +65,6 @@ const TRAIL_ROOM = 0.1
 export const isClearOfRuins = ({ x, z, species, scale }: Pick<TreePlacement, 'x' | 'z' | 'species' | 'scale'>): boolean => {
   const { height, radius, footprint } = SPECIES[species]!
   const room = (height > 8 ? ROOM.big : ROOM.small) + (radius + footprint) * scale
-  return distanceToWalls(x, z) > room && onTrail(x, z) <= TRAIL_ROOM && fromFallenTree(x, z) > ROOM.fallen + (radius + footprint) * scale
+  return distanceToWalls(x, z) > room && onTrail(x, z) <= TRAIL_ROOM
+    && fromLine(FALLEN_TREE.root, FALLEN_TREE.tip, x, z) > ROOM.fallen + (radius + footprint) * scale && fromLine(VIEW.from, VIEW.to, x, z) > ROOM.view
 }

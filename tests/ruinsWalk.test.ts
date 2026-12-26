@@ -9,6 +9,7 @@ import { localOf, placeIn, TOWER, type Place } from '../src/world/site'
 import { zAt } from '../src/world/stream'
 import { SITE_LEVEL } from '../src/world/terrain'
 import { trunkPieces } from '../src/world/treeShapes'
+import { addEditableGround } from './streamScene'
 
 const layout = createLayout()
 let world: PhysicsWorld
@@ -18,8 +19,8 @@ beforeAll(async () => {
   await loadRapier()
   world = new PhysicsWorld()
   ground = new Ground({ minX: 82, maxX: 114 })
-  world.addEditableGround(ground)
-  world.addRuins(layout.ruins)
+  addEditableGround(world, ground)
+  world.addRuins(layout.ruins.solids)
   for (const tree of layout.trees.filter((t) => t.x > 82 && t.x < 114 && t.z > -2 && t.z < 20)) {
     for (const { a, b, radius } of trunkPieces(tree)) world.addCapsule(a, b, radius, { type: 'tree', id: tree.id })
   }

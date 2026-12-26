@@ -1,0 +1,124 @@
+import { quatFromYaw, vec3 } from '../core/math'
+import { Rolling } from '../core/rolling'
+import { TILE, type PhysicsWorld } from '../physics/physicsWorld'
+import type { StreamWater } from '../sim/streamWater'
+import type { Ground } from '../world/ground'
+import type { FallenWood, ItemSpawn, Layout, TreePlacement } from '../world/layout'
+import type { Solid } from '../world/ruins'
+import { WORLD } from '../world/stream'
+import { terrainHeight } from '../world/terrain'
+import { trunkPieces } from '../world/treeShapes'
+
+/** Ground beyond the diggable grid only has to catch things. */
+const OUTER = { cell: 0.5, width: 9, overlap: 0.4 } as const
+/** Everything closer than this is there: trunks to bump into, things to pick up, water. */
+export const PREPARED = 96
+/** Rows of the ground and things done in one portion. */
+const COLUMNS_AT_ONCE = 2
+const SOLIDS_AT_ONCE = 24
+
+/** The part of the layout that belongs to one section of the stream. */
+interface Section {
+  readonly wood: readonly FallenWood[]
+  readonly trees: readonly TreePlacement[]
+  readonly boulders: Layout['boulders']
+  readonly items: readonly ItemSpawn[]
+  readonly walls: readonly Solid[]
+}
+
+const LENGTH = TILE * WORLD.cell
+const sectionOf = (x: number): number => Math.floor((x - WORLD.minX) / LENGTH)
+const withinReach = ({ x, z }: TreePlacement): boolean => x >= WORLD.minX && x <= WORLD.maxX && Math.abs(z) <= WORLD.halfZ + OUTER.width
+
+const divide = ({ wood, trees, boulders, items, ruins }: Layout): ((n: number) => Section) => {
+  const parts = {
+    wood: Map.groupBy(wood.filter((w) => w.solid), (w) => sectionOf(w.nodes[0]!.x)), trees: Map.groupBy(trees.filter(withinReach), (t) => sectionOf(t.x)),
+    boulders: Map.groupBy(boulders, (b) => sectionOf(b.x)), items: Map.groupBy(items, (i) => sectionOf(i.x)),
+    walls: Map.groupBy(ruins.solids, ({ center }) => sectionOf(center.x)),
+  }
+  return (n) => ({
+    wood: parts.wood.get(n) ?? [], trees: parts.trees.get(n) ?? [], boulders: parts.boulders.get(n) ?? [], items: parts.items.get(n) ?? [], walls: parts.walls.get(n) ?? [],
+  })
+}
+
+/** What the player can touch comes to life section by section while they walk, and stays from then on. */
+export class Surroundings {
+  private readonly sections: Rolling<true>
+  private readonly layoutOf: (n: number) => Section
+
+  constructor(layout: Layout, private readonly physics: PhysicsWorld, private readonly ground: Ground, private readonly water: StreamWater, private readonly inflow: () => number) {
+    this.layoutOf = divide(layout)
+    this.sections = new Rolling({
+      from: WORLD.minX, size: LENGTH, count: Math.ceil((ground.nx - 1) / TILE), reach: PREPARED, keep: Infinity, make: (n) => this.prepare(n),
+    })
+    physics.followGround(ground)
+  }
+
+  /** One small portion of work per step is enough to stay ahead of a running player. */
+  follow(x: number): void {
+    this.sections.follow(x)
+    this.sections.work(() => true)
+  }
+
+  /** All of it at once: at the start, or after a jump to another place. Returns whether anything was missing. */
+  complete(x: number): boolean {
+    this.sections.follow(x)
+    if (this.sections.isComplete) return false
+    this.sections.work(() => false)
+    return true
+  }
+
+  private *prepare(n: number): Generator<void, true> {
+    const { physics, ground, water } = this
+    const first = n * TILE
+    for (let i = first; i <= first + TILE; i += COLUMNS_AT_ONCE) {
+      ground.prepare(i, i + COLUMNS_AT_ONCE)
+      yield
+    }
+    physics.addGroundTile(ground, n)
+    yield
+    this.addOuterGround(n)
+    yield
+    yield* this.addSolids(this.layoutOf(n))
+    water.open(first, Math.min(ground.nx, first + TILE), this.inflow())
+    yield
+    for (const spawn of this.layoutOf(n).items) {
+      this.place(spawn)
+      yield
+    }
+    return true
+  }
+
+  private addOuterGround(n: number): void {
+    const [inner, outer] = [WORLD.halfZ - OUTER.overlap, WORLD.halfZ + OUTER.width]
+    const [minX, maxX] = [WORLD.minX + n * LENGTH, WORLD.minX + (n + 1) * LENGTH]
+    for (const [minZ, maxZ] of [[-outer, -inner], [inner, outer]] as const) this.physics.addGround(terrainHeight, { minX, maxX, minZ, maxZ }, OUTER.cell)
+  }
+
+  private *addSolids({ wood, trees, boulders, walls }: Section): Generator<void> {
+    const { physics } = this
+    let done = 0
+    for (const { nodes } of wood) for (let i = 1; i < nodes.length; i++) {
+      const [a, b] = [nodes[i - 1]!, nodes[i]!]
+      physics.addCapsule(a, b, (a.r + b.r) / 2, { type: 'wood' })
+      if (++done % SOLIDS_AT_ONCE === 0) yield
+    }
+    for (const boulder of boulders) {
+      physics.addBoulder(boulder)
+      if (++done % SOLIDS_AT_ONCE === 0) yield
+    }
+    for (const tree of trees) for (const { a, b, radius } of trunkPieces(tree)) {
+      physics.addCapsule(a, b, radius, { type: 'tree', id: tree.id })
+      if (++done % SOLIDS_AT_ONCE === 0) yield
+    }
+    for (let first = 0; first < walls.length; first += SOLIDS_AT_ONCE) {
+      yield
+      physics.addRuins(walls.slice(first, first + SOLIDS_AT_ONCE))
+    }
+    yield
+  }
+
+  private place({ id, kind, variant, scale, x, z, yaw }: ItemSpawn): void {
+    this.physics.addItem({ id, kind, variant, scale }, vec3(x, terrainHeight(x, z) + 0.16 * scale + 0.06, z), quatFromYaw(yaw))
+  }
+}

@@ -1,0 +1,116 @@
+import * as THREE from 'three'
+import { fbm2 } from '../core/noise'
+import { between, createRandom, type Random } from '../core/random'
+import { Rolling } from '../core/rolling'
+import { leafShare } from '../world/site'
+import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
+import { terrainHeight } from '../world/terrain'
+import { layOnGround } from './onGround'
+import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
+
+const CHUNK = 8
+/** Leaves lie this far to both sides of the stream, and are drawn this far along it, metres. */
+const REACH = 7.5
+const VIEW = 30
+/** With this much snow no loose leaf can be seen. */
+const SNOWED_UNDER = 0.92
+const AT_ONCE = 60
+
+/** A leaf as a bent 2 x 3 sheet lying in the xz plane, stem at -z. */
+const leafGeometry = (): THREE.BufferGeometry => {
+  const geometry = new THREE.PlaneGeometry(0.62, 1, 2, 3)
+  geometry.rotateX(-Math.PI / 2)
+  return geometry
+}
+
+const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
+  const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
+  material.alphaToCoverage = true
+  patchMaterial(material, 'ground-leaf', {
+    uniforms: { uLeaves: { value: texture } },
+    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uTime;\n${GLSL_DUG}`,
+    vertexLocal: /* glsl */ `
+      float curl = aLeaf.y;
+      transformed.y += curl * (position.x * position.x * 1.6 + position.z * position.z * 0.55) + 0.05 * sin(position.z * 5.0 + aLeaf.w * 6.0);
+      transformed *= 1.0 - smoothstep(aLeaf.w * 0.75, aLeaf.w * 0.75 + 0.2, uSnow);
+      transformed *= step(abs(dugAt(instanceMatrix[3].xz)), 0.006);`,
+    vertexWorld: /* glsl */ `
+      float cell = aLeaf.x;
+      vLeafUv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + vec2(uv.x, uv.y) * vec2(0.96, 0.96) + 0.02) / vec2(4.0, 2.0);
+      vLeaf = vec3(aLeaf.z, aLeaf.w, uv.y);`,
+    fragmentHead: `uniform sampler2D uLeaves; uniform float uWet, uSnow; uniform vec3 uLitterTint; varying vec2 vLeafUv; varying vec3 vLeaf;\n${GLSL_NOISE}`,
+    surface: /* glsl */ `
+      vec4 tex = texture2D(uLeaves, vLeafUv);
+      sAlpha = clamp((tex.a - 0.5) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0);
+      if (sAlpha < 0.1) discard;
+      vec3 tone = mix(vec3(0.78, 0.66, 0.6), vec3(1.12, 0.98, 0.82), vLeaf.x);
+      vec3 color = tex.rgb * tone * uLitterTint * (0.62 + 0.5 * vLeaf.y);
+      color *= mix(1.0, 0.72, uWet);
+      sAlbedo = mix(color, vec3(0.82, 0.86, 0.91), uSnow * 0.55 * smoothstep(0.3, 0.8, vnoise(vWorldPos.xz * 40.0) * gNormal.y + 0.2));
+      sRough = mix(0.82, 0.3, uWet);
+      sOcclusion = 0.72 + 0.28 * vLeaf.y;`,
+  })
+  return material
+}
+
+/** Mostly brown beech leaves, some orange, a few grey undersides and oak. */
+const KINDS = [0.3, 0.52, 0.62, 0.76, 0.8, 0.85, 0.9] as const
+const kindOf = (roll: number): number => KINDS.filter((until) => roll >= until).length
+
+/** Whether a leaf stays where it fell: few do in the stream, in the meadow, and where people walk to the tower. */
+const settles = (x: number, z: number, inBed: boolean, random: Random): boolean => {
+  if ((inBed && random() > 0.07) || random() < meadowWeight(x) * 0.9 || (fbm2(x * 0.9, z * 0.9, 2) < -0.28 && random() < 0.7)) return false
+  const share = leafShare(x, z)
+  // Elsewhere no random number is used up, so that all other leaves lie where they always did.
+  return share === 1 || random() < share
+}
+
+/** Loose leaves on top of the litter texture: they give the forest floor its depth. Only lie around the player. */
+export class LooseLeaves {
+  readonly group = new THREE.Group()
+  readonly rows: readonly [Rolling<THREE.InstancedMesh>]
+  private readonly material: THREE.MeshStandardMaterial
+  private readonly shape = leafGeometry()
+
+  constructor(texture: THREE.Texture, private readonly density: number) {
+    this.material = createMaterial(texture)
+    const from = WORLD.playMinX - 12
+    this.rows = [new Rolling<THREE.InstancedMesh>({
+      from, size: CHUNK, count: Math.ceil((WORLD.playMaxX + 12 - from) / CHUNK), reach: VIEW, keep: VIEW + 16,
+      make: (n) => this.make(from + n * CHUNK, createRandom(31 + n * 7919)),
+      drop: (mesh) => { this.group.remove(mesh); mesh.geometry.dispose(); mesh.dispose() },
+    })]
+  }
+
+  private *make(from: number, random: Random): Generator<void, THREE.InstancedMesh> {
+    const tries = Math.floor(CHUNK * REACH * 2 * this.density)
+    const geometry = this.shape.clone()
+    const look = new Float32Array(tries * 4)
+    const mesh = new THREE.InstancedMesh(geometry, this.material, tries)
+    const [matrix, place, scale] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()]
+    let n = 0
+    for (let i = 0; i < tries; i++) {
+      if (i % AT_ONCE === 0) yield
+      const x = from + random() * CHUNK
+      const d = between(random, -1, 1) * REACH
+      const z = zAt(x, d)
+      const inBed = Math.abs(d) < halfWidth(x) + 0.05
+      if (!settles(x, z, inBed, random)) continue
+      const lift = inBed ? 0.004 : between(random, 0.004, 0.022)
+      place.set(x, terrainHeight(x, z) + lift, z)
+      mesh.setMatrixAt(n, matrix.compose(place, layOnGround(x, z, random, inBed ? 0.05 : 0.38), scale.setScalar(between(random, 0.065, 0.115))))
+      look.set([kindOf(random()), between(random, -0.35, 0.75), Math.min(1, random() * (1.2 - ravineWeight(x) * 0.5)), random()], n * 4)
+      n++
+    }
+    mesh.count = n
+    geometry.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(look, 4))
+    mesh.receiveShadow = true
+    mesh.computeBoundingSphere()
+    this.group.add(mesh)
+    return mesh
+  }
+
+  dispose(): void { this.shape.dispose(); this.material.dispose() }
+
+  update(snowCover: number): void { this.group.visible = snowCover < SNOWED_UNDER }
+}

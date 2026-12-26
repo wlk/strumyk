@@ -1,5 +1,5 @@
-import { clamp, lerp, smoothstep } from '../core/math'
-import { BED_HOLLOW, bedHeight, halfWidth } from '../world/stream'
+import { clamp, lerp } from '../core/math'
+import { barHeight, BARS, BED_HOLLOW, bedHeight, halfWidth, SOURCE_X } from '../world/stream'
 
 const MANNING = 0.045
 /** Slope of the bed is taken over this many metres up and down, so single steps do not count. */
@@ -21,6 +21,28 @@ const levelFor = (wanted: number): number => {
   return lowest + step * lerp(lo, hi, clamp((wanted - known[lo]!) / (known[hi]! - known[lo]!), 0, 1))
 }
 
+/** Discharge over one metre of a dam for water standing h above it is this times h^1.5, measured with the solver. */
+const CREST_FLOW = 4.2
+/** Tops of a dam across the stream, every `width` metres. */
+interface Crest { readonly column: number; readonly tops: readonly number[]; readonly width: number }
+
+const crestOf = (x: number, column: number): Crest => {
+  const width = 0.1
+  return { column, width, tops: Array.from({ length: 121 }, (_, n) => barHeight(x, (n - 60) * width)) }
+}
+
+/** How high above the bed the water stands behind a dam that lets this discharge over. */
+const crestLevel = ({ tops, width }: Crest, inflow: number): number => {
+  let [lo, hi] = [Math.min(...tops), Math.max(...tops) + 1]
+  for (let i = 0; i < 24; i++) {
+    const level = (lo + hi) / 2
+    const flow = tops.reduce((sum, top) => sum + CREST_FLOW * Math.max(0, level - top) ** 1.5 * width, 0)
+    if (flow > inflow) hi = level
+    else lo = level
+  }
+  return hi
+}
+
 export interface Columns { readonly nx: number; readonly minX: number; readonly cell: number }
 
 /** How high the undisturbed stream stands along its way, for any discharge. */
@@ -28,10 +50,15 @@ export class StreamProfile {
   private readonly bed: Float32Array
   /** Friction, width and slope of a column in one number: times the discharge it gives the conveyance. */
   private readonly drag: Float32Array
+  private readonly crests: readonly Crest[]
+  /** Above the source there is no water. */
+  private readonly first: number
 
   constructor({ nx, minX, cell }: Columns) {
     const at = (i: number): number => minX + (i + 0.5) * cell
-    this.bed = Float32Array.from({ length: nx }, (_, i) => bedHeight(at(i)))
+    this.bed = Float32Array.from({ length: nx }, (_, i) => bedHeight(at(i)) - barHeight(at(i), 0))
+    this.crests = BARS.map((bar) => crestOf(bar.x, Math.floor((bar.x - minX) / cell)))
+    this.first = clamp(Math.ceil((SOURCE_X - minX) / cell), 0, nx)
     this.drag = Float32Array.from({ length: nx }, (_, i) => {
       const slope = Math.max(FLATTEST, (bedHeight(at(i) - REACH) - bedHeight(at(i) + REACH)) / (2 * REACH))
       return MANNING / (2 * halfWidth(at(i)) * Math.sqrt(slope))
@@ -41,16 +68,14 @@ export class StreamProfile {
   /** Surface height of every column. From the lower end up: a hollow is full when its water reaches the next sill downstream. */
   levels(inflow: number): Float32Array {
     const levels = new Float32Array(this.bed.length)
+    const dams = new Map(this.crests.map((crest) => [crest.column, crestLevel(crest, Math.max(0, inflow))]))
     let level = -Infinity
-    for (let i = levels.length - 1; i >= 0; i--) {
-      level = Math.max(level, this.bed[i]! + levelFor(this.drag[i]! * Math.max(0, inflow)))
+    levels.fill(-Infinity, 0, this.first)
+    for (let i = levels.length - 1; i >= this.first; i--) {
+      const dam = dams.get(i) ?? -Infinity
+      level = Math.max(level, this.bed[i]! + dam, this.bed[i]! + levelFor(this.drag[i]! * Math.max(0, inflow)))
       levels[i] = level
     }
     return levels
-  }
-
-  /** Half of the width to fill in a column: deep water also stands on the edge of the bank. */
-  shore(i: number, x: number, level: number): number {
-    return halfWidth(x) + 0.8 * smoothstep(0.1, 0.2, level - this.bed[i]!)
   }
 }

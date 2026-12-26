@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { skyDistance, type EnvironmentState } from '../config/environment'
-import type { Quality } from '../config/settings'
-import { lerp } from '../core/math'
+import { clamp, lerp } from '../core/math'
 import { createRandom } from '../core/random'
+import type { AnyRow } from '../core/rolling'
 import type { GameEvent, Simulation } from '../game/simulation'
 import { STEP } from '../physics/physicsWorld'
 import { DriftingLeaves } from '../sim/drift'
@@ -13,26 +13,34 @@ import { Effects, treesNear } from './effects'
 import { adaptEyes, settledEyes } from './eyes'
 import { FloatingLeaves } from './floatingLeaves'
 import { GroundCover } from './groundCover'
-import { bindDugMap } from './dugMap'
-import { createBoulders, createFallenWood, ItemRenderer } from './objects'
+import { DugMap } from './dugMap'
+import { Boulders } from './boulders'
+import { riseAbove, THIN } from './mist'
+import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
 import { PostPipeline } from './post'
-import { QUALITY, type QualityPreset } from './quality'
+import type { QualityPreset } from './quality'
 import { Reflection } from './reflection'
-import { riseAbove, THIN } from './mist'
 import { RuinsView } from './ruins'
-import { installFog, shared } from './shaderKit'
+import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
+import { installShaderChunks, shared } from './shaderKit'
 import { Sky } from './sky'
-import { createTerrain } from './terrainMesh'
+import { Terrain } from './terrainMesh'
+import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
 import { loadTextures, type GameTextures } from './textures'
 import { TreeRenderer } from './treeRenderer'
 import { WaterSurface } from './waterSurface'
 
-const FIELD_OF_VIEW = 68
 const NEAR = 0.08
 const FAR = 190
 const SETTLED = 0.002
-const LEAF_COUNT = 520
+/** Leaves on the water, up to this far up and down the stream, metres. */
+const LEAF_COUNT = 300
+const LEAF_REACH = 45
+/** Time for new pieces of the surroundings in one picture, milliseconds. */
+const MAKING = 2.5
+/** After a jump over more than this many metres everything is made at once. */
+const JUMP = 24
 const SHADOW_SUN = 0.4
 /** Leaves per metre of the setting that draws all of the ivy. */
 const LUSH = 30
@@ -53,16 +61,22 @@ const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
 
 /** Everything visible. Reads the simulation, never changes it. */
 export class GameView {
-  readonly camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR)
+  readonly camera = new THREE.PerspectiveCamera(fieldOfView(1), 1, NEAR, FAR)
   readonly particles: Particles
   private readonly scene = new THREE.Scene()
   private readonly sky: Sky
+  private readonly terrain: Terrain
+  private readonly boulders: Boulders
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
   private readonly items: ItemRenderer
   private readonly ruins: RuinsView
   private readonly surface: WaterSurface
-  private readonly releaseDugMap: () => void
+  private readonly dug: DugMap
+  /** Pieces of the surroundings that are made while the player walks, the most important ones first. */
+  private readonly rows: readonly AnyRow[]
+  private madeFor = Infinity
+  private readonly noise: NoiseTextures = createNoiseTextures()
   private readonly drift: DriftingLeaves
   private readonly floating: FloatingLeaves
   private readonly weather: Precipitation
@@ -70,32 +84,40 @@ export class GameView {
   private readonly post: PostPipeline
   private readonly reflection: Reflection
   private readonly hiddenInMirror: readonly THREE.Object3D[]
+  private readonly sharpness: Sharpness | null
+  /** CSS pixels, and drawn pixels for each of them. */
+  private size = { width: 0, height: 0, ratio: 0 }
   private near: readonly TreePlacement[] = []
   private frame = 0
   /** How far the eyes got used to the dark. 0 = not looked yet. */
   private eyes = 0
 
-  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, quality: Quality, renderer = createRenderer(canvas)): Promise<GameView> {
-    const preset = QUALITY[quality]
+  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
     const textures = await loadTextures(preset.textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
 
-  private constructor(readonly renderer: THREE.WebGLRenderer, private readonly sim: Simulation, private readonly layout: Layout,
+  private constructor(readonly renderer: THREE.WebGLRenderer, private readonly sim: Simulation, layout: Layout,
     private readonly preset: QualityPreset, private readonly textures: GameTextures) {
-    installFog()
+    installShaderChunks(renderer)
+    this.sharpness = preset.adaptive ? new Sharpness() : null
     shared.uAlbedo.value = textures.albedo
     shared.uRelief.value = textures.relief
+    shared.uNoise.value = this.noise.value
+    shared.uFbm.value = this.noise.fbm
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
-    this.releaseDugMap = bindDugMap(sim.ground)
+    this.dug = new DugMap(sim.ground)
     this.surface = new WaterSurface(sim.water.sim, sim.ground, preset.reflectionSize)
-    this.trees = new TreeRenderer(layout.trees, textures.sprays, preset.nearTrees)
+    this.terrain = new Terrain(sim.trees, preset.terrainCell)
+    this.boulders = new Boulders(layout.boulders)
+    this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
     this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre)
-    this.items = new ItemRenderer([...sim.physics.items.values()])
+    this.rows = [...this.terrain.rows, ...this.ground.rows]
+    this.items = new ItemRenderer(layout.items)
     this.particles = new Particles(Math.floor(5000 * preset.particles), textures.leaves)
     const random = createRandom(12)
     const spawn = () => {
-      const x = WORLD.minX + 6 + random() * (WORLD.maxX - WORLD.minX - 12)
+      const x = clamp(this.camera.position.x + (random() * 2 - 1) * LEAF_REACH, WORLD.minX + 6, WORLD.maxX - 6)
       return { x, z: centerZ(x) + (random() - 0.5) * halfWidth(x) }
     }
     this.drift = new DriftingLeaves(LEAF_COUNT, spawn, random)
@@ -106,7 +128,7 @@ export class GameView {
     this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
-      createTerrain(layout, preset.terrainCell), this.ruins.group, createFallenWood(layout.wood), createBoulders(layout.boulders), this.trees.group, this.ground.group,
+      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group,
       this.items.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group, this.ruins.details]
@@ -125,17 +147,21 @@ export class GameView {
   }
 
   resize(width: number, height: number): void {
-    const ratio = Math.min(devicePixelRatio, this.preset.pixelRatio)
+    const ratio = pixelRatio(this.preset, { width, height, density: devicePixelRatio }) * (this.sharpness?.scale ?? 1)
+    // Window and page both report changes, and every change means new buffers.
+    if (this.size.width === width && this.size.height === height && this.size.ratio === ratio) return
+    this.size = { width, height, ratio }
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
     this.post.resize(width, height, ratio)
-    this.camera.aspect = width / Math.max(1, height)
+    this.camera.aspect = Math.max(1, width) / Math.max(1, height)
+    this.camera.fov = fieldOfView(this.camera.aspect)
     this.camera.updateProjectionMatrix()
-    shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2)) / (height * ratio)
+    shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, height) * ratio)
   }
 
   /** Call before every physics step. */
-  beforeStep(): void { this.items.beforeStep(this.sim.physics.items.values()) }
+  beforeStep(): void { this.items.beforeStep(this.sim.physics.nearby) }
 
   handle(events: readonly GameEvent[]): void {
     for (const event of events) {
@@ -148,6 +174,7 @@ export class GameView {
     const { sim, camera, scene } = this
     const env = this.seenFrom(pose.eye)
     this.frame++
+    if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     this.renderer.info.reset()
     shared.uTime.value += dt
     this.applyEnvironment(env, dt)
@@ -155,25 +182,27 @@ export class GameView {
     camera.rotation.set(pose.pitch, pose.yaw, pose.roll)
     camera.updateMatrixWorld()
 
+    const sight = { x: pose.eye.x, z: pose.eye.z, yaw: pose.yaw }
+    const arrived = this.prepare(sight.x)
+    this.terrain.update()
+    this.boulders.assign(sight)
     this.trees.assign(pose.eye, pose.yaw)
     this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
-    this.ground.update(pose.eye, env.snowCover < 0.92)
-    this.items.update(alpha, dt, (place) => (isSheltered(place) ? 0 : env.snowCover), (id) => sim.snow.of(id))
-    this.ruins.update(pose.eye, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
+    this.ground.update(env)
+    this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
+    this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.surface.update(dt, pose.eye.x)
-    this.drift.update(Math.min(dt, 0.05), sim.water.sim)
+    this.drift.update(Math.min(dt, 0.05), sim.water.sim, pose.eye.x, LEAF_REACH + 3)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
-    if (this.frame % 20 === 1) this.near = treesNear(this.layout.trees, pose.eye.x, pose.eye.z)
+    if (this.frame % 20 === 1) this.near = treesNear(sim.trees, pose.eye.x, pose.eye.z)
     this.effects.update(Math.min(dt, 0.05), env, sim.forest, this.near)
     this.weather.update(env.rainRate, env.snowRate)
 
-    const [red, green, blue] = env.skyTop
-    const settled = settledEyes(daylightAt(pose.eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure)
-    this.eyes = this.eyes === 0 ? settled : adaptEyes(this.eyes, settled, dt)
+    this.adaptTo(pose.eye, env, dt)
     this.sky.follow(pose.eye)
     this.renderer.shadowMap.needsUpdate = this.frame < 3 || (env.sunIntensity > SHADOW_SUN ? this.frame % 2 === 0 : this.frame % 120 === 0)
-    // The first picture needs a complete mirror image; later one side per frame is enough.
-    this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, this.frame === 1 ? 6 : this.frame % 2)
+    // The first picture of a place needs a complete mirror image; later one side every other frame is enough.
+    if (arrived || this.frame % 2 === 0) this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, arrived)
     this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.eyes, time: shared.uTime.value })
   }
 
@@ -184,10 +213,32 @@ export class GameView {
     return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, THIN, rise) }
   }
 
+  private adaptTo(eye: THREE.Vector3, env: EnvironmentState, dt: number): void {
+    const [red, green, blue] = env.skyTop
+    const settled = settledEyes(daylightAt(eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure)
+    this.eyes = this.eyes === 0 ? settled : adaptEyes(this.eyes, settled, dt)
+  }
+
+  /** Make what comes into reach and give up what is left behind. Returns whether the player just arrived from far away. */
+  private prepare(x: number): boolean {
+    this.dug.follow(x)
+    for (const row of this.rows) row.follow(x)
+    const all = Math.abs(x - this.madeFor) > JUMP
+    this.madeFor = x
+    const until = performance.now() + MAKING
+    const isTimeUp = () => !all && performance.now() > until
+    for (const row of this.rows) {
+      row.work(isTimeUp)
+      if (isTimeUp()) break
+    }
+    return all
+  }
+
   /** On the stream, a little ahead of the player: the reflections there matter most. */
   private mirrorPoint({ eye, yaw }: Pose): THREE.Vector3 {
     const x = Math.min(WORLD.maxX, Math.max(WORLD.minX, eye.x - Math.sin(yaw) * 2.5))
-    return new THREE.Vector3(x, bedHeight(x) + 0.35, centerZ(x))
+    const z = centerZ(x)
+    return new THREE.Vector3(x, Math.max(bedHeight(x) + 0.35, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + 0.25), z)
   }
 
   private applyEnvironment(env: EnvironmentState, dt: number): void {
@@ -219,9 +270,11 @@ export class GameView {
       for (const material of [object.material, object.customDepthMaterial ?? []].flat() as THREE.Material[]) material.dispose()
       if (object instanceof THREE.InstancedMesh) object.dispose()
     })
+    this.terrain.dispose()
+    this.ground.dispose()
     this.surface.dispose()
-    this.releaseDugMap()
-    for (const texture of Object.values(this.textures) as THREE.Texture[]) texture.dispose()
+    this.dug.dispose()
+    for (const texture of [...Object.values(this.textures), ...Object.values(this.noise)] as THREE.Texture[]) texture.dispose()
     this.post.dispose()
     this.sky.dispose()
   }

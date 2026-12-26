@@ -1,7 +1,8 @@
 import type { Notice } from '../game/gear'
 
 /** Shown when the walk begins. */
-export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys   Click to look around with the mouse'
+export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
+export const TOUCH_WELCOME = 'Left thumb: walk, pull further to run. Right thumb: look around. More buttons appear when there is something to do.'
 
 /** What the player reads when something is found or cannot be done. */
 export const NOTICES: Readonly<Record<Notice, string>> = {
@@ -19,3 +20,10 @@ export const NOTICES: Readonly<Record<Notice, string>> = {
   tower: 'The ruins of a tower. The door is open, and the stairs inside still hold.',
   view: 'From up here one sees the stream, all the way down to the pond.',
 }
+
+/** For players without keys. All other texts fit both. */
+const TOUCH_NOTICES: Partial<Readonly<Record<Notice, string>>> = {
+  tooLong: 'You need both hands for a branch. Put down what you hold first.',
+}
+
+export const noticeFor = (notice: Notice, touch: boolean): string => (touch ? TOUCH_NOTICES[notice] : undefined) ?? NOTICES[notice]

@@ -1,5 +1,17 @@
 import { expect, test } from './game'
 
+test('a computer never shows the controls for fingers, not even while loading', async ({ game }) => {
+  let load = (): void => undefined
+  const wait = new Promise<void>((resolve) => { load = resolve })
+  await game.page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
+  await game.page.goto('/?test=1&quality=low')
+  await expect(game.page.getByTestId('status')).toBeVisible()
+  await expect(game.page.getByTestId('touch')).toBeHidden()
+  load()
+  await game.started()
+  await expect(game.page.getByTestId('touch')).toBeHidden()
+})
+
 test.describe('walking', () => {
   test.beforeEach(async ({ game }) => {
     await game.open()
@@ -21,6 +33,11 @@ test.describe('walking', () => {
     await game.page.keyboard.press('KeyW')
     await expect.poll(async () => (await game.state()).sound?.effects ?? 0).toBeGreaterThan(0.05)
     await expect.poll(async () => (await game.state()).soundRunning).toBe(true)
+  })
+
+  test('the first hint keeps its parts apart', async ({ game }) => {
+    // innerText is the text as drawn: spaces that the browser collapses are missing.
+    expect(await game.page.getByTestId('notice').innerText()).toBe('W A S D walk   E use   Tab settings and all keys\nClick to look around with the mouse')
   })
 
   test('W walks forward and stops when released', async ({ game }) => {

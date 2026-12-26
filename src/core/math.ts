@@ -45,3 +45,14 @@ export const quatMultiply = (a: Quat, b: Quat): Quat => ({
   z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
   w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
 })
+
+/** How many values of an ascending list are below the limit. */
+export const countBelow = (ascending: ArrayLike<number>, limit: number): number => {
+  let [low, high] = [0, ascending.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ascending[middle]! < limit) low = middle + 1
+    else high = middle
+  }
+  return low
+}

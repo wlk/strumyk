@@ -2,7 +2,7 @@ import { dot, lerp, normalize, vec3, type Vec3 } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { noise2 } from '../core/noise'
 import type { CapsuleSegment } from '../sim/rasterize'
-import { VARIANTS, type ItemKind } from './layout'
+import { BLOCKS, LOG_SIZES, VARIANTS, type ItemKind } from './kinds'
 import type { BranchNode } from './treeSkeleton'
 
 /** Shape of a loose object in its own space, before the per-item scale. */
@@ -14,7 +14,7 @@ export interface RockShape {
   readonly radii: Vec3
 }
 export interface WoodShape {
-  readonly kind: 'stick' | 'branch' | 'shovel'
+  readonly kind: 'stick' | 'branch' | 'log' | 'shovel'
   /** Drawn limbs, main one first. */
   readonly limbs: readonly (readonly BranchNode[])[]
   /** The thicker part, used for collisions and for water. */
@@ -30,6 +30,17 @@ export const sphereDirections = (count: number): readonly Vec3[] =>
     const a = i * 2.399963
     return vec3(Math.cos(a) * r, y, Math.sin(a) * r)
   })
+
+const EDGE = 6
+/** A block that somebody hewed for a wall: a brick with worn edges. */
+const makeBlock = (variant: number, random: Random): RockShape => {
+  const radii = vec3(between(random, 0.128, 0.146), between(random, 0.078, 0.086), between(random, 0.095, 0.11))
+  const surface = (d: Vec3): number => {
+    const box = (Math.abs(d.x / radii.x) ** EDGE + Math.abs(d.y / radii.y) ** EDGE + Math.abs(d.z / radii.z) ** EDGE) ** (-1 / EDGE)
+    return box * (1 + 0.035 * noise2(d.x * 4 + variant * 7, d.y * 4 + d.z * 5))
+  }
+  return { kind: 'rock', surface, radii }
+}
 
 /** Broken sandstone: an ellipsoid cut by a few random planes. */
 const makeRock = (variant: number, random: Random): RockShape => {
@@ -105,6 +116,15 @@ const makeBranch = (random: Random): WoodShape => {
   return { kind: 'branch', limbs: [main, ...twigs], capsules: [...toCapsules(main), ...caught] }
 }
 
+/** A sawn or broken piece of a trunk, some with the stub of a limb. */
+const makeLog = (variant: number, random: Random): WoodShape => {
+  const [length, thick, thin] = LOG_SIZES[variant]!
+  const main = makeLimb(length, thick, thin, 6, length * 0.008, random)
+  const from = main[3]!
+  const stub: readonly BranchNode[] = [{ ...from, r: thin * 0.4 }, { x: from.x + 0.05, y: from.y + from.r * 1.5, z: from.z + from.r * 0.7, r: thin * 0.3 }]
+  return { kind: 'log', limbs: length > 1 ? [main, stub] : [main], capsules: toCapsules(main) }
+}
+
 /** Handle along +X with the blade at the far end. */
 export const SHOVEL = { grip: -0.5, neck: 0.34, tip: 0.72, halfBlade: 0.12, handle: 0.017 } as const
 const makeShovel = (): WoodShape => {
@@ -120,6 +140,7 @@ const MAKERS: Record<ItemKind, (variant: number, random: Random) => ItemShape> =
   rock: makeRock,
   stick: (_, random) => makeStick(random),
   branch: (_, random) => makeBranch(random),
+  log: makeLog,
   shovel: makeShovel,
 }
 
@@ -127,8 +148,9 @@ const buildAll = (kind: ItemKind, seed: number): readonly ItemShape[] =>
   Array.from({ length: VARIANTS[kind] }, (_, v) => MAKERS[kind](v, createRandom(seed + v * 101)))
 
 export const ITEM_SHAPES: Record<ItemKind, readonly ItemShape[]> = {
-  rock: buildAll('rock', 11),
+  rock: [...buildAll('rock', 11), ...Array.from({ length: BLOCKS }, (_, n) => makeBlock(VARIANTS.rock + n, createRandom(71 + n)))],
   stick: buildAll('stick', 23),
   branch: buildAll('branch', 37),
+  log: buildAll('log', 53),
   shovel: buildAll('shovel', 1),
 }

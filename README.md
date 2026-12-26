@@ -1,3 +1,5 @@
+<img src="public/icon.svg" alt="" width="96" height="96">
+
 # Strumyk
 
 **Play it in the browser: <https://wlk.github.io/strumyk/>**
@@ -5,17 +7,27 @@
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
-places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. You can pick things up, throw
-them, shake trees, dig, and build dams that really hold back the water.
+places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream runs
+1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
+dig, and build dams that really hold back the water.
 
-The hosted version needs the newest Chrome or Firefox on a computer with a keyboard and a real graphics card. It downloads about 5 MB.
+![The pond in autumn: low sun on the water, rushes and orange trees](docs/screenshots/autumn-pond.webp)
+
+| ![A small fall between mossy rocks in the mist](docs/screenshots/mist-falls.webp) | ![The same fall in winter, with ice and snow](docs/screenshots/winter-falls.webp) |
+| --- | --- |
+| A small fall in the gorge, late autumn | The same place in winter |
+| ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![A row of rocks and soil across the stream, a rock in the hand and the empty backpack below](docs/screenshots/dam.webp) |
+| The floodplain in the mist | A dam of rocks and soil |
+
+The hosted version runs in the newest Chrome, Firefox or Safari, on a computer with a real graphics card and on
+[phones and tablets](#on-a-phone-or-tablet). It downloads about 5 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 
 ## Run it on your computer
 
-You need the newest LTS version of [Node.js](https://nodejs.org) (26 at the moment, with npm 11) and the newest Chrome
-or Firefox. With [nvm](https://github.com/nvm-sh/nvm), `nvm install` in this folder picks the right Node.js. Older
+You need the newest LTS version of [Node.js](https://nodejs.org) (26 at the moment, with npm 11) and the newest Chrome,
+Firefox or Safari. With [nvm](https://github.com/nvm-sh/nvm), `nvm install` in this folder picks the right Node.js. Older
 versions are not supported.
 
 ```sh
@@ -62,13 +74,55 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 
 If the browser does not allow the mouse to be captured, drag with the left button to look around.
 
+### On a phone or tablet
+
+The controls on the screen appear by themselves on a touch screen. On a tablet with a keyboard, the last thing you used
+counts: a key hides them, a touch brings them back.
+
+| Touch | Action |
+| --- | --- |
+| Left side of the screen | put the thumb down anywhere and pull: a little to walk slowly, further to walk, far ahead to run |
+| Rest of the screen | drag to look around |
+| **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
+| **Crouch** | crouch, tap again to stand up |
+| **Pick up**, **Take**, **Drag**, **Shake**, **Collect**, **Let go** | what you can do with the thing in the middle of the picture |
+| **Hit / throw** | tap to hit, hold and let go to throw |
+| **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
+| **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
+| Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
+| Buttons in the upper left corner | settings, backpack, full screen |
+
+The game works upright and lying; lying shows more of the forest. For the whole screen:
+
+- **Android, iPad:** the full screen button in the corner.
+- **iPhone:** Safari has no full screen for web pages. Choose *Share*, then *Add to Home Screen*, and start the game
+  from there.
+
+Phones and tablets start with *Picture quality* low. If the picture is still too slow, the game draws fewer pixels by
+itself. Recent devices may manage *medium*. The sound stops when you switch to another app or tab.
+
 ## What you can do
 
-**Walk.** The path follows the stream for about 230 metres. From upstream to downstream: a rocky gorge with small
-falls, the ravine (location 1), the floodplain (location 2) and a shallow pond with rushes. Thickets keep you within
-12 metres of the water, a little more around the ruins.
+**Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
+12 metres of the water, a little more around the tower. From upstream to downstream:
 
-**Explore the ruins.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
+1. the source, where the water comes out between rocks
+2. a narrow brook through wet ground with ferns
+3. cascades between rock walls, with a high fall
+4. a beaver pond with its dam, lodge and gnawed stumps
+5. a wooded valley with a footbridge
+6. a gorge with small falls
+7. the ravine (location 1 of the photos)
+8. the floodplain (location 2 of the photos), with the ruins of a tower
+9. a shallow pond with rushes, and its outlet
+10. a meadow with tall grass and flowers
+11. the ruin of a water mill
+12. rapids between large boulders
+13. a wide stretch with islands
+14. an old forest with fallen giants
+15. a lake with reeds and a jetty
+
+**Explore the tower.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
 stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
 most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
 good look around from the top: one sees the stream and the pond over the mist. The jackdaws up there do not expect visitors.
@@ -76,7 +130,8 @@ good look around from the top: one sees the stream and the pond over the mist. T
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
 keep your balance along the trunk and your feet stay dry.
 
-**Push with your legs.** Walk into a rock, stick or branch and it moves out of the way. Heavy ones slow you down.
+**Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
+run; big ones move only a little and slow you down, and you can step onto them.
 
 **Pick up and throw.** Rocks and sticks can be thrown. The longer you hold the key, the harder the throw; heavy rocks
 fly less far. They bounce off trees, and a good hit shakes the tree.
@@ -105,6 +160,7 @@ Tree roots stop the shovel.
 - Rock dams leak at first and clog with time. Soil is tighter, but water that runs over it washes it away.
 - A trench beside the stream fills up and can lead the water somewhere else.
 - *Stream flow* in the settings changes how much water arrives.
+- Water and loose things rest while you are far away. Your dams and trenches are still there when you come back.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
   makes it freeze further. Only fast water stays open, and less water arrives. You cannot walk on the ice.
@@ -120,6 +176,9 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+
+The loading screen and the top of the settings show which version is running: the date and time when it was built, in
+your time zone. With `npm run dev` they say *Development version*.
 
 Settings are stored in the browser. They can also be given in the address, which takes priority over stored ones:
 
@@ -138,12 +197,12 @@ The same works for the hosted version, for example
 | `intensity` | 0 to 1, strength of the weather | 0.5 |
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
-| `quality` | `low` `medium` `high` | `high` |
+| `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
 | `musicOn` | `true` `false` | `true` |
 | `music` | 0 to 1, volume of the music | 0.5 |
 | `effectsOn` | `true` `false` | `true` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
-| `sensitivity` | 0.2 to 3, mouse speed | 1 |
+| `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
 | `shovel` | 0 to 6, place where the shovel stands | random |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
@@ -158,13 +217,25 @@ npm run test:e2e        # plays the game in a real browser
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
-it if necessary. To run a part of it:
+it if necessary. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 
 ```sh
 npx playwright test e2e/digging.spec.ts
 npx playwright test -g "dam"
 npx playwright test --headed
 ```
+
+`e2e/phone.spec.ts` plays with fingers on imitated phones: Chrome on Android, Safari on an iPhone, Firefox on Android.
+Safari and Firefox for these tests come with Playwright and have to be installed once:
+
+```sh
+npx playwright install webkit firefox
+npx playwright test e2e/phone.spec.ts
+npx playwright test e2e/phone.spec.ts --project=iphone-safari
+```
+
+Imitated phones have the speed and the graphics card of your computer. To try a real one in the same network, run
+`npm run dev -- --host` and open the *Network* address that it prints.
 
 ## Checks and hosting
 
@@ -193,10 +264,18 @@ npm run textures
 address, or stop the other process first.
 
 **"Port 5180 is already in use".** Another program uses the port. Choose a different one with
-`npm run dev -- --port 5190`. The browser tests expect 5180.
+`npm run dev -- --port 5190`. For the browser tests, set `PORT` as well.
 
 **The picture stutters.** Choose *Picture quality* low or medium in the settings. A smaller window also helps. On
 laptops with two graphics cards, make sure the browser uses the fast one.
+
+**A phone gets hot or slow.** Keep *Picture quality* on low, and choose mist: it hides the far trees. The stream is
+really calculated, which is hard work for a small processor; on slow phones time passes more slowly instead of jumping.
+
+**No sound on an iPhone.** The switch for silent mode also silences web pages.
+
+**The picture is black for a moment after coming back to the game.** The phone gave the memory of the graphics card to
+another app. The game builds the picture again; the walk goes on where it was.
 
 **"The forest could not be loaded".** The browser has no WebGL 2, or hardware acceleration is switched off. In Chrome,
 check `chrome://gpu`.
@@ -224,15 +303,16 @@ src/
   world/        shape of the land, diggable ground, trees, where everything lies
   sim/          water, dams, ice, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
-  player/       walking, climbing, pushing, hands, backpack, keyboard and mouse
+  player/       walking, climbing, pushing, hands, backpack, keyboard, mouse and the stick on touch screens
   game/         ties everything together: simulation, tools, main loop
   render/       three.js picture: terrain, trees, water, weather, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack
+  ui/           settings, hints, backpack, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
-e2e/            Playwright: the real game in Chrome
+e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 tools/          texture builder (Python), publishing script
-docs/PLAN.md    design decisions and their reasons
+public/         textures and icons, copied into the build as they are
+docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file
 ```
 
 `config`, `core`, `world`, `sim` and `physics` do not know about the browser, so most of the game can be tested without one.

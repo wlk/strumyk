@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLSL_DAYLIGHT } from './daylightShader'
+import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -21,29 +22,56 @@ export const shared = {
   uPixel: { value: 0.001 },
   uAlbedo: { value: null as THREE.DataArrayTexture | null },
   uRelief: { value: null as THREE.DataArrayTexture | null },
+  uNoise: { value: null as THREE.DataTexture | null },
+  uFbm: { value: null as THREE.DataTexture | null },
   uWaterMap: { value: null as THREE.DataTexture | null },
-  /** Height change by digging, for the whole ground grid: min x, min z, size x, size z. */
+  /** Height change by digging, for the ground around the player: min x, min z, size x, size z. */
   uDugMap: { value: null as THREE.DataTexture | null },
   uDugRect: { value: new THREE.Vector4() },
   /** Part of the water grid around the player: min x, min z, size x, size z. */
   uWaterRect: { value: new THREE.Vector4() },
 }
 
+export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
+
+/**
+ * vnoise: smooth noise 0..1 with one cell per unit. fbm: four layers of it; it picks its level of detail
+ * from the neighbouring pixels, so call it outside of branches that differ between pixels.
+ * Both read a prepared tile, which is several times faster than computing the noise for every pixel.
+ * Materials that do not go through patchMaterial need `noiseUniforms` as well.
+ */
 export const GLSL_NOISE = /* glsl */ `
+uniform sampler2D uNoise, uFbm;
 float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
-float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y); }
-float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=.5; } return s; }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise, (i+f+0.5)*${(1 / NOISE_CELLS).toFixed(8)}, 0.0).r; }
+float fbm(vec2 p){ return texture2D(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}).r; }
 `
 
 /** dugAt(p): metres of soil taken (-) or added (+) at world position p. */
 export const GLSL_DUG = /* glsl */ `
+#include <smooth_texel>
 uniform sampler2D uDugMap;
 uniform vec4 uDugRect;
 float dugAt(vec2 p){
   vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
-  return textureLod(uDugMap, clamp(uv, 0.0, 1.0), 0.0).r;
+  return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? smoothTexel(uDugMap, uv).r : 0.0;
+}
+`
+
+/**
+ * smoothTexel(map, uv): a value between the four nearest texels of a float texture. Desktop graphics cards do this
+ * themselves. iPhones and many Android phones cannot for 32-bit numbers: there the shore and dug ground would show the cells.
+ */
+const smoothTexel = (built: boolean): string => built ? /* glsl */ `
+vec4 smoothTexel(sampler2D map, vec2 uv){ return textureLod(map, uv, 0.0); }
+` : /* glsl */ `
+vec4 smoothTexel(sampler2D map, vec2 uv){
+  ivec2 last = textureSize(map, 0) - 1;
+  vec2 at = uv * vec2(last + 1) - 0.5, f = fract(at);
+  ivec2 a = ivec2(floor(at)), b = min(a + 1, last);
+  a = max(a, ivec2(0));
+  return mix(mix(texelFetch(map, a, 0), texelFetch(map, ivec2(b.x, a.y), 0), f.x), mix(texelFetch(map, ivec2(a.x, b.y), 0), texelFetch(map, b, 0), f.x), f.y);
 }
 `
 
@@ -59,7 +87,27 @@ const FOG_FRAGMENT = /* glsl */ `
 #endif
 `
 
-export const installFog = (): void => {
+/**
+ * Where the sun cannot shine, because the surface faces away or there is none, the shadow lookup and
+ * the highlight are multiplied by zero anyway: skip them.
+ */
+const skipDarkSide = (chunk: string): string => {
+  const info = 'getDirectionalLightInfo( directionalLight, directLight );'
+  const [before, after] = chunk.split(info)
+  if (!before || !after) throw new Error('three.js changed its light loop: skipDarkSide needs an update')
+  return `${before}${info}
+		directLight.visible = dot( geometryNormal, directLight.direction ) > 0.0 && dot( directLight.color, vec3( 1.0 ) ) > 0.0;
+${after.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,')}`
+}
+
+let installed = false
+
+/** Changes to the shader parts of three.js that all materials share. Call before the first material is compiled. */
+export const installShaderChunks = (renderer: THREE.WebGLRenderer): void => {
+  Object.assign(THREE.ShaderChunk, { smooth_texel: smoothTexel(renderer.extensions.has('OES_texture_float_linear')) })
+  if (installed) return
+  installed = true
+  THREE.ShaderChunk.lights_fragment_begin = skipDarkSide(THREE.ShaderChunk.lights_fragment_begin)
   THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT
   THREE.ShaderChunk.fog_vertex = /* glsl */ `
 #ifdef USE_FOG
@@ -98,10 +146,16 @@ vec4 world = vec4( transformed, 1.0 );
 #endif
 world = modelMatrix * world;
 ${code}
-vWorldPos = world.xyz;
-vec4 mvPosition = viewMatrix * world;
+vFromEye = world.xyz - cameraPosition;
+vec4 mvPosition = vec4( mat3( viewMatrix ) * vFromEye, 1.0 );
 gl_Position = projectionMatrix * mvPosition;
 `
+
+/**
+ * Far down the stream world coordinates are so large that differences between neighbouring pixels get lost in
+ * rounding. So places travel to the pixels relative to the eye: take derivatives of vFromEye, not of vWorldPos.
+ */
+const VARYINGS = 'varying vec3 vFromEye;\nvarying vec3 vWorldN;\n#define vWorldPos (vFromEye + cameraPosition)'
 
 /** Extend a built-in three.js material with own vertex movement and surface code. */
 export const patchMaterial = <T extends THREE.Material>(material: T, key: string, patch: Patch): T => {
@@ -112,19 +166,19 @@ export const patchMaterial = <T extends THREE.Material>(material: T, key: string
     const lit = shader.fragmentShader.includes('totalEmissiveRadiance')
     const worldNormal = lit ? '( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz' : 'vec3( 0.0, 1.0, 0.0 )'
     shader.vertexShader = shader.vertexShader
-      .replace('void main() {', `varying vec3 vWorldPos;\nvarying vec3 vWorldN;\n${patch.vertexHead ?? ''}\nvoid main() {`)
+      .replace('void main() {', `${VARYINGS}\n${patch.vertexHead ?? ''}\nvoid main() {`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${patch.vertexLocal ?? ''}`)
       .replace('#include <project_vertex>', PROJECT(patch.vertexWorld ?? ''))
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = world;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>\nvWorldN = ${worldNormal};`)
     if (lit) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', `#define DAYLIGHT\nvarying vec3 vWorldPos;\nvarying vec3 vWorldN;\n${GLSL_DAYLIGHT}\nvoid main() {`)
+        .replace('void main() {', `${VARYINGS}\n#define DAYLIGHT\n${GLSL_DAYLIGHT}\nvoid main() {`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${SHELTER}`)
     }
     if (!hasSurface) return
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${lit ? '' : 'varying vec3 vWorldPos;\nvarying vec3 vWorldN;'}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
+      .replace('void main() {', `${lit ? '' : VARYINGS}\n${patch.fragmentHead ?? ''}\nvoid main() {`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 sAlbedo = vec3( 0.5 ); float sRough = 0.9; float sAlpha = 1.0; float sOcclusion = 1.0; vec3 sGlow = vec3( 0.0 );
         vec3 gNormal = normalize( vWorldN ) * ( gl_FrontFacing ? 1.0 : -1.0 );

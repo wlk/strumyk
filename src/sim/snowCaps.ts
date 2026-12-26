@@ -47,28 +47,28 @@ export const nextCap = ({ amount, up }: SnowCap, { rotation, resting, submerged,
 
 /** The snow on everything that can be carried. */
 export class SnowCaps {
-  private caps: ReadonlyMap<number, SnowCap> = new Map()
-  private cover: number | null = null
+  /** The snow on each thing, and the cover of the ground when it was last looked at. */
+  private caps: ReadonlyMap<number, { readonly cap: SnowCap; readonly cover: number }> = new Map()
   private pending = 0
 
   /** Nothing for things that have not come to rest yet: they look like the ground around them. */
-  of(id: number): SnowCap | null { return this.caps.get(id) ?? null }
+  of(id: number): SnowCap | null { return this.caps.get(id)?.cap ?? null }
 
   update(items: Iterable<Item>, submerged: ReadonlyMap<number, number>, env: Pick<EnvironmentState, 'snowCover' | 'snowRate'>, dt: number, isSheltered: (place: Vec3) => boolean = () => false): void {
     this.pending += dt
     if (this.pending < UPDATE_SECONDS) return
-    const weather = { cover: env.snowCover, rise: env.snowCover - (this.cover ?? env.snowCover), snowRate: env.snowRate }
+    const { snowCover: cover, snowRate } = env
     const next = new Map(this.caps)
     for (const { id, body } of items) {
       const stored = !body.isEnabled()
       const state = { rotation: body.rotation(), resting: !stored && body.isDynamic() && body.isSleeping(), submerged: stored ? 0 : submerged.get(id) ?? 0, sheltered: isSheltered(body.translation()) }
       const known = this.caps.get(id)
-      if (known) next.set(id, nextCap(known, state, weather, this.pending))
+      // Things far away are looked at again when the player comes back: then all the snow since that time counts.
+      if (known) next.set(id, { cap: nextCap(known.cap, state, { cover, rise: cover - known.cover, snowRate }, this.pending), cover })
       // What floats never comes to rest, and has no snow.
-      else if (state.resting || state.submerged > UNDER) next.set(id, { amount: state.submerged > UNDER || state.sheltered ? 0 : weather.cover, up: upIn(state.rotation) })
+      else if (state.resting || state.submerged > UNDER) next.set(id, { cap: { amount: state.submerged > UNDER || state.sheltered ? 0 : cover, up: upIn(state.rotation) }, cover })
     }
     this.caps = next
-    this.cover = env.snowCover
     this.pending = 0
   }
 }

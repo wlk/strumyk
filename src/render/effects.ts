@@ -6,6 +6,7 @@ import type { Pace } from '../player/player'
 import type { WaterSim } from '../sim/waterSim'
 import type { Forest } from '../sim/forest'
 import type { TreePlacement } from '../world/layout'
+import type { TreeIndex } from '../world/woods'
 import type { Ground } from '../world/ground'
 import { shelterHeight } from '../world/ruins'
 import { SPECIES } from '../world/treeSkeleton'
@@ -132,5 +133,5 @@ export class Effects {
   }
 }
 
-export const treesNear = (trees: readonly TreePlacement[], x: number, z: number): readonly TreePlacement[] =>
-  trees.filter((t) => Math.hypot(t.x - x, t.z - z) < NEAR)
+export const treesNear = (trees: TreeIndex, x: number, z: number): readonly TreePlacement[] =>
+  trees.between(x - NEAR, x + NEAR).filter((t) => Math.hypot(t.x - x, t.z - z) < NEAR)

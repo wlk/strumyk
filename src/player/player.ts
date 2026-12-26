@@ -29,6 +29,8 @@ const UPRIGHT: Body = { radius: RADIUS, half: 0.6 }
 const CROUCHED: Body = { radius: RADIUS, half: 0.2 }
 /** Height of the eyes above the feet, metres, and how fast they move between the two. */
 const EYES = { upright: 1.64, crouched: 0.86, rate: 9 } as const
+/** Water deeper than this is no place to crouch, metres. */
+const DUCKING_DEPTH = 0.5
 /** Metres per second. */
 const SPEED: Readonly<Record<Pace, number>> = { quiet: 1.05, walk: 2.1, run: 4.3 }
 const JUMP = 3.7
@@ -207,7 +209,8 @@ export class Player {
 
   step(intent: MoveIntent, dt: number, around: Surroundings = { waterDepth: 0, load: 1 }): void {
     if (this.climb) return this.continueClimb(this.climb, dt)
-    this.crouch(intent.crouch, dt)
+    // Nobody ducks where the head would end up under water.
+    this.crouch(intent.crouch && around.waterDepth < DUCKING_DEPTH, dt)
     this.lastPace = intent.slow || this.isCrouching ? 'quiet' : intent.run ? 'run' : 'walk'
     const size = Math.max(1, Math.hypot(intent.forward, intent.right))
     const wading = lerp(1, 0.45, clamp((around.waterDepth - 0.05) / 0.4, 0, 1))

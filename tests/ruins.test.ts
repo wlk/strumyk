@@ -19,7 +19,8 @@ describe('the place of the ruins', () => {
   })
 
   it('is set back from the stream, and the player can walk all around the tower', () => {
-    for (const { center } of ruins.solids) expect(Math.abs(streamDistance(center.x, center.z))).toBeGreaterThan(halfWidth(center.x) + 3)
+    // No flood gets that far, see FLOOD_REACH in sim/streamWater.ts: the water knows nothing of these walls.
+    for (const { center, half } of ruins.solids) expect(Math.abs(streamDistance(center.x, center.z)) - Math.hypot(half.x, half.z)).toBeGreaterThan(halfWidth(center.x) + 4)
     for (const [a, b] of [[-4, -4], [4, -4], [-4, 4], [4, 4], [0, 0]] as const) {
       const [x, z] = inTower(a, b)
       expect(limitToCorridor(x, z).limited, `${a}, ${b}`).toBe(false)
@@ -134,6 +135,12 @@ describe('the view from the top', () => {
 
   it('reaches the stream in front of the tower', () => {
     expect([84, 88, 92, 95].filter((x) => isInSight([1.6, -2.05], x)).length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('has no crown right in front of the gap toward the pond', () => {
+    const line = Array.from({ length: 21 }, (_, n): Place => [2 + n * 0.5, -1.6 - n * 0.075])
+    const crowns = layout.trees.filter(({ species }) => SPECIES[species]!.name !== 'bush').map(({ x, z }) => localOf(TOWER, x, z))
+    for (const [a, b] of crowns.filter(([a]) => a > TOWER.inner + TOWER.wall)) expect(Math.min(...line.map(([la, lb]) => Math.hypot(la - a, lb - b))), `${a}, ${b}`).toBeGreaterThan(2)
   })
 
   it('reaches downstream to the pond', () => {

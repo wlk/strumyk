@@ -5,7 +5,7 @@ import { IDLE } from '../src/player/player'
 import { MAX_SLOTS } from '../src/sim/blockage'
 import { createLayout } from '../src/world/layout'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { streamDistance, WORLD, zAt } from '../src/world/stream'
+import { streamDistance, zAt } from '../src/world/stream'
 
 const layout = createLayout(7)
 let sim: Simulation
@@ -77,12 +77,14 @@ describe('a play session', () => {
   })
 
   it('brings lost items back', () => {
-    const item = [...sim.physics.items.values()].findLast((i) => i.kind === 'stick')!
-    item.body.setTranslation({ x: WORLD.maxX + 5, y: -30, z: 0 }, true)
+    const { feet } = sim.player
+    const item = [...sim.physics.nearby].find((i) => i.kind === 'stick' && Math.hypot(i.body.translation().x - feet.x, i.body.translation().z - feet.z) > 40)!
+    const { x, z } = item.body.translation()
+    item.body.setTranslation({ x: feet.x, y: -30, z: feet.z }, true)
     run(1.5)
     const p = item.body.translation()
-    expect(p.x).toBeLessThan(WORLD.maxX)
-    expect(p.y).toBeGreaterThan(-5)
+    expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(3)
+    expect(p.y).toBeGreaterThan(sim.ground.heightAt(p.x, p.z) - 0.1)
   })
 
   it('the shovel stands in the forest until it is found, and digging lowers bed and ground alike', () => {
@@ -109,7 +111,9 @@ describe('a play session', () => {
     expect(soil).toMatchObject({ action: 'dig' })
     expect(sim.ground.volumeChange()).toBeLessThan(-0.005)
     const { sim: water } = sim.water
-    for (let c = 0; c < water.bed.length; c += 97) expect(water.bed[c]).toBeCloseTo(sim.ground.cellHeight(c), 5)
+    const open = Array.from({ length: Math.floor(water.bed.length / 97) }, (_, n) => n * 97).filter((c) => water.isOpen(Math.floor(c / water.nz)))
+    expect(open.length).toBeGreaterThan(1000)
+    for (const c of open) expect(water.bed[c]).toBeCloseTo(sim.ground.cellHeight(c), 5)
     sim.gear.putDown()
     run(1)
     expect(shovel.body.translation().y).toBeGreaterThan(sim.ground.heightAt(shovel.body.translation().x, shovel.body.translation().z) - 0.1)

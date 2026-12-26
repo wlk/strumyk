@@ -1,4 +1,5 @@
 import { QUALITIES, RANGES, SEASONS, WEATHERS, weathersOf, type Settings, type Switch, type Weather } from '../config/settings'
+import { VERSION } from '../config/version'
 import { el, show } from './dom'
 
 const NAMES: Readonly<Record<string, string>> = {
@@ -10,7 +11,7 @@ type ChoiceKey = 'season' | 'weather' | 'quality'
 type RangeKey = keyof typeof RANGES
 
 const RANGE_LABELS: Readonly<Record<RangeKey, string>> = {
-  intensity: 'Weather strength', wind: 'Wind', flow: 'Stream flow', volume: 'Sound effects', music: 'Music', sensitivity: 'Mouse speed',
+  intensity: 'Weather strength', wind: 'Wind', flow: 'Stream flow', volume: 'Sound effects', music: 'Music', sensitivity: 'Look speed',
 }
 
 const CONTROLS: readonly (readonly [string, string])[] = [
@@ -19,6 +20,14 @@ const CONTROLS: readonly (readonly [string, string])[] = [
   ['Q', 'put down, also the shovel'], ['R', 'put into the backpack'], ['1 – 8', 'take from the backpack'], ['I', 'open the backpack'],
   ['N', 'next season'], ['B', 'next weather'], ['Tab', 'this panel'],
 ]
+
+const TOUCH_CONTROLS: readonly (readonly [string, string])[] = [
+  ['Left thumb', 'walk, only a little: slowly, far ahead: run'], ['Right thumb', 'look around'], ['Hit / throw', 'tap to hit, hold and let go to throw'],
+  ['Dig', 'hold to keep digging, move the thumb to look around'], ['Slots', 'tap to take from the backpack, tap again to put it back'],
+]
+
+const controls = (device: 'keys-only' | 'touch-only', list: readonly (readonly [string, string])[]): HTMLElement =>
+  el('dl', { class: `controls ${device}` }, ...list.flatMap(([key, action]) => [el('dt', {}, key), el('dd', {}, action)]))
 
 export interface MenuCallbacks {
   readonly onChange: (patch: Partial<Settings>) => void
@@ -37,13 +46,13 @@ export class Menu {
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
     this.play.addEventListener('click', () => callbacks.onPlay())
     this.root = el('section', { class: 'menu', 'aria-label': 'Settings', hidden: '' },
-      el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.'),
+      el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.', el('small', { 'data-testid': 'version' }, VERSION)),
       this.play, this.status,
       this.choice('Season', 'season', SEASONS), this.choice('Weather', 'weather', WEATHERS),
       ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
       this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'),
       this.choice('Picture quality', 'quality', QUALITIES),
-      el('dl', { class: 'controls' }, ...CONTROLS.flatMap(([key, action]) => [el('dt', {}, key), el('dd', {}, action)])),
+      controls('keys-only', CONTROLS), controls('touch-only', TOUCH_CONTROLS),
     )
     this.sync(settings)
   }

@@ -82,7 +82,7 @@ export class Particles {
             r = normalize(r); vLit = 0.6 + 0.4 * abs(cross(r, u).y);
             at = center + (r * position.x * 0.62 + u * position.y) * size;
           }
-          vec4 mvPosition = viewMatrix * vec4(at, 1.0);
+          vec4 mvPosition = vec4(mat3(viewMatrix) * (at - cameraPosition), 1.0);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
@@ -234,7 +234,7 @@ export class Precipitation {
             float s = max(0.005 + aSeed.x * 0.0065, away * uPixel * 0.9);
             p += (r * position.x + u * position.y) * s * 2.0;
           #endif
-          vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+          vec4 mvPosition = vec4(mat3(viewMatrix) * (p - cameraPosition), 1.0);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,

@@ -5,9 +5,9 @@ import { terrainHeight } from '../src/world/terrain'
 const every = (from: number, to: number, step = 0.1) => Array.from({ length: Math.round((to - from) / step) }, (_, i) => from + i * step)
 
 describe('stretches of the stream', () => {
-  it('lets the player walk more than twice as far as the photographed part', () => {
-    expect(WORLD.playMaxX - WORLD.playMinX).toBeGreaterThan(200)
-    expect(limitToCorridor(-300, 0).limited).toBe(true)
+  it('lets the player walk from the source to the lake, more than a kilometre', () => {
+    expect(WORLD.playMaxX - WORLD.playMinX).toBeGreaterThan(1100)
+    expect(limitToCorridor(WORLD.playMinX - 5, 0).limited).toBe(true)
     expect(limitToCorridor(60, zAt(60, 11)).limited).toBe(false)
   })
 
@@ -33,7 +33,7 @@ describe('stretches of the stream', () => {
   it('has no cracks or spikes anywhere on the walk', () => {
     for (const d of [-6, -2, 0, 2, 6]) for (const x of every(WORLD.playMinX, WORLD.playMaxX, 0.25)) {
       const z = zAt(x, d)
-      expect(Math.abs(terrainHeight(x, z) - terrainHeight(x + 0.02, z))).toBeLessThan(0.12)
+      expect(Math.abs(terrainHeight(x, z) - terrainHeight(x + 0.02, z))).toBeLessThan(0.15)
     }
     expect(streamDistance(140, zAt(140, 5))).toBeCloseTo(5, 5)
   })

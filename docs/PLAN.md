@@ -2,14 +2,29 @@
 
 A first-person walk through a small forest stream, rebuilt from photos of two spots:
 location 1 is a ravine with eroded banks and a pale sand bed, location 2 is a flat
-floodplain with a meandering muddy stream. Two invented sections continue the walk in the same style:
-a rocky gorge with small falls upstream, and a shallow pond with rushes downstream. On the floodplain stand the ruins
-of a tower, overgrown with ivy.
+floodplain with a meandering muddy stream. Invented places continue the walk in the same style in both
+directions, from the source between rocks to a lake, 1.1 km in all. On the floodplain stand the ruins of a tower,
+overgrown with ivy.
+
+## The long stream
+
+- `world/places.ts` is the list of places. Each is a set of numbers (slope, width, banks, trees, meadow, wet ground)
+  that blend into the next one; terrain, plants, trees and water all read from it. Single things (mill, beaver dam,
+  footbridge, jetty) are in `world/structures.ts`.
+- Nothing exists for the whole length at once except the list of what lies where. Ground, colliders, pictures of
+  terrain and plants are made in pieces around the player: `core/rolling.ts` follows the player and spends a limited
+  time per picture. A jump to another place makes everything at once.
+- The water solver has one grid for the whole stream, but only a window around the player moves. Water outside stands
+  still and keeps its state, and loose things there sleep. Water at the upper end of the window is fed with
+  the flow the stream has there.
+- Positions are computed relative to the camera on the graphics card. With absolute ones, 32-bit numbers
+  are too coarse 600 m away from the origin and fine patterns flicker.
 
 ## Rules
 
 - `core`, `config`, `world`, `sim`, `physics` and `player` have no DOM or renderer code, so they run in Vitest.
   The one exception is `player/input.ts`, which listens to keyboard and mouse and is covered by the browser tests.
+  Fingers are handled in `ui/touchControls.ts`.
 - All randomness is seeded: the same forest grows on every load.
 - Settings, layout and environment state are immutable. Solver, physics and instance buffers are the
   exception: they are updated in place, inside their own module only.
@@ -39,6 +54,8 @@ of a tower, overgrown with ivy.
 | Item released inside a trunk | Release point is ray-tested first |
 | Dams leak because the table of blocked cells is full | Capacity test on the full world |
 | The only shovel floats away | It returns to its place |
+| Pieces of the world appear late or make the picture stutter | Pieces are made beyond the visible range, 2.5 ms per picture at most; a test runs along the stream and checks the ground ahead |
+| Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
@@ -52,11 +69,18 @@ of a tower, overgrown with ivy.
 | From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
 | Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
 | The ruins change the forest that people know | The forest grows as before; only trees in the way are taken out afterwards |
+| A finger is lost, for example behind a panel or a phone call, and the player walks on | Losing the window, opening a panel and changing the device all end in `TouchControls.release()` |
+| Phones cannot filter 32-bit textures: shore and dug ground show the cells | `smoothTexel` does it in the shader where the graphics card does not |
+| Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
+| Few but dense pixels on phones: *low* was a blur of 590 × 270 | Least number of pixels per quality, fewer again if that makes a slow phone faster |
+| Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice, backpack, digging.
-- Integration (headless Rapier): trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
+- Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, pushing with the legs, blows, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, ruins, settings, all looks.
+- On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
+  screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

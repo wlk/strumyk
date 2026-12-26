@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import type { TreeMotion } from '../sim/forest'
 import type { TreeLoad } from '../sim/treeLoad'
 import type { TreePlacement } from '../world/layout'
+import type { TreeIndex } from '../world/woods'
+import { countBelow } from '../core/math'
 import { SPECIES } from '../world/treeSkeleton'
 import { TREE_SHAPES, treeRotation } from '../world/treeShapes'
 import { createDropletMaterial, createFoliageDepthMaterial, createFoliageMaterial, dropletGeometry, foliageGeometry } from './foliage'
@@ -39,16 +41,31 @@ interface Archetype {
   readonly droplets: Part
 }
 
+/** Send only the part of a buffer that is in use. */
+const uploadFirst = (attribute: THREE.BufferAttribute, count: number): void => {
+  if (count === 0) return
+  attribute.clearUpdateRanges()
+  attribute.addUpdateRange(0, count * attribute.itemSize)
+  attribute.needsUpdate = true
+}
+
+/** The largest number of these trees that can be within reach at the same time. */
+const mostAtOnce = (trees: readonly TreePlacement[]): number => {
+  const places = trees.map(({ x }) => x).toSorted((a, b) => a - b)
+  return Math.max(0, ...places.map((x, n) => countBelow(places, x + LAST_DISTANCE * 2 + 1) - n))
+}
+
 /** Draws the forest: full trees close by, simple ones in the distance. */
 export class TreeRenderer {
   readonly group = new THREE.Group()
   private readonly archetypes = new Map<string, Archetype>()
   private readonly matrices: readonly THREE.Matrix4[]
-  private readonly slots: { parts: readonly Part[]; slot: number }[]
+  /** The trees that are drawn at the moment. */
+  private shown: readonly { readonly id: number; readonly parts: readonly Part[]; readonly slot: number }[] = []
   private readonly lastCenter = new THREE.Vector3(Infinity, 0, 0)
   private lastYaw = Infinity
 
-  constructor(private readonly trees: readonly TreePlacement[], sprays: THREE.Texture, private readonly nearDistance: number) {
+  constructor(trees: readonly TreePlacement[], private readonly index: TreeIndex, sprays: THREE.Texture, private readonly nearDistance: number) {
     const materials = {
       near: createWoodMaterial(false), far: createWoodMaterial(true), depth: createWoodDepthMaterial(),
       leaf: createFoliageMaterial(sprays), leafDepth: createFoliageDepthMaterial(sprays), droplet: createDropletMaterial(),
@@ -59,9 +76,8 @@ export class TreeRenderer {
         new THREE.Vector3(tree.x, tree.y, tree.z), new THREE.Quaternion(q.x, q.y, q.z, q.w), new THREE.Vector3().setScalar(tree.scale),
       )
     })
-    this.slots = trees.map(() => ({ parts: [], slot: 0 }))
     SPECIES.forEach((species, s) => TREE_SHAPES[s]!.forEach((skeleton, n) => {
-      const capacity = trees.filter((t) => t.species === s && t.shape === n).length
+      const capacity = mostAtOnce(trees.filter((t) => t.species === s && t.shape === n))
       if (capacity === 0) return
       const tubes = (sides: readonly number[], skip: readonly number[], levels = 9): Tube[] => skeleton.branches.filter((b) => b.level <= levels).map((b) => ({
         nodes: b.nodes, sides: Math.max(2, Math.round(sides[b.level]! * (b.level === 0 && species.radius < 0.07 ? 0.55 : 1))),
@@ -111,14 +127,14 @@ export class TreeRenderer {
     const [lookX, lookZ] = [-Math.sin(yaw), -Math.cos(yaw)]
     const all = [...this.archetypes.values()].flatMap((a) => [...a.near, ...a.far, ...a.sketch, a.droplets])
     for (const p of all) p.mesh.count = 0
-    this.trees.forEach((tree, id) => {
+    this.shown = this.index.between(center.x - LAST_DISTANCE, center.x + LAST_DISTANCE).flatMap((tree) => {
+      const { id } = tree
       const archetype = this.archetypes.get(`${tree.species}:${tree.shape}`)!
       const species = SPECIES[tree.species]!
       const distance = Math.hypot(tree.x - center.x, tree.z - center.z)
       const ahead = (tree.x - center.x) * lookX + (tree.z - center.z) * lookZ
       if (distance > LAST_DISTANCE || (distance > ALWAYS_DISTANCE && ahead < distance * VIEW_COS)) {
-        this.slots[id] = { parts: [], slot: 0 }
-        return
+        return []
       }
       const chosen = distance < this.nearDistance ? archetype.near : distance < SKETCH_DISTANCE ? archetype.far : archetype.sketch
       const parts = distance < DROPLET_RANGE ? [...chosen, archetype.droplets] : chosen
@@ -130,18 +146,18 @@ export class TreeRenderer {
         part.mesh.setMatrixAt(at, this.matrices[id]!)
         part.look.setXYZW(at, BARK_LAYER[species.bark], 0, species.height * tree.scale, species.understorey ? 2 + ((id * 0.61) % 1) : moss)
       }
-      this.slots[id] = { parts, slot }
+      return [{ id, parts, slot }]
     })
-    for (const p of all) {
-      p.mesh.instanceMatrix.needsUpdate = true
-      p.look.needsUpdate = true
+    for (const { mesh, look } of all) {
+      uploadFirst(mesh.instanceMatrix, mesh.count)
+      uploadFirst(look, mesh.count)
     }
   }
 
   /** Push the current shake, snow and wetness of every tree to the GPU. */
   update(motionOf: (id: number) => TreeMotion, loadOf: (id: number) => TreeLoad, foliage: number, understorey: number): void {
     const dropletSlots = new Map<THREE.InstancedMesh, number>()
-    this.slots.forEach(({ parts, slot }, id) => {
+    this.shown.forEach(({ id, parts, slot }) => {
       const motion = motionOf(id)
       const load = loadOf(id)
       parts.forEach((part, n) => {
@@ -152,7 +168,7 @@ export class TreeRenderer {
       })
     })
     for (const { near, far, sketch, leaves, droplets } of this.archetypes.values()) {
-      for (const part of [...near, ...far, ...sketch, droplets]) part.shake.needsUpdate = true
+      for (const part of [...near, ...far, ...sketch, droplets]) uploadFirst(part.shake, part.mesh.count)
       for (const { mesh, count, understorey: young } of leaves) {
         const shown = Math.floor(count * (young ? understorey : foliage))
         mesh.visible = shown > 0 && mesh.count > 0
