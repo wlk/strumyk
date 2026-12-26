@@ -316,3 +316,18 @@ test('says so when the graphics card does not come back', async ({ game }) => {
   await expect(page.getByText('Please reload the page')).toBeVisible({ timeout: 12_000 })
   expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
 })
+
+test('says while loading and in the settings that phones are supported', async ({ game }) => {
+  const { page } = game
+  let load = (): void => undefined
+  const wait = new Promise<void>((resolve) => { load = resolve })
+  await page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
+  await page.goto(`/?test=1${LOOK}`)
+  await expect(page.getByTestId('loading-devices')).toContainText('phones and tablets')
+  await expect(page.getByTestId('loading-devices')).toBeInViewport({ ratio: 1 })
+  load()
+  await game.started()
+  await page.getByTestId('touch-menu').tap()
+  await expect(page.getByTestId('menu-devices')).toContainText('phones and tablets')
+  await expect(page.getByTestId('menu-devices')).toBeInViewport({ ratio: 1 })
+})
