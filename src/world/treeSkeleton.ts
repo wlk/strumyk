@@ -64,6 +64,7 @@ export const SPECIES: readonly Species[] = [
   { ...base, name: 'sapling', bark: 'smooth', height: 5.2, radius: 0.024, clear: 0.14, limbs: 14, limbLength: 0.26, limbAngle: 1.1, bend: 0.14, forks: [4, 3], lift: 0.02, flare: 0.2, understorey: true },
   { ...base, name: 'hazel', bark: 'smooth', height: 5.4, radius: 0.03, stems: 9, spread: 0.3, footprint: 0.2, clear: 0.35, limbs: 5, limbLength: 0.24, bend: 0.1, forks: [3, 3], flare: 0.2, understorey: true },
   { ...base, name: 'pole', bark: 'smooth', height: 11, radius: 0.055, clear: 0.45, limbs: 11, limbLength: 0.2, bend: 0.12, forks: [4, 4], flare: 0.5 },
+  { ...base, name: 'bush', bark: 'smooth', height: 2.1, radius: 0.013, stems: 12, spread: 0.42, footprint: 0.3, clear: 0.12, limbs: 6, limbLength: 0.34, limbAngle: 0.95, bend: 0.12, forks: [3, 3], flare: 0.1, understorey: true },
 ]
 
 export const speciesIndex = (name: string): number => {

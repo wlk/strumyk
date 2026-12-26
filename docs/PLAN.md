@@ -3,7 +3,8 @@
 A first-person walk through a small forest stream, rebuilt from photos of two spots:
 location 1 is a ravine with eroded banks and a pale sand bed, location 2 is a flat
 floodplain with a meandering muddy stream. Two invented sections continue the walk in the same style:
-a rocky gorge with small falls upstream, and a shallow pond with rushes downstream.
+a rocky gorge with small falls upstream, and a shallow pond with rushes downstream. On the floodplain stand the ruins
+of a tower, overgrown with ivy.
 
 ## Rules
 
@@ -15,6 +16,13 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 - `terrainHeight(x, z)` is the single source of truth for the original ground. `Ground` adds what the player dug
   out or heaped up, on the same 10 cm grid as the water. Water bed, colliders and the picture (as a texture that
   shifts the terrain) all follow `Ground.onChange`.
+- The ruins are described once, in `world/ruins`: walls with openings give both the colliders and the single stones
+  that are drawn. `world/site.ts` says where they stand and levels the ground for them.
+- `daylightAt(p)` tells how much light of the sky gets into the tower. The shaders use the same formula and numbers
+  (`render/daylightShader.ts`), so light, haze, snow, rain and the exposure of the eye agree with each other.
+- Ivy, ferns and grass of the ruins belong to `world/ruins` too (`ivy.ts`, `growth.ts`): they know the walls, their broken
+  edges and their doors, and stay out of the way of people and of the view from the top.
+- The jackdaws on the tower are a function of the time since they were startled (`sim/jackdaws.ts`). The picture only reads it.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
 
@@ -39,11 +47,16 @@ a rocky gorge with small falls upstream, and a shallow pond with rushes downstre
 | Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
 | Things wedged under water thud all the time | Impact strength is the real change of speed, not the contact force |
 | Sound starts late when the main thread is busy | Fades are part of the samples; bubbles are planned 0.3 s ahead |
+| Character controller does not climb steps of 20 cm | The player walks on a smooth slope along each flight, things lie on the real steps |
+| Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
+| From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
+| Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
+| The ruins change the forest that people know | The forest grows as before; only trees in the way are taken out afterwards |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
 
-- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, music, sound samples, ice, backpack, digging.
+- Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice, backpack, digging.
 - Integration (headless Rapier): trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows.
-- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, settings, all looks.
+  crossing trunks, pushing with the legs, blows, walking up the tower and over the fallen tree.
+- End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, ruins, settings, all looks.

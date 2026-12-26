@@ -140,8 +140,9 @@ const SURFACE = /* glsl */ `
   color *= mix(1.0, cavity, 0.6);
 
   // Snow settles on flat ground first and never under water.
+  float open = smoothstep(0.55, 0.9, daylight(p));
   float drift = uSnow * 1.5 - (1.0 - smoothstep(0.45, 0.9, gNormal.y)) * 1.1 - fbm(p.xz * 1.6) * 0.75 - relief.z * 0.22 * (1.0 - uSnow * 0.7);
-  float snow = (1.0 - dug * 0.92) * smoothstep(0.02, 0.22, drift) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
+  float snow = open * (1.0 - dug * 0.92) * smoothstep(0.02, 0.22, drift) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
   float grain = vnoise(p.xz * 60.0) * 0.5 + vnoise(p.xz * 23.0) * 0.5;
   color = mix(color, vec3(0.8, 0.835, 0.89) * (0.92 + 0.1 * grain), snow);
   rough = mix(rough, 0.82, snow);

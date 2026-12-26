@@ -5,7 +5,7 @@ import { IDLE } from '../src/player/player'
 import { MAX_SLOTS } from '../src/sim/blockage'
 import { createLayout } from '../src/world/layout'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { streamDistance, WORLD } from '../src/world/stream'
+import { streamDistance, WORLD, zAt } from '../src/world/stream'
 
 const layout = createLayout(7)
 let sim: Simulation
@@ -58,9 +58,9 @@ describe('a play session', () => {
 
   it('a rock thrown into the stream splashes', () => {
     const rock = [...sim.physics.items.values()].find((i) => i.kind === 'rock')!
-    const x = 20
-    const z = [...Array(200)].map((_, i) => -4 + i * 0.04).reduce((best, at) =>
-      (sim.water.sim.depthAt(x, at) > sim.water.sim.depthAt(x, best) ? at : best), 0)
+    // The deepest place nearby: where the stream is shallow the rock may land on another one.
+    const places = Array.from({ length: 40 }, (_, i) => 14 + i * 0.4).flatMap((px) => Array.from({ length: 40 }, (_, k) => ({ x: px, z: zAt(px, -2 + k * 0.1) })))
+    const { x, z } = places.reduce((best, at) => (sim.water.sim.depthAt(at.x, at.z) > sim.water.sim.depthAt(best.x, best.z) ? at : best))
     rock.body.setTranslation({ x, y: sim.water.sim.surfaceAt(x, z)! + 1.5, z }, true)
     rock.body.setLinvel({ x: 0, y: -2, z: 0 }, true)
     expect(run(1).some((e) => e.type === 'splash')).toBe(true)

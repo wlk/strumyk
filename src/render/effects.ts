@@ -7,6 +7,7 @@ import type { WaterSim } from '../sim/waterSim'
 import type { Forest } from '../sim/forest'
 import type { TreePlacement } from '../world/layout'
 import type { Ground } from '../world/ground'
+import { shelterHeight } from '../world/ruins'
 import { SPECIES } from '../world/treeSkeleton'
 import { TREE_SHAPES, treeRotation } from '../world/treeShapes'
 import type { Particles, ParticleKind } from './particles'
@@ -62,7 +63,7 @@ export class Effects {
     return { x: tree.x + p.x, y: tree.y + p.y, z: tree.z + p.z }
   }
 
-  private floor(x: number, z: number): number { return this.sim.surfaceAt(x, z) ?? this.ground.heightAt(x, z) }
+  private floor(x: number, z: number): number { return this.sim.surfaceAt(x, z) ?? Math.max(this.ground.heightAt(x, z), shelterHeight(x, z)) }
 
   private fromTwigs(tree: TreePlacement, kind: ParticleKind, count: number, size: number, spread: number): void {
     const { random } = this

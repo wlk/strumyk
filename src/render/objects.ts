@@ -128,7 +128,7 @@ const createShovel = (): THREE.Mesh => {
     return [0.12 + worn * 0.2, 0.1 + worn * 0.215, 0.085 + worn * 0.225]
   })
   const geometry = mergeGeometries([wood, knob, collar, blade].map((g) => g.toNonIndexed()))
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }))
+  const mesh = new THREE.Mesh(geometry, patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }), 'shovel', {}))
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   return mesh
@@ -198,7 +198,7 @@ export class ItemRenderer {
   }
 
   /** `cover` is the snow on things that have none of their own yet. */
-  update(alpha: number, dt: number, cover: number, snowOn: (id: number) => SnowCap | null): void {
+  update(alpha: number, dt: number, cover: (place: THREE.Vector3) => number, snowOn: (id: number) => SnowCap | null): void {
     const [position, rotation, size, sky] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()]
     if (this.shovel) {
       const { mesh, item } = this.shovel
@@ -217,7 +217,7 @@ export class ItemRenderer {
         look.setXYZW(slot, layer, wet, item.kind === 'rock' ? item.id * 0.37 : 0, item.id % 4 === 0 ? 0.6 : 0.05)
         const cap = snowOn(item.id)
         const side = cap && sky.copy(cap.up).normalize().applyQuaternion(rotation)
-        shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover)
+        shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(position))
       })
       mesh.instanceMatrix.needsUpdate = true
       look.needsUpdate = true

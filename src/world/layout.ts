@@ -2,6 +2,8 @@ import { clamp01, lerp, vec3 } from '../core/math'
 import { between, createRandom, pick, type Random } from '../core/random'
 import { fbm2 } from '../core/noise'
 import { halfWidth, ravineWeight, streamDistance, WORLD, zAt } from './stream'
+import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
+import { distanceToWalls } from './site'
 import { terrainHeight } from './terrain'
 import { speciesIndex, SPECIES, type BranchNode } from './treeSkeleton'
 
@@ -57,6 +59,7 @@ export interface Layout {
   readonly trees: readonly TreePlacement[]
   readonly wood: readonly FallenWood[]
   readonly items: readonly ItemSpawn[]
+  readonly ruins: Ruins
 }
 
 export const SHAPES_PER_SPECIES = 2
@@ -346,9 +349,21 @@ const placeShovelSpots = (trees: readonly TreePlacement[], boulders: readonly Bo
     return { x, z: zAt(x, distance), yaw: n * 1.7 }
   })
 
+/** The forest grew first: only what stands in the way of the ruins is taken out, everything else stays where it always was. */
+const makeRoom = (trees: readonly TreePlacement[]): readonly TreePlacement[] => {
+  const left = trees.filter(isClearOfRuins).map((tree, id) => ({ ...tree, id }))
+  return [...left, ...plantRuins(left.length)]
+}
+
+const BOULDER_ROOM = 0.8
+
 export const createLayout = (seed = 7): Layout => {
   const random = createRandom(seed)
   const trees = scatterTrees(HERO_TREES.map((hero, id) => placeTree(id, hero)), random)
   const boulders = placeBoulders(trees, random)
-  return { trees, wood: makeWood(random), items: scatterItems(trees, random), boulders, shovelSpots: placeShovelSpots(trees, boulders) }
+  const { ruins, wood } = createRuins()
+  return {
+    trees: makeRoom(trees), wood: [...makeWood(random), ...wood], items: scatterItems(trees, random), boulders: boulders.filter(({ x, z }) => distanceToWalls(x, z) > BOULDER_ROOM),
+    shovelSpots: placeShovelSpots(trees, boulders), ruins,
+  }
 }

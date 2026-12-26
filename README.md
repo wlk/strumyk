@@ -66,7 +66,12 @@ If the browser does not allow the mouse to be captured, drag with the left butto
 
 **Walk.** The path follows the stream for about 230 metres. From upstream to downstream: a rocky gorge with small
 falls, the ravine (location 1), the floodplain (location 2) and a shallow pond with rushes. Thickets keep you within
-12 metres of the water.
+12 metres of the water, a little more around the ruins.
+
+**Explore the ruins.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
+stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
+most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
+good look around from the top: one sees the stream and the pond over the mist. The jackdaws up there do not expect visitors.
 
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
 keep your balance along the trunk and your feet stay dry.

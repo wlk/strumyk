@@ -9,10 +9,13 @@ export const NOTICES: Readonly<Record<Notice, string>> = {
   tooHeavy: 'Too heavy. The backpack cannot take more weight.',
   full: 'No free slot left in the backpack.',
   roots: 'Only roots here. Dig further away from the tree.',
+  masonry: 'Old masonry under the leaves. The shovel does not get through.',
   thicket: 'Nothing but brambles. Dig closer to the stream.',
   tooDeep: 'The ground is too hard to dig here.',
   tooHigh: 'The soil slides away. It will not go higher here.',
   noSoil: 'No soil to heap up. Dig some first.',
   soilFull: 'You cannot carry more soil. Heap some up first.',
   foundShovel: 'You have a shovel. Dig, and heap the soil up somewhere else: it can hold back the stream.',
+  tower: 'The ruins of a tower. The door is open, and the stairs inside still hold.',
+  view: 'From up here one sees the stream, all the way down to the pond.',
 }

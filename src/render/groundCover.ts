@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { between, createRandom, type Random } from '../core/random'
 import { fbm2 } from '../core/noise'
 import { gorgeWeight, halfWidth, pondWeight, ravineWeight, WORLD, zAt } from '../world/stream'
+import { isIndoors, leafShare, onTrail } from '../world/site'
 import { terrainHeight, terrainNormal } from '../world/terrain'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
 
@@ -71,6 +72,8 @@ const createLeaves = (texture: THREE.Texture, density: number): { readonly group
       const inBed = Math.abs(d) < halfWidth(x) + 0.05
       if (inBed && random() > 0.07) continue
       if (fbm2(x * 0.9, z * 0.9, 2) < -0.28 && random() < 0.7) continue
+      const share = leafShare(x, z)
+      if (share < 1 && random() >= share) continue
       const size = between(random, 0.065, 0.115)
       const lift = inBed ? 0.004 : between(random, 0.004, 0.022)
       matrix.compose(new THREE.Vector3(x, terrainHeight(x, z) + lift, z), layOnGround(x, z, random, inBed ? 0.05 : 0.38), new THREE.Vector3().setScalar(size))
@@ -129,7 +132,7 @@ const herb = (random: Random): THREE.BufferGeometry => bladesGeometry(
     angle: i * 2.4 + random(), length: between(random, 0.06, 0.12), width: between(random, 0.016, 0.028), rise: between(random, 0.05, 0.13), droop: between(random, 0.02, 0.07), tone: random() * 0.8,
   })))
 
-const grass = (random: Random): THREE.BufferGeometry => bladesGeometry(
+export const grass = (random: Random): THREE.BufferGeometry => bladesGeometry(
   Array.from({ length: 13 }, () => ({
     angle: random() * 6.28, length: between(random, 0.04, 0.16), width: 0.0035, rise: between(random, 0.12, 0.28), droop: between(random, 0.02, 0.12), tone: random() * 0.9,
   })), 4)
@@ -146,7 +149,7 @@ const flower = (random: Random): THREE.BufferGeometry => {
 }
 
 /** Fern: arching fronds of paired leaflets, like the one on the bank at location 1. */
-const fern = (random: Random): THREE.BufferGeometry => {
+export const fern = (random: Random): THREE.BufferGeometry => {
   const position: number[] = []
   const tone: number[] = []
   for (let f = 0; f < 9; f++) {
@@ -178,7 +181,7 @@ const rushes = (random: Random): THREE.BufferGeometry => bladesGeometry(
     angle: random() * 6.28, length: between(random, 0.05, 0.42), width: 0.006, rise: between(random, 0.7, 1.35), droop: between(random, 0, 0.25), tone: -0.1 - random() * 0.9, from: random() * 0.05,
   })), 5)
 
-const plantMaterial = (key: string, strength: string): THREE.MeshStandardMaterial =>
+export const plantMaterial = (key: string, strength: string): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 }), `plant-${key}`, {
     vertexHead: `attribute float aTone, aRank; varying float vTone; uniform float uHerbs, uFlowers, uSnow, uTime, uWind;\n${GLSL_DUG}`,
     vertexLocal: `transformed *= smoothstep(aRank, aRank + 0.12, ${strength}) * step(abs(dugAt(instanceMatrix[3].xz)), 0.01);`,
@@ -207,6 +210,7 @@ const scatter = (geometry: THREE.BufferGeometry, material: THREE.Material, count
     const d = between(random, -reach, reach)
     if (Math.abs(d) < halfWidth(x) + 0.12 - wading || !accept(x, d, random)) continue
     const z = zAt(x, d)
+    if (isIndoors(x, z) || onTrail(x, z) > 0.5) continue
     matrix.compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.005, z), layOnGround(x, z, random, 0.12), new THREE.Vector3().setScalar(between(random, ...scaleRange)))
     mesh.setMatrixAt(n, matrix)
     rank[n++] = random() * 0.88

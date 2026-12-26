@@ -4,8 +4,9 @@ import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, type Backp
 import { Hands, STROKE_SECONDS, SWING_SECONDS, THROW, type AimTarget, type View } from '../player/hands'
 import type { BranchHit } from '../world/branches'
 import type { Ground } from '../world/ground'
+import type { Sight } from '../world/sights'
 
-export type Notice = StowProblem | 'roots' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 export type GearEvent =
   | { readonly type: 'notice'; readonly notice: Notice }
   | { readonly type: 'soil'; readonly action: 'dig' | 'heap'; readonly position: Vec3; readonly volume: number }

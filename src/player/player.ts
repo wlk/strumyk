@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { clamp, ease, lerp, vec3, type Vec3 } from '../core/math'
-import { FILTER, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
+import { FILTER, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
+import { isIndoors } from '../world/site'
 import { limitToCorridor } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { CLIMB, climbPosition, findTrunkTop, roomFor, startClimb, type Body, type Climb } from './climb'
@@ -33,6 +34,8 @@ const SPEED: Readonly<Record<Pace, number>> = { quiet: 1.05, walk: 2.1, run: 4.3
 const JUMP = 3.7
 const GRAVITY = -14
 const RESPONSE = 9
+/** Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb; on the stairs of the tower it would stop somebody who sneaks. */
+const PRESS = { forest: -0.6, tower: -0.1 } as const
 const MAX_SLOPE = (52 * Math.PI) / 180
 
 /** Below this speed without a key pressed the player stands, m/s. */
@@ -93,6 +96,8 @@ export class Player {
   get feet(): Vec3 { return vec3(this.position.x, this.position.y - this.center, this.position.z) }
   get atLimit(): boolean { return this.limited }
   get isGrounded(): boolean { return this.grounded }
+  /** What is under the feet, or null in the air. */
+  get standsOn(): Owner['type'] | null { return this.grounded ? this.footing?.owner.type ?? null : null }
   get standsOnWood(): boolean { return this.grounded && this.footing?.owner.type === 'wood' }
   get isClimbing(): boolean { return this.climb !== null }
   get isCrouching(): boolean { return this.body === CROUCHED }
@@ -214,7 +219,7 @@ export class Player {
     const k = ease(this.grounded ? RESPONSE : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching
-    const vy = jumping ? JUMP : this.grounded ? -0.6 : this.velocity.y + GRAVITY * dt
+    const vy = jumping ? JUMP : this.grounded ? (isIndoors(this.position.x, this.position.z) ? PRESS.tower : PRESS.forest) : this.velocity.y + GRAVITY * dt
     this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
 
     if (jumping) this.controller.disableSnapToGround()
