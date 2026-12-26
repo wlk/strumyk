@@ -1,7 +1,7 @@
 import type { Notice } from '../game/gear'
 
 /** Shown when the walk begins. */
-export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys   Click to look around with the mouse'
+export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
 
 /** What the player reads when something is found or cannot be done. */
 export const NOTICES: Readonly<Record<Notice, string>> = {

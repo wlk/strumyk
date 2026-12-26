@@ -2,11 +2,11 @@ import type { AddBlockage } from './blockage'
 import { length } from '../core/math'
 import { solidOf, type Item } from '../physics/physicsWorld'
 import type { FallenWood } from '../world/layout'
-import type { Area, Ground } from '../world/ground'
-import { centerZ, halfWidth, streamDistance } from '../world/stream'
+import type { Area, Current, Ground } from '../world/ground'
+import { centerZ, halfWidth, SOURCE_X, streamDistance } from '../world/stream'
 import { rasterizeSolids, type Solid } from './rasterize'
 import { StreamProfile } from './streamProfile'
-import { WaterSim } from './waterSim'
+import { FAR, WaterSim } from './waterSim'
 
 /** Items faster than this are still tumbling or drifting and do not hold back water. */
 const LODGED_SPEED = 0.12
@@ -17,45 +17,127 @@ const REBUILD_SECONDS = 0.12
 /** Sand and leaves clog the gaps of a dam: solidity creeps toward 1. */
 const CLOG_SECONDS = 25
 const CLOG_LIMIT = 0.93
+const CLOG_STEP = 6
+
+type Cell = Parameters<AddBlockage>
+/** A log or boulder that stays where it is, and how far it reaches along the stream. */
+interface Fixture { readonly solid: Solid; readonly from: number; readonly to: number }
+
+const fixtureOf = (solid: Solid): Fixture => {
+  const ends = solid.kind === 'ellipsoid'
+    ? [solid.center.x - solid.radii.x - solid.radii.z, solid.center.x + solid.radii.x + solid.radii.z]
+    : solid.segments.flatMap(({ a, b, radius }) => [Math.min(a.x, b.x) - radius, Math.max(a.x, b.x) + radius])
+  return { solid, from: Math.min(...ends), to: Math.max(...ends) }
+}
 
 const solidOfWood = (wood: FallenWood): Solid => ({
   kind: 'capsules', solidity: 0.92,
   segments: wood.nodes.slice(1).map((b, i) => ({ a: wood.nodes[i]!, b, radius: (wood.nodes[i]!.r + b.r) / 2 })),
 })
 
+const SOURCE_RADIUS = 0.28
+/** Logs and boulders are only worked out near the player, anew after so many metres. */
+const REFOCUS = 8
+const FIXED_REACH = FAR.last + REFOCUS + 6
+/** Water up to here has the present flow: all that moves before the next look around. */
+const ADJUSTED = FAR.last + REFOCUS + 2
+
 /** Smaller changes of the flow are collected first. */
 const NOTABLE_CHANGE = 0.004
 
 interface Lodged { readonly since: number; readonly x: number; readonly y: number; readonly z: number }
 
-/** The real stream: the solver on the real terrain, plus everything lying in it. */
 /** Things up on the slopes never meet the water, not even above a dam. */
 const FLOOD_REACH = 4
 const nearWater = (x: number, z: number): boolean => Math.abs(streamDistance(x, z)) < halfWidth(x) + FLOOD_REACH
 
+/** The real stream: the solver on the real terrain, plus everything lying in it. */
 export class StreamWater {
   readonly sim: WaterSim
-  private readonly fixed: readonly Solid[]
-  private fixedCells: readonly Parameters<AddBlockage>[] | null = null
+  private readonly fixed: readonly Fixture[]
+  /** The cells that each of them blocks, worked out when the player first comes near. */
+  private readonly known = new Map<Fixture, readonly Cell[]>()
+  private fixedIsOld = true
+  /** The same for things that lie still at the moment, `since` tells whether they moved. Solidity 1 throughout. */
+  private itemCells: ReadonlyMap<number, { readonly since: number; readonly solidity: number; readonly cells: readonly Cell[] }> = new Map()
   private lodged: ReadonlyMap<number, Lodged> = new Map()
   /** What the blocked cells were worked out for; null forces a new round. */
   private signature: string | null = ''
   private untilRebuild = 0
   private readonly profile: StreamProfile
-  /** The discharge that the water in the bed belongs to, m3/s. */
+  /** What the whole stream carries now, m3/s, and how high it stands with that. */
   private flow = 0
+  private levels: Float32Array = new Float32Array()
+  /** The same for the water that is in each column: far away it is still as the player left it. */
+  private readonly flowOf: Float32Array
+  private readonly levelOf: Float32Array
+  private focus: number | null = null
   private clock = 0
 
   constructor(private readonly ground: Ground, wood: readonly FallenWood[] = [], boulders: readonly Solid[] = []) {
     const { nx, nz, cell, minX, minZ } = ground
     // Same grid for ground and water: cell c of one is cell c of the other.
     this.sim = new WaterSim({
-      nx, nz, cell, minX, minZ, bed: (x, z) => ground.cellHeight(Math.floor((x - minX) / cell) * nz + Math.floor((z - minZ) / cell)),
+      nx, nz, cell, minX, minZ, ...(minX < SOURCE_X ? { source: { x: SOURCE_X, z: centerZ(SOURCE_X), radius: SOURCE_RADIUS } } : {}),
     })
     this.profile = new StreamProfile(this.sim)
-    this.fixed = [...wood.filter((w) => w.solid).map(solidOfWood), ...boulders.filter((b) => b.kind === 'capsules' || nearWater(b.center.x, b.center.z))]
+    this.flowOf = new Float32Array(nx)
+    this.levelOf = new Float32Array(nx)
+    this.fixed = [...wood.filter((w) => w.solid).map(solidOfWood), ...boulders.filter((b) => b.kind === 'capsules' || nearWater(b.center.x, b.center.z))].map(fixtureOf)
     ground.onChange((area) => this.followGround(area))
+  }
+
+  /** Bring columns from..to-1 to life: bed, water as high as the stream stands there, and what lies in it. */
+  open(from: number, to: number, inflow: number): void {
+    const { sim, ground } = this
+    ground.prepare(from, to)
+    sim.openColumns(from, to, (i, k) => ground.cellHeight(i * sim.nz + k))
+    if (this.flow === 0) this.setFlow(inflow)
+    for (let i = from; i < Math.min(to, sim.nx); i++) {
+      this.fillColumn(i, this.levels[i]!)
+      this.flowOf[i] = this.flow
+      this.levelOf[i] = this.levels[i]!
+    }
+    this.forgetCells(sim.minX + from * sim.cell, sim.minX + to * sim.cell)
+  }
+
+  private fillColumn(i: number, level: number): void {
+    const { sim } = this
+    const [from, to] = this.shores(i, level)
+    for (let k = from; k <= to; k++) {
+      const c = i * sim.nz + k
+      sim.addWater(c, Math.max(0, level - sim.bed[c]!) - sim.depth[c]!)
+    }
+  }
+
+  /** First and last row under water when the stream stands at this level: outward from the middle up to the banks. */
+  private shores(i: number, level: number): readonly [from: number, to: number] {
+    const { nz, bed, minX, cell } = this.sim
+    const x = minX + (i + 0.5) * cell
+    const middle = this.sim.rowAt(centerZ(x))
+    // The middle itself may be dry: an island, or the top of a dam.
+    const width = Math.ceil(halfWidth(x) / cell)
+    const isWet = (k: number): boolean => Math.abs(k - middle) <= width || bed[i * nz + k]! < level
+    let [from, to] = [middle, middle]
+    while (from > 0 && isWet(from - 1)) from--
+    while (to < nz - 1 && isWet(to + 1)) to++
+    return level === -Infinity ? [middle, middle - 1] : [from, to]
+  }
+
+  /** Let the water find its way before anybody looks. */
+  settle(inflow: number, seconds: number): void {
     this.rebuild([])
+    for (let t = 0; t < seconds; t += 1 / 60) this.sim.step(1 / 60, inflow)
+  }
+
+  /** Water far from the player stands still, and so does everything in it. */
+  focusOn(x: number): void {
+    this.sim.focusOn(x)
+    if (this.focus !== null && Math.abs(x - this.focus) < REFOCUS) return
+    this.focus = x
+    this.fixedIsOld = true
+    this.signature = null
+    this.adjustColumns()
   }
 
   /** Digging lowers the bed, a heap raises it: the water finds its new way by itself. */
@@ -65,31 +147,21 @@ export class StreamWater {
       const c = i * sim.nz + k
       sim.bed[c] = ground.cellHeight(c)
     }
-    this.fixedCells = null
     // Things lying there now reach a different part of the water.
-    this.signature = null
+    this.forgetCells(sim.minX + i0 * sim.cell, sim.minX + (i1 + 1) * sim.cell)
   }
 
-  /** Start with a filled channel instead of waiting minutes for water to arrive. */
-  prefill(inflow: number, seconds: number): void {
-    const { sim, profile } = this
-    const levels = profile.levels(inflow)
-    this.flow = inflow
-    for (let i = 0; i < sim.nx; i++) {
-      const x = sim.minX + (i + 0.5) * sim.cell
-      const level = levels[i]!
-      const width = profile.shore(i, x, level)
-      for (let z = centerZ(x) - width; z <= centerZ(x) + width; z += sim.cell) {
-        const c = sim.indexAt(x, z)
-        if (c >= 0) sim.addWater(c, Math.max(0, level - sim.bed[c]!))
-      }
-    }
-    for (let t = 0; t < seconds; t += 1 / 60) sim.step(1 / 60, inflow)
+  /** Heights count from the bed: where that changed they are worked out anew. */
+  private forgetCells(from: number, to: number): void {
+    for (const fixture of this.known.keys()) if (fixture.from < to && fixture.to > from) this.known.delete(fixture)
+    this.fixedIsOld = true
+    this.itemCells = new Map()
+    this.signature = null
   }
 
   update(items: Iterable<Item>, dt: number, inflow: number): void {
     this.clock += dt
-    this.followFlow(inflow)
+    this.follow(inflow)
     this.untilRebuild -= dt
     if (this.untilRebuild <= 0) {
       this.untilRebuild = REBUILD_SECONDS
@@ -99,29 +171,53 @@ export class StreamWater {
   }
 
   /** Rain, frost and the flow setting change the whole stream, not only its upper end. */
-  private followFlow(inflow: number): void {
-    const ratio = this.flow > 0 ? inflow / this.flow : 1
-    if (Math.abs(ratio - 1) < NOTABLE_CHANGE || inflow <= 0) return
-    const [before, after] = [this.profile.levels(this.flow), this.profile.levels(inflow)]
-    const { sim } = this
-    this.sim.scaleFlow(ratio, (i) => after[i]! - before[i]!, (i) => {
-      const x = sim.minX + (i + 0.5) * sim.cell
-      const width = this.profile.shore(i, x, after[i]!)
-      return [sim.rowAt(centerZ(x) - width), sim.rowAt(centerZ(x) + width)]
-    })
-    this.flow = inflow
+  follow(inflow: number): void {
+    if (this.flow <= 0 || inflow <= 0 || Math.abs(inflow / this.flow - 1) < NOTABLE_CHANGE) return
+    this.setFlow(inflow)
+    this.adjustColumns()
   }
 
-  /** Number of items that currently hold back water. */
+  private setFlow(inflow: number): void {
+    this.flow = inflow
+    this.levels = this.profile.levels(inflow)
+  }
+
+  /** Bring the water around the player to the present flow. The rest follows when somebody comes near. */
+  private adjustColumns(): void {
+    const { sim, focus, flow, levels, flowOf, levelOf } = this
+    const [first, last] = focus === null ? [0, sim.nx - 1] : [Math.max(0, sim.columnAt(focus - ADJUSTED)), Math.min(sim.nx - 1, sim.columnAt(focus + ADJUSTED))]
+    sim.scaleFlow(first, last, (i) => {
+      const [before, level] = [flowOf[i]!, levels[i]!]
+      if (before === 0 || before === flow || !Number.isFinite(level)) return null
+      const change = { ratio: flow / before, lift: level - levelOf[i]!, shore: this.shores(i, level) }
+      flowOf[i] = flow
+      levelOf[i] = level
+      return change
+    })
+  }
+
+  /** The water as soil feels it: far away it stands still, whatever speed it had when the player left. */
+  get current(): Current {
+    const { sim } = this
+    const v = [0, 0]
+    return {
+      depth: (c) => (sim.isMoving(Math.floor(c / sim.nz)) ? sim.depth[c]! : 0),
+      speed: (c) => { sim.cellVelocity(c, v); return Math.hypot(v[0]!, v[1]!) },
+    }
+  }
+
+  /** Number of items that hold back water. */
   get lodgedCount(): number { return this.lodged.size }
 
   private trackLodged(items: Iterable<Item>): void {
-    const { sim } = this
-    const next = new Map<number, Lodged>()
+    const { sim, focus } = this
+    // What lies far away is out of sight, but still as tight as it was.
+    const next = new Map([...this.lodged].filter(([, { x }]) => focus !== null && Math.abs(x - focus) > FAR.last))
     const blocking: Item[] = []
     for (const item of items) {
       if (!item.body.isEnabled()) continue
       const p = item.body.translation()
+      if (focus !== null && Math.abs(p.x - focus) > FIXED_REACH) continue
       const cell = sim.indexAt(p.x, p.z)
       if (cell < 0 || !item.body.isDynamic() || !nearWater(p.x, p.z) || p.y - sim.bed[cell]! > RELEVANT_HEIGHT) continue
       if (!item.body.isSleeping() && length(item.body.linvel()) > LODGED_SPEED) continue
@@ -132,8 +228,9 @@ export class StreamWater {
       if (item.body.isSleeping() || this.clock - entry.since > LODGE_SECONDS) blocking.push(item)
     }
     this.lodged = next
-    // Clogging advances in coarse steps, so a still dam is not rasterised over and over.
-    const signature = blocking.map((item) => `${item.id}:${next.get(item.id)!.since}:${Math.floor(this.age(item.id) / 6)}`).join()
+    // Clogging advances in coarse steps, for all at the same time, so a still dam is not worked out over and over.
+    const clogs = blocking.some((item) => this.age(item.id) < CLOG_SECONDS * 3)
+    const signature = `${clogs ? Math.floor(this.clock / CLOG_STEP) : 'done'};${blocking.map((item) => `${item.id}:${next.get(item.id)!.since}`).join()}`
     if (signature === this.signature) return
     this.signature = signature
     this.rebuild(blocking)
@@ -145,23 +242,43 @@ export class StreamWater {
   }
 
   private rebuild(items: readonly Item[]): void {
-    const solids = items.map((item): Solid => {
+    if (this.fixedIsOld) {
+      this.fixedIsOld = false
+      this.sim.setFixedBlockage((add) => { for (const cell of this.fixedCells()) add(...cell) })
+    }
+    const before = this.itemCells
+    this.itemCells = new Map(items.map((item) => {
+      const since = this.lodged.get(item.id)?.since ?? 0
+      const known = before.get(item.id)
+      if (known?.since === since) return [item.id, known]
       const solid = solidOf(item)
-      const clogged = CLOG_LIMIT * (1 - Math.exp(-this.age(item.id) / CLOG_SECONDS))
-      return { ...solid, solidity: solid.solidity + (1 - solid.solidity) * clogged }
-    })
+      return [item.id, { since, solidity: solid.solidity, cells: this.rasterize({ ...solid, solidity: 1 }) }]
+    }))
     this.sim.setBlockage((add) => {
-      for (const cell of this.rasterizeFixed()) add(...cell)
-      rasterizeSolids(solids, this.sim, add)
+      for (const [id, { cells, solidity }] of this.itemCells) {
+        const clogged = CLOG_LIMIT * (1 - Math.exp(-this.age(id) / CLOG_SECONDS))
+        for (const [i, k, bottom, top, share] of cells) add(i, k, bottom, top, share * (solidity + (1 - solidity) * clogged))
+      }
     })
   }
 
-  /** Logs and boulders stay where they are: their cells are worked out again only after digging. */
-  private rasterizeFixed(): readonly Parameters<AddBlockage>[] {
-    if (this.fixedCells) return this.fixedCells
-    const cells: Parameters<AddBlockage>[] = []
-    rasterizeSolids(this.fixed, this.sim, (...cell) => { cells.push(cell) })
-    this.fixedCells = cells
+  private rasterize(solid: Solid): readonly Cell[] {
+    const cells: Cell[] = []
+    rasterizeSolids([solid], this.sim, (...cell) => { cells.push(cell) })
+    return cells
+  }
+
+  private fixedCells(): Iterable<Cell> {
+    const { focus } = this
+    const near = this.fixed.values().filter(({ from, to }) => focus === null || (from < focus + FIXED_REACH && to > focus - FIXED_REACH))
+    return near.flatMap((fixture) => this.cellsOf(fixture))
+  }
+
+  private cellsOf(fixture: Fixture): readonly Cell[] {
+    const known = this.known.get(fixture)
+    if (known) return known
+    const cells = this.rasterize(fixture.solid)
+    this.known.set(fixture, cells)
     return cells
   }
 }

@@ -4,6 +4,7 @@ import { applyWater, type WaterField } from '../src/physics/buoyancy'
 import { Ground } from '../src/world/ground'
 import { zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
+import { addEditableGround } from './streamScene'
 
 beforeAll(loadRapier)
 
@@ -21,7 +22,7 @@ describe('changing ground', () => {
   it('leaves resting things alone, but lifts what is really covered with soil', () => {
     const world = new PhysicsWorld()
     const ground = new Ground({ minX: 50, maxX: 66 })
-    world.addEditableGround(ground)
+    addEditableGround(world, ground)
     const [x, z] = [58, zAt(58, -5)]
     const stick = world.addItem({ id: 1, kind: 'stick', variant: 0, scale: 1 }, { x, y: ground.heightAt(x, z) + 0.1, z }, level)
     run(world, 3)

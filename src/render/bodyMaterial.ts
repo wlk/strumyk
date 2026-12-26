@@ -16,7 +16,7 @@ float line(float d, float wide){ return exp(-d * d / (wide * wide)); }
 float stitches(float d, float along, float each){ return line(d, 0.0008) * smoothstep(0.2, 0.35, abs(fract(along / each) - 0.5) * 2.0); }
 /** Light on a relief whose height is h metres. */
 vec3 relief(vec3 n, float h){
-  vec3 qx = dFdx(vWorldPos), qy = dFdy(vWorldPos);
+  vec3 qx = dFdx(vFromEye), qy = dFdy(vFromEye);
   vec3 rx = cross(qy, n), ry = cross(n, qx);
   float det = dot(qx, rx);
   return normalize(abs(det) * n - sign(det) * (dFdx(h) * rx + dFdy(h) * ry));

@@ -7,7 +7,7 @@ export interface BranchHit { readonly treeId: number; readonly point: Vec3; read
 /** A swing need not be exact: branches this close to the line are hit, metres. */
 const WIDTH = 0.17
 /** Trees further away have no branches within arm's length. */
-const CROWN = 6
+export const CROWN = 6
 const NEAREST = 0.35
 
 const inverse = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w })
