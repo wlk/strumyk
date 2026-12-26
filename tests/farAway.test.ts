@@ -1,7 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { quatFromYaw, vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { SnowCaps } from '../src/sim/snowCaps'
+import { FAR } from '../src/sim/waterSim'
 import { centerZ, zAt } from '../src/world/stream'
 import { INFLOW, LEVEL, pileRocks, streamScene } from './streamScene'
 
@@ -72,15 +73,16 @@ describe('while the player is far away', () => {
     expect(depth(DAM)).toBeGreaterThan(before * 1.3)
   })
 
-  it('a change of the flow is quick work', () => {
-    const { water } = streamScene(-300, 300, 0)
+  it('a change of the flow only touches the water that moves', () => {
+    const { water } = streamScene(-150, 150, 0)
+    const { sim } = water
     water.focusOn(0)
-    const times = Array.from({ length: 30 }, (_, n) => {
-      const start = performance.now()
-      water.follow(INFLOW * (1.05 + n * 0.05))
-      return performance.now() - start
-    }).sort((a, b) => a - b)
-    expect(times[15]).toBeLessThan(5)
+    const spy = vi.spyOn(sim, 'scaleFlow')
+    water.follow(INFLOW * 2)
+    expect(spy).toHaveBeenCalledTimes(1)
+    const [first, last] = spy.mock.calls[0]!
+    for (let i = 0; i < sim.nx; i++) if (sim.isMoving(i)) expect(i >= first && i <= last, `column ${i}`).toBe(true)
+    expect((last - first) * sim.cell).toBeLessThan((FAR.last + 12) * 2)
   })
 
   it('snow that falls there lies on the things as well', () => {
