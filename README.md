@@ -8,13 +8,15 @@ A first-person walk along a small forest stream, in the browser. The forest is m
 places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. You can pick things up, throw
 them, shake trees, dig, and build dams that really hold back the water.
 
-The hosted version needs a desktop browser with a keyboard, WebGL 2 and a real graphics card. It downloads about 5 MB.
+The hosted version needs the newest Chrome or Firefox on a computer with a keyboard and a real graphics card. It downloads about 5 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 
 ## Run it on your computer
 
-You need [Node.js](https://nodejs.org) 20.19 or later in the 20 series, or 22.12 or later, and a browser with WebGL 2.
+You need the newest LTS version of [Node.js](https://nodejs.org) (26 at the moment, with npm 11) and the newest Chrome
+or Firefox. With [nvm](https://github.com/nvm-sh/nvm), `nvm install` in this folder picks the right Node.js. Older
+versions are not supported.
 
 ```sh
 npm install
@@ -129,7 +131,7 @@ The same works for the hosted version, for example
 | `weather` | `clear` `overcast` `fog` `rain` `snow` | `fog` |
 | `intensity` | 0 to 1, strength of the weather | 0.5 |
 | `wind` | 0 to 1 | 0.25 |
-| `flow` | 0.2 to 3, water in the stream | 1 |
+| `flow` | 0.2 to 6, water in the stream | 1 |
 | `quality` | `low` `medium` `high` | `high` |
 | `musicOn` | `true` `false` | `true` |
 | `music` | 0 to 1, volume of the music | 0.5 |
