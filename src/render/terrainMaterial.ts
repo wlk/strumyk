@@ -66,6 +66,8 @@ const SURFACE = /* glsl */ `
 
   // Snow settles on flat ground first and never under water.
   float lying = -1.0;
+  // None falls on the floor of the tower.
+  float open = snowReaches(p);
   if (uSnow > 0.0) {
     float steep = 1.0 - smoothstep(0.5, 0.92, vLevel);
     // On a bank it clings to ledges and clumps of earth.
@@ -74,7 +76,7 @@ const SURFACE = /* glsl */ `
     lying = uSnow * 1.5 - steep * 1.25 + clumps * 0.55 - fbm(p.xz * 1.6) * 0.75;
   }
   float bumpy = 0.22 * (1.0 - uSnow * 0.7);
-  bool buried = lying - bumpy > 0.22 && dug == 0.0 && damp == 0.0 && depth == 0.0;
+  bool buried = open > 0.99 && lying - bumpy > 0.22 && dug == 0.0 && damp == 0.0 && depth == 0.0;
 
   vec3 color = vec3(0.0), relief = vec3(0.5);
   float rough = 0.86, porous = 0.4;
@@ -137,7 +139,7 @@ const SURFACE = /* glsl */ `
 
   float snow = 0.0;
   if (uSnow > 0.0) {
-    snow = (1.0 - dug * 0.92) * smoothstep(0.02, 0.22, lying - relief.z * bumpy) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
+    snow = open * (1.0 - dug * 0.92) * smoothstep(0.02, 0.22, lying - relief.z * bumpy) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
     float grain = vnoise(p.xz * 60.0) * 0.5 + vnoise(p.xz * 23.0) * 0.5;
     color = mix(color, vec3(0.8, 0.835, 0.89) * (0.92 + 0.1 * grain), snow);
     rough = mix(rough, 0.82, snow);

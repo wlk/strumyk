@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { add, length, normalize, quatFromUp, quatFromYaw, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { ITEM_SHAPES, sphereDirections, type ItemShape } from '../world/itemShapes'
 import type { Area, Ground } from '../world/ground'
+import type { Solid as BuiltSolid } from '../world/ruins'
 import type { BoulderPlacement, ItemKind } from '../world/layout'
 import type { Solid } from '../sim/rasterize'
 
@@ -13,6 +14,8 @@ export type Owner =
   | { readonly type: 'ground' }
   | { readonly type: 'wood' }
   | { readonly type: 'stone' }
+  /** Planks in a building: they sound like wood, but nobody climbs onto them like onto a trunk. */
+  | { readonly type: 'planks' }
   | { readonly type: 'tree'; readonly id: number }
   | { readonly type: 'item'; readonly id: number }
 
@@ -27,8 +30,9 @@ const STEPPABLE = 0x0008
 const groups = (member: number, filter: number): number => ((member << 16) | filter) >>> 0
 
 export const FILTER = {
-  world: groups(0xffff, STATIC | ITEM | STEPPABLE),
-  solid: groups(0xffff, STATIC),
+  /** Whatever a hand or a thing can touch: not the slopes that are only there for the player. */
+  world: groups(ITEM | STEPPABLE, STATIC | ITEM | STEPPABLE),
+  solid: groups(ITEM | STEPPABLE, STATIC),
   walk: groups(PLAYER, STATIC | STEPPABLE),
   items: groups(0xffff, ITEM | STEPPABLE),
   none: 0,
@@ -44,6 +48,8 @@ const STEP_ON: Record<ItemKind, number> = { rock: 0.1, stick: Infinity, branch: 
 const TRUNK_BOUNCE = 0.52
 /** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
 const BENDING = 0.04
+/** What a part of a building stops when it is not there for everybody. */
+const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { player: PLAYER, things: ITEM | STEPPABLE }
 /** Columns of cells per ground collider: only the pieces under a hole are built again. */
 export const TILE = 80
 /** Things further away than this along the stream are left alone, metres. */
@@ -192,6 +198,15 @@ export class PhysicsWorld {
     desc!.setTranslation(x, y, z).setRotation(quatFromYaw(yaw)).setFriction(0.8).setRestitution(0.3)
       .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
     this.owners.set(this.rapier.createCollider(desc!).handle, { type: 'stone' })
+  }
+
+  /** Walls, stairs and floors. They stand so far from the stream that no flood reaches them, so the water does not know them. */
+  addRuins(solids: readonly BuiltSolid[]): void {
+    for (const { center, half, rotation, material, only } of solids) {
+      const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z).setRotation(rotation)
+        .setFriction(0.8).setRestitution(material === 'planks' ? 0.3 : 0.15).setCollisionGroups(groups(STATIC, only ? STOPS[only] : ITEM | STEPPABLE | PLAYER))
+      this.owners.set(this.rapier.createCollider(desc).handle, { type: material })
+    }
   }
 
   /** Things close enough to the player to be moved by water and hands; all of them until somebody calls gather. */

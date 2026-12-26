@@ -4,7 +4,7 @@ import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 
 /**
  * Attributes shared by trees, fallen wood, sticks and branches (per instance or per vertex):
- *   aShake = sway x, sway z, jitter, snow load
+ *   aShake = sway x, sway z, jitter, snow load (below 0: as much as lies on the ground there)
  *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
  * Things that can be carried do not sway: their aShake starts with the direction of the snowy side.
  */
@@ -63,6 +63,8 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
 
 const SURFACE = /* glsl */ `
   float layer = floor(vLook.x + 0.5);
+  // Boards in the ruins: snow lies on them where the roof is gone.
+  float load = vLoad < 0.0 ? uSnow * snowReaches(vWorldPos) : vLoad;
   float far = length(vViewPosition);
   vec3 tex = texture(uAlbedo, vec3(vBarkUv, layer)).rgb;
   vec3 relief = texture(uRelief, vec3(vBarkUv, layer)).rgb;
@@ -100,7 +102,7 @@ const SURFACE = /* glsl */ `
   // Snow lies on whatever faces up, and thinner on the weather side of trunks.
   float lie = skyward + (fbm(spot.xz * 5.0 + spot.y * 3.0) - 0.47) * 0.5;
   float stuck = smoothstep(0.55, 0.8, side + (relief.z - 0.5) * 0.5) * 0.65 * step(0.03, vRadius) * (1.0 - vSpot.w);
-  float snow = max(smoothstep(0.62 - vLoad * 0.55, 0.8 - vLoad * 0.45, lie), stuck * vLoad) * smoothstep(0.03, 0.25, vLoad);
+  float snow = max(smoothstep(0.62 - load * 0.55, 0.8 - load * 0.45, lie), stuck * load) * smoothstep(0.03, 0.25, load);
   color = mix(color, vec3(0.83, 0.86, 0.91), snow);
   sRough = mix(sRough, 0.85, snow);
   sNormal = normalize(mix(sNormal, gNormal, snow * 0.8));
@@ -112,7 +114,7 @@ const SURFACE = /* glsl */ `
 const FRAGMENT_HEAD = /* glsl */ `
 #define MOSS ${layerIndex('moss')}.0
 varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
-uniform float uWet;
+uniform float uWet, uSnow;
 uniform sampler2DArray uAlbedo, uRelief;
 ${GLSL_NOISE}
 `

@@ -1,5 +1,6 @@
 import { fbm2, noise2 } from '../core/noise'
 import { clamp01, lerp, smoothstep } from '../core/math'
+import { createSite, isIndoors, onTrail } from './site'
 import {
   bankHeight, barHeight, BED_HOLLOW, bedHeight, fenWeight, gorgeWeight, halfWidth, islandHeight, meadowWeight, openWeight, outerBank, pondWeight, ravineWeight, SOURCE_X, streamDistance, valleyHeight,
 } from './stream'
@@ -29,8 +30,8 @@ const hillside = (x: number, distance: number, ravine: number): number => {
 /** The valley ends in a rocky slope above the source. */
 const headwall = (x: number, z: number): number => crest(ramp(SOURCE_X - 0.7 - x + noise2(z * 0.35, 5) * 0.8, 1.1) * 0.72, 10)
 
-/** The one source of truth for the ground: mesh, collider and water bed all sample it. */
-export const terrainHeight = (x: number, z: number): number => {
+/** The ground before anybody built on it. */
+const naturalHeight = (x: number, z: number): number => {
   const ravine = ravineWeight(x)
   const raw = streamDistance(x, z)
   const side = raw >= 0 ? 1 : -1
@@ -52,6 +53,12 @@ export const terrainHeight = (x: number, z: number): number => {
   const rough = noise2(x * 3.1, z * 3.1) * 0.018 * (0.35 + away)
   return base + dish + bank + islandHeight(x, side * a) + headwall(x, z) + ramp(a - width - bankRun, 0.5) * 0.045 + hillside(x, side * a, ravine) + floor + rough
 }
+
+const site = createSite(naturalHeight)
+/** Height of the ground in the tower. */
+export const SITE_LEVEL = site.level
+/** The one source of truth for the ground: mesh, collider and water bed all sample it. */
+export const terrainHeight = site.height
 
 export const terrainNormal = (x: number, z: number, e = 0.12): readonly [number, number, number] => {
   const dx = terrainHeight(x + e, z) - terrainHeight(x - e, z)
@@ -83,10 +90,12 @@ export const terrainMasks = (x: number, z: number, normalY = terrainNormal(x, z)
   const moss = smoothstep(0.3, 0.55, fbm2(x * 0.6 - 20, z * 0.6 + 11, 3)) * (0.25 + 0.75 * nearBank) * (1 - sand) * (1 - 0.85 * steep)
   // Moss carpets in the fen; in the meadow short grass, which looks the same from above.
   const green = Math.max(fenWeight(x) * smoothstep(-0.25, 0.3, fbm2(x * 0.4 + 7, z * 0.4, 3)) * (1 - smoothstep(6, 12, a)), meadowWeight(x) * smoothstep(-0.55, -0.1, fbm2(x * 0.25, z * 0.25 + 30, 3)))
+  // Trodden earth on the trail to the tower and in it.
+  const trodden = Math.max(onTrail(x, z) * (0.8 + ragged), isIndoors(x, z) ? 0.85 : 0)
   return {
     sand,
-    soil: clamp01(Math.max(steep, bare * 0.8) * (1 - sand)),
-    moss: clamp01(Math.max(moss * 0.9, green * 0.85 * (1 - sand) * (1 - 0.7 * steep))),
+    soil: clamp01(Math.max(steep, bare * 0.8, trodden) * (1 - sand)),
+    moss: clamp01(Math.max(moss * 0.9, green * 0.85 * (1 - sand) * (1 - 0.7 * steep))) * (1 - clamp01(trodden)),
     litter: clamp01(1 - ravineWeight(x) + fbm2(x * 0.3, z * 0.3, 2) * 0.9),
   }
 }

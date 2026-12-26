@@ -4,6 +4,7 @@ import { TILE, type PhysicsWorld } from '../physics/physicsWorld'
 import type { StreamWater } from '../sim/streamWater'
 import type { Ground } from '../world/ground'
 import type { FallenWood, ItemSpawn, Layout, TreePlacement } from '../world/layout'
+import type { Solid } from '../world/ruins'
 import { WORLD } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { trunkPieces } from '../world/treeShapes'
@@ -17,18 +18,27 @@ const COLUMNS_AT_ONCE = 2
 const SOLIDS_AT_ONCE = 24
 
 /** The part of the layout that belongs to one section of the stream. */
-interface Section { readonly wood: readonly FallenWood[]; readonly trees: readonly TreePlacement[]; readonly boulders: Layout['boulders']; readonly items: readonly ItemSpawn[] }
+interface Section {
+  readonly wood: readonly FallenWood[]
+  readonly trees: readonly TreePlacement[]
+  readonly boulders: Layout['boulders']
+  readonly items: readonly ItemSpawn[]
+  readonly walls: readonly Solid[]
+}
 
 const LENGTH = TILE * WORLD.cell
 const sectionOf = (x: number): number => Math.floor((x - WORLD.minX) / LENGTH)
 const withinReach = ({ x, z }: TreePlacement): boolean => x >= WORLD.minX && x <= WORLD.maxX && Math.abs(z) <= WORLD.halfZ + OUTER.width
 
-const divide = ({ wood, trees, boulders, items }: Layout): ((n: number) => Section) => {
+const divide = ({ wood, trees, boulders, items, ruins }: Layout): ((n: number) => Section) => {
   const parts = {
     wood: Map.groupBy(wood.filter((w) => w.solid), (w) => sectionOf(w.nodes[0]!.x)), trees: Map.groupBy(trees.filter(withinReach), (t) => sectionOf(t.x)),
     boulders: Map.groupBy(boulders, (b) => sectionOf(b.x)), items: Map.groupBy(items, (i) => sectionOf(i.x)),
+    walls: Map.groupBy(ruins.solids, ({ center }) => sectionOf(center.x)),
   }
-  return (n) => ({ wood: parts.wood.get(n) ?? [], trees: parts.trees.get(n) ?? [], boulders: parts.boulders.get(n) ?? [], items: parts.items.get(n) ?? [] })
+  return (n) => ({
+    wood: parts.wood.get(n) ?? [], trees: parts.trees.get(n) ?? [], boulders: parts.boulders.get(n) ?? [], items: parts.items.get(n) ?? [], walls: parts.walls.get(n) ?? [],
+  })
 }
 
 /** What the player can touch comes to life section by section while they walk, and stays from then on. */
@@ -85,7 +95,7 @@ export class Surroundings {
     for (const [minZ, maxZ] of [[-outer, -inner], [inner, outer]] as const) this.physics.addGround(terrainHeight, { minX, maxX, minZ, maxZ }, OUTER.cell)
   }
 
-  private *addSolids({ wood, trees, boulders }: Section): Generator<void> {
+  private *addSolids({ wood, trees, boulders, walls }: Section): Generator<void> {
     const { physics } = this
     let done = 0
     for (const { nodes } of wood) for (let i = 1; i < nodes.length; i++) {
@@ -100,6 +110,10 @@ export class Surroundings {
     for (const tree of trees) for (const { a, b, radius } of trunkPieces(tree)) {
       physics.addCapsule(a, b, radius, { type: 'tree', id: tree.id })
       if (++done % SOLIDS_AT_ONCE === 0) yield
+    }
+    for (let first = 0; first < walls.length; first += SOLIDS_AT_ONCE) {
+      yield
+      physics.addRuins(walls.slice(first, first + SOLIDS_AT_ONCE))
     }
     yield
   }

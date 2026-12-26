@@ -8,7 +8,7 @@ const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
 const UPSIDE_DOWN = { x: 1, y: 0, z: 0, w: 0 }
 const UP = vec3(0, 1, 0)
 const COLD: SnowWeather = { cover: 0.9, rise: 0, snowRate: 0 }
-const lying = { rotation: LEVEL, resting: true, submerged: 0 }
+const lying = { rotation: LEVEL, resting: true, submerged: 0, sheltered: false }
 const full: SnowCap = { amount: 0.9, up: UP }
 
 const after = (cap: SnowCap, seconds: number, state: Partial<typeof lying>, weather: Partial<SnowWeather> = {}): SnowCap => {
@@ -44,6 +44,11 @@ describe('snow on a thing', () => {
     expect(after({ amount: 0, up: UP }, 20, { resting: false }, { snowRate: 1 }).amount).toBe(0)
   })
 
+  it('stays under a roof, but nothing new falls there', () => {
+    expect(after(full, 60, { sheltered: true }, { snowRate: 1 })).toEqual(full)
+    expect(after({ amount: 0, up: UP }, 60, { sheltered: true }, { snowRate: 1, rise: 0.1 }).amount).toBe(0)
+  })
+
   it('appears on lying things as fast as on the ground when winter comes', () => {
     expect(nextCap({ amount: 0, up: UP }, lying, { cover: 0.5, rise: 0.5, snowRate: 0 }, 0.1).amount).toBeCloseTo(0.5)
   })
@@ -53,13 +58,14 @@ describe('snow in the world', () => {
   beforeAll(loadRapier)
   let world: PhysicsWorld
   let caps: SnowCaps
+  let roof = false
   const env = { snowCover: 0.9, snowRate: 0 }
   const view = { eye: vec3(0, 1.6, 1), direction: vec3(0, 0, -1) }
   const run = (seconds: number, submerged: ReadonlyMap<number, number> = new Map(), hands?: Hands) => {
     for (let t = 0; t < seconds; t += STEP) {
       hands?.step(view, STEP)
       world.step()
-      caps.update(world.items.values(), submerged, env, STEP)
+      caps.update(world.items.values(), submerged, env, STEP, () => roof)
     }
   }
   const put = (kind: 'rock' | 'stick', rotation = LEVEL): Item => world.addItem({ id: 1, kind, variant: 0, scale: 1 }, vec3(0, 0.3, 0), rotation)
@@ -68,6 +74,14 @@ describe('snow in the world', () => {
     world = new PhysicsWorld()
     world.addGround(() => 0, { minX: -8, maxX: 8, minZ: -8, maxZ: 8 }, 0.5)
     caps = new SnowCaps()
+    roof = false
+  })
+
+  it('does not reach things that lie under a roof', () => {
+    roof = true
+    put('rock')
+    run(6)
+    expect(caps.of(1)?.amount).toBe(0)
   })
 
   it('a rock keeps its snow and the way it lies when somebody takes it', () => {
