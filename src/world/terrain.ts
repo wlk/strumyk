@@ -1,6 +1,6 @@
 import { fbm2, noise2 } from '../core/noise'
 import { clamp01, lerp, smoothstep } from '../core/math'
-import { bankHeight, bedHeight, gorgeWeight, halfWidth, outerBank, pondWeight, ravineWeight, streamDistance } from './stream'
+import { bankHeight, BED_HOLLOW, bedHeight, gorgeWeight, halfWidth, outerBank, pondWeight, ravineWeight, streamDistance } from './stream'
 
 /** Zero before the start, then bends smoothly into a straight slope. */
 const ramp = (t: number, softness: number): number => (t <= 0 ? 0 : (t * t) / (t + softness))
@@ -36,7 +36,7 @@ export const terrainHeight = (x: number, z: number): number => {
   const bankRun = lerp(lerp(1.5, 0.5, outer), lerp(2.6, 0.34, smoothstep(0.1, 0.75, outer)), ravine)
   const t = clamp01((a - width) / bankRun)
   const bank = bankHeight(x) * lerp(t * t * (3 - 2 * t), 1 - (1 - t) ** 1.7, outer * ravine)
-  const dish = a < width ? -0.035 * (1 - (a / width) ** 2) : 0
+  const dish = a < width ? -BED_HOLLOW * (1 - (a / width) ** 2) : 0
   const away = smoothstep(width + 0.2, width + 2.4, a)
   const floor = fbm2(x * 0.13, z * 0.13, 3) * 0.5 * away * lerp(0.35, 1, ravine) + fbm2(x * 0.8, z * 0.8, 3) * 0.11 * away
   const rough = noise2(x * 3.1, z * 3.1) * 0.018 * (0.35 + away)

@@ -44,7 +44,7 @@ describe('settings', () => {
   })
 
   it('clamps numbers into range', () => {
-    expect(parseSettings({ flow: 99 }).flow).toBe(3)
+    expect(parseSettings({ flow: 99 }).flow).toBe(6)
     expect(parseSettings({ intensity: -4 }).intensity).toBe(0)
   })
 

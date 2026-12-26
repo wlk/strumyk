@@ -77,6 +77,9 @@ export const bankHeight = (x: number): number =>
 /** 1 on the outside of a bend, where water undercuts the bank; 0 on the inside. */
 export const outerBank = (x: number, side: number): number => clamp01(0.32 - lookup(bends, x) * side * 6)
 
+/** The bed is hollow: its middle lies this much below the edges, metres. */
+export const BED_HOLLOW = 0.035
+
 const RAVINE_SLOPE = 0.022
 const PLAIN_SLOPE = 0.008
 const GORGE_SLOPE = 0.03
