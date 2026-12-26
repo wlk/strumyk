@@ -184,7 +184,7 @@ describe('feet', () => {
 
 const LEVEL = vec3(0, 1.64, 0)
 const standing: Posture = {
-  feet: vec3(0, 0, 0), level: LEVEL, yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => 0, grips: NO_GRIPS, thrown: false, free: 2,
+  feet: vec3(0, 0, 0), level: LEVEL, yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => 0, grips: NO_GRIPS, thrown: false, free: 2, kick: null,
 }
 const place = (pose: FigurePose, bone: Bone) => pose.get(bone)!.position
 /** Angle below the middle of the picture, radians. */
@@ -266,6 +266,17 @@ describe('the whole figure', () => {
       expect(place(pose, `${side}:foot`).y).toBeCloseTo(BODY.ankle, 2)
       expect(place(pose, `${side}:shin`).y).toBeGreaterThan(place(pose, 'pelvis').y)
     }
+  })
+
+  it('kicks with the right leg, as far as it reaches, and stays on the left one', () => {
+    const [rest, kick] = [settle(standing), settle({ ...standing, kick: { stretch: 1, at: vec3(0.05, 0.1, -0.9) } })]
+    expect(place(kick, 'right:foot').z).toBeLessThan(place(rest, 'right:foot').z - 0.35)
+    expect(place(kick, 'right:foot').y).toBeGreaterThan(BODY.ankle)
+    expect(distance(place(kick, 'right:thigh'), place(kick, 'right:shin'))).toBeCloseTo(THIGH, 4)
+    expect(distance(place(kick, 'right:shin'), place(kick, 'right:foot'))).toBeCloseTo(SHIN, 4)
+    for (const bone of ['left:foot', 'left:shin'] as const) near(place(kick, bone), place(rest, bone))
+    // The hip gives way a little, but it stays inside the jacket.
+    expect(distance(place(kick, 'right:thigh'), place(rest, 'right:thigh'))).toBeLessThan(0.13)
   })
 
   it('takes hold of something within a moment, and lets go slowly', () => {

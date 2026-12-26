@@ -3,6 +3,8 @@ import type { WaterSim } from '../sim/waterSim'
 import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
 import { ICE_GLSL } from '../sim/ice'
+import type { IceSheet } from '../sim/iceSheet'
+import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import { GLSL_NOISE, shared } from './shaderKit'
 
 const WET = 0.002
@@ -76,6 +78,7 @@ uniform vec4 uRings[${RINGS}];
 varying vec3 vPos; varying vec2 vVel, vGrad; varying float vEta, vBed, vFogDepth;
 ${GLSL_NOISE}
 ${ICE_GLSL}
+${GLSL_BROKEN_ICE}
 vec3 ripple(vec2 p){
   vec3 a = texture2D(uRipple, p * 0.62).xyz, b = texture2D(uRipple, p * 1.83 + 0.37).xyz;
   return vec3(a.xy + b.xy * 0.8, (a.z + b.z) * 0.5);
@@ -124,7 +127,10 @@ void main(){
   if (uRain > 0.01) slope += rainRings(q) * 0.55 * (1.0 - far);
   float ragged = uIce > 0.0 ? fbm(q * 2.0) - 0.47 : 0.0;
   float ice = iceCover(uIce, max(0.0, speed + ragged * 0.3), max(0.0, depth + ragged * 0.2));
-  slope *= 1.0 - 0.95 * ice;
+  BrokenIce broken = BrokenIce(1.0, 0.0, 0.0, vec2(0.0));
+  if (ice > 0.001) broken = brokenIce(q);
+  ice *= broken.left;
+  slope = slope * (1.0 - 0.95 * ice) + broken.tilt * ice;
 
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
   float facing = max(dot(n, view), 0.02);
@@ -159,6 +165,9 @@ void main(){
     float dusting = smoothstep(0.35, 0.65, cloudy + uSnowfall * 0.55 - 0.15 + (uIce - 0.5) * 0.3) * step(0.01, uSnowfall);
     frost = mix(frost, vec3(0.8, 0.84, 0.89), dusting) * uLight;
     float thick = ice * mix(0.62, 0.94, max(uIce * uIce, dusting * 0.9));
+    // Cracks look white from above; at the edge of a hole the ice shows how thick it is.
+    frost = mix(frost, vec3(0.9, 0.94, 0.98) * uLight, broken.crack * 0.7);
+    frost = mix(frost, vec3(0.36, 0.48, 0.55) * uLight, broken.rim * 0.8);
     color = mix(color, frost + mirror * fresnel * 0.5 * (1.0 - dusting), thick); alpha = mix(alpha, 1.0, thick);
   }
 
@@ -183,14 +192,16 @@ export class WaterSurface {
   /** First column of the ground grid that is in the map. */
   private first = 0
   private nextRing = 0
+  private readonly holes: IceMap
   private readonly rings: THREE.Vector4[] = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0))
 
-  constructor(private readonly sim: WaterSim, ground: Ground, reflectionSize: number) {
+  constructor(private readonly sim: WaterSim, ground: Ground, ice: IceSheet, reflectionSize: number) {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
     this.texture = new THREE.DataTexture(this.data, nz, this.columns, THREE.RGBAFormat, THREE.FloatType)
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
+    this.holes = new IceMap(ice, this.columns, nz)
     this.oldLo = new Int16Array(this.columns)
     this.oldHi = new Int16Array(this.columns)
     this.probe = new THREE.WebGLCubeRenderTarget(reflectionSize, {
@@ -215,7 +226,7 @@ export class WaterSurface {
       uniforms: {
         uWaterMap: { value: this.texture }, uDugMap: shared.uDugMap, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
         uRows: { value: nz }, uFirst: { value: 0 }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
-        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, uRain: shared.uRain, uIce: shared.uIce, uSnowfall: shared.uSnowfall,
+        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uWaterRect: shared.uWaterRect, uSnowfall: shared.uSnowfall,
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
     })
@@ -229,6 +240,7 @@ export class WaterSurface {
   /** Mesh and material belong to the scene; the textures are freed here. */
   dispose(): void {
     this.texture.dispose()
+    this.holes.dispose()
     this.probe.dispose()
     ;(this.material.uniforms.uRipple!.value as THREE.Texture).dispose()
   }
@@ -261,6 +273,7 @@ export class WaterSurface {
     this.writeState()
     this.extendShores()
     this.writeIndex()
+    this.holes.update(first)
     this.texture.needsUpdate = true
   }
 

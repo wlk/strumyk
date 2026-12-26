@@ -20,6 +20,8 @@ import { START, type GameEvent, type Simulation } from './simulation'
 /** After a hiccup the game slows down instead of simulating many steps at once. */
 const MAX_STEPS = 4
 const BOB = { height: 0.022, side: 0.014, roll: 0.0022, stride: 0.78 } as const
+/** The body goes down on one knee a little and leans back while the other leg kicks. */
+const KICK_LEAN = { down: 0.07, back: 0.03, roll: 0.012 } as const
 const FPS_WINDOW = 60
 const WELCOME_SECONDS = 12
 
@@ -211,8 +213,10 @@ export class Game {
     if (this.sim) this.handle(action, this.sim)
   }
 
-  private handle(action: Exclude<Action, 'menu' | 'backpack' | 'nextSeason' | 'nextWeather'>, { gear, player }: Simulation): void {
-    if (action === 'use') gear.use()
+  private handle(action: Exclude<Action, 'menu' | 'backpack' | 'nextSeason' | 'nextWeather'>, { gear, player, footwork }: Simulation): void {
+    // Empty hands have nothing to hit with, but there are still the boots.
+    if (action === 'kick' || (action === 'primaryStart' && gear.isEmptyHanded)) footwork.kick()
+    else if (action === 'use') gear.use()
     else if (action === 'primaryStart') gear.primaryStart()
     else if (action === 'primaryEnd') gear.primaryEnd(player.motion)
     else if (action === 'cancel') gear.cancel()
@@ -253,26 +257,29 @@ export class Game {
   }
 
   private pose(alpha: number): Pose {
-    const { player } = this.sim!
+    const { player, footwork } = this.sim!
     const eye = player.eye(alpha)
+    const lean = footwork.swing?.stretch ?? 0
     const phase = (player.distanceWalked / BOB.stride) * Math.PI
     const size = Math.min(1, player.speed / 2) * (player.isGrounded ? 1 : 0)
     const sway = Math.sin(phase) * size
     const { yaw, pitch } = this.input
     const level = vec3(
-      eye.x + Math.cos(yaw) * sway * BOB.side, eye.y - Math.abs(Math.sin(phase)) * size * BOB.height + BOB.height * 0.5 * size, eye.z - Math.sin(yaw) * sway * BOB.side,
+      eye.x + Math.cos(yaw) * sway * BOB.side + Math.sin(yaw) * lean * KICK_LEAN.back,
+      eye.y - Math.abs(Math.sin(phase)) * size * BOB.height + BOB.height * 0.5 * size - lean * KICK_LEAN.down,
+      eye.z - Math.sin(yaw) * sway * BOB.side + Math.cos(yaw) * lean * KICK_LEAN.back,
     )
     const { x, y, z } = eyesAt(level, yaw, pitch)
-    return { eye: new THREE.Vector3(x, y, z), level, yaw, pitch, roll: sway * BOB.roll }
+    return { eye: new THREE.Vector3(x, y, z), level, yaw, pitch, roll: sway * BOB.roll + lean * KICK_LEAN.roll }
   }
 
   private get situation(): Situation {
-    const { gear, physics, player } = this.sim!
+    const { gear, physics, player, footwork } = this.sim!
     const target = gear.aim()
     return {
       held: gear.hands.item?.kind ?? null, dragging: gear.hands.state.mode === 'dragging',
       target: target?.type === 'item' ? physics.items.get(target.id)?.kind ?? null : target ? 'tree' : null,
-      climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil,
+      climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil, icy: footwork.kickTarget()?.type === 'ice',
     }
   }
 
@@ -320,6 +327,7 @@ export class Game {
     else if (event.type === 'splash') ambience.knock('water', event.strength * 9, distance)
     else if (event.type === 'step') ambience.step(event.surface, event.pace)
     else if (event.type === 'soil') ambience.soil(event.action)
+    else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)
     else if (event.type === 'grab') ambience.rustle()
     else if (event.type === 'swing') ambience.swing()
     else if (event.type === 'shake') ambience.shake(event.drops, event.snow, this.sim!.environment.understorey)

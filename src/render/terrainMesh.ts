@@ -4,6 +4,7 @@ import { WORLD } from '../world/stream'
 import type { Layout } from '../world/layout'
 import { SPECIES } from '../world/treeSkeleton'
 import { layerIndex } from './textures'
+import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
 
 const CHUNK_ROWS = 100
@@ -26,6 +27,9 @@ const gridLine = (lo: number, hi: number, farLo: number, farHi: number, cell: nu
   return Float64Array.from([...outward(lo, farLo, -1).reverse(), ...inner, ...outward(hi, farHi, 1)])
 }
 
+/** How deep a boot goes in, metres. */
+const PRINT_DEPTH = { snow: 0.03, earth: 0.02 } as const
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec4 vMask;
 varying float vShade;
@@ -36,6 +40,7 @@ uniform sampler2D uWaterMap;
 uniform vec4 uWaterRect;
 ${GLSL_DUG}
 ${GLSL_NOISE}
+${GLSL_BOOT_MARKS}
 struct Ground { vec3 color; vec3 relief; };
 Ground groundLayer(vec2 uv, vec2 dx, vec2 dy, float layer){
   return Ground(textureGrad(uAlbedo, vec3(uv, layer), dx, dy).rgb, textureGrad(uRelief, vec3(uv, layer), dx, dy).rgb);
@@ -129,12 +134,27 @@ const SURFACE = /* glsl */ `
     color = mix(color, sc, t); relief = mix(relief, vec3(s.relief.xy, 0.6), t); rough = mix(rough, 0.9, t); porous = mix(porous, 0.32, t);
   }
 
+  // Boots leave prints in sand and earth. Leaves and moss are only pressed flat.
+  BootMarks trodden = bootMarks(p.xz, max(length(dFdx(p.xz)), length(dFdy(p.xz))));
+  float bare = smoothstep(0.35, 0.65, max(sand, soil));
+  float pressed = trodden.earth * bare * (1.0 - under), flattened = trodden.leaves * (1.0 - bare) * (1.0 - under);
+  vec2 dent = trodden.groundSlope * (1.0 - under);
+  relief = mix(relief, vec3(0.5, 0.5, 0.42), max(pressed, flattened) * 0.8);
+  float tone = dot(color, vec3(0.33));
+  // Smeared smooth on the sole, dark along the walls of the print.
+  color = mix(color, vec3(0.056, 0.041, 0.028) + tone * 0.18, pressed * 0.8);
+  color = mix(color, vec3(0.05, 0.029, 0.018) + tone * 0.13, min(1.0, flattened * 1.1));
+  color *= 1.0 - 0.55 * min(1.0, length(dent) / 90.0);
+
   float wet = max(max(uWet, damp), under);
   color *= mix(1.0, 1.0 - porous * 0.75, wet);
   rough = mix(rough, 0.36 + 0.3 * (1.0 - relief.z), wet * 0.85);
 
+  // Water gathers in the prints.
+  rough = mix(rough, 0.22, pressed * wet * 0.8);
+
   vec2 slope = (relief.xy * 2.0 - 1.0) * mix(1.25, 0.35, smoothstep(6.0, 34.0, viewDistance)) * (1.0 - 0.6 * under);
-  vec3 bumped = normalize(gNormal + vec3(slope.x, 0.0, -slope.y));
+  vec3 bumped = normalize(gNormal + vec3(slope.x, 0.0, -slope.y) - vec3(dent.x, 0.0, dent.y) * EARTH_DEPTH);
 
   float cavity = mix(1.0, 0.55 + 0.6 * relief.z, 0.75);
   color *= mix(1.0, cavity, 0.6);
@@ -142,11 +162,15 @@ const SURFACE = /* glsl */ `
   // Snow settles on flat ground first and never under water.
   float drift = uSnow * 1.5 - (1.0 - smoothstep(0.45, 0.9, gNormal.y)) * 1.1 - fbm(p.xz * 1.6) * 0.75 - relief.z * 0.22 * (1.0 - uSnow * 0.7);
   float snow = (1.0 - dug * 0.92) * smoothstep(0.02, 0.22, drift) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
+  snow *= 1.0 - 0.85 * trodden.snow * (1.0 - smoothstep(0.25, 0.6, drift));
   float grain = vnoise(p.xz * 60.0) * 0.5 + vnoise(p.xz * 23.0) * 0.5;
   color = mix(color, vec3(0.8, 0.835, 0.89) * (0.92 + 0.1 * grain), snow);
   rough = mix(rough, 0.82, snow);
   vec3 soft = normalize(gNormal + vec3(fbm(p.xz * 7.0) - 0.47, 0.0, fbm(p.zx * 7.0 + 9.0) - 0.47) * 0.35);
-  bumped = normalize(mix(bumped, soft, snow));
+  // In thin snow the boot reaches the ground, in deep snow it leaves a bluish hollow.
+  float hollow = trodden.snow * snow;
+  bumped = normalize(mix(bumped, soft - vec3(trodden.snowSlope.x, 0.0, trodden.snowSlope.y) * SNOW_DEPTH, snow));
+  color *= mix(vec3(1.0), vec3(0.66, 0.73, 0.84), hollow);
 
   if (under > 0.0) {
     color *= mix(vec3(1.0), exp(-depth * vec3(3.2, 3.6, 5.2)), 0.85);
@@ -157,7 +181,7 @@ const SURFACE = /* glsl */ `
   sAlbedo = color;
   sRough = rough;
   sNormal = bumped;
-  sOcclusion = vShade * mix(cavity, 1.0, 0.45 + 0.55 * snow);
+  sOcclusion = vShade * mix(cavity, 1.0, 0.45 + 0.55 * snow) * (1.0 - 0.3 * max(hollow, max(pressed, flattened) * 0.6 * (1.0 - snow)));
 `
 
 /** Darker ground at the foot of trees and in cuts, computed once per vertex. */
@@ -197,7 +221,7 @@ const makeMaterial = (): THREE.MeshStandardMaterial =>
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;
       if (dot(tilt, tilt) > 0.0) transformedNormal = (viewMatrix * vec4(normalize(vec3(objectNormal.xz / objectNormal.y - tilt, 1.0).xzy), 0.0)).xyz;`,
     fragmentHead: FRAGMENT_HEAD
-      .replace('struct Ground', `#define LITTER_A ${layerIndex('litter_a')}.0\n#define LITTER_B ${layerIndex('litter_b')}.0\n#define SOIL ${layerIndex('soil')}.0\n#define SAND ${layerIndex('sand')}.0\n#define MOSS ${layerIndex('moss')}.0\nstruct Ground`),
+      .replace('struct Ground', `#define SNOW_DEPTH ${PRINT_DEPTH.snow}\n#define EARTH_DEPTH ${PRINT_DEPTH.earth}\n#define LITTER_A ${layerIndex('litter_a')}.0\n#define LITTER_B ${layerIndex('litter_b')}.0\n#define SOIL ${layerIndex('soil')}.0\n#define SAND ${layerIndex('sand')}.0\n#define MOSS ${layerIndex('moss')}.0\nstruct Ground`),
     surface: SURFACE,
   })
 

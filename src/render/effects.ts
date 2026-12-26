@@ -30,6 +30,7 @@ export class Effects {
     if (event.type === 'shake') this.shake(event.treeId, event, env)
     else if (event.type === 'splash') this.splash(event.position.x, event.position.z, event.strength, event.size)
     else if (event.type === 'soil') this.clods(event.position, event.action === 'dig' ? 26 : 34, event.action === 'dig' ? 1.5 : 0.7)
+    else if (event.type === 'ice') this.splinters(event.position, event.strength * (event.opened ? 1 : 0.5))
     else if (event.type === 'step' && event.surface === 'water') {
       this.surface.addRing(event.position.x, event.position.z, 0.5)
       this.splash(event.position.x, event.position.z, STEP_SPLASH[event.pace], 0.05)
@@ -89,6 +90,19 @@ export class Effects {
     }
   }
 
+  /** Pieces of ice that jump off where something hits it. */
+  private splinters({ x, y, z }: Vec3, strength: number): void {
+    const { random } = this
+    for (let i = 0; i < 46 * strength * this.amount; i++) {
+      const angle = random() * Math.PI * 2
+      const out = between(random, 0.2, 1.5) * (0.4 + strength)
+      this.particles.spawn({
+        kind: 'ice', x: x + Math.cos(angle) * 0.1, y: y + 0.015, z: z + Math.sin(angle) * 0.1, vx: Math.cos(angle) * out, vy: between(random, 0.5, 2.4) * (0.4 + strength),
+        vz: Math.sin(angle) * out, size: 0.006 + 0.022 * random() ** 2, floor: y, life: 2,
+      })
+    }
+  }
+
   private splash(x: number, z: number, strength: number, size: number): void {
     const { random } = this
     const y = this.floor(x, z)
@@ -123,7 +137,7 @@ export class Effects {
     }
     const gust = env.wind * (0.8 + 0.5 * Math.sin(performance.now() / 2300))
     for (const landing of this.particles.update(dt, gust * 1.4, gust * 0.7)) {
-      if (landing.kind === 'powder' || landing.kind === 'leaf' || landing.kind === 'soil') continue
+      if (landing.kind === 'powder' || landing.kind === 'leaf' || landing.kind === 'soil' || landing.kind === 'ice') continue
       if (this.sim.depthAt(landing.x, landing.z) > 0.01 && random() < MAX_CHANCE) {
         this.surface.addRing(landing.x, landing.z, landing.kind === 'snow' ? 0.3 : 0.18)
       }

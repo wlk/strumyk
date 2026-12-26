@@ -12,6 +12,7 @@ import { Effects, treesNear } from './effects'
 import { FloatingLeaves } from './floatingLeaves'
 import { GroundCover } from './groundCover'
 import { bindDugMap } from './dugMap'
+import { BootMarkMap } from './bootMarkMap'
 import { createBoulders, createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
 import { PlayerView } from './playerView'
@@ -63,6 +64,7 @@ export class GameView {
   readonly body = new PlayerView()
   private readonly surface: WaterSurface
   private readonly releaseDugMap: () => void
+  private readonly bootMarks: BootMarkMap
   private readonly drift: DriftingLeaves
   private readonly floating: FloatingLeaves
   private readonly weather: Precipitation
@@ -86,7 +88,8 @@ export class GameView {
     shared.uRelief.value = textures.relief
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
     this.releaseDugMap = bindDugMap(sim.ground)
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, preset.reflectionSize)
+    this.bootMarks = new BootMarkMap(sim.marks)
+    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, preset.reflectionSize)
     this.trees = new TreeRenderer(layout.trees, textures.sprays, preset.nearTrees)
     this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre)
     this.items = new ItemRenderer([...sim.physics.items.values()])
@@ -166,6 +169,7 @@ export class GameView {
     this.items.update(alpha, dt, env.snowCover, (id) => sim.snow.of(id))
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.surface.update(dt, pose.eye.x)
+    this.bootMarks.update(pose.eye.x)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
     if (this.frame % 20 === 1) this.near = treesNear(this.layout.trees, pose.eye.x, pose.eye.z)
@@ -218,6 +222,7 @@ export class GameView {
     this.body.dispose()
     this.surface.dispose()
     this.releaseDugMap()
+    this.bootMarks.dispose()
     for (const texture of Object.values(this.textures) as THREE.Texture[]) texture.dispose()
     this.post.dispose()
     this.sky.dispose()

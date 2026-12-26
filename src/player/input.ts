@@ -4,14 +4,14 @@ import { DoubleTap } from './doubleTap'
 import { IDLE, type MoveIntent } from './player'
 
 export type Action =
-  | 'use' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
+  | 'use' | 'kick' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
 
 const MOVE_KEYS: Record<string, readonly [forward: number, right: number]> = {
   KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], KeyD: [0, 1],
 }
 const TURN_KEYS: Record<string, number> = { ArrowLeft: 1, ArrowRight: -1 }
 const PRESS: Readonly<Record<string, Action>> = {
-  KeyE: 'use', KeyF: 'primaryStart', KeyG: 'secondary', KeyQ: 'drop', KeyR: 'stow', KeyN: 'nextSeason', KeyB: 'nextWeather',
+  KeyE: 'use', KeyX: 'kick', KeyF: 'primaryStart', KeyG: 'secondary', KeyQ: 'drop', KeyR: 'stow', KeyN: 'nextSeason', KeyB: 'nextWeather',
 }
 /** These also work while a panel is open. */
 const PANEL_KEYS: Readonly<Record<string, Action>> = { Escape: 'menu', Tab: 'menu', KeyM: 'menu', KeyI: 'backpack' }

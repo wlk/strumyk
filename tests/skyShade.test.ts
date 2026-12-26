@@ -6,7 +6,7 @@ import { castSkyShade, clearSkyShade, columnsOf, shadeUniforms } from '../src/re
 
 const at = (x: number, level: number, ground: number | null = 0): Posture => ({
   feet: vec3(x, 0, 0), level: vec3(x, level, 0), yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: ground !== null,
-  stride: { count: 0, progress: 0, length: 0.78 }, footing: () => ground, grips: NO_GRIPS, thrown: false, free: 2,
+  stride: { count: 0, progress: 0, length: 0.78 }, footing: () => ground, grips: NO_GRIPS, thrown: false, free: 2, kick: null,
 })
 const pose = (posture: Posture) => {
   const figure = new Figure()

@@ -3,19 +3,17 @@ import { rotate, vec3, type Vec3 } from '../core/math'
 import type { Simulation } from '../game/simulation'
 import { FILTER, type Item } from '../physics/physicsWorld'
 import { Figure } from '../player/figure'
+import { footingAround } from '../player/footing'
 import { gripsOn, gripsOnTree, gripsWhilePulling, NO_GRIPS, type Grips } from '../player/grips'
 import { aheadOf } from '../player/head'
 import type { Bone, BonePose } from '../player/skeleton'
 import type { Pose } from './gameView'
 import { PlayerBody } from './playerBody'
 
-/** A foot finds ground this far above and below the feet of the player, metres. */
-const STEP = { up: 0.36, down: 0.5 } as const
 /** From the eyes down to the hands, and how far ahead they need room, metres. */
 const HANDS = { below: 0.28, ahead: 0.75 } as const
 /** Something that leaves the hand faster than this was thrown, m/s. */
 const THROWN = 2.5
-const DOWN = vec3(0, -1, 0)
 
 /** Reads what the player does from the simulation and moves the body accordingly. */
 export class PlayerView {
@@ -30,15 +28,10 @@ export class PlayerView {
   update(sim: Simulation, { eye, level, yaw, pitch }: Pose, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
     const { player, physics } = sim
     const feet = player.feetAt(alpha)
-    // A ray that begins inside a trunk or a rock hits at once: there is no place for a foot.
-    const footing = (x: number, z: number): number | null => {
-      const hit = physics.castRay(vec3(x, feet.y + STEP.up, z), DOWN, STEP.up + STEP.down, FILTER.walk)
-      return hit && hit.distance > 0 ? hit.point.y : null
-    }
     const free = physics.castRay(vec3(level.x, level.y - HANDS.below, level.z), aheadOf(yaw), HANDS.ahead, FILTER.solid)
     this.body.update(this.figure.update({
       feet, level, yaw, pitch, motion: player.motion, grounded: player.isGrounded, stride: sim.stride,
-      footing, grips: this.grips(sim, eye, yaw, drawn), thrown: this.hasThrown(sim), free: free?.distance ?? HANDS.ahead,
+      footing: footingAround(physics, feet), kick: sim.footwork.swing, grips: this.grips(sim, eye, yaw, drawn), thrown: this.hasThrown(sim), free: free?.distance ?? HANDS.ahead,
     }, dt), shadow)
     this.held = sim.hands.state.mode === 'holding' ? sim.hands.item : null
   }

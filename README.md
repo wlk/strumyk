@@ -61,7 +61,8 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
 | `E` | pick up, take the shovel, grab or release a branch, shake a tree |
-| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging) |
+| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
+| `X` | kick, also with something in your hands |
 | `G` or right button | put down; with the shovel: heap up soil |
 | `Q` | put down, also the shovel |
 | `R` | put the thing in your hand into the backpack |
@@ -93,6 +94,20 @@ fly less far. They bounce off trees, and a good hit shakes the tree.
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away.
 
+**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a tree shakes, and ice breaks.
+`X` does the same when your hands are full.
+
+**Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
+make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
+shovel break it as well. Light things drift where the ice is gone, and in the frost the hole slowly closes again.
+
+**Leave tracks.** What your boots leave behind depends on the ground:
+
+- Snow takes every print, exactly where your boots stand. New snow fills it again, and it melts with the snow.
+- Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
+- Leaves and moss are only pressed flat, and spring back within a minute.
+- Rocks, trunks and the bed under water keep nothing.
+
 **Shake trees.** Stand close to a trunk and press `E`. A wet tree drops water, a snowy one drops snow. It needs new
 rain or snow before it works again.
 
@@ -116,7 +131,7 @@ Tree roots stop the shovel.
 - *Stream flow* in the settings changes how much water arrives.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
-  makes it freeze further. Only fast water stays open, and less water arrives. You cannot walk on the ice.
+  makes it freeze further. Only fast water stays open, and less water arrives. The ice does not carry you, it breaks under your boots.
 
 The forest itself is always the same. Changes you make are not saved: reloading the page starts again.
 
@@ -234,9 +249,9 @@ src/
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
-  sim/          water, dams, ice, wet and snowy trees, drifting leaves
+  sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
-  player/       walking, climbing, pushing, hands, posture of the body, backpack, keyboard and mouse
+  player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard and mouse
   game/         ties everything together: simulation, tools, main loop
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
