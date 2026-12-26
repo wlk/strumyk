@@ -13,7 +13,8 @@ import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { NOTICES, WELCOME } from '../ui/messages'
-import { START, type GameEvent, type Simulation } from './simulation'
+import type { GameEvent, Simulation } from './simulation'
+import { START } from '../world/places'
 
 /** After a hiccup the game slows down instead of simulating many steps at once. */
 const MAX_STEPS = 4

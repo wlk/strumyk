@@ -1,0 +1,153 @@
+import { gridStops, LEVELS } from './gridLevels'
+import { WORLD } from './stream'
+import { terrainHeight, terrainMasks } from './terrain'
+import { SPECIES } from './treeSkeleton'
+import type { TreeIndex } from './woods'
+
+/** Steps of the fine grid along one strip, and how many of them one step of a coarse strip is. */
+export const STRIP_STEPS = 100
+export const COARSE_STEP = 2 ** LEVELS.length
+const GROWTH = 1.13
+const LARGEST_STEP = 2.6
+/** Distance over which cuts and hollows are seen as such, metres. */
+const HOLLOW = 0.5
+/** The dark foot of no tree reaches further than this, metres. */
+const WIDEST_FOOT = 5
+
+/** Points of the ground: evenly spaced along the stream; across it even in the middle, with growing steps outside. */
+export interface TerrainGrid {
+  readonly cell: number
+  readonly from: number
+  /** Length of a strip, metres, and how many there are. */
+  readonly length: number
+  readonly strips: number
+  readonly across: Float64Array
+  /** First and last of the evenly spaced points across. */
+  readonly even: readonly [number, number]
+}
+
+export const terrainGrid = (cell: number): TerrainGrid => {
+  const outward: number[] = []
+  for (let v = 0, step = cell; v < WORLD.farHalfZ - WORLD.halfZ; ) {
+    step = Math.min(step * GROWTH, LARGEST_STEP)
+    v += step
+    outward.push(v)
+  }
+  const inner = Array.from({ length: Math.round((WORLD.halfZ * 2) / cell) + 1 }, (_, k) => -WORLD.halfZ + k * cell)
+  const length = STRIP_STEPS * cell
+  return {
+    cell, length, from: WORLD.farMinX, strips: Math.ceil((WORLD.farMaxX - WORLD.farMinX) / length),
+    across: Float64Array.from([...outward.toReversed().map((v) => inner[0]! - v), ...inner, ...outward.map((v) => inner.at(-1)! + v)]),
+    even: [outward.length, outward.length + inner.length - 1],
+  }
+}
+
+/** What the graphics card needs for every point of a strip, row by row. */
+export interface StripPoints {
+  readonly rows: number
+  readonly columns: number
+  readonly even: readonly [number, number]
+  readonly position: Float32Array
+  readonly normal: Float32Array
+  /** Sand, soil, moss, kind of litter, 0..255. */
+  readonly mask: Uint8Array
+  /** Darker ground at the foot of trees and in cuts. */
+  readonly shade: Float32Array
+  /** How level the ground is around, up to 1: like the height of the normal, but without the steps of the grid. */
+  readonly level: Float32Array
+}
+
+/** The points with a margin around them, which slopes and shade are worked out from. */
+interface Patch { readonly xs: Float64Array; readonly zs: Float64Array; readonly heights: Float32Array; readonly margin: number }
+
+function* measure(grid: TerrainGrid, n: number, step: number): Generator<void, Patch> {
+  const margin = Math.max(1, Math.round(HOLLOW / (grid.cell * step)))
+  const zs = step === 1 ? grid.across : Float64Array.from(gridStops(grid.across.length, grid.even, LEVELS.length), (k) => grid.across[k]!)
+  const xs = Float64Array.from({ length: STRIP_STEPS / step + 1 + margin * 2 }, (_, r) => grid.from + (n * STRIP_STEPS + (r - margin) * step) * grid.cell)
+  const heights = new Float32Array(xs.length * zs.length)
+  for (let r = 0; r < xs.length; r++) {
+    for (let k = 0; k < zs.length; k++) heights[r * zs.length + k] = terrainHeight(xs[r]!, zs[k]!)
+    yield
+  }
+  return { xs, zs, heights, margin }
+}
+
+/** How much light the shape of the ground around takes away or adds. */
+const hollowShade = ({ zs, heights, margin }: Patch, r: number, k: number): number => {
+  const nz = zs.length
+  if (k < margin || k >= nz - margin || zs[k + margin]! - zs[k - margin]! > 3) return 1
+  const c = r * nz + k
+  const around = (heights[c - margin]! + heights[c + margin]! + heights[c - margin * nz]! + heights[c + margin * nz]!) / 4
+  return Math.max(0.45, Math.min(1.06, 1 - (around - heights[c]!) * 1.5))
+}
+
+/** Slope between points some way apart, so that a steep bank has a smooth outline. */
+const levelAround = ({ xs, zs, heights, margin }: Patch, row: number, k: number): number => {
+  const nz = zs.length
+  const reach = Math.max(1, Math.round(margin * 0.4))
+  const [k0, k1] = [Math.max(0, k - reach), Math.min(nz - 1, k + reach)]
+  const height = (r: number, across: number): number => heights[r * nz + across]!
+  const sx = (height(row + reach, k0) + height(row + reach, k) + height(row + reach, k1) - height(row - reach, k0) - height(row - reach, k) - height(row - reach, k1)) / 3 / (xs[row + reach]! - xs[row - reach]!)
+  const sz = (height(row - reach, k1) + height(row, k1) + height(row + reach, k1) - height(row - reach, k0) - height(row, k0) - height(row + reach, k0)) / 3 / (zs[k1]! - zs[k0]!)
+  return 1 / Math.hypot(sx, 1, sz)
+}
+
+const firstAbove = (line: Float64Array, v: number): number => {
+  let [lo, hi] = [0, line.length]
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (line[mid]! > v) hi = mid; else lo = mid + 1 }
+  return lo
+}
+
+const darkenFeet = (points: StripPoints, { xs, zs, margin }: Patch, trees: TreeIndex): void => {
+  const [from, to] = [xs[margin]!, xs[margin + points.rows - 1]!]
+  for (const tree of trees.between(from - WIDEST_FOOT, to + WIDEST_FOOT)) {
+    const species = SPECIES[tree.species]!
+    const reach = 0.35 + (species.radius + species.footprint) * tree.scale * 2.6
+    for (let r = Math.max(0, firstAbove(xs, tree.x - reach * 2) - margin); r < points.rows && xs[r + margin]! < tree.x + reach * 2; r++) {
+      for (let k = firstAbove(zs, tree.z - reach * 2); k < zs.length && zs[k]! < tree.z + reach * 2; k++) {
+        const d = Math.hypot(xs[r + margin]! - tree.x, zs[k]! - tree.z) / reach
+        points.shade[r * zs.length + k]! *= 1 - 0.55 * Math.exp(-d * d)
+      }
+    }
+  }
+}
+
+const writeRow = (points: StripPoints, { xs, zs, heights, margin }: Patch, r: number): void => {
+  const nz = zs.length
+  const row = r + margin
+  for (let k = 0; k < nz; k++) {
+    const c = row * nz + k
+    const v = r * nz + k
+    const [k0, k1] = [Math.max(0, k - 1), Math.min(nz - 1, k + 1)]
+    const sx = (heights[c + nz]! - heights[c - nz]!) / (xs[row + 1]! - xs[row - 1]!)
+    const sz = (heights[row * nz + k1]! - heights[row * nz + k0]!) / (zs[k1]! - zs[k0]!)
+    const l = Math.hypot(sx, 1, sz)
+    points.position.set([xs[row]!, heights[c]!, zs[k]!], v * 3)
+    points.normal.set([-sx / l, 1 / l, -sz / l], v * 3)
+    const m = terrainMasks(xs[row]!, zs[k]!, 1 / l)
+    points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, m.litter * 255], v * 4)
+  }
+}
+
+/** Work out strip `n`, one row between two pauses. Coarse strips use every `COARSE_STEP`th point of the fine ones. */
+export function* makeStrip(grid: TerrainGrid, trees: TreeIndex, n: number, coarse: boolean): Generator<void, StripPoints> {
+  const patch: Patch = yield* measure(grid, n, coarse ? COARSE_STEP : 1)
+  const columns = patch.zs.length
+  const rows = patch.xs.length - patch.margin * 2
+  const count = rows * columns
+  const first = grid.even[0]
+  const points: StripPoints = {
+    rows, columns, even: coarse ? [first, columns - 1 - first] : grid.even,
+    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), shade: new Float32Array(count), level: new Float32Array(count),
+  }
+  for (let r = 0; r < rows; r++) {
+    writeRow(points, patch, r)
+    for (let k = 0; k < columns; k++) {
+      points.shade[r * columns + k] = hollowShade(patch, r + patch.margin, k)
+      points.level[r * columns + k] = levelAround(patch, r + patch.margin, k)
+    }
+    yield
+  }
+  darkenFeet(points, patch, trees)
+  return points
+}

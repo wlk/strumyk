@@ -3,7 +3,7 @@ import { approachEnvironment, targetEnvironment, type EnvironmentState } from '.
 import type { Settings } from '../config/settings'
 import { quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
 import { applyWater, type WaterField } from '../physics/buoyancy'
-import { PhysicsWorld, STEP, type Impact, type Item } from '../physics/physicsWorld'
+import { PhysicsWorld, STEP, type Impact } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
 import { Player, type MoveIntent, type Pace } from '../player/player'
@@ -13,15 +13,16 @@ import type { Solid } from '../sim/rasterize'
 import { StreamWater } from '../sim/streamWater'
 import { Ground } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
-import type { BoulderPlacement, ItemSpawn, Layout } from '../world/layout'
+import type { BoulderPlacement, Layout } from '../world/layout'
+import { START } from '../world/places'
 import { WORLD, zAt } from '../world/stream'
-import { terrainHeight } from '../world/terrain'
 import { SPECIES } from '../world/treeSkeleton'
-import { trunkPieces } from '../world/treeShapes'
 import { iceCover } from '../sim/ice'
-import { branchOnRay } from '../world/branches'
+import { branchOnRay, CROWN } from '../world/branches'
+import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
 import { Gear, type GearEvent, type Strike } from './gear'
+import { Surroundings } from './surroundings'
 
 export type Surface = 'wood' | 'ground' | 'stone'
 export type GameEvent =
@@ -34,14 +35,12 @@ export type GameEvent =
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
 
-/** Start of the walk: left bank at location 1, where the first photo was taken. */
-export const START = { x: 9.3, distance: -2.45, yaw: -1.64 } as const
 /** Metres between two steps that can be heard. */
 const STRIDE: Readonly<Record<Pace, number>> = { quiet: 0.6, walk: 0.78, run: 1.05 }
-/** Ground beyond the diggable grid only has to catch things. */
-const OUTER = { cell: 0.5, width: 9, overlap: 0.4 } as const
 const WASH_SECONDS = 0.5
 const ROOT_REACH = 0.3
+/** No tree has roots wider than this. */
+const ROOTS_AT_MOST = 3
 /** How much a full backpack slows the player down. */
 const PACK_LOAD = 0.22
 const HAND_SHAKE = 0.85
@@ -52,6 +51,9 @@ const QUIET_IMPACT = 0.5
 /** The feet sink in a little before they count as dry. */
 const WET_FEET = 0.12
 const RECYCLE_SECONDS = 1
+const GATHER_SECONDS = 0.25
+/** Seconds the water gets after a jump to a place nobody has been to. */
+const ARRIVAL: WarmUp = { settleSeconds: 1, waterSeconds: 3 }
 const RECYCLE_MARGIN = 2.5
 const OUT_OF_SIGHT = 14
 
@@ -71,6 +73,7 @@ export class Simulation {
   readonly ground = new Ground()
   readonly water: StreamWater
   readonly forest: Forest
+  readonly trees: TreeIndex
   readonly snow = new SnowCaps()
   readonly player: Player
   readonly gear: Gear
@@ -80,54 +83,30 @@ export class Simulation {
   private events: readonly GameEvent[] = []
   private submerged: ReadonlyMap<number, number> = new Map()
   private readonly legs: Legs
+  private readonly surroundings: Surroundings
   private legLoad = 1
   private nextStep = STRIDE.walk
   private clock = 0
   private untilRecycle = RECYCLE_SECONDS
+  private untilGather = 0
   private untilWash = WASH_SECONDS
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
 
   /** `shovelSpot` picks the hiding place of the shovel. */
-  constructor(private readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0) {
+  constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0) {
     this.env = this.target = targetEnvironment(settings)
-    this.physics.addEditableGround(this.ground)
-    const [inner, outer] = [WORLD.halfZ - OUTER.overlap, WORLD.halfZ + OUTER.width]
-    for (const [minZ, maxZ] of [[-outer, -inner], [inner, outer]] as const) {
-      this.physics.addGround(terrainHeight, { minX: WORLD.minX, maxX: WORLD.maxX, minZ, maxZ }, OUTER.cell)
-    }
-    this.addWoodAndTrees()
-    for (const spawn of layout.items) this.spawnItem(spawn)
-    this.shovelId = layout.items.length
-    for (let t = 0; t < warmUp.settleSeconds; t += STEP) this.physics.step()
-    this.physics.takeImpacts()
-    this.hideShovel(shovelSpot)
     this.water = new StreamWater(this.ground, layout.wood, layout.boulders.map(solidOfBoulder))
-    this.water.prefill(this.env.inflow, warmUp.waterSeconds)
+    this.surroundings = new Surroundings(layout, this.physics, this.ground, this.water, () => this.env.inflow)
+    this.shovelId = layout.items.length
+    this.trees = new TreeIndex(layout.trees)
+    this.arrive(START.x, warmUp)
+    this.hideShovel(shovelSpot)
     this.forest = new Forest(layout.trees)
     for (let i = 0; i < 60; i++) this.forest.update(0.5, { ...this.env, settling: true })
     this.player = new Player(this.physics, START.x, zAt(START.x, START.distance), (x, z) => this.ground.heightAt(x, z))
     this.gear = new Gear(this.physics, this.ground, (x, z) => this.obstacleAt(x, z), (event) => this.hearGear(event),
-      ({ eye, direction }, reach) => branchOnRay(layout.trees, eye, direction, reach))
+      ({ eye, direction }, reach) => branchOnRay(this.trees.between(eye.x - CROWN, eye.x + CROWN), eye, direction, reach))
     this.legs = new Legs(this.physics)
-  }
-
-  private addWoodAndTrees(): void {
-    for (const wood of this.layout.wood) {
-      if (!wood.solid) continue
-      wood.nodes.slice(1).forEach((b, i) => {
-        const a = wood.nodes[i]!
-        this.physics.addCapsule(a, b, (a.r + b.r) / 2, { type: 'wood' })
-      })
-    }
-    for (const boulder of this.layout.boulders) this.physics.addBoulder(boulder)
-    for (const tree of this.layout.trees) {
-      if (tree.x < WORLD.minX || tree.x > WORLD.maxX || Math.abs(tree.z) > WORLD.halfZ + 9) continue
-      for (const { a, b, radius } of trunkPieces(tree)) this.physics.addCapsule(a, b, radius, { type: 'tree', id: tree.id })
-    }
-  }
-
-  private spawnItem({ id, kind, variant, scale, x, z, yaw }: ItemSpawn): Item {
-    return this.physics.addItem({ id, kind, variant, scale }, vec3(x, terrainHeight(x, z) + 0.16 * scale + 0.06, z), quatFromYaw(yaw))
   }
 
   /** Stuck upright in the soil, as if somebody had just stopped working. */
@@ -146,7 +125,7 @@ export class Simulation {
   /** Why nobody can dig here. */
   private obstacleAt(x: number, z: number): 'roots' | 'thicket' | null {
     if (!this.ground.canChange(x, z)) return 'thicket'
-    const blocked = this.layout.trees.some((t) => {
+    const blocked = this.trees.between(x - ROOTS_AT_MOST, x + ROOTS_AT_MOST).some((t) => {
       const reach = SPECIES[t.species]!.radius * t.scale * 1.5 + SPECIES[t.species]!.footprint * t.scale + ROOT_REACH
       return Math.abs(t.x - x) < reach && Math.hypot(t.x - x, t.z - z) < reach
     })
@@ -212,21 +191,44 @@ export class Simulation {
     this.reportImpacts(this.physics.takeImpacts())
     this.reportSteps(waterDepth)
     this.forest.update(STEP, { ...this.env, settling: false })
-    this.snow.update(this.physics.items.values(), this.submerged, this.env, STEP)
+    this.snow.update(this.physics.nearby, this.submerged, this.env, STEP)
     this.washSoil()
     this.recycle()
+    this.look()
+  }
+
+  /** Prepare what the player walks toward. */
+  private look(): void {
+    const { x } = this.player.feet
+    this.surroundings.follow(x)
+    this.untilGather -= STEP
+    if (this.untilGather > 0) return
+    this.untilGather = GATHER_SECONDS
+    this.physics.gather(x)
+  }
+
+  /** Bring a place to life at once, with everything lying still and the water running. */
+  private arrive(x: number, { settleSeconds, waterSeconds }: WarmUp): void {
+    const isNew = this.surroundings.complete(x)
+    this.physics.gather(x)
+    this.water.focusOn(x)
+    if (!isNew) return
+    for (let t = 0; t < settleSeconds; t += STEP) this.physics.step()
+    this.physics.takeImpacts()
+    this.water.settle(this.env.inflow, waterSeconds)
+  }
+
+  /** Jump to another place, for tests and pictures. */
+  teleport(x: number, z: number): void {
+    this.arrive(x, ARRIVAL)
+    this.player.teleport(x, z)
   }
 
   private washSoil(): void {
     this.untilWash -= STEP
     if (this.untilWash > 0) return
     this.untilWash = WASH_SECONDS
-    const { sim } = this.water
-    const v = [0, 0]
-    this.ground.wash(WASH_SECONDS, {
-      depth: (c) => sim.depth[c]!,
-      speed: (c) => { sim.cellVelocity(c, v); return Math.hypot(v[0]!, v[1]!) },
-    })
+    this.ground.wash(WASH_SECONDS, this.water.current)
   }
 
   /** Ice holds on to whatever floats: the current only moves things where the stream is open. */
@@ -245,7 +247,7 @@ export class Simulation {
   private moveWater(): void {
     const { sim } = this.water
     const wet = new Map<number, number>()
-    for (const contact of applyWater(this.physics.items.values(), this.env.ice > 0.01 ? this.frozenField() : sim, STEP)) {
+    for (const contact of applyWater(this.physics.nearby, this.env.ice > 0.01 ? this.frozenField() : sim, STEP)) {
       wet.set(contact.itemId, contact.submerged)
       const item = this.physics.items.get(contact.itemId)
       const before = this.submerged.get(contact.itemId) ?? 0
@@ -256,8 +258,8 @@ export class Simulation {
       this.emit({ type: 'splash', itemId: item.id, position: contact.position, strength, size })
     }
     this.submerged = wet
-    sim.focusOn(this.player.feet.x)
-    this.water.update(this.physics.items.values(), STEP, this.env.inflow)
+    this.water.focusOn(this.player.feet.x)
+    this.water.update(this.physics.nearby, STEP, this.env.inflow)
   }
 
   private reportImpacts(impacts: readonly Impact[]): void {
@@ -299,9 +301,9 @@ export class Simulation {
     this.untilRecycle = RECYCLE_SECONDS
     const { feet } = this.player
     this.returnShovel()
-    for (const spawn of this.layout.items) {
-      const item = this.physics.items.get(spawn.id)
-      if (!item || !item.body.isEnabled() || this.hands.item?.id === item.id) continue
+    for (const item of this.physics.nearby) {
+      const spawn = this.layout.items[item.id]
+      if (!spawn || !item.body.isEnabled() || this.hands.item?.id === item.id) continue
       const p = item.body.translation()
       const lost = p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5
       if (!lost || (p.y > -20 && Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT)) continue

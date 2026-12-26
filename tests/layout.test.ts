@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createLayout } from '../src/world/layout'
-import { halfWidth, streamDistance, WORLD } from '../src/world/stream'
+import { bedHeight, halfWidth, streamDistance, WORLD } from '../src/world/stream'
+import { terrainHeight } from '../src/world/terrain'
 import { growTree, SPECIES } from '../src/world/treeSkeleton'
 import { createRandom } from '../src/core/random'
 
@@ -13,7 +14,10 @@ describe('layout', () => {
 
   it('grows a dense forest but keeps the stream bed free of trees', () => {
     expect(layout.trees.length).toBeGreaterThan(300)
-    for (const tree of layout.trees) expect(Math.abs(streamDistance(tree.x, tree.z))).toBeGreaterThan(halfWidth(tree.x) * 0.9)
+    const inside = layout.trees.filter((tree) => Math.abs(streamDistance(tree.x, tree.z)) <= halfWidth(tree.x) * 0.9)
+    // Only islands carry trees between the banks, well above the bed.
+    for (const { x, z } of inside) expect(terrainHeight(x, z) - bedHeight(x)).toBeGreaterThan(0.3)
+    expect(inside.length).toBeLessThan(layout.trees.length / 100)
   })
 
   it('offers rocks, sticks and branches at both locations within reach', () => {

@@ -3,17 +3,21 @@ import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player } from '../src/player/player'
 import { createLayout, type FallenWood } from '../src/world/layout'
 import { streamDistance, WORLD } from '../src/world/stream'
+import { terrainHeight } from '../src/world/terrain'
 import { trunkPieces } from '../src/world/treeShapes'
 import { Ground } from '../src/world/ground'
+import { addEditableGround } from './streamScene'
 
 beforeAll(loadRapier)
 
 const layout = createLayout()
-/** Solid trunks that reach from one bank to the other, inside the walk. */
+/** Height of the top of a trunk above the ground at one of its ends. */
+const topAt = ({ x, y, z, r }: FallenWood['nodes'][number]) => y + r - terrainHeight(x, z)
+/** Solid trunks that reach from one bank to the other, inside the walk, and that a player can get on. Not the rails of the footbridge. */
 const bridges = layout.wood.filter(({ solid, nodes }) => {
   const [a, b] = [nodes[0]!, nodes.at(-1)!]
   const [da, db] = [streamDistance(a.x, a.z), streamDistance(b.x, b.z)]
-  return solid && da * db < 0 && Math.min(Math.abs(da), Math.abs(db)) > 1.4 && Math.min(a.x, b.x) > WORLD.playMinX + 2 && Math.max(a.x, b.x) < WORLD.playMaxX - 2
+  return solid && a.r > 0.06 && Math.max(topAt(a), topAt(b)) < 1.4 && da * db < 0 && Math.min(Math.abs(da), Math.abs(db)) > 1.4 && Math.min(a.x, b.x) > WORLD.playMinX + 2 && Math.max(a.x, b.x) < WORLD.playMaxX - 2
 })
 
 const cross = (nodes: FallenWood['nodes']) => {
@@ -21,7 +25,7 @@ const cross = (nodes: FallenWood['nodes']) => {
   const middle = (first.x + last.x) / 2
   const ground = new Ground({ minX: middle - 10, maxX: middle + 10 })
   const world = new PhysicsWorld()
-  world.addEditableGround(ground)
+  addEditableGround(world, ground)
   for (const wood of layout.wood) if (wood.solid && Math.abs(wood.nodes[0]!.x - middle) < 9) {
     wood.nodes.slice(1).forEach((b, i) => world.addCapsule(wood.nodes[i]!, b, (wood.nodes[i]!.r + b.r) / 2, { type: 'wood' }))
   }
