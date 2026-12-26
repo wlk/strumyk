@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { skyDistance, type EnvironmentState } from '../config/environment'
-import { clamp, lerp } from '../core/math'
+import { clamp, lerp, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import type { AnyRow } from '../core/rolling'
 import type { GameEvent, Simulation } from '../game/simulation'
 import { STEP } from '../physics/physicsWorld'
 import { DriftingLeaves } from '../sim/drift'
+import type { Bone } from '../player/skeleton'
 import { daylightAt, isSheltered } from '../world/daylight'
 import type { Layout, TreePlacement } from '../world/layout'
 import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
@@ -14,10 +15,12 @@ import { adaptEyes, settledEyes } from './eyes'
 import { FloatingLeaves } from './floatingLeaves'
 import { GroundCover } from './groundCover'
 import { DugMap } from './dugMap'
+import { BootMarkMap } from './bootMarkMap'
 import { Boulders } from './boulders'
 import { riseAbove, THIN } from './mist'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
+import { PlayerView } from './playerView'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
 import { Reflection } from './reflection'
@@ -47,7 +50,14 @@ const LUSH = 30
 /** With fewer leaves than this share the ivy looks like large paper stars. */
 const SPARSE = 0.55
 
-export interface Pose { readonly eye: THREE.Vector3; readonly yaw: number; readonly pitch: number; readonly roll: number }
+export interface Pose {
+  readonly eye: THREE.Vector3
+  /** The eyes while the head is held level: the body hangs below them. */
+  readonly level: Vec3
+  readonly yaw: number
+  readonly pitch: number
+  readonly roll: number
+}
 
 const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
@@ -70,9 +80,11 @@ export class GameView {
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
   private readonly items: ItemRenderer
+  readonly body = new PlayerView()
   private readonly ruins: RuinsView
   private readonly surface: WaterSurface
   private readonly dug: DugMap
+  private readonly bootMarks: BootMarkMap
   /** Pieces of the surroundings that are made while the player walks, the most important ones first. */
   private readonly rows: readonly AnyRow[]
   private madeFor = Infinity
@@ -107,7 +119,8 @@ export class GameView {
     shared.uFbm.value = this.noise.fbm
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
     this.dug = new DugMap(sim.ground)
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, preset.reflectionSize)
+    this.bootMarks = new BootMarkMap(sim.marks)
+    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, preset.reflectionSize)
     this.terrain = new Terrain(sim.trees, preset.terrainCell)
     this.boulders = new Boulders(layout.boulders)
     this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
@@ -129,9 +142,12 @@ export class GameView {
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
       this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group,
-      this.items.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
+      this.items.group, this.body.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
-    this.hiddenInMirror = [this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group, this.ruins.details]
+    this.hiddenInMirror = [
+      this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group,
+      this.ruins.details, this.body.group,
+    ]
     this.camera.rotation.order = 'YXZ'
   }
 
@@ -144,6 +160,14 @@ export class GameView {
   get drawInfo(): { readonly calls: number; readonly triangles: number } {
     const { calls, triangles } = this.renderer.info.render
     return { calls, triangles }
+  }
+
+  /** Where a joint of the player is in the picture, -1..1, or null behind the camera. */
+  onScreen(bone: Bone): { readonly x: number; readonly y: number } | null {
+    const place = this.body.placeOf(bone)
+    const ahead = place.clone().applyMatrix4(this.camera.matrixWorldInverse).z < 0
+    place.project(this.camera)
+    return ahead ? { x: place.x, y: place.y } : null
   }
 
   resize(width: number, height: number): void {
@@ -190,8 +214,10 @@ export class GameView {
     this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
     this.ground.update(env)
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
+    this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.surface.update(dt, pose.eye.x)
+    this.bootMarks.update(pose.eye.x)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim, pose.eye.x, LEAF_REACH + 3)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
     if (this.frame % 20 === 1) this.near = treesNear(sim.trees, pose.eye.x, pose.eye.z)
@@ -270,10 +296,12 @@ export class GameView {
       for (const material of [object.material, object.customDepthMaterial ?? []].flat() as THREE.Material[]) material.dispose()
       if (object instanceof THREE.InstancedMesh) object.dispose()
     })
+    this.body.dispose()
     this.terrain.dispose()
     this.ground.dispose()
     this.surface.dispose()
     this.dug.dispose()
+    this.bootMarks.dispose()
     for (const texture of [...Object.values(this.textures), ...Object.values(this.noise)] as THREE.Texture[]) texture.dispose()
     this.post.dispose()
     this.sky.dispose()

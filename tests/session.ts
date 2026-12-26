@@ -1,0 +1,26 @@
+import { DEFAULT_SETTINGS, type Settings } from '../src/config/settings'
+import { Simulation, type GameEvent } from '../src/game/simulation'
+import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { IDLE, type MoveIntent } from '../src/player/player'
+import { createLayout } from '../src/world/layout'
+
+export const ofType = <T extends GameEvent['type']>(events: readonly GameEvent[], type: T) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type)
+
+/** The whole game in one season, ready to be played by a test. */
+export const startSession = async (settings: Partial<Settings>) => {
+  await loadRapier()
+  const sim = new Simulation(createLayout(7), { ...DEFAULT_SETTINGS, ...settings }, { settleSeconds: 1.5, waterSeconds: 2 })
+  const run = (seconds: number, intent: Partial<MoveIntent> = {}, pitch = -0.6): readonly GameEvent[] => {
+    const events: GameEvent[] = []
+    for (let t = 0; t < seconds; t += STEP) {
+      sim.step({ ...IDLE, ...intent }, pitch)
+      events.push(...sim.takeEvents())
+    }
+    return events
+  }
+  /** Things also break the ice on their own, somewhere else. */
+  const iceNear = (events: readonly GameEvent[]) =>
+    ofType(events, 'ice').filter(({ position }) => Math.hypot(position.x - sim.player.feet.x, position.z - sim.player.feet.z) < 2.5)
+  return { sim, run, iceNear }
+}
+export type Session = Awaited<ReturnType<typeof startSession>>

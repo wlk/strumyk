@@ -204,7 +204,21 @@ export class Ambience {
     }
   }
 
-  /** A stick or an arm cutting the air. */
+  /** Ice that cracks, and pieces of it knocking together when it gives way. */
+  ice(strength: number, opened: boolean, distance: number): void {
+    const level = strength / (1 + distance * 0.13)
+    if (level < 0.02) return
+    const f = 620 + Math.random() * 260
+    this.tone(f, f * 0.55, 0.11, level * 0.2, 'triangle')
+    this.burst('bandpass', 2300 + Math.random() * 900, 1.4, 0.07, level * 0.5, 0.001)
+    this.burst('highpass', 5200, 0.7, 0.16, level * 0.14, 0.002, 0.012)
+    for (let i = 0; i < (opened ? 9 : 4); i++) {
+      this.burst('bandpass', 2600 + Math.random() * 3600, 5, 0.035, level * (0.1 + Math.random() * 0.22), 0.001, 0.03 + Math.random() ** 2 * 0.45)
+    }
+    if (opened) for (let i = 0; i < 3; i++) this.tone(1500 + Math.random() * 1700, 1200 + Math.random() * 900, 0.05, level * 0.05, 'sine', 0.08 + Math.random() * 0.35)
+  }
+
+  /** A stick, an arm or a leg cutting the air. */
   swing(): void { this.burst('bandpass', 750, 0.9, 0.24, 0.07, 0.1) }
 
   /** Something slips into the backpack. */

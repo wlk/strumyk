@@ -1,18 +1,21 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
 import type { Settings } from '../config/settings'
-import { quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
+import { clamp01, quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
 import { applyWater, type WaterField } from '../physics/buoyancy'
 import { PhysicsWorld, STEP, type Impact } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
+import type { Stride } from '../player/gait'
+import { eyesAt } from '../player/head'
 import { Player, type MoveIntent, type Pace } from '../player/player'
+import { BootMarks } from '../sim/bootMarks'
 import { SEATS, startle } from '../sim/jackdaws'
 import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
 import type { Solid } from '../sim/rasterize'
 import { StreamWater } from '../sim/streamWater'
-import { Ground } from '../world/ground'
+import { DIG, Ground } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
 import { daylightAt, isSheltered } from '../world/daylight'
 import { discover, LANDMARKS, SHOVEL_ID, shovelLandmark, type Landmark } from '../world/landmarks'
@@ -22,10 +25,11 @@ import { NO_SIGHTS, seeSights } from '../world/sights'
 import { distanceToWalls } from '../world/site'
 import { WORLD, zAt } from '../world/stream'
 import { SPECIES } from '../world/treeSkeleton'
-import { iceCover } from '../sim/ice'
+import { IceSheet } from '../sim/iceSheet'
 import { branchOnRay, CROWN } from '../world/branches'
 import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
+import { Footwork, type IceEvent } from './footwork'
 import { Gear, type GearEvent, type Strike } from './gear'
 import { Surroundings } from './surroundings'
 
@@ -33,6 +37,7 @@ export type Surface = 'wood' | 'ground' | 'stone'
 export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone'
 export type GameEvent =
   | Exclude<GearEvent, { readonly type: 'shakeTree' }>
+  | IceEvent
   /** Birds were startled. */
   | { readonly type: 'flush'; readonly position: Vec3 }
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
@@ -57,6 +62,11 @@ const IMPACT_SHAKE = 14
 /** A blow in the terms of an impact: change of speed for a light and a heavy tool, m/s. */
 const BLOW = { light: 3, perKilogram: 1.4, most: 8, shake: 0.35, shakePerKilogram: 0.16 } as const
 const QUIET_IMPACT = 0.5
+/** Ice under a blow with something in the hand, per m/s, and under things that fall on it. */
+const ICE_BLOW = { radius: 0.25, force: 0.22 } as const
+const ICE_FALL = { radius: 0.18, force: 4 } as const
+/** Enough for any ice. */
+const THROUGH = 3
 /** The feet sink in a little before they count as dry. */
 const WET_FEET = 0.12
 /** Light at which snow still lies on the way inside. */
@@ -89,8 +99,11 @@ export class Simulation {
   readonly forest: Forest
   readonly trees: TreeIndex
   readonly snow = new SnowCaps()
+  readonly ice: IceSheet
+  readonly marks = new BootMarks()
   readonly player: Player
   readonly gear: Gear
+  readonly footwork: Footwork
   readonly shovelId: number
   private env: EnvironmentState
   private target: EnvironmentState
@@ -100,6 +113,8 @@ export class Simulation {
   private readonly surroundings: Surroundings
   private legLoad = 1
   private nextStep = STRIDE.walk
+  private stepLength: number = STRIDE.walk
+  private steps = 0
   private clock = 0
   private untilRecycle = RECYCLE_SECONDS
   private untilGather = 0
@@ -125,6 +140,9 @@ export class Simulation {
     this.gear = new Gear(this.physics, this.ground, (x, z) => this.obstacleAt(x, z), (event) => this.hearGear(event),
       ({ eye, direction }, reach) => branchOnRay(this.trees.between(eye.x - CROWN, eye.x + CROWN), eye, direction, reach))
     this.legs = new Legs(this.physics)
+    this.ice = new IceSheet(this.water.sim)
+    this.footwork = new Footwork({ physics: this.physics, ground: this.ground, water: this.water.sim, ice: this.ice, marks: this.marks }, this.player,
+      (event) => this.emit(event), (strike) => this.hearGear(strike))
   }
 
   /** Stuck upright in the soil, as if somebody had just stopped working. */
@@ -156,24 +174,38 @@ export class Simulation {
     else {
       this.emit(event)
       if (event.type === 'strike') this.strike(event)
+      if (event.type === 'soil') this.turnOver(event.position)
     }
   }
 
-  /** What a blow with a stick or a rock does to the forest. */
+  /** Digging and heaping leave no old marks and no ice behind. */
+  private turnOver({ x, z }: Vec3): void {
+    this.marks.erase(x, z, DIG.radius)
+    this.footwork.breakIce(x, z, DIG.radius, THROUGH)
+  }
+
+  /** What a blow with a stick, a rock or a boot does to the forest. */
   private strike({ target, position, tool, mass }: Strike): void {
     const strength = Math.min(BLOW.most, BLOW.light + mass * BLOW.perKilogram)
     const surface = this.water.sim.surfaceAt(position.x, position.z)
-    if (target.type === 'ground' && surface !== null && surface > position.y + 0.01) {
-      const size = tool === 'rock' ? 0.12 : 0.06
+    const underWater = surface !== null && surface > position.y + 0.01
+    const size = tool === 'rock' ? 0.12 : 0.06
+    // Whatever was hit below the water, the ice above it was in the way.
+    if (underWater) this.footwork.breakIce(position.x, position.z, ICE_BLOW.radius + size, strength * ICE_BLOW.force)
+    if (target.type === 'ground' && underWater) {
       this.water.sim.disturb(position.x, position.z, 0.12 + size, strength * 0.004)
       this.emit({ type: 'splash', itemId: null, position: vec3(position.x, surface, position.z), strength: Math.min(1, strength / 9), size })
       return
     }
-    this.emit({ type: 'impact', surface: target.type === 'ground' ? 'ground' : target.type === 'stone' && tool === 'rock' ? 'stone' : 'wood', position, strength })
+    this.emit({ type: 'impact', surface: target.type === 'ground' || (target.type === 'stone' && tool === 'boot') ? 'ground' : target.type === 'stone' && tool === 'rock' ? 'stone' : 'wood', position, strength })
     if (target.type === 'tree') this.shakeTree(target.id, Math.min(0.9, BLOW.shake + mass * BLOW.shakePerKilogram), this.view.direction.x, this.view.direction.z)
   }
 
   get hands(): Hands { return this.gear.hands }
+  /** The step that the player is making. A foot comes down exactly when it is heard. */
+  get stride(): Stride {
+    return { count: this.steps, length: this.stepLength, progress: clamp01(1 - (this.nextStep - this.player.distanceWalked) / this.stepLength) }
+  }
   get environment(): EnvironmentState { return this.env }
   get targetEnvironment(): EnvironmentState { return this.target }
   get time(): number { return this.clock }
@@ -207,8 +239,9 @@ export class Simulation {
     const waterDepth = Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
     this.player.step(intent, STEP, { waterDepth, load: this.legLoad * this.hands.slowdown() * (1 - PACK_LOAD * weightOf(this.gear.backpack) / BACKPACK.maxWeight) })
     this.legLoad = this.legs.step(this.player, this.hands.item?.id ?? null, STEP)
-    this.view = { eye: this.player.eye(1), direction: viewDirection(intent.yaw, pitch) }
+    this.view = { eye: eyesAt(this.player.eye(1), intent.yaw, pitch), direction: viewDirection(intent.yaw, pitch) }
     this.gear.step(this.view, STEP)
+    this.footwork.step(this.view, this.env, this.stride)
     this.moveWater()
     this.physics.step()
     this.reportImpacts(this.physics.takeImpacts())
@@ -283,14 +316,14 @@ export class Simulation {
     return [...LANDMARKS, shovelLandmark(x, z)]
   }
 
-  /** Ice holds on to whatever floats: the current only moves things where the stream is open. */
+  /** Ice holds on to whatever floats: the current only moves things where the stream is open or the ice is broken. */
   private frozenField(): WaterField {
     const { sim } = this.water
     return {
       surfaceAt: (x, z) => sim.surfaceAt(x, z),
       velocityAt: (x, z) => {
         const v = sim.velocityAt(x, z)
-        const open = 1 - iceCover(this.env.ice, Math.hypot(v.x, v.z), sim.depthAt(x, z))
+        const open = 1 - this.ice.coverAt(x, z)
         return { x: v.x * open, z: v.z * open }
       },
     }
@@ -307,6 +340,7 @@ export class Simulation {
       const size = Math.min(0.35, Math.cbrt(item.mass / 2450))
       const strength = Math.min(1, contact.speed * size * 1.4)
       sim.disturb(contact.position.x, contact.position.z, 0.12 + size, strength * 0.07)
+      this.footwork.breakIce(contact.position.x, contact.position.z, ICE_FALL.radius + size, strength * ICE_FALL.force)
       this.emit({ type: 'splash', itemId: item.id, position: contact.position, strength, size })
     }
     this.submerged = wet
@@ -339,7 +373,9 @@ export class Simulation {
   private reportSteps(waterDepth: number): void {
     const { player } = this
     if (player.distanceWalked < this.nextStep) return
-    this.nextStep = player.distanceWalked + STRIDE[player.pace]
+    this.stepLength = STRIDE[player.pace]
+    this.nextStep = player.distanceWalked + this.stepLength
+    this.steps++
     const { feet } = player
     const surface = this.surfaceUnder(waterDepth)
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)

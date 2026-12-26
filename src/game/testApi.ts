@@ -2,6 +2,8 @@ import { STEP } from '../physics/physicsWorld'
 import type { Settings } from '../config/settings'
 import type { ParticleKind } from '../render/particles'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
+import { eyesAt } from '../player/head'
+import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
@@ -29,10 +31,15 @@ export const createTestApi = (game: Game) => {
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
+    /** Where a joint of the player appears in the picture: -1..1 from left to right and from bottom to top. Null behind the camera. */
+    onScreen: (bone: Bone) => game.gameView?.onScreen(bone) ?? null,
     lookAt(x: number, y: number, z: number) {
-      const eye = sim().player.eye(1)
-      const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z]
-      this.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)))
+      // The eyes move when the head turns: a few rounds get close enough.
+      for (let i = 0; i < 6; i++) {
+        const eye = eyesAt(sim().player.eye(1), game.input.yaw, game.input.pitch)
+        const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z]
+        this.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)))
+      }
     },
     set: (patch: Partial<Settings>) => game.change(patch),
     settle: () => sim().settleEnvironment(),
@@ -52,6 +59,10 @@ export const createTestApi = (game: Game) => {
     dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),
     /** Raise or lower the ground without walking there. */
     heap: (x: number, distance: number, volume: number) => sim().ground.heap(x, zAt(x, distance), volume),
+    /** Ice at world x, z: 0 open water, 1 closed. */
+    iceAt: (x: number, z: number) => sim().ice.coverAt(x, z),
+    kickTarget: () => sim().footwork.kickTarget(),
+    marks: () => sim().marks.slots.filter((mark) => mark !== null),
     load: (id: number) => sim().forest.load(id),
     water: (x: number, distance: number) => {
       const field = sim().water.sim

@@ -1,11 +1,15 @@
 import type { Page } from '@playwright/test'
 import { Fingers } from './fingers'
 import { expect, test, type GamePage } from './game'
+import { besideIce, iceAt } from './ice'
 
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
 /** Upright and lying, from the smallest phones to a tablet. */
 const SCREENS = [[360, 640], [393, 659], [568, 320], [734, 343], [932, 430], [820, 1180]] as const
-const CONTROLS = ['stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch', 'hotbar', 'map', 'map-caption'] as const
+const CONTROLS = [
+  'stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch',
+  'hotbar', 'map', 'map-caption',
+] as const
 
 const at = (page: Page, across: number, down: number): readonly [number, number] => {
   const { width, height } = page.viewportSize()!
@@ -112,6 +116,27 @@ test('digs while the button is held, and the same thumb turns the view', async (
   expect((await game.state()).backpack.soil).toBe(soil)
   await page.getByTestId('touch-secondary').tap()
   await expect.poll(async () => (await game.state()).backpack.soil).toBeLessThan(soil)
+})
+
+test('kicks the ice open, with empty and with full hands', async ({ game }) => {
+  const { page } = game
+  const kick = page.getByTestId('touch-kick')
+  await game.open('&season=winter&weather=snow&shovel=2')
+  await game.openGround()
+  await expect(kick).toBeHidden()
+  await game.presentItem('rock')
+  await page.getByTestId('touch-use').tap()
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  const spot = await besideIce(game)
+  const before = await iceAt(game, spot)
+  await kick.tap()
+  await expect.poll(() => iceAt(game, spot)).toBeLessThan(before)
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  await page.getByTestId('touch-stow').tap()
+  await game.advance(0.7)
+  const cracked = await iceAt(game, spot)
+  await kick.tap()
+  await expect.poll(() => iceAt(game, spot)).toBeLessThan(cracked)
 })
 
 test('jumps and crouches', async ({ game }) => {

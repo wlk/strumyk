@@ -3,8 +3,8 @@ import { SHELTERED } from '../world/daylight'
 import { GLSL_DAYLIGHT } from './daylightShader'
 import { shared } from './shaderKit'
 
-export type ParticleKind = 'drop' | 'snow' | 'powder' | 'leaf' | 'soil'
-const KIND: Record<ParticleKind, number> = { drop: 0, snow: 1, powder: 2, leaf: 3, soil: 4 }
+export type ParticleKind = 'drop' | 'snow' | 'powder' | 'leaf' | 'soil' | 'ice'
+const KIND: Record<ParticleKind, number> = { drop: 0, snow: 1, powder: 2, leaf: 3, soil: 4, ice: 5 }
 
 export interface ParticleSpawn {
   readonly kind: ParticleKind
@@ -19,8 +19,8 @@ export interface ParticleSpawn {
 
 export interface Landing { readonly kind: ParticleKind; readonly x: number; readonly y: number; readonly z: number; readonly size: number }
 
-const GRAVITY: Record<number, number> = { 0: -9.8, 1: -5.2, 2: -0.35, 3: -1.1, 4: -9.8 }
-const DRAG: Record<number, number> = { 0: 0.12, 1: 0.9, 2: 1.6, 3: 1.5, 4: 0.1 }
+const GRAVITY: Record<number, number> = { 0: -9.8, 1: -5.2, 2: -0.35, 3: -1.1, 4: -9.8, 5: -9.8 }
+const DRAG: Record<number, number> = { 0: 0.12, 1: 0.9, 2: 1.6, 3: 1.5, 4: 0.1, 5: 0.1 }
 
 /** Everything small that falls: drops and snow shaken from trees, splashes and leaves. */
 export class Particles {
@@ -87,7 +87,7 @@ export class Particles {
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uLeaves; uniform vec3 uLeafA, uLeafB; uniform float uSunPower;
+        uniform sampler2D uLeaves; uniform vec3 uLeafA, uLeafB; uniform float uSunPower, uTime;
         varying vec2 vUv; varying float vKind, vFade, vSeed, vLit;
         #include <common>
         #include <fog_pars_fragment>
@@ -95,7 +95,14 @@ export class Particles {
           vec2 q = vUv * 2.0 - 1.0; float r = dot(q, q);
           vec4 c;
           if (vKind < 0.5) c = vec4(mix(vec3(0.35), fogColor * 1.35 + 0.12, 0.35 + 0.65 * (1.0 - abs(q.x))), (1.0 - smoothstep(0.35, 1.0, r)) * 0.75 * vFade);
-          else if (vKind > 3.5) {
+          else if (vKind > 4.5) {
+            // Splinters: three straight cuts through a piece of clear ice, tumbling.
+            float turn = vSeed * 40.0 + uTime * (vSeed - 0.5) * 22.0;
+            vec2 s = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q;
+            float cut = max(max(s.x * 0.9 + s.y * 0.35, -s.x * 0.5 + s.y * (0.6 + vSeed)), -s.y * 1.1 - s.x * 0.3);
+            float shine = pow(0.5 + 0.5 * sin(turn * 2.0), 6.0);
+            c = vec4(mix(vec3(0.5, 0.58, 0.64), vec3(0.95, 0.98, 1.0), 0.25 + 0.6 * shine + 0.25 * smoothstep(0.3, 0.5, cut)), (1.0 - smoothstep(0.5, 0.58, cut)) * 0.85);
+          } else if (vKind > 3.5) {
             float lump = 1.0 - smoothstep(0.5, 0.75, r + 0.3 * sin(q.x * 5.0 + vSeed * 30.0) * sin(q.y * 4.0 + vSeed * 11.0));
             c = vec4(mix(vec3(0.085, 0.058, 0.036), vec3(0.2, 0.145, 0.09), vSeed) * (0.75 + 0.45 * q.y), lump);
           } else if (vKind < 2.5) {
@@ -146,7 +153,7 @@ export class Particles {
       if (this.delay[i]! > 0) { this.delay[i]! -= dt; i++; continue }
       const kind = v[at + 3]!
       const drag = Math.exp(-DRAG[kind]! * dt)
-      const push = kind === 0 ? 0.15 : kind === 4 ? 0 : 1
+      const push = kind === 0 ? 0.15 : kind >= 4 ? 0 : 1
       v[at] = (v[at]! - windX * push) * drag + windX * push
       v[at + 1] = v[at + 1]! * drag + GRAVITY[kind]! * dt
       v[at + 2] = (v[at + 2]! - windZ * push) * drag + windZ * push
