@@ -23,6 +23,8 @@ const BOB = { height: 0.022, side: 0.014, roll: 0.0022, stride: 0.78 } as const
 const FPS_WINDOW = 60
 const WELCOME_SECONDS = 12
 
+const WARM_UP_PICTURES = 3
+
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
 /** Connects the simulation with picture, sound, controls and menus. */
@@ -93,6 +95,7 @@ export class Game {
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)
+      await this.warmUp()
     } finally {
       this.rebuilding = false
     }
@@ -101,6 +104,14 @@ export class Game {
     this.loading.done()
     this.enter()
     this.hud.notify(WELCOME, WELCOME_SECONDS)
+  }
+
+  /** The first pictures take long, because the graphics card gets its programs then. Nobody should be walking yet. */
+  private async warmUp(): Promise<void> {
+    for (let i = 0; i < WARM_UP_PICTURES; i++) {
+      this.view?.render(this.pose(1), 1, STEP)
+      await new Promise(requestAnimationFrame)
+    }
   }
 
   /** Walk on, without anything that needs a click first. */
