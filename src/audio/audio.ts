@@ -1,0 +1,48 @@
+import { loudness, type Settings } from '../config/settings'
+import { Ambience } from './ambience'
+import { MusicPlayer } from './music'
+import { chooseMood, type MoodName } from './score'
+
+/** Starts on the first click (browsers demand that) and stays silent if audio is missing. */
+export class Audio {
+  ambience: Ambience | null = null
+  private music: MusicPlayer | null = null
+  private context: AudioContext | null = null
+
+  start(settings: Settings): void {
+    if (this.context) {
+      if (this.context.state === 'suspended') void this.context.resume()
+      return
+    }
+    try {
+      const context = new AudioContext()
+      const limiter = context.createDynamicsCompressor()
+      limiter.threshold.value = -14
+      limiter.connect(context.destination)
+      this.context = context
+      this.ambience = new Ambience(context, limiter)
+      this.music = new MusicPlayer(context, limiter)
+      this.apply(settings)
+    } catch (error) {
+      console.warn('Sound is not available, playing silently.', error)
+    }
+  }
+
+  apply(settings: Settings): void {
+    const { music, effects } = loudness(settings)
+    this.ambience?.setVolume(effects)
+    this.music?.setVolume(music)
+    this.music?.play(chooseMood(settings.season, settings.weather))
+  }
+
+  update(): void { this.music?.update() }
+
+  get mood(): MoodName | null { return this.music?.currentMood ?? null }
+  /** How loud both parts are at this moment; null before the first click. */
+  get levels(): { readonly music: number; readonly effects: number } | null {
+    return this.music && this.ambience ? { music: this.music.level, effects: this.ambience.level } : null
+  }
+  get running(): boolean { return this.context?.state === 'running' }
+
+  pause(): void { void this.context?.suspend() }
+}

@@ -1,0 +1,127 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { Simulation, type GameEvent } from '../src/game/simulation'
+import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { IDLE } from '../src/player/player'
+import { MAX_SLOTS } from '../src/sim/blockage'
+import { createLayout } from '../src/world/layout'
+import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { streamDistance, WORLD } from '../src/world/stream'
+
+const layout = createLayout(7)
+let sim: Simulation
+const run = (seconds: number, intent = IDLE, pitch = -0.1): readonly GameEvent[] => {
+  const events: GameEvent[] = []
+  for (let t = 0; t < seconds; t += STEP) {
+    sim.step(intent, pitch)
+    events.push(...sim.takeEvents())
+  }
+  return events
+}
+
+/** The whole world is built once: these tests build on each other like a short play session. */
+describe('a play session', () => {
+  beforeAll(async () => {
+    await loadRapier()
+    sim = new Simulation(layout, { ...DEFAULT_SETTINGS, season: 'lateAutumn', weather: 'fog' }, { settleSeconds: 1, waterSeconds: 1 })
+  }, 60_000)
+
+  it('starts on dry ground beside a running stream', () => {
+    const { feet } = sim.player
+    expect(sim.water.sim.depthAt(feet.x, feet.z)).toBeLessThan(0.02)
+    expect(Math.abs(streamDistance(feet.x, feet.z))).toBeLessThan(4)
+    expect(sim.water.sim.volume()).toBeGreaterThan(1)
+    // Room for at least as many blocked cells again, for dams of any size.
+    expect(sim.water.sim.blockage.overflow).toBe(0)
+    expect(sim.water.sim.blockage.size).toBeLessThan(MAX_SLOTS / 2)
+  })
+
+  it('is quiet when nothing happens: things wedged in the banks do not rattle', () => {
+    run(3)
+    expect(run(4).filter((e) => e.type === 'impact').length).toBeLessThan(8)
+  })
+
+  it('walks and reports steps', () => {
+    const from = sim.player.feet
+    const events = run(2, { ...IDLE, forward: 1, yaw: -Math.PI / 2 })
+    expect(sim.player.feet.x - from.x).toBeGreaterThan(2)
+    expect(events.filter((e) => e.type === 'step').length).toBeGreaterThan(1)
+  })
+
+  it('shakes a wet tree by hand and releases drops', () => {
+    run(8)
+    const tree = layout.trees.find((t) => t.x > 10 && t.x < 80 && Math.abs(streamDistance(t.x, t.z)) < 4)!
+    sim.shakeTree(tree.id, 1, 1, 0)
+    const shake = sim.takeEvents().find((e) => e.type === 'shake')
+    expect(shake).toMatchObject({ treeId: tree.id, snow: 0 })
+    expect(shake?.type === 'shake' && shake.drops).toBeGreaterThan(0.2)
+  })
+
+  it('a rock thrown into the stream splashes', () => {
+    const rock = [...sim.physics.items.values()].find((i) => i.kind === 'rock')!
+    const x = 20
+    const z = [...Array(200)].map((_, i) => -4 + i * 0.04).reduce((best, at) =>
+      (sim.water.sim.depthAt(x, at) > sim.water.sim.depthAt(x, best) ? at : best), 0)
+    rock.body.setTranslation({ x, y: sim.water.sim.surfaceAt(x, z)! + 1.5, z }, true)
+    rock.body.setLinvel({ x: 0, y: -2, z: 0 }, true)
+    expect(run(1).some((e) => e.type === 'splash')).toBe(true)
+  })
+
+  it('a thrown item that hits a tree also shakes it', () => {
+    const rock = [...sim.physics.items.values()].find((i) => i.kind === 'rock' && i.scale > 0.8)!
+    const tree = layout.trees.find((t) => t.x > 10 && t.x < 80 && t.scale > 0.7 && t.species < 3)!
+    rock.body.setTranslation({ x: tree.x - 1.5, y: tree.y + 1.2, z: tree.z }, true)
+    rock.body.setLinvel({ x: 9, y: 0.8, z: 0 }, true)
+    const events = run(0.6)
+    expect(events.some((e) => e.type === 'impact' && e.surface === 'wood')).toBe(true)
+    expect(events.some((e) => e.type === 'shake' && e.treeId === tree.id)).toBe(true)
+  })
+
+  it('brings lost items back', () => {
+    const item = [...sim.physics.items.values()].findLast((i) => i.kind === 'stick')!
+    item.body.setTranslation({ x: WORLD.maxX + 5, y: -30, z: 0 }, true)
+    run(1.5)
+    const p = item.body.translation()
+    expect(p.x).toBeLessThan(WORLD.maxX)
+    expect(p.y).toBeGreaterThan(-5)
+  })
+
+  it('the shovel stands in the forest until it is found, and digging lowers bed and ground alike', () => {
+    const shovel = sim.physics.items.get(sim.shovelId)!
+    const before = shovel.body.translation()
+    run(1)
+    expect(shovel.body.translation()).toEqual(before)
+    const spot = layout.shovelSpots[0]!
+    sim.player.teleport(spot.x - 1.2, spot.z)
+    run(0.2)
+    expect(sim.gear.hands.take(sim.shovelId)).toBe('held')
+    // Bare ground: no stone to hit and no roots within reach of the blade.
+    const bare = [58, 60, 62, 64, 66, 68].find((x) => {
+      sim.player.teleport(x, sim.ground.minZ + 9)
+      run(0.3, { ...IDLE, yaw: -Math.PI / 2 }, -0.9)
+      const at = sim.gear.digSpot()
+      return at && layout.trees.every((t) => Math.hypot(t.x - at.x, t.z - at.z) > 1)
+    })
+    expect(bare).toBeDefined()
+    sim.gear.primaryStart()
+    const events = run(1.2, { ...IDLE, yaw: -Math.PI / 2 }, -0.9)
+    sim.gear.primaryEnd({ x: 0, y: 0, z: 0 })
+    const soil = events.find((e) => e.type === 'soil')
+    expect(soil).toMatchObject({ action: 'dig' })
+    expect(sim.ground.volumeChange()).toBeLessThan(-0.005)
+    const { sim: water } = sim.water
+    for (let c = 0; c < water.bed.length; c += 97) expect(water.bed[c]).toBeCloseTo(sim.ground.cellHeight(c), 5)
+    sim.gear.putDown()
+    run(1)
+    expect(shovel.body.translation().y).toBeGreaterThan(sim.ground.heightAt(shovel.body.translation().x, shovel.body.translation().z) - 0.1)
+  })
+
+  it('changes smoothly to winter', () => {
+    sim.configure({ ...DEFAULT_SETTINGS, season: 'winter', weather: 'snow' })
+    const before = sim.environment.snowCover
+    run(0.2)
+    expect(sim.environment.snowCover).toBeGreaterThan(before)
+    expect(sim.environment.snowCover).toBeLessThan(0.5)
+    run(12)
+    expect(sim.environment.snowCover).toBeGreaterThan(0.8)
+  })
+})

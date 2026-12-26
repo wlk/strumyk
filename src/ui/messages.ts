@@ -1,0 +1,18 @@
+import type { Notice } from '../game/gear'
+
+/** Shown when the walk begins. */
+export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys   Click to look around with the mouse'
+
+/** What the player reads when something is found or cannot be done. */
+export const NOTICES: Readonly<Record<Notice, string>> = {
+  tooLong: 'A branch is too long for the backpack. Empty your hands first, then drag it.',
+  tooHeavy: 'Too heavy. The backpack cannot take more weight.',
+  full: 'No free slot left in the backpack.',
+  roots: 'Only roots here. Dig further away from the tree.',
+  thicket: 'Nothing but brambles. Dig closer to the stream.',
+  tooDeep: 'The ground is too hard to dig here.',
+  tooHigh: 'The soil slides away. It will not go higher here.',
+  noSoil: 'No soil to heap up. Dig some first.',
+  soilFull: 'You cannot carry more soil. Heap some up first.',
+  foundShovel: 'You have a shovel. Dig, and heap the soil up somewhere else: it can hold back the stream.',
+}

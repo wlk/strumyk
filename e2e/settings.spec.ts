@@ -1,0 +1,117 @@
+import { expect, test } from './game'
+
+const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
+const WEATHERS = ['clear', 'overcast', 'fog', 'rain', 'snow'] as const
+const IMPOSSIBLE: Readonly<Record<string, readonly string[]>> = { spring: ['snow'], summer: ['snow'], autumn: ['snow'], lateAutumn: [], winter: ['rain'] }
+
+for (const season of SEASONS) {
+  test(`${season}: every fitting weather can be drawn`, async ({ game }) => {
+    await game.open()
+    await game.menu()
+    await game.page.getByTestId(`season-${season}`).click()
+    for (const weather of WEATHERS) {
+      const button = game.page.getByTestId(`weather-${weather}`)
+      if (IMPOSSIBLE[season]!.includes(weather)) {
+        await expect(button).toBeDisabled()
+        continue
+      }
+      await button.click()
+      await game.page.evaluate(() => window.__strumyk!.settle())
+      await game.page.waitForTimeout(250)
+      const { settings } = await game.state()
+      expect(settings).toMatchObject({ season, weather })
+      const picture = await game.page.locator('#view').screenshot()
+      expect(picture.byteLength, weather).toBeGreaterThan(40_000)
+    }
+  })
+}
+
+test('settings survive a reload', async ({ game }) => {
+  await game.page.goto('/?test=1')
+  await game.started()
+  await game.menu()
+  await game.page.getByTestId('season-winter').click()
+  await game.page.getByTestId('weather-clear').click()
+  await game.page.getByTestId('music').fill('0.2')
+  await game.page.reload()
+  await game.started()
+  expect((await game.state()).settings).toMatchObject({ season: 'winter', weather: 'clear', music: 0.2 })
+  await expect(game.page.getByTestId('season-winter')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('music follows season and weather', async ({ game }) => {
+  await game.open('&season=lateAutumn&weather=fog')
+  await game.page.keyboard.press('KeyW') // sound starts with the first key
+  expect((await game.state()).mood).toBe('mist')
+  await game.page.keyboard.press('KeyN') // next season
+  expect((await game.state()).mood).toBe('winter')
+  await game.page.keyboard.press('KeyN')
+  await game.page.keyboard.press('KeyN')
+  for (let i = 0; i < 2; i++) await game.page.keyboard.press('KeyB') // rain, clear: no snow in summer
+  expect((await game.state()).settings).toMatchObject({ season: 'summer', weather: 'clear' })
+  expect((await game.state()).mood).toBe('summer')
+})
+
+test('music and sound effects are switched off and on separately', async ({ game }) => {
+  const { page } = game
+  const loud = async () => {
+    const { music, effects } = (await game.state()).sound!
+    return { music: music > 0.05, effects: effects > 0.05 }
+  }
+  const [music, effects] = [page.getByTestId('musicOn'), page.getByTestId('effectsOn')]
+  await page.goto('/?test=1')
+  await game.started()
+  await game.menu()
+  await expect(music).toBeChecked()
+  await expect(effects).toBeChecked()
+  await expect.poll(loud).toEqual({ music: true, effects: true })
+
+  await page.getByText('Music', { exact: true }).click()
+  await expect(music).not.toBeChecked()
+  await expect(page.getByTestId('music')).toBeDisabled()
+  await expect(page.getByTestId('volume')).toBeEnabled()
+  await expect.poll(loud).toEqual({ music: false, effects: true })
+
+  await effects.focus()
+  await page.keyboard.press('Space')
+  await expect(effects).not.toBeChecked()
+  await expect.poll(loud).toEqual({ music: false, effects: false })
+  await music.click()
+  await expect.poll(loud).toEqual({ music: true, effects: false })
+
+  await page.reload()
+  await game.started()
+  await game.menu()
+  await expect(music).toBeChecked()
+  await expect(effects).not.toBeChecked()
+  await expect.poll(loud).toEqual({ music: true, effects: false })
+})
+
+test('Tab opens the panel, stops the walk and continues afterwards', async ({ game }) => {
+  await game.open()
+  await game.page.keyboard.press('Tab')
+  await expect(game.page.getByTestId('play')).toHaveText('Continue')
+  expect((await game.state()).playing).toBe(false)
+  await game.page.getByTestId('play').click()
+  await expect(game.page.getByTestId('play')).toBeHidden()
+})
+
+test('picture quality can be changed during the game', async ({ game }) => {
+  await game.open()
+  const before = (await game.state()).draw!.triangles
+  await game.menu()
+  // Two choices in a row: the last one counts.
+  await game.page.getByTestId('quality-high').click()
+  await game.page.getByTestId('quality-medium').click()
+  await expect.poll(async () => (await game.state()).draw?.triangles ?? 0, { timeout: 15_000 }).toBeGreaterThan(before * 1.2)
+})
+
+test('a failed change of the picture quality is shown, even when the panel was closed', async ({ game }) => {
+  await game.open()
+  await game.page.route('**/textures/**', (route) => route.abort())
+  await game.page.evaluate(() => window.__strumyk!.set({ quality: 'medium' }))
+  await expect(game.page.getByText('Changing the picture quality failed')).toBeVisible()
+  expect((await game.state()).playing).toBe(false)
+  // The blocked downloads are logged; nothing else may be.
+  expect(game.errors.splice(0).filter((text) => !/ERR_FAILED|texture|load/i.test(text))).toEqual([])
+})

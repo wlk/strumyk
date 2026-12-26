@@ -1,0 +1,104 @@
+import { expect, test } from './game'
+
+const QUIET = '&season=lateAutumn&weather=overcast&wind=0'
+
+test.describe('things on the ground', () => {
+  test.beforeEach(async ({ game }) => {
+    await game.open(QUIET)
+  })
+
+  for (const kind of ['rock', 'stick'] as const) {
+    test(`a ${kind} can be picked up and thrown`, async ({ game }) => {
+      const id = await game.presentItem(kind)
+      await expect(game.page.getByTestId('prompt')).toContainText(`Pick up the ${kind}`)
+      await game.page.keyboard.press('KeyE')
+      expect((await game.state()).hands).toMatchObject({ mode: 'holding', itemId: id })
+      await game.page.evaluate(() => window.__strumyk!.look(-Math.PI / 2, 0.25))
+      const { feet } = await game.state()
+      await game.page.keyboard.down('KeyF')
+      await expect(game.page.getByTestId('power')).toBeVisible()
+      await game.page.waitForTimeout(700)
+      await game.page.keyboard.up('KeyF')
+      await game.page.waitForTimeout(1500)
+      const landed = await game.item(id)
+      expect((await game.state()).hands.mode).toBe('empty')
+      expect(Math.hypot(landed.x - feet.x, landed.z - feet.z)).toBeGreaterThan(2.5)
+    })
+  }
+
+  test('a rock thrown at a tree bounces back and shakes it', async ({ game }) => {
+    const id = await game.presentItem('rock')
+    await game.page.keyboard.press('KeyE')
+    const tree = await game.faceTree(3.4)
+    const { feet } = await game.state()
+    await game.page.waitForTimeout(100)
+    await game.hold('KeyF', 1000)
+    let closest = Infinity
+    for (let i = 0; i < 12; i++) {
+      const p = await game.item(id)
+      closest = Math.min(closest, Math.hypot(p.x - tree.x, p.z - tree.z))
+      await game.page.waitForTimeout(80)
+    }
+    const landed = await game.item(id)
+    const toTree = Math.hypot(tree.x - feet.x, tree.z - feet.z)
+    const along = ((landed.x - feet.x) * (tree.x - feet.x) + (landed.z - feet.z) * (tree.z - feet.z)) / toTree
+    expect(closest, 'rock reached the trunk').toBeLessThan(1.1)
+    expect(along, 'rock stayed on this side of the trunk').toBeLessThan(toTree - 0.2)
+  })
+
+  test('a tap hits the tree with the rock and keeps it in the hand', async ({ game }) => {
+    const id = await game.presentItem('rock')
+    await game.page.keyboard.press('KeyE')
+    await game.page.evaluate(() => { window.__strumyk!.set({ weather: 'rain' }); window.__strumyk!.settle(); window.__strumyk!.advance(6) })
+    await game.faceTree(1.2)
+    const before = await game.particles('drop')
+    await game.page.keyboard.press('KeyF')
+    await expect.poll(async () => (await game.particles('drop')) - before).toBeGreaterThan(40)
+    expect((await game.state()).hands).toMatchObject({ mode: 'holding', itemId: id })
+  })
+
+  test('a broken branch can be dragged', async ({ game }) => {
+    const id = await game.presentItem('branch')
+    await expect(game.page.getByTestId('prompt')).toContainText('Drag the branch')
+    await game.page.keyboard.press('KeyE')
+    expect((await game.state()).hands).toMatchObject({ mode: 'dragging', itemId: id })
+    const from = await game.item(id)
+    await game.hold('KeyS', 2200)
+    const to = await game.item(id)
+    expect((await game.state()).hands.mode).toBe('dragging')
+    expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeGreaterThan(0.8)
+    await game.page.keyboard.press('KeyE')
+    expect((await game.state()).hands.mode).toBe('empty')
+  })
+})
+
+test.describe('shaking trees', () => {
+  const shake = async (game: import('./game').GamePage, query: string) => {
+    await game.open(query)
+    await game.advance(4)
+    const tree = await game.faceTree(1.3)
+    await expect(game.page.getByTestId('prompt')).toContainText('Shake the tree')
+    const before = { drop: await game.particles('drop'), snow: await game.particles('snow') }
+    await game.page.keyboard.press('KeyE')
+    await game.page.waitForTimeout(150)
+    return { tree, drop: (await game.particles('drop')) - before.drop, snow: (await game.particles('snow')) - before.snow }
+  }
+
+  test('wet tree: water drops fall', async ({ game }) => {
+    const { drop, snow } = await shake(game, '&season=lateAutumn&weather=rain')
+    expect(drop).toBeGreaterThan(80)
+    expect(snow).toBe(0)
+  })
+
+  test('winter: snow falls', async ({ game }) => {
+    const { drop, snow } = await shake(game, '&season=winter&weather=snow')
+    expect(snow).toBeGreaterThan(50)
+    expect(drop).toBeLessThan(40)
+  })
+
+  test('dry summer tree: neither', async ({ game }) => {
+    const { drop, snow } = await shake(game, '&season=summer&weather=clear')
+    expect(drop).toBeLessThanOrEqual(0) // splashes from the stream may still be fading
+    expect(snow).toBe(0)
+  })
+})
