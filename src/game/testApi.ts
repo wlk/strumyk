@@ -1,7 +1,6 @@
 import { STEP } from '../physics/physicsWorld'
 import type { Settings } from '../config/settings'
 import type { ParticleKind } from '../render/particles'
-import { createLayout } from '../world/layout'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
 import type { Game } from './game'
 
@@ -27,8 +26,8 @@ export const createTestApi = (game: Game) => {
     /** For measuring: lets a script switch parts of the picture off. */
     view: () => game.gameView,
     particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,
-    teleport: (x: number, distance: number) => sim().player.teleport(x, zAt(x, distance)),
-    standAt: (x: number, z: number) => sim().player.teleport(x, z),
+    teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
+    standAt: (x: number, z: number) => sim().teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
     lookAt(x: number, y: number, z: number) {
       const eye = sim().player.eye(1)
@@ -48,7 +47,7 @@ export const createTestApi = (game: Game) => {
       item?.body.setTranslation({ x, y, z }, true)
       item?.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     },
-    trees: () => createLayout().trees.map(({ id, x, y, z, species, scale, leanX, leanZ }) => ({ id, x, y, z, species, scale, leanX, leanZ })),
+    trees: () => sim().layout.trees.map(({ id, x, y, z, species, scale, leanX, leanZ }) => ({ id, x, y, z, species, scale, leanX, leanZ })),
     /** Metres of soil taken (-) or added (+) at world x, z. */
     dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),
     /** Raise or lower the ground without walking there. */

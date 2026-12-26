@@ -211,6 +211,8 @@ test('draws without smooth 32-bit textures, which iPhones do not have', async ({
   await page.evaluate(() => { const g = window.__strumyk!; g.heap(g.state().feet.x + 1, 1.5, 0.03); g.look(-Math.PI / 2, -0.5) })
   await page.waitForTimeout(500)
   expect((await page.locator('#view').screenshot()).byteLength).toBeGreaterThan(60_000)
+  // three.js says that it does without them, which is what this test is about; nothing else may be wrong.
+  expect(game.errors.splice(0).filter((text) => !text.includes('OES_texture_float_linear'))).toEqual([])
 })
 
 test('a tablet with a keyboard switches between keys and fingers', async ({ game }) => {

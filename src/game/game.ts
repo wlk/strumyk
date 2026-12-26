@@ -17,7 +17,8 @@ import { Menu } from '../ui/menu'
 import { noticeFor, TOUCH_WELCOME, WELCOME } from '../ui/messages'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
-import { START, type GameEvent, type Simulation } from './simulation'
+import type { GameEvent, Simulation } from './simulation'
+import { START } from '../world/places'
 
 /** After a hiccup the game slows down instead of simulating many steps at once. */
 const MAX_STEPS = 4

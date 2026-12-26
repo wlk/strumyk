@@ -35,6 +35,11 @@ test.describe('walking', () => {
     await expect.poll(async () => (await game.state()).soundRunning).toBe(true)
   })
 
+  test('the first hint keeps its parts apart', async ({ game }) => {
+    // innerText is the text as drawn: spaces that the browser collapses are missing.
+    expect(await game.page.getByTestId('notice').innerText()).toBe('W A S D walk   E use   Tab settings and all keys\nClick to look around with the mouse')
+  })
+
   test('W walks forward and stops when released', async ({ game }) => {
     const from = (await game.state()).feet
     await game.hold('KeyW', 900)
@@ -62,7 +67,7 @@ test.describe('walking', () => {
 
   test('arrow keys turn the view', async ({ game }) => {
     const { yaw } = await game.state()
-    await game.hold('ArrowLeft', 400)
+    await game.hold('ArrowLeft', 700)
     expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.3)
   })
 

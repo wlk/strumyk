@@ -19,6 +19,7 @@ const push = (kind: ItemKind, scale: number, options: { readonly run?: boolean; 
   const legs = new Legs(world)
   const from = item.body.translation()
   let fastest = 0
+  let highest = 0
   let load = 1
   for (let t = 0; t < 2; t += STEP) {
     player.step({ ...IDLE, forward: options.forward ?? 1, yaw: -Math.PI / 2, run: options.run ?? false }, STEP, { waterDepth: 0, load })
@@ -26,9 +27,10 @@ const push = (kind: ItemKind, scale: number, options: { readonly run?: boolean; 
     world.step()
     const v = item.body.linvel()
     fastest = Math.max(fastest, Math.hypot(v.x, v.y, v.z))
+    highest = Math.max(highest, player.feet.y)
   }
   const to = item.body.translation()
-  return { moved: to.x - from.x, fastest, mass: item.mass, walked: player.feet.x - X, height: to.y }
+  return { moved: to.x - from.x, fastest, highest, mass: item.mass, walked: player.feet.x - X, height: to.y }
 }
 
 describe('pushing with the legs', () => {
@@ -53,6 +55,28 @@ describe('pushing with the legs', () => {
     expect(heavy.mass).toBeGreaterThan(light.mass * 5)
     expect(heavy.fastest).toBeLessThan(light.fastest * 0.8)
     expect(heavy.walked).toBeLessThan(light.walked)
+  })
+
+  it('logs roll the farther the smaller they are, and the big ones slow the player down', () => {
+    const [small, big, huge] = [0, 4, 5].map((variant) => push('log', 1, { variant })) as [ReturnType<typeof push>, ReturnType<typeof push>, ReturnType<typeof push>]
+    expect(small.mass).toBeLessThan(15)
+    expect(huge.mass).toBeGreaterThan(100)
+    expect(small.moved).toBeGreaterThan(0.9)
+    expect(small.fastest).toBeLessThan(3)
+    for (const heavy of [big, huge]) {
+      expect(heavy.moved).toBeGreaterThan(0.1)
+      expect(heavy.fastest).toBeLessThan(small.fastest * 0.7)
+      expect(heavy.walked).toBeLessThan(small.walked * 0.8)
+    }
+  })
+
+  it('a run kicks a small log away', () => {
+    expect(push('log', 1, { variant: 1, run: true }).fastest).toBeGreaterThan(push('log', 1, { variant: 1 }).fastest * 1.3)
+  })
+
+  it('nobody walks through a big rock or the end of a big log', () => {
+    expect(push('log', 1, { variant: 5, run: true }).highest).toBeGreaterThan(0.05)
+    expect(push('rock', 1.8, { run: true }).highest).toBeGreaterThan(0.05)
   })
 
   it('leaves things alone when standing, and never the one being dragged', () => {

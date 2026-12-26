@@ -19,9 +19,11 @@ export class DriftingLeaves {
     }))
   }
 
-  update(dt: number, water: WaterField): void {
+  /** Leaves outside of `reach` around the player start again closer by. */
+  update(dt: number, water: WaterField, centre = 0, reach = Infinity): void {
     const ease = Math.min(1, FOLLOW * dt)
     for (const leaf of this.poses) {
+      if (Math.abs(leaf.x - centre) > reach) this.restart(leaf)
       const surface = water.surfaceAt(leaf.x, leaf.z)
       if (surface === null) {
         leaf.stranded += dt

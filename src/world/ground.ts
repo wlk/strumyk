@@ -38,21 +38,36 @@ export class Ground {
   readonly base: Float32Array
   /** Metres above (+) or below (-) the original ground. */
   readonly change: Float32Array
+  /** Columns whose original height is known. */
+  private readonly known: Uint8Array
   private readonly heaped = new Set<number>()
   /** Soil that went since the listeners last heard of it: they need not follow every grain. */
   private washed = NOTHING_WASHED
   private readonly listeners = new Set<(area: Area) => void>()
 
+  /** The whole stream is prepared piece by piece where it is needed, a shorter stretch at once. */
   constructor(stretch: { readonly minX: number; readonly maxX: number } = WORLD) {
-    const { cell, minZ } = this
+    const { cell } = this
     this.minX = stretch.minX
     this.nx = Math.round((stretch.maxX - stretch.minX) / cell)
     this.nz = Math.round((WORLD.halfZ * 2) / cell)
     this.base = new Float32Array(this.nx * this.nz)
     this.change = new Float32Array(this.nx * this.nz)
-    for (let i = 0; i < this.nx; i++) for (let k = 0; k < this.nz; k++) {
-      this.base[i * this.nz + k] = terrainHeight(this.minX + (i + 0.5) * cell, minZ + (k + 0.5) * cell)
+    this.known = new Uint8Array(this.nx)
+    if (stretch !== WORLD) this.prepare(0, this.nx)
+  }
+
+  /** Work out the heights of columns from..to-1, at most `most` of those still missing. Returns whether all are known. */
+  prepare(from: number, to: number, most = Infinity): boolean {
+    const { nz, cell, minX, minZ, base, known } = this
+    let left = most
+    for (let i = Math.max(0, from); i < Math.min(this.nx, to); i++) {
+      if (known[i]) continue
+      if (left-- <= 0) return false
+      for (let k = 0; k < nz; k++) base[i * nz + k] = terrainHeight(minX + (i + 0.5) * cell, minZ + (k + 0.5) * cell)
+      known[i] = 1
     }
+    return true
   }
 
   /** Returns a function that ends the subscription. */

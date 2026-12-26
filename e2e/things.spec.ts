@@ -51,6 +51,8 @@ test.describe('things on the ground', () => {
     await game.page.keyboard.press('KeyE')
     await game.page.evaluate(() => { window.__strumyk!.set({ weather: 'rain' }); window.__strumyk!.settle(); window.__strumyk!.advance(6) })
     await game.faceTree(1.2)
+    // Splashes of the time that was skipped are still in the air.
+    await expect.poll(() => game.particles('drop')).toBeLessThan(150)
     const before = await game.particles('drop')
     await game.page.keyboard.press('KeyF')
     await expect.poll(async () => (await game.particles('drop')) - before).toBeGreaterThan(40)

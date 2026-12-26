@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cubeRoot, WaterSim } from '../src/sim/waterSim'
+import { cubeRoot } from '../src/sim/faces'
+import { WaterSim } from '../src/sim/waterSim'
 
 const G = 9.81
 /** Straight trapezoid-free channel: flat floor of `width` cells between tall walls. */
@@ -130,6 +131,21 @@ describe('WaterSim', () => {
       return sim.depthAt(6.6, 0.7)
     }
     expect(level(0.5)).toBeLessThan(level(0.98) * 0.7)
+  })
+
+  it('tells the same velocities for a whole column as for single cells', () => {
+    const sim = new WaterSim({ nx: 60, nz: 16, cell: 0.1, minX: 0, minZ: 0, bed: (x, z) => -x * 0.05 + Math.abs(z - 0.8) * 0.4 })
+    run(sim, 6, 0.03)
+    const [column, single] = [new Float32Array(32), [0, 0]]
+    for (const i of [5, 30, 50]) {
+      sim.columnVelocity(i, 0, 15, column)
+      for (let k = 0; k < 16; k++) {
+        sim.cellVelocity(i * 16 + k, single)
+        expect(column[k * 2]!).toBeCloseTo(single[0]!, 5)
+        expect(column[k * 2 + 1]!).toBeCloseTo(single[1]!, 5)
+      }
+    }
+    expect(sim.maxSpeed()).toBeGreaterThan(0.1)
   })
 
   it('leaves water alone when an object hangs above it', () => {

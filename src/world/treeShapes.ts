@@ -1,7 +1,7 @@
 import { quatFromUp, quatFromYaw, quatMultiply, normalize, rotate, add, scale, vec3, type Quat, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
-import { SHAPES_PER_SPECIES, type TreePlacement } from './layout'
-import { growTree, SPECIES, type TreeSkeleton } from './treeSkeleton'
+import type { TreePlacement } from './layout'
+import { growTree, SHAPES_PER_SPECIES, SPECIES, type TreeSkeleton } from './treeSkeleton'
 
 /** All grown trees, [species][shape]. */
 export const TREE_SHAPES: readonly (readonly TreeSkeleton[])[] = SPECIES.map((species, s) =>

@@ -7,7 +7,7 @@ const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragg
 const shown = (patch: Partial<Situation>): Record<string, string> =>
   Object.fromEntries(Object.entries(touchButtons(situation(patch))).filter((entry): entry is [string, string] => entry[1] !== null))
 
-const ALL: readonly Situation[] = ([null, 'rock', 'stick', 'shovel'] as const).flatMap((held) => ([null, 'tree', 'rock', 'stick', 'branch', 'shovel'] as const).flatMap((target) =>
+const ALL: readonly Situation[] = ([null, 'rock', 'stick', 'shovel'] as const).flatMap((held) => ([null, 'tree', 'rock', 'stick', 'branch', 'log', 'shovel'] as const).flatMap((target) =>
   [false, true].flatMap((climbable) => [false, true].flatMap((canDig) => [false, true].map((hasSoil) => situation({ held, target, climbable, canDig, hasSoil }))))))
 
 describe('buttons on the screen', () => {
@@ -19,9 +19,11 @@ describe('buttons on the screen', () => {
   it('say what can be done with the thing ahead', () => {
     expect(shown({ target: 'rock' }).use).toBe('Pick up')
     expect(shown({ target: 'branch' }).use).toBe('Drag')
+    expect(shown({ target: 'log' }).use).toBe('Drag')
     expect(shown({ target: 'shovel' }).use).toBe('Take')
     expect(shown({ target: 'tree' }).use).toBe('Shake')
     expect(shown({ held: 'rock', target: 'stick' }).use).toBe('Collect')
+    expect(shown({ held: 'rock', target: 'log' }).use).toBeUndefined()
   })
 
   it('offer everything that the thing in the hand can do', () => {
@@ -57,6 +59,7 @@ describe('texts on a touch screen', () => {
 
   it('still explain what no button can do', () => {
     expect(explanation(situation({ held: 'rock', target: 'branch' }))).toBe('To drag the branch, put the rock down first')
+    expect(explanation(situation({ held: 'rock', target: 'log' }))).toBe('To drag the log, put the rock down first')
     expect(explanation(situation({ target: 'rock' }))).toBe('')
   })
 

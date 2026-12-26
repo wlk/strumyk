@@ -1,28 +1,22 @@
 import { clamp } from '../core/math'
 import { Blockage, type AddBlockage } from './blockage'
+import { FILM, G, updateFaces } from './faces'
 
-const G = 9.81
-/** Thinner films do not flow. */
-const FILM = 0.0008
-const FROUDE_CAP = 1.35
-const THETA = 0.85
 const COURANT = 0.65
+/** Velocities are never reported higher than this: thin films divide by next to nothing. Metres per second. */
+const FASTEST = 2.5
 const MAX_SUBSTEPS = 6
-/** With a focus set, columns further away than this take only every n-th step: metres and n. */
-const FAR = { distance: 48, every: 4 } as const
+/**
+ * With a focus set, columns further away than `distance` take only every n-th step, and beyond `last` nothing
+ * moves: metres and n. Where the water is wide the slow part begins earlier, after so many cells to both
+ * sides together, but never closer than `least`.
+ */
+export const FAR = { distance: 48, every: 4, last: 72, least: 12, cells: 36_000 } as const
+/** The slow parts up and down the stream take their turns in different steps. */
+const UPSTREAM = 0
+const DOWNSTREAM = FAR.every / 2
 /** Fraction of the way blockages move to their target per step. */
 const BLOCKAGE_EASE = 0.12
-
-const bits = new Float32Array(1)
-const raw = new Int32Array(bits.buffer)
-/** Cube root from the float's exponent plus two Newton steps: much faster than Math.cbrt, error below 0.1 %. */
-export const cubeRoot = (x: number): number => {
-  bits[0] = x
-  raw[0] = raw[0]! / 3 + 709_921_077
-  let y = bits[0]
-  y = (2 * y + x / (y * y)) / 3
-  return (2 * y + x / (y * y)) / 3
-}
 
 export interface WaterSimOptions {
   readonly nx: number
@@ -30,7 +24,10 @@ export interface WaterSimOptions {
   readonly cell: number
   readonly minX: number
   readonly minZ: number
-  readonly bed: (x: number, z: number) => number
+  /** Without it all columns are closed until they are opened one after the other. */
+  readonly bed?: (x: number, z: number) => number
+  /** Where the water comes out of the ground. Without it, it comes in over the upper edge. */
+  readonly source?: { readonly x: number; readonly z: number; readonly radius: number }
   /** Manning roughness of a natural stream bed. */
   readonly manning?: number
   /** Loss of very thin films into the ground, m/s. */
@@ -46,6 +43,9 @@ export interface WaterSimOptions {
  *
  * Cells are stored x-major: index = i * nz + k.
  */
+/** How a column takes a new flow: times the old one, how much higher the water stands, and between which rows. */
+export interface FlowChange { readonly ratio: number; readonly lift: number; readonly shore: readonly [from: number, to: number] }
+
 export class WaterSim {
   readonly nx: number
   readonly nz: number
@@ -66,19 +66,28 @@ export class WaterSim {
   /** Discharges of the current and the previous column before this step. */
   private readonly before: Float32Array
   private readonly beforeLeft: Float32Array
+  /** The same for the faces across one column. */
+  private readonly across: Float32Array
+  /** Share of its discharges that a cell can give, and the columns where some cell cannot give all. */
   private readonly give: Float32Array
+  private readonly short: Uint8Array
   /** Scratch copy of lo and hi while they are rebuilt. */
   private readonly oldRanges: Int16Array
-  private readonly sourceCells: readonly number[]
-  private readonly manning2: number
+  private sourceCells: readonly number[] = []
+  /** Columns whose bed is known. */
+  private readonly open: Uint8Array
+  readonly manning2: number
   private readonly seepage: number
   private readonly closed: boolean
+  private readonly source: WaterSimOptions['source'] | null
   private deepest = 0.1
   /** Columns from..to-1 are part of the current pass. */
   private from = 0
   private to = 0
   private focus: number | null = null
   private pass = 0
+  /** Greatest depth found in the last pass that went far up, and in the last one that went far down. */
+  private readonly deepestOf = [0.1, 0.1]
   private totals = { inflow: 0, outflow: 0, seeped: 0 }
   private lastOutflow = 0
 
@@ -96,25 +105,47 @@ export class WaterSim {
     this.bed = new Float32Array(count)
     this.depth = new Float32Array(count)
     this.give = new Float32Array(count)
+    this.short = new Uint8Array(nx)
     this.qx = new Float32Array((nx + 1) * nz)
     this.qz = new Float32Array(nx * (nz + 1))
     this.faceLo = new Int16Array(nx + 1).fill(nz)
     this.faceHi = new Int16Array(nx + 1).fill(-1)
     this.before = new Float32Array(nz)
     this.beforeLeft = new Float32Array(nz)
+    this.across = new Float32Array(nz + 1)
     this.oldRanges = new Int16Array(nx * 2)
     this.lo = new Int16Array(nx).fill(nz)
     this.hi = new Int16Array(nx).fill(-1)
     this.blockage = new Blockage(count, nz, nx)
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-      this.bed[i * nz + k] = options.bed(minX + (i + 0.5) * cell, minZ + (k + 0.5) * cell)
-    }
-    this.sourceCells = this.closed ? [] : this.findSourceCells()
+    this.open = new Uint8Array(nx)
+    this.source = options.source ?? null
+    const { bed } = options
+    if (bed) this.openColumns(0, nx, (i, k) => bed(minX + (i + 0.5) * cell, minZ + (k + 0.5) * cell))
   }
 
-  /** The lowest cells of the first columns receive the inflow. */
+  /** Learn the bed of columns from..to-1. Only open columns can hold water. */
+  openColumns(from: number, to: number, bed: (i: number, k: number) => number): void {
+    const { nz } = this
+    for (let i = Math.max(0, from); i < Math.min(this.nx, to); i++) {
+      for (let k = 0; k < nz; k++) this.bed[i * nz + k] = bed(i, k)
+      this.open[i] = 1
+    }
+    if (!this.closed && this.sourceCells.length === 0) this.sourceCells = this.findSourceCells()
+  }
+
+  isOpen(i: number): boolean { return this.open[i] === 1 }
+
+  /** The cells around the source or, without one, the lowest cells of the first columns receive the inflow. */
   private findSourceCells(): readonly number[] {
     const cells: number[] = []
+    if (this.source) {
+      const { x, z, radius } = this.source
+      const [ci, ck, r] = [this.columnAt(x), this.rowAt(z), Math.ceil(radius / this.cell)]
+      if (!this.open[ci - r] || !this.open[ci + r]) return []
+      for (let i = ci - r; i <= ci + r; i++) for (let k = ck - r; k <= ck + r; k++) if (Math.hypot(i - ci, k - ck) <= r) cells.push(i * this.nz + k)
+      return cells
+    }
+    if (!this.open[1] || !this.open[3]) return []
     for (let i = 1; i < 4; i++) {
       const row = Array.from({ length: this.nz }, (_, k) => i * this.nz + k)
       const lowest = Math.min(...row.map((c) => this.bed[c]!))
@@ -134,12 +165,28 @@ export class WaterSim {
     this.pass = (this.pass + 1) % FAR.every
     this.from = 0
     this.to = this.nx
-    if (this.focus === null || this.pass === 0) return
-    const reach = Math.round(FAR.distance / this.cell)
-    const middle = this.columnAt(this.focus)
-    this.from = clamp(middle - reach, 0, this.nx)
-    this.to = clamp(middle + reach, this.from, this.nx)
+    if (this.focus === null) return
+    const middle = clamp(this.columnAt(this.focus), 0, this.nx - 1)
+    const [near, last] = [this.fullPaceAround(middle), Math.round(FAR.last / this.cell)]
+    const [up, down] = [this.pass === UPSTREAM ? last : near, this.pass === DOWNSTREAM ? last : near]
+    this.from = this.to = middle
+    while (this.from > 0 && middle - this.from < up && this.open[this.from - 1]) this.from--
+    while (this.to < this.nx && this.to - middle < down && this.open[this.to]) this.to++
   }
+
+  /** How many columns to both sides run at full pace. */
+  private fullPaceAround(middle: number): number {
+    const [least, most] = [Math.round(FAR.least / this.cell), Math.round(FAR.distance / this.cell)]
+    let cells = 0
+    for (let reach = 0; reach < most; reach++) {
+      for (const i of [middle - reach, middle + reach]) if (i >= 0 && i < this.nx) cells += Math.max(0, this.hi[i]! - this.lo[i]! + 1)
+      if (cells > FAR.cells && reach >= least) return reach
+    }
+    return most
+  }
+
+  /** The outermost columns that move at all are fed by the discharge of the stream, as if the rest of it moved as well. */
+  private isOuterPass(side: number): boolean { return this.focus !== null && this.pass === side }
 
   /** Advance by dt seconds with the given inflow in cubic metres per second. */
   step(dt: number, inflow: number): void {
@@ -157,12 +204,42 @@ export class WaterSim {
     this.addInflow(dt, inflow)
     this.updateFluxX(dt)
     this.updateFluxZ(dt)
+    this.continueBelow()
     this.limitFluxes(dt)
+    this.feedFromAbove(inflow)
     this.applyFluxes(dt)
   }
 
+  /** What leaves the last column is what came into it. */
+  private continueBelow(): void {
+    const { nz, qx, to } = this
+    if (!this.isOuterPass(DOWNSTREAM) || to >= this.nx || to <= this.from + 1) return
+    for (let k = 0; k < nz; k++) qx[to * nz + k] = qx[(to - 1) * nz + k]!
+    this.faceLo[to] = this.faceLo[to - 1]!
+    this.faceHi[to] = this.faceHi[to - 1]!
+  }
+
+  private feedFromAbove(inflow: number): void {
+    const { nz, qx, depth, from } = this
+    if (!this.isOuterPass(UPSTREAM) || from === 0 || this.sourceIsWithin(from, this.to)) return
+    let sum = 0
+    for (let k = this.lo[from]!; k <= this.hi[from]!; k++) sum += depth[from * nz + k]! ** (5 / 3)
+    const share = sum > 0 && this.startsBelowSource(from) ? inflow / (sum * this.cell) : 0
+    qx.fill(0, from * nz, (from + 1) * nz)
+    for (let k = this.lo[from]!; k <= this.hi[from]!; k++) qx[from * nz + k] = share * depth[from * nz + k]! ** (5 / 3)
+    this.faceLo[from] = Math.min(this.faceLo[from]!, this.lo[from]!)
+    this.faceHi[from] = Math.max(this.faceHi[from]!, this.hi[from]!)
+  }
+
+  private sourceIsWithin(from: number, to: number): boolean {
+    const first = this.sourceCells[0]
+    return first !== undefined && first >= from * this.nz && first < to * this.nz
+  }
+
+  private startsBelowSource(i: number): boolean { return !this.source || i > this.columnAt(this.source.x) }
+
   private addInflow(dt: number, inflow: number): void {
-    if (this.sourceCells.length === 0 || inflow <= 0 || this.from > 0) return
+    if (this.sourceCells.length === 0 || inflow <= 0 || !this.sourceIsWithin(this.from, this.to)) return
     const rise = (inflow * dt) / (this.sourceCells.length * this.cell * this.cell)
     for (const c of this.sourceCells) {
       this.depth[c] = this.depth[c]! + rise
@@ -174,25 +251,6 @@ export class WaterSim {
   private markWet(i: number, k: number): void {
     if (k - 1 < this.lo[i]!) this.lo[i] = Math.max(0, k - 1)
     if (k + 1 > this.hi[i]!) this.hi[i] = Math.min(this.nz - 1, k + 1)
-  }
-
-  /** New discharge per metre across the face between cells a and b (positive a to b). */
-  private flux(a: number, b: number, q: number, qSmooth: number, dt: number): number {
-    const etaA = this.bed[a]! + this.depth[a]!
-    const etaB = this.bed[b]! + this.depth[b]!
-    const surface = Math.max(etaA, etaB)
-    let hf = surface - Math.max(this.bed[a]!, this.bed[b]!)
-    if (hf < FILM) return 0
-    const slotA = this.blockage.slotOf[a]!
-    const slotB = this.blockage.slotOf[b]!
-    if (slotA >= 0) hf = Math.min(hf, this.blockage.openHeight(slotA, surface - this.bed[a]!))
-    if (slotB >= 0) hf = Math.min(hf, this.blockage.openHeight(slotB, surface - this.bed[b]!))
-    if (hf < FILM * 0.25) return 0
-    const slope = (etaB - etaA) / this.cell
-    const friction = (G * dt * this.manning2 * Math.abs(q)) / (hf * hf * cubeRoot(hf))
-    const next = (qSmooth - G * hf * dt * slope) / (1 + friction)
-    const cap = hf * FROUDE_CAP * Math.sqrt(G * hf)
-    return next > cap ? cap : next < -cap ? -cap : next
   }
 
   private updateFluxX(dt: number): void {
@@ -210,11 +268,8 @@ export class WaterSim {
       const to = Math.max(this.hi[i - 1]!, this.hi[i]!)
       const [oldLo, oldHi] = [faceLo[i]!, faceHi[i]!]
       for (let k = oldLo; k <= oldHi; k++) now[k] = qx[i * n + k]!
-      for (let k = from; k <= to; k++) {
-        const f = i * n + k
-        const q = now[k]!
-        qx[f] = this.flux(f - n, f, q, THETA * q + (1 - THETA) * 0.5 * (left[k]! + qx[f + n]!), dt)
-      }
+      const f = i * n + from
+      updateFaces(this, { count: to - from + 1, q: qx, at: f, a: f - n, b: f, old: now, oldAt: from, left, leftAt: from, right: qx, rightAt: f + n }, dt)
       // Faces that left the wet range must not keep an old discharge.
       for (let k = oldLo; k < Math.min(from, oldHi + 1); k++) qx[i * n + k] = 0
       for (let k = Math.max(to + 1, oldLo); k <= oldHi; k++) qx[i * n + k] = 0
@@ -237,35 +292,24 @@ export class WaterSim {
   }
 
   private updateFluxZ(dt: number): void {
-    const { nz, qz } = this
+    const { nz, qz, across: old } = this
     for (let i = this.from; i < this.to; i++) {
       const base = i * (nz + 1)
-      const cells = i * nz
       const from = Math.max(1, this.lo[i]!)
-      let left = qz[base + from - 1]!
-      for (let k = from; k <= Math.min(nz - 1, this.hi[i]! + 1); k++) {
-        const f = base + k
-        const q = qz[f]!
-        qz[f] = this.flux(cells + k - 1, cells + k, q, THETA * q + (1 - THETA) * 0.5 * (left + qz[f + 1]!), dt)
-        left = q
-      }
+      const to = Math.min(nz - 1, this.hi[i]! + 1)
+      for (let k = from - 1; k <= to + 1; k++) old[k] = qz[base + k]!
+      const b = i * nz + from
+      updateFaces(this, { count: to - from + 1, q: qz, at: base + from, a: b - 1, b, old, oldAt: from, left: old, leftAt: from - 1, right: old, rightAt: from + 1 }, dt)
     }
   }
 
   /** No cell may give away more water than it holds: this is what keeps mass exact. */
   private limitFluxes(dt: number): void {
-    const { nx, nz, qx, qz, give, depth } = this
-    const s = dt / this.cell
+    const { nx, nz, qx, qz, give, short } = this
     // One column more on each side: their water also limits the faces at the edge of the pass.
-    for (let i = Math.max(0, this.from - 1); i < Math.min(nx, this.to + 1); i++) {
-      for (let k = this.lo[i]!; k <= this.hi[i]!; k++) {
-        const c = i * nz + k
-        const z = i * (nz + 1) + k
-        const out = (Math.max(0, qx[c + nz]!) + Math.max(0, -qx[c]!) + Math.max(0, qz[z + 1]!) + Math.max(0, -qz[z]!)) * s
-        give[c] = out > depth[c]! ? depth[c]! / out : 1
-      }
-    }
+    for (let i = Math.max(0, this.from - 1); i < Math.min(nx, this.to + 1); i++) short[i] = this.findShortage(i, dt) ? 1 : 0
     for (let i = Math.max(1, this.from); i <= this.to; i++) {
+      if (short[i - 1] === 0 && (i === nx || short[i] === 0)) continue
       const from = Math.min(this.lo[i - 1]!, i < nx ? this.lo[i]! : nz)
       const to = Math.max(this.hi[i - 1]!, i < nx ? this.hi[i]! : -1)
       for (let k = from; k <= to; k++) {
@@ -275,12 +319,34 @@ export class WaterSim {
       }
     }
     for (let i = this.from; i < this.to; i++) {
+      if (short[i] === 0) continue
       for (let k = Math.max(1, this.lo[i]!); k <= Math.min(nz - 1, this.hi[i]! + 1); k++) {
         const f = i * (nz + 1) + k
         const q = qz[f]!
         if (q !== 0) qz[f] = q * give[i * nz + (q > 0 ? k - 1 : k)]!
       }
     }
+  }
+
+  /** Work out which share of its discharges each cell of a column can really give. Returns whether any has too little. */
+  private findShortage(i: number, dt: number): boolean {
+    const { nz, qx, qz, give, depth } = this
+    // Half, because x + |x| is twice the positive part of x.
+    const s = (dt / this.cell) * 0.5
+    let isShort = false
+    for (let k = this.lo[i]!; k <= this.hi[i]!; k++) {
+      const c = i * nz + k
+      const z = i * (nz + 1) + k
+      const up = qx[c]!
+      const down = qx[c + nz]!
+      const before = qz[z]!
+      const after = qz[z + 1]!
+      const out = (down + Math.abs(down) + Math.abs(up) - up + after + Math.abs(after) + Math.abs(before) - before) * s
+      const has = depth[c]!
+      if (out > has) isShort = true
+      give[c] = out > has ? has / out : 1
+    }
+    return isShort
   }
 
   private applyFluxes(dt: number): void {
@@ -311,9 +377,16 @@ export class WaterSim {
     if (!this.closed && this.to === nx) for (let k = 0; k < nz; k++) outflow += qx[nx * nz + k]! * dt * this.cell
     this.lastOutflow += outflow
     this.totals = { ...this.totals, outflow: this.totals.outflow + outflow, seeped: this.totals.seeped + seeped }
-    // Only a pass over all columns may lower the greatest depth.
-    this.deepest = this.to - this.from === nx ? deepest : Math.max(this.deepest, deepest)
+    this.deepest = this.greatestDepth(deepest)
     this.shrinkRanges()
+  }
+
+  /** Only passes that reach far may lower it: the others do not see all of the water. */
+  private greatestDepth(found: number): number {
+    if (this.focus === null) return found
+    if (this.pass !== UPSTREAM && this.pass !== DOWNSTREAM) return Math.max(this.deepest, found)
+    this.deepestOf[this.pass === UPSTREAM ? 0 : 1] = found
+    return Math.max(...this.deepestOf)
   }
 
   private shrinkRanges(): void {
@@ -345,9 +418,10 @@ export class WaterSim {
 
   // ---- outside world ----
 
-  setBlockage(fill: (add: AddBlockage) => void): void {
-    this.blockage.rebuild(fill)
-  }
+  setBlockage(fill: (add: AddBlockage) => void): void { this.blockage.rebuild(fill) }
+
+  /** The same for what never moves. Call setBlockage afterwards. */
+  setFixedBlockage(fill: (add: AddBlockage) => void): void { this.blockage.rebuildFixed(fill) }
 
   /** Fill every connected cell up to a flat level (used for tests and quick starts). */
   fillTo(level: number): void {
@@ -369,16 +443,22 @@ export class WaterSim {
     this.totals = { ...this.totals, inflow: this.totals.inflow + depth * this.cell * this.cell }
   }
 
+  /** Whether the water of column i moves at all: with a focus, only what is close to it does. */
+  isMoving(i: number): boolean {
+    return this.focus === null || Math.abs(i - this.columnAt(this.focus)) < Math.round(FAR.last / this.cell)
+  }
+
   /**
-   * The whole stream follows a change of its flow at once. By itself the change would travel from the
-   * source at walking pace. `rise` tells how much higher the water of a column stands afterwards.
+   * Columns first..last follow a change of the flow at once. By itself the change would travel from the
+   * source at walking pace. `changeOf` returns null for columns that stay as they are.
    */
-  scaleFlow(ratio: number, rise: (i: number) => number, shore: (i: number) => readonly [k0: number, k1: number]): void {
-    const { nx, nz, depth, qx, qz } = this
+  scaleFlow(first: number, last: number, changeOf: (i: number) => FlowChange | null): void {
+    const { nz, depth, qx, qz } = this
     let added = 0
-    for (let i = 0; i < nx; i++) {
-      const lift = rise(i)
-      const [from, to] = shore(i)
+    for (let i = first; i <= last; i++) {
+      const change = changeOf(i)
+      if (!change) continue
+      const { ratio, lift, shore: [from, to] } = change
       for (let k = this.lo[i]!; k <= this.hi[i]!; k++) {
         const c = i * nz + k
         const d = depth[c]!
@@ -463,8 +543,23 @@ export class WaterSim {
     const i = Math.floor(c / this.nz)
     const z = i * (this.nz + 1) + (c - i * this.nz)
     const h = 0.5 / Math.max(d, 0.008)
-    out[0] = clamp((this.qx[c]! + this.qx[c + this.nz]!) * h, -2.5, 2.5)
-    out[1] = clamp((this.qz[z]! + this.qz[z + 1]!) * h, -2.5, 2.5)
+    out[0] = clamp((this.qx[c]! + this.qx[c + this.nz]!) * h, -FASTEST, FASTEST)
+    out[1] = clamp((this.qz[z]! + this.qz[z + 1]!) * h, -FASTEST, FASTEST)
+  }
+
+  /** The same for cells from..to of column i, x and z in turn from the start of `out`. */
+  columnVelocity(i: number, from: number, to: number, out: Float32Array): void {
+    const { nz, depth, qx, qz } = this
+    for (let k = from, at = 0; k <= to; k++, at += 2) {
+      const c = i * nz + k
+      const z = i * (nz + 1) + k
+      const d = depth[c]!
+      const h = d < 0.002 ? 0 : 0.5 / (d > 0.008 ? d : 0.008)
+      const vx = (qx[c]! + qx[c + nz]!) * h
+      const vz = (qz[z]! + qz[z + 1]!) * h
+      out[at] = vx > FASTEST ? FASTEST : vx < -FASTEST ? -FASTEST : vx
+      out[at + 1] = vz > FASTEST ? FASTEST : vz < -FASTEST ? -FASTEST : vz
+    }
   }
 
   velocityAt(x: number, z: number): { readonly x: number; readonly z: number } {

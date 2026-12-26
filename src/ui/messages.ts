@@ -1,7 +1,7 @@
 import type { Notice } from '../game/gear'
 
 /** Shown when the walk begins. */
-export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys   Click to look around with the mouse'
+export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
 export const TOUCH_WELCOME = 'Left thumb: walk, pull further to run. Right thumb: look around. More buttons appear when there is something to do.'
 
 /** What the player reads when something is found or cannot be done. */

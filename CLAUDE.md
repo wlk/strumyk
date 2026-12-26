@@ -84,8 +84,8 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - **Comments say why**, in one or two plain sentences: the reason, the unit, what went wrong before. Not what the next
   line does.
 - **Randomness is seeded** with `createRandom`. `Math.random` is allowed only for sound and the place of the shovel.
-  `createLayout` uses one random sequence for everything, so one more call in the middle moves everything placed after
-  it. Give new kinds of things their own seed, or add them at the end.
+  `createLayout` gives trees, boulders, dead wood and loose things a sequence each, so one more call in the middle moves
+  everything of that kind placed after it. Give new kinds of things a seed of their own.
 - **Let the compiler find the gaps.** Tables are typed as `Record<ItemKind, …>`, `Record<Notice, …>` and so on. Add the
   new name to the union type and fix what no longer compiles.
 - Build page elements with `el()` from `ui/dom.ts`, never with markup strings.

@@ -1,3 +1,4 @@
+import type { ItemKind } from '../world/layout'
 import { hints, type Situation } from './hints'
 
 /** Every button has its fixed place, so that the thumb finds it without looking. */
@@ -5,14 +6,14 @@ export type TouchButton = 'use' | 'primary' | 'secondary' | 'drop' | 'stow' | 'j
 /** What is written on a button; null hides it. */
 export type TouchLabels = Readonly<Record<TouchButton, string | null>>
 
-const PICK_UP = { rock: 'Pick up', stick: 'Pick up', branch: 'Drag', shovel: 'Take' } as const
+const PICK_UP = { rock: 'Pick up', stick: 'Pick up', branch: 'Drag', log: 'Drag', shovel: 'Take' } as const satisfies Readonly<Record<ItemKind, string>>
 
 const use = ({ held, dragging, target }: Situation): string | null => {
   if (dragging) return 'Let go'
   if (target === null) return null
   if (target === 'tree') return 'Shake'
   if (held === null) return PICK_UP[target]
-  return target === 'branch' ? null : 'Collect'
+  return target === 'branch' || target === 'log' ? null : 'Collect'
 }
 
 /** The buttons for the right thumb: the same as the hints for the keyboard, in one or two words. */
