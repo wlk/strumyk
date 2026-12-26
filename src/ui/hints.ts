@@ -10,6 +10,8 @@ export interface Situation {
   readonly hasSoil: boolean
   /** Ice that a boot can reach. */
   readonly icy: boolean
+  /** Ice, a tree or a loose thing that a boot can reach. */
+  readonly kickable: boolean
 }
 
 export interface Hints {

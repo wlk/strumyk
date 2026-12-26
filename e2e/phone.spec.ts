@@ -1,0 +1,340 @@
+import type { Page } from '@playwright/test'
+import { Fingers } from './fingers'
+import { expect, test, type GamePage } from './game'
+import { besideIce, iceAt } from './ice'
+
+const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
+/** Upright and lying, from the smallest phones to a tablet. */
+const SCREENS = [[360, 640], [393, 659], [568, 320], [734, 343], [932, 430], [820, 1180]] as const
+const CONTROLS = ['stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch', 'hotbar'] as const
+
+const at = (page: Page, across: number, down: number): readonly [number, number] => {
+  const { width, height } = page.viewportSize()!
+  return [width * across, height * down]
+}
+const distance = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
+
+const takeShovel = async (game: GamePage): Promise<void> => {
+  await game.page.evaluate(() => {
+    const g = window.__strumyk!
+    const shovel = g.items().find((i) => i.id === g.state().shovelId)!
+    const side = [0, 1, 2, 3, 4, 5].map((n) => (n * Math.PI) / 3).find((angle) =>
+      g.trees().every((t) => Math.hypot(t.x - shovel.x - Math.cos(angle) * 1.2, t.z - shovel.z - Math.sin(angle) * 1.2) > 0.9))!
+    g.standAt(shovel.x + Math.cos(side) * 1.2, shovel.z + Math.sin(side) * 1.2)
+    g.advance(0.3)
+    g.lookAt(shovel.x, shovel.y, shovel.z)
+    g.advance(0.05)
+  })
+  await expect(game.page.getByTestId('touch-use')).toHaveText('Take')
+  await game.page.getByTestId('touch-use').tap()
+  await expect(game.page.getByTestId('hand')).toHaveAttribute('data-kind', 'shovel')
+}
+
+test('starts ready for fingers', async ({ game }) => {
+  const { page } = game
+  await page.goto('/?test=1')
+  await game.started()
+  expect((await game.state()).settings.quality).toBe('low')
+  await expect(page.getByTestId('touch')).toBeVisible()
+  await expect(page.getByTestId('notice')).toContainText('Left thumb')
+  // With the focus in a text field a phone would bring up its keyboard.
+  await expect(page.getByTestId('keyboard')).not.toBeFocused()
+  const picture = await page.locator('#view').screenshot()
+  expect(picture.byteLength).toBeGreaterThan(60_000)
+})
+
+test('the left thumb walks and runs, the right one looks around at the same time', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await game.openGround()
+  const start = await game.state()
+  const [x, y] = at(page, 0.2, 0.7)
+  await fingers.down(1, x, y)
+  await fingers.move(1, x, y - 50)
+  await expect.poll(async () => (await game.state()).speed).toBeGreaterThan(1)
+  const [lookX, lookY] = at(page, 0.7, 0.4)
+  await fingers.down(2, lookX, lookY)
+  await fingers.move(2, lookX - 60, lookY + 20)
+  const turned = await game.state()
+  expect(turned.yaw).toBeGreaterThan(start.yaw + 0.2)
+  expect(turned.pitch).toBeLessThan(start.pitch - 0.05)
+  expect(turned.speed).toBeGreaterThan(1)
+  await fingers.up(2)
+  await game.openGround()
+  await fingers.move(1, x, y - 160)
+  await expect(page.getByTestId('stick')).toHaveClass(/run/)
+  await expect.poll(async () => (await game.state()).speed).toBeGreaterThan(2.6)
+  await fingers.up(1)
+  await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
+  expect(distance((await game.state()).feet, start.feet)).toBeGreaterThan(0.5)
+})
+
+test('things are picked up, put away, taken again and thrown', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await expect(page.getByTestId('touch-primary')).toBeHidden()
+  const id = await game.presentItem('rock')
+  await expect(page.getByTestId('touch-use')).toHaveText('Pick up')
+  await page.getByTestId('touch-use').tap()
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  await page.getByTestId('touch-stow').tap()
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', '')
+  await page.getByTestId('slot-1').tap()
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  await game.openGround()
+  const { feet } = await game.state()
+  await fingers.hold(1, 'touch-primary')
+  await expect(page.getByTestId('power')).toBeVisible()
+  await page.waitForTimeout(600)
+  await fingers.up(1)
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', '')
+  await game.advance(1.5)
+  expect(distance(await game.item(id), feet)).toBeGreaterThan(2)
+})
+
+test('digs while the button is held, and the same thumb turns the view', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await takeShovel(game)
+  await game.openGround()
+  await page.evaluate(() => { const g = window.__strumyk!; g.look(-Math.PI / 2, -0.85); g.advance(0.05) })
+  const { x, y } = await fingers.hold(1, 'touch-primary')
+  await expect.poll(async () => (await game.state()).backpack.soil).toBeGreaterThan(0.02)
+  const { yaw } = await game.state()
+  await fingers.move(1, x - 40, y)
+  expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.1)
+  await fingers.up(1)
+  await game.advance(1)
+  const { soil } = (await game.state()).backpack
+  await game.advance(2)
+  expect((await game.state()).backpack.soil).toBe(soil)
+  await page.getByTestId('touch-secondary').tap()
+  await expect.poll(async () => (await game.state()).backpack.soil).toBeLessThan(soil)
+})
+
+test('kicks the ice open, with empty and with full hands', async ({ game }) => {
+  const { page } = game
+  const kick = page.getByTestId('touch-kick')
+  await game.open('&season=winter&weather=snow&shovel=2')
+  await game.openGround()
+  await expect(kick).toBeHidden()
+  await game.presentItem('rock')
+  await page.getByTestId('touch-use').tap()
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  const spot = await besideIce(game)
+  const before = await iceAt(game, spot)
+  await kick.tap()
+  await expect.poll(() => iceAt(game, spot)).toBeLessThan(before)
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  await page.getByTestId('touch-stow').tap()
+  await game.advance(0.7)
+  const cracked = await iceAt(game, spot)
+  await kick.tap()
+  await expect.poll(() => iceAt(game, spot)).toBeLessThan(cracked)
+})
+
+test('jumps and crouches', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await game.openGround()
+  const { y } = (await game.state()).feet
+  await page.getByTestId('touch-jump').tap()
+  await expect.poll(async () => (await game.state()).feet.y, { intervals: [30] }).toBeGreaterThan(y + 0.15)
+  await page.getByTestId('touch-crouch').tap()
+  await expect.poll(async () => (await game.state()).crouching).toBe(true)
+  await page.getByTestId('touch-crouch').tap()
+  await expect.poll(async () => (await game.state()).crouching).toBe(false)
+})
+
+test('settings and backpack open and close with a tap, and a held thumb does not walk on', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await game.openGround()
+  const [x, y] = at(page, 0.2, 0.7)
+  await fingers.down(1, x, y)
+  await fingers.move(1, x, y - 50)
+  await page.getByTestId('touch-menu').tap()
+  await expect(page.getByTestId('play')).toBeVisible()
+  await expect(page.getByTestId('touch')).toBeHidden()
+  await expect(page.getByText('Left thumb', { exact: true })).toBeVisible()
+  await expect(page.getByText('W A S D', { exact: true })).toBeHidden()
+  await page.getByTestId('season-winter').tap()
+  expect((await game.state()).settings.season).toBe('winter')
+  await page.getByTestId('play').tap()
+  await expect(page.getByTestId('touch')).toBeVisible()
+  await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
+  await page.getByTestId('touch-backpack').tap()
+  await expect(page.getByTestId('backpack')).toContainText('Nothing yet')
+  await page.getByTestId('backpack-close').tap()
+  expect((await game.state()).playing).toBe(true)
+  await expect(page.getByTestId('keyboard')).not.toBeFocused()
+})
+
+test('everything fits on every screen, lying and upright', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await takeShovel(game)
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    // The most crowded case: all buttons, all slots in use.
+    await page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('[data-testid=touch]')!
+      for (const button of root.querySelectorAll<HTMLElement>('.actions button')) { button.classList.add('down'); button.hidden = false }
+      for (const slot of document.querySelectorAll('.slot')) slot.classList.remove('empty')
+    })
+    const boxes = await Promise.all(CONTROLS.map(async (name) => ({ name, ...(await page.getByTestId(name).boundingBox())! })))
+    for (const box of boxes) {
+      expect(box.x, `${box.name} at ${width} × ${height}`).toBeGreaterThanOrEqual(0)
+      expect(box.y, `${box.name} at ${width} × ${height}`).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, `${box.name} at ${width} × ${height}`).toBeLessThanOrEqual(width)
+      expect(box.y + box.height, `${box.name} at ${width} × ${height}`).toBeLessThanOrEqual(height)
+      for (const other of boxes) {
+        if (other.name <= box.name) continue
+        const apart = box.x + box.width <= other.x || other.x + other.width <= box.x || box.y + box.height <= other.y || other.y + other.height <= box.y
+        expect(apart, `${box.name} and ${other.name} at ${width} × ${height}`).toBe(true)
+      }
+    }
+    // The picture fills the screen and is not stretched.
+    const canvas = await page.locator('#view').evaluate((view: HTMLCanvasElement) => ({ drawn: view.width / view.height, shown: view.clientWidth / view.clientHeight, width: view.clientWidth }))
+    expect(canvas.width).toBe(width)
+    expect(canvas.drawn).toBeCloseTo(canvas.shown, 1)
+  }
+})
+
+test('the picture comes back after the phone took the graphics card away', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  const before = (await page.locator('#view').screenshot()).byteLength
+  await page.evaluate(async () => {
+    const lose = document.querySelector<HTMLCanvasElement>('#view')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+    lose.loseContext()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    lose.restoreContext()
+  })
+  await expect.poll(async () => (await page.locator('#view').screenshot()).byteLength, { timeout: 15_000 }).toBeGreaterThan(before * 0.7)
+  await expect.poll(async () => (await game.state()).draw?.triangles ?? 0).toBeGreaterThan(100_000)
+  // The browser itself reports the loss as an error or a warning; nothing else may be wrong.
+  expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
+})
+
+test('draws without smooth 32-bit textures, which iPhones do not have', async ({ game }) => {
+  const { page } = game
+  await page.addInitScript(() => {
+    const original = WebGL2RenderingContext.prototype.getExtension as (this: WebGL2RenderingContext, name: string) => unknown
+    WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      return name === 'OES_texture_float_linear' ? null : original.call(this, name)
+    } as typeof WebGL2RenderingContext.prototype.getExtension
+  })
+  await game.open(LOOK)
+  await page.evaluate(() => { const g = window.__strumyk!; g.heap(g.state().feet.x + 1, 1.5, 0.03); g.look(-Math.PI / 2, -0.5) })
+  await page.waitForTimeout(500)
+  expect((await page.locator('#view').screenshot()).byteLength).toBeGreaterThan(60_000)
+  // three.js says that it does without them, which is what this test is about; nothing else may be wrong.
+  expect(game.errors.splice(0).filter((text) => !text.includes('OES_texture_float_linear'))).toEqual([])
+})
+
+test('a tablet with a keyboard switches between keys and fingers', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await page.keyboard.press('KeyW')
+  await expect(page.getByTestId('touch')).toBeHidden()
+  await expect(page.getByTestId('keyboard')).toBeFocused()
+  expect((await game.state()).playing).toBe(true)
+  await page.touchscreen.tap(...at(page, 0.7, 0.4))
+  await expect(page.getByTestId('touch')).toBeVisible()
+  await expect(page.getByTestId('keyboard')).not.toBeFocused()
+  expect((await game.state()).playing).toBe(true)
+})
+
+test('real fingers do not turn into a mouse', async ({ game, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome lets a test send real touches')
+  const { page } = game
+  await game.open(LOOK)
+  await game.openGround()
+  const { yaw } = await game.state()
+  const session = await page.context().newCDPSession(page)
+  const [x, y] = at(page, 0.2, 0.7)
+  const [lookX, lookY] = at(page, 0.7, 0.4)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await send('touchStart', [{ x, y, id: 1 }])
+  await send('touchMove', [{ x, y: y - 50, id: 1 }])
+  await send('touchStart', [{ x, y: y - 50, id: 1 }, { x: lookX, y: lookY, id: 2 }])
+  await send('touchMove', [{ x, y: y - 50, id: 1 }, { x: lookX - 60, y: lookY, id: 2 }])
+  await expect.poll(async () => (await game.state()).speed).toBeGreaterThan(1)
+  expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.2)
+  await send('touchEnd', [])
+  await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
+  await expect(page.getByTestId('touch')).toBeVisible()
+  await expect.poll(async () => (await game.state()).soundRunning).toBe(true)
+  expect(await page.evaluate(() => [scrollY, visualViewport!.scale])).toEqual([0, 1])
+})
+
+test('a second finger reaches settings, backpack and slots while the first one walks', async ({ game, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome lets a test send real touches')
+  const { page } = game
+  await game.open(LOOK)
+  await game.presentItem('rock')
+  await page.getByTestId('touch-use').tap()
+  await page.getByTestId('touch-stow').tap()
+  await expect(page.getByTestId('slot-1')).toHaveAttribute('data-kind', 'rock')
+  const session = await page.context().newCDPSession(page)
+  const [x, y] = at(page, 0.2, 0.7)
+  const thumb = { x, y, id: 1 }
+  const tapWithOther = async (testId: string): Promise<void> => {
+    const box = (await page.getByTestId(testId).boundingBox())!
+    const other = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb, other] })
+    // Names the finger that is lifted, not those that stay.
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [other] })
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] })
+  await tapWithOther('slot-1')
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+  await tapWithOther('touch-backpack')
+  await expect(page.getByTestId('backpack')).toBeVisible()
+})
+
+test('a finger that the phone takes away does not throw', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await game.presentItem('rock')
+  await page.getByTestId('touch-use').tap()
+  await fingers.hold(1, 'touch-primary')
+  await expect(page.getByTestId('power')).toBeVisible()
+  await page.waitForTimeout(400)
+  await fingers.cancel(1)
+  await expect(page.getByTestId('power')).toBeHidden()
+  await game.advance(0.5)
+  await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', 'rock')
+})
+
+test('changing to the keyboard ends what a finger was doing', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await takeShovel(game)
+  await game.openGround()
+  await page.evaluate(() => { const g = window.__strumyk!; g.look(-Math.PI / 2, -0.85); g.advance(0.05) })
+  await fingers.hold(1, 'touch-primary')
+  await expect.poll(async () => (await game.state()).backpack.soil).toBeGreaterThan(0)
+  await page.keyboard.press('ShiftLeft')
+  await page.keyboard.press('KeyC')
+  await fingers.up(1)
+  await game.advance(1)
+  const { soil } = (await game.state()).backpack
+  await game.advance(3)
+  expect((await game.state()).backpack.soil).toBe(soil)
+})
+
+test('says so when the graphics card does not come back', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await page.evaluate(() => document.querySelector<HTMLCanvasElement>('#view')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext())
+  await expect(page.getByText('Please reload the page')).toBeVisible({ timeout: 12_000 })
+  expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
+})

@@ -19,14 +19,15 @@ dig, and build dams that really hold back the water.
 | ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![A row of rocks and soil across the stream, a rock in the hand and the empty backpack below](docs/screenshots/dam.webp) |
 | The floodplain in the mist | A dam of rocks and soil |
 
-The hosted version needs the newest Chrome or Firefox on a computer with a keyboard and a real graphics card. It downloads about 5 MB.
+The hosted version runs in the newest Chrome, Firefox or Safari, on a computer with a real graphics card and on
+[phones and tablets](#on-a-phone-or-tablet). It downloads about 5 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 
 ## Run it on your computer
 
-You need the newest LTS version of [Node.js](https://nodejs.org) (26 at the moment, with npm 11) and the newest Chrome
-or Firefox. With [nvm](https://github.com/nvm-sh/nvm), `nvm install` in this folder picks the right Node.js. Older
+You need the newest LTS version of [Node.js](https://nodejs.org) (26 at the moment, with npm 11) and the newest Chrome,
+Firefox or Safari. With [nvm](https://github.com/nvm-sh/nvm), `nvm install` in this folder picks the right Node.js. Older
 versions are not supported.
 
 ```sh
@@ -74,6 +75,34 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 
 If the browser does not allow the mouse to be captured, drag with the left button to look around.
 
+### On a phone or tablet
+
+The controls on the screen appear by themselves on a touch screen. On a tablet with a keyboard, the last thing you used
+counts: a key hides them, a touch brings them back.
+
+| Touch | Action |
+| --- | --- |
+| Left side of the screen | put the thumb down anywhere and pull: a little to walk slowly, further to walk, far ahead to run |
+| Rest of the screen | drag to look around |
+| **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
+| **Crouch** | crouch, tap again to stand up |
+| **Pick up**, **Take**, **Drag**, **Shake**, **Collect**, **Let go** | what you can do with the thing in the middle of the picture |
+| **Hit / throw** | tap to hit, hold and let go to throw |
+| **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
+| **Kick** | when ice, a tree or a loose thing is in reach of your boots, also with something in your hands |
+| **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
+| Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
+| Buttons in the upper left corner | settings, backpack, full screen |
+
+The game works upright and lying; lying shows more of the forest. For the whole screen:
+
+- **Android, iPad:** the full screen button in the corner.
+- **iPhone:** Safari has no full screen for web pages. Choose *Share*, then *Add to Home Screen*, and start the game
+  from there.
+
+Phones and tablets start with *Picture quality* low. If the picture is still too slow, the game draws fewer pixels by
+itself. Recent devices may manage *medium*. The sound stops when you switch to another app or tab.
+
 ## What you can do
 
 **Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
@@ -112,7 +141,7 @@ fly less far. They bounce off trees, and a good hit shakes the tree.
 the tree, the ground, the water, or something lying there to knock it away.
 
 **Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a tree shakes, and ice breaks.
-`X` does the same when your hands are full.
+`X`, or **Kick** on a touch screen, does the same when your hands are full.
 
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
@@ -183,12 +212,12 @@ The same works for the hosted version, for example
 | `intensity` | 0 to 1, strength of the weather | 0.5 |
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
-| `quality` | `low` `medium` `high` | `high` |
+| `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
 | `musicOn` | `true` `false` | `true` |
 | `music` | 0 to 1, volume of the music | 0.5 |
 | `effectsOn` | `true` `false` | `true` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
-| `sensitivity` | 0.2 to 3, mouse speed | 1 |
+| `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
 | `shovel` | 0 to 6, place where the shovel stands | random |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
@@ -203,13 +232,25 @@ npm run test:e2e        # plays the game in a real browser
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
-it if necessary. To run a part of it:
+it if necessary. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 
 ```sh
 npx playwright test e2e/digging.spec.ts
 npx playwright test -g "dam"
 npx playwright test --headed
 ```
+
+`e2e/phone.spec.ts` plays with fingers on imitated phones: Chrome on Android, Safari on an iPhone, Firefox on Android.
+Safari and Firefox for these tests come with Playwright and have to be installed once:
+
+```sh
+npx playwright install webkit firefox
+npx playwright test e2e/phone.spec.ts
+npx playwright test e2e/phone.spec.ts --project=iphone-safari
+```
+
+Imitated phones have the speed and the graphics card of your computer. To try a real one in the same network, run
+`npm run dev -- --host` and open the *Network* address that it prints.
 
 ## Checks and hosting
 
@@ -238,10 +279,18 @@ npm run textures
 address, or stop the other process first.
 
 **"Port 5180 is already in use".** Another program uses the port. Choose a different one with
-`npm run dev -- --port 5190`. The browser tests expect 5180.
+`npm run dev -- --port 5190`. For the browser tests, set `PORT` as well.
 
 **The picture stutters.** Choose *Picture quality* low or medium in the settings. A smaller window also helps. On
 laptops with two graphics cards, make sure the browser uses the fast one.
+
+**A phone gets hot or slow.** Keep *Picture quality* on low, and choose mist: it hides the far trees. The stream is
+really calculated, which is hard work for a small processor; on slow phones time passes more slowly instead of jumping.
+
+**No sound on an iPhone.** The switch for silent mode also silences web pages.
+
+**The picture is black for a moment after coming back to the game.** The phone gave the memory of the graphics card to
+another app. The game builds the picture again; the walk goes on where it was.
 
 **"The forest could not be loaded".** The browser has no WebGL 2, or hardware acceleration is switched off. In Chrome,
 check `chrome://gpu`.
@@ -269,13 +318,13 @@ src/
   world/        shape of the land, diggable ground, trees, where everything lies
   sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
-  player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard and mouse
+  player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
   game/         ties everything together: simulation, tools, main loop
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack
+  ui/           settings, hints, backpack, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
-e2e/            Playwright: the real game in Chrome
+e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 tools/          texture builder (Python), publishing script
 public/         textures and icons, copied into the build as they are
 docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file

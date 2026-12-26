@@ -23,6 +23,7 @@ directions, from the source between rocks to a lake, 1.1 km in all.
 
 - `core`, `config`, `world`, `sim`, `physics` and `player` have no DOM or renderer code, so they run in Vitest.
   The one exception is `player/input.ts`, which listens to keyboard and mouse and is covered by the browser tests.
+  Fingers are handled in `ui/touchControls.ts`.
 - All randomness is seeded: the same forest grows on every load.
 - Settings, layout and environment state are immutable. Solver, physics and instance buffers are the
   exception: they are updated in place, inside their own module only.
@@ -74,6 +75,11 @@ directions, from the source between rocks to a lake, 1.1 km in all.
 | Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
 | An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
 | The body mirrors as a headless figure | It is hidden while the reflections are drawn |
+| A finger is lost, for example behind a panel or a phone call, and the player walks on | Losing the window, opening a panel and changing the device all end in `TouchControls.release()` |
+| Phones cannot filter 32-bit textures: shore and dug ground show the cells | `smoothTexel` does it in the shader where the graphics card does not |
+| Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
+| Few but dense pixels on phones: *low* was a blur of 590 × 270 | Least number of pixels per quality, fewer again if that makes a slow phone faster |
+| Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
@@ -84,3 +90,5 @@ directions, from the source between rocks to a lake, 1.1 km in all.
   crossing trunks, pushing with the legs, blows, kicks, tracks on different ground.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
   tracks in snow, settings, all looks, body in the picture, shadows of the body.
+- On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
+  screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.
