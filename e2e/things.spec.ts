@@ -72,21 +72,30 @@ test.describe('things on the ground', () => {
     expect(Math.hypot(lying.x - feet.x, lying.z - feet.z)).toBeLessThan(1.6)
     const at = await game.item(branch)
     await game.page.evaluate(({ x, y, z }) => { window.__strumyk!.lookAt(x, y, z); window.__strumyk!.advance(0.05) }, at)
-    await expect(game.page.getByTestId('prompt')).toContainText('Drag the branch')
+    await expect(game.page.getByTestId('prompt')).toContainText('Hold to drag the branch')
   })
 
-  test('a broken branch can be dragged', async ({ game }) => {
+  test('a broken branch is dragged as long as the key is held', async ({ game }) => {
     const id = await game.presentItem('branch')
-    await expect(game.page.getByTestId('prompt')).toContainText('Drag the branch')
-    await game.page.keyboard.press('KeyE')
+    await expect(game.page.getByTestId('prompt')).toContainText('Hold to drag the branch')
+    await game.page.keyboard.down('KeyE')
     expect((await game.state()).hands).toMatchObject({ mode: 'dragging', itemId: id })
     const from = await game.item(id)
     await game.hold('KeyS', 2200)
     const to = await game.item(id)
     expect((await game.state()).hands.mode).toBe('dragging')
     expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeGreaterThan(0.8)
-    await game.page.keyboard.press('KeyE')
+    await game.page.keyboard.up('KeyE')
     expect((await game.state()).hands.mode).toBe('empty')
+  })
+
+  test('opening the settings lets go of a dragged branch', async ({ game }) => {
+    const id = await game.presentItem('branch')
+    await game.page.keyboard.down('KeyE')
+    expect((await game.state()).hands).toMatchObject({ mode: 'dragging', itemId: id })
+    await game.menu()
+    expect((await game.state()).hands.mode).toBe('empty')
+    await game.page.keyboard.up('KeyE')
   })
 })
 
