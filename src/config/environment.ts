@@ -1,4 +1,5 @@
 import { ease, lerp } from '../core/math'
+import { mushroomsUp } from './mushrooms'
 import type { Season, Settings, Weather } from './settings'
 
 /** Linear RGB, 0..1. */
@@ -28,6 +29,8 @@ export interface EnvironmentState {
   readonly fallenLeaves: number
   readonly herbs: number
   readonly flowers: number
+  /** Share of the mushrooms of each kind that are up, 0..1, in the order of `MUSHROOMS`. */
+  readonly mushrooms: readonly number[]
   readonly rainRate: number
   readonly snowRate: number
   /** How far the stream has frozen: 0 open, 1 only fast water left. */
@@ -143,6 +146,7 @@ export const targetEnvironment = (settings: Settings): EnvironmentState => {
     fallenLeaves: look.fallenLeaves,
     herbs: look.herbs,
     flowers: look.flowers,
+    mushrooms: mushroomsUp(season, snowCover),
     rainRate,
     snowRate: snowing ? lerp(0.35, 1, intensity) : 0,
     ice,
@@ -161,16 +165,16 @@ const RATES: Partial<Record<keyof EnvironmentState, number>> = {
 }
 const DEFAULT_RATE = 0.9
 
-const approach = <T extends number | Rgb>(from: T, to: T, t: number): T =>
+const approach = <T extends number | readonly number[]>(from: T, to: T, t: number): T =>
   (typeof from === 'number'
     ? lerp(from, to as number, t)
-    : (from as Rgb).map((v, i) => lerp(v, (to as Rgb)[i]!, t))) as T
+    : (from as readonly number[]).map((v, i) => lerp(v, (to as readonly number[])[i]!, t))) as T
 
 export const approachEnvironment = (from: EnvironmentState, to: EnvironmentState, dt: number): EnvironmentState =>
   Object.fromEntries(
     (Object.keys(to) as (keyof EnvironmentState)[]).map((key) => [
       key,
-      approach(from[key] as number | Rgb, to[key] as number | Rgb, ease(RATES[key] ?? DEFAULT_RATE, dt)),
+      approach(from[key], to[key], ease(RATES[key] ?? DEFAULT_RATE, dt)),
     ]),
   ) as unknown as EnvironmentState
 
