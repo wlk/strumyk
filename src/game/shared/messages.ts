@@ -54,6 +54,8 @@ const ACTIONS = ['dig', 'heap'] as const
 const FASTEST = 300
 /** No thing that splashes is smaller than this, metres. */
 const SMALLEST = 0.01
+/** And none goes into the water faster than this, m/s: the water it throws up flies as far as the thing was fast. */
+const PLUNGE = 40
 /** What a walker can be: how far up and down they look, radians, how high their eyes are and how long their steps, metres. */
 const LOOK = 1.6
 const EYES = [0.3, 2.2] as const
@@ -68,7 +70,7 @@ const point = ({ x, y, z }: Vec3): readonly number[] => [mm(x), mm(y), mm(z)]
 const DEEPEST = 400
 /** A place, kept inside what the others take for one. */
 const spot = ({ x, y, z }: Vec3): readonly number[] => [mm(clamp(x, WORLD.farMinX, WORLD.farMaxX)), mm(clamp(y, -DEEPEST, DEEPEST)), mm(clamp(z, -WORLD.farHalfZ, WORLD.farHalfZ))]
-const speed = ({ x, y, z }: Vec3): readonly number[] => [mm(clamp(x, -FASTEST, FASTEST)), mm(clamp(y, -FASTEST, FASTEST)), mm(clamp(z, -FASTEST, FASTEST))]
+const speed = ({ x, y, z }: Vec3, most = FASTEST): readonly number[] => [mm(clamp(x, -most, most)), mm(clamp(y, -most, most)), mm(clamp(z, -most, most))]
 const turn = ({ x, y, z, w }: Quat): readonly number[] => [fine(x), fine(y), fine(z), fine(w)]
 const bit = (on: boolean): number => (on ? 1 : 0)
 
@@ -92,7 +94,7 @@ const encodeDeed = (deed: Deed): readonly unknown[] => {
 const encodeTold = (event: Told): readonly unknown[] => {
   const at = spot(event.position)
   if (event.type === 'impact') return ['impact', SURFACES.indexOf(event.surface), ...at, mm(event.strength)]
-  if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...speed(event.velocity)]
+  if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...speed(event.velocity, PLUNGE)]
   if (event.type === 'soil') return ['soil', ACTIONS.indexOf(event.action), ...at, fine(event.volume)]
   return ['step', STEP_SURFACES.indexOf(event.surface), PACES.indexOf(event.pace), ...at]
 }
@@ -208,7 +210,7 @@ const parseTold = (row: Row): Told => {
   if (type === 'splash') {
     const itemId = row.whole(-1, MOST.id)
     // A thing of no size has no splash: the depth of the water is measured in sizes of the thing.
-    return { type, itemId: itemId < 0 ? null : itemId, position: row.place(), strength: row.number(0, 1), size: row.number(SMALLEST, 1), velocity: row.three(FASTEST) }
+    return { type, itemId: itemId < 0 ? null : itemId, position: row.place(), strength: row.number(0, 1), size: row.number(SMALLEST, 1), velocity: row.three(PLUNGE) }
   }
   if (type === 'soil') return { type, action: row.oneOf(ACTIONS), position: row.place(), volume: row.number(0, 1) }
   return { type, surface: row.oneOf(STEP_SURFACES), pace: row.oneOf(PACES), position: row.place() }

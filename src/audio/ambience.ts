@@ -1,5 +1,6 @@
 import type { EnvironmentState } from '../config/environment'
 import type { Choir, Voice } from '../config/fauna'
+import { refilled } from '../core/allowance'
 import { clamp01, lerp } from '../core/math'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
@@ -8,6 +9,13 @@ import { Birds, type Listener } from './birds'
 import { noiseGrain, toneGrain, type Tone } from './grains'
 
 export type Knock = 'wood' | 'ground' | 'stone'
+
+/**
+ * Short sounds that may begin: so many a second, and `most` saved up. Ten rocks into the stream at once stay below
+ * that. More come only from another player who tells of what no walker does, and thousands of sounds at once hold
+ * up the picture: those are left out.
+ */
+const SOUNDS = { perSecond: 150, most: 300 } as const
 
 /** Bubbles are written ahead of time, so an uneven picture does not make the stream stutter. */
 const LOOKAHEAD = 0.3
@@ -49,6 +57,8 @@ export class Ambience {
   private nextBubble = 0
   private readonly birds: Birds
   private nextGust = 0
+  /** Short sounds that may still begin, and when that was counted, seconds of the audio clock. */
+  private sounds = { left: SOUNDS.most as number, at: 0 }
 
   constructor(private readonly context: AudioContext, destination: AudioNode) {
     this.output = context.createGain()
@@ -125,13 +135,21 @@ export class Ambience {
     if (!this.silent) this.birds.call(voice, at, listener)
   }
 
+  /** Whether one more short sound may begin, which is then counted. */
+  private mayBegin(): boolean {
+    const now = this.context.currentTime
+    const left = refilled(this.sounds.left, now - this.sounds.at, SOUNDS)
+    this.sounds = { left: left >= 1 ? left - 1 : left, at: now }
+    return left >= 1
+  }
+
   private tone(from: number, to: number, seconds: number, level: number, shape: Tone['shape'], delay = 0): void {
-    if (this.silent) return
+    if (this.silent || !this.mayBegin()) return
     this.play(this.bufferOf(toneGrain(this.context.sampleRate, { from, to, seconds, shape })), level, delay)
   }
 
   private burst(type: BiquadFilterType, frequency: number, q: number, seconds: number, level: number, attack = 0.003, delay = 0): void {
-    if (this.silent) return
+    if (this.silent || !this.mayBegin()) return
     const filter = this.context.createBiquadFilter()
     filter.type = type
     filter.frequency.value = frequency

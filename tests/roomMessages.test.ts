@@ -72,6 +72,11 @@ describe('what players tell each other', () => {
     const splash = { type: 'splash', itemId: 3, position: { x: 1, y: 2, z: 3 }, strength: 0.5, velocity: { x: 0, y: -4, z: 0 } } as const
     expect(there({ type: 'told', event: { ...splash, size: 0.05 } })).not.toBeNull()
     expect(there({ type: 'told', event: { ...splash, size: 0 } })).toBeNull()
+    // Nothing goes into the water at the speed of a bullet: its drops would fly as far.
+    const fast = there({ type: 'told', event: { ...splash, size: 0.05, velocity: { x: 250, y: -90, z: 3 } } }) as Extract<Message, { type: 'told' }>
+    expect(fast.event).toMatchObject({ velocity: { x: 40, y: -40, z: 3 } })
+    expect(parse('["e","splash",3,1,2,3,0.5,0.05,0,-4,0]')).not.toBeNull()
+    expect(parse('["e","splash",3,1,2,3,0.5,0.05,250,-4,0]')).toBeNull()
     const bad = (change: (values: unknown[]) => void): string => {
       const values = JSON.parse(encode({ type: 'pose', pose })) as unknown[]
       change(values)

@@ -123,15 +123,26 @@ describe('two walkers and things that go wrong', () => {
       return encode({ type: 'told', event: { type: 'splash', itemId: null, position, strength: 1, size: 0.3, velocity: { x: 0, y: -6, z: 0 } } })
     }
     const splashes = () => a.heard.flatMap((event) => (event.type === 'splash' ? [event] : []))
+    // Splashes where there is no water throw up nothing, and take nothing from those that follow.
+    const dry = { x: feet.x, y: sim.ground.heightAt(feet.x, zAt(feet.x, 6)), z: zAt(feet.x, 6) }
+    const onTheBank = encode({ type: 'told', event: { type: 'splash', itemId: null, position: dry, strength: 1, size: 0.3, velocity: { x: 0, y: -6, z: 0 } } })
     a.heard.length = 0
-    for (const frame of inFrames(Array.from({ length: 60 }, (_, n) => splashAt(n)))) odd.seat.toOthers(frame)
+    for (const frame of inFrames([...Array.from({ length: 20 }, () => onTheBank), ...Array.from({ length: 60 }, (_, n) => splashAt(n))])) odd.seat.toOthers(frame)
     relay.deliver()
     a.step()
     // All of them are heard and move the water.
-    expect(splashes()).toHaveLength(60)
+    expect(splashes()).toHaveLength(80)
     const thrown = splashes().filter(({ drops }) => drops.length > 0).length
-    expect(thrown).toBeGreaterThan(0)
+    expect(thrown).toBeGreaterThan(4)
     expect(thrown).toBeLessThan(12)
+    // What one player sends takes nothing from the splashes of another.
+    const other = stranger(relay)
+    a.heard.length = 0
+    other.seat.toOthers(splashAt(70))
+    relay.deliver()
+    a.step()
+    expect(splashes()[0]!.drops.length).toBeGreaterThan(8)
+    other.seat.leave()
     pass(4)
     a.heard.length = 0
     odd.seat.toOthers(splashAt(61))

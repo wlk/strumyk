@@ -2,7 +2,7 @@ import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import type { WalkerPose } from '../companions'
 import type { GameEvent, Simulation, Telling, Told } from '../simulation'
-import { charge, fullCredit, WORK, workOf, type Credit } from './hearing'
+import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
 import { encode, MOST, parseAll, together, type Climate, type Message } from './messages'
 import { inParts, readSnapshot, writeSnapshot, type Snapshot } from './snapshot'
@@ -80,6 +80,8 @@ export class SharedWorld {
   private answered: readonly number[] = []
   /** How much each of the others may still ask of this computer. */
   private readonly credit = new Map<number, Credit>()
+  /** The splashes with drops that each player has left. */
+  private readonly spray = new Map<number, Credit>()
   private answers: readonly { readonly to: number; readonly parts: readonly string[] }[] = []
   /** What the others are told next, all in one frame. */
   private outbox: readonly string[] = []
@@ -146,6 +148,7 @@ export class SharedWorld {
   private unknow(player: number): void {
     this.seen.delete(player)
     this.credit.delete(player)
+    this.spray.delete(player)
     this.answered = this.answered.filter((id) => id !== player)
   }
 
@@ -246,8 +249,9 @@ export class SharedWorld {
       this.keepQuiet()
       return changed
     }
-    for (const event of events) if (isTold(event) && !this.repeated.has(event)) this.tell({ type: 'told', event })
+    // Deeds first: a rock breaks the ice before the water comes out, and the others have to hear it in that order.
     for (const deed of this.sim.takeDeeds()) this.tell({ type: 'deed', count: ++this.count, deed })
+    for (const event of events) if (isTold(event) && !this.repeated.has(event)) this.tell({ type: 'told', event })
     if (this.steps % GROUND_EVERY === 0) this.tellGround()
     if (telling) {
       this.tell({ type: 'pose', pose: this.pose(yaw, pitch) })
@@ -286,11 +290,14 @@ export class SharedWorld {
 
   /** Counts what a player asks of this computer. False once it is more than they may. */
   private afford(from: number, work: number): boolean {
-    const now = this.hooks.now?.() ?? performance.now()
+    const now = this.now()
     const credit = charge(this.credit.get(from) ?? fullCredit(now), work, now)
     this.credit.set(from, credit)
     return credit.left >= 0
   }
+
+  /** Milliseconds, for what players may ask of this computer. */
+  private now(): number { return this.hooks.now?.() ?? performance.now() }
 
   /** Somebody asks more of this computer than a walker ever would: for this player they are gone. */
   private unhear(player: number): void {
@@ -304,15 +311,20 @@ export class SharedWorld {
     if (from === this.me && message.type !== 'op' && message.type !== 'climate') return
     if (message.type === 'pose') return this.sim.companions.receive(from, message.pose, this.sim.time)
     if (message.type === 'state') return this.collect(from, message)
-    if (message.type === 'told') return this.repeat(message.event)
+    if (message.type === 'told') return this.repeat(from, message.event)
     if (!this.waiting) return this.act(from, message)
     // What came before the own question is part of the answer; what comes after it is done on top.
     if (this.waiting.asked) this.keep(from, message)
   }
 
-  private repeat(event: Told): void {
+  private repeat(from: number, event: Told): void {
     if (this.waiting) return
-    this.repeated.add(this.sim.hear(event))
+    const now = this.now()
+    const spray = sprayLeft(this.spray.get(from) ?? fullSpray(now), now)
+    const heard = this.sim.hear(event, spray.left >= 1)
+    // Only water that flew has cost something: a splash on dry ground or under ice takes nothing from the next one.
+    if (heard.type === 'splash') this.spray.set(from, heard.drops.length > 0 ? { ...spray, left: spray.left - 1 } : spray)
+    this.repeated.add(heard)
   }
 
   private asked(from: number, of: number): void {

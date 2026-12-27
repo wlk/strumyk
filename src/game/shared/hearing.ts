@@ -1,3 +1,4 @@
+import { refilled } from '../../core/allowance'
 import type { Message } from './messages'
 
 /**
@@ -30,6 +31,18 @@ export const fullCredit = (now: number): Credit => ({ left: HEARING.perSecond * 
 
 /** Takes work off what a player may ask for. Below zero they have asked for too much. */
 export const charge = (credit: Credit, work: number, now: number): Credit => {
-  const saved = credit.left + (Math.max(0, now - credit.at) / 1000) * HEARING.perSecond
-  return { left: Math.min(HEARING.perSecond * HEARING.seconds, saved) - work, at: now }
+  const rule = { perSecond: HEARING.perSecond, most: HEARING.perSecond * HEARING.seconds }
+  return { left: refilled(credit.left, (now - credit.at) / 1000, rule) - work, at: now }
 }
+
+/**
+ * Splashes of one player that throw up their drops here: so many a second, and `most` saved up. One takes about a
+ * millisecond, and the 500 at once that the price allows held everything up for two seconds. Those beyond only move
+ * the water and are heard.
+ */
+export const SPRAY = { perSecond: 4, most: 8 } as const
+
+export const fullSpray = (now: number): Credit => ({ left: SPRAY.most, at: now })
+
+/** The splashes with drops that a player has left at this moment, milliseconds. */
+export const sprayLeft = (credit: Credit, now: number): Credit => ({ left: refilled(credit.left, (now - credit.at) / 1000, SPRAY), at: now })

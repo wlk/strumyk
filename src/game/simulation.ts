@@ -120,12 +120,8 @@ const STIR = { most: 0.85, around: 0.15, wider: 2.2, depth: [1.5, 5] } as const
 const CLOSED = 0.5
 /** Height of the water surface, or null where there is none, and the metres of water below it. */
 interface Pool { readonly surface: number | null; readonly depth: number }
-const NO_WATER: Pool = { surface: null, depth: 0 }
-/**
- * Splashes told by others that throw up their drops: so many a second, and so many saved up. One takes about a
- * millisecond, hundreds at once would hold everything up. Those beyond only move the water and are heard.
- */
-const TOLD_SPRAY = { perSecond: 4, saved: 8 } as const
+/** A thing that goes in pushes the water aside: within so many metres around it, and so hard at a full splash. */
+const SHOVE = { around: 0.12, most: 0.07 } as const
 /** A boot that goes through the ice, m/s forward and down. */
 const BOOT_PLUNGE = { ahead: 3, down: 1 } as const
 /** Share of the speed of a blow that is left when it reaches the bed of the stream. */
@@ -191,8 +187,6 @@ export class Simulation {
   private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
   private readonly spray = createRandom(SPRAY_SEED)
-  /** Splashes of others that may still throw up drops, and when that was counted, seconds. */
-  private toldSpray = { left: TOLD_SPRAY.saved as number, at: 0 }
 
   /** `shovelSpot` picks the hiding place of the shovel. A saved walk goes on where it stopped, also with the shovel. */
   constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0, walk: SavedWalk | null = null) {
@@ -336,11 +330,12 @@ export class Simulation {
   /**
    * Something went into the stream: water flies up, and where it comes down on dry ground it leaves a mark that dries.
    * `pool` is the water as it was before the thing pushed it aside, for those who have done that already.
+   * Without `spray` nothing flies: the splash is only seen and heard.
    */
-  private splash(itemId: number | null, position: Vec3, velocity: Vec3, size: number, strength: number, pool = this.poolAt(position.x, position.z)): GameEvent {
+  private splash(itemId: number | null, position: Vec3, velocity: Vec3, size: number, strength: number, pool = this.poolAt(position.x, position.z), spray = true): GameEvent {
     const { x, z } = position
     const { surface, depth } = pool
-    const open = surface !== null && this.ice.coverAt(x, z) <= CLOSED
+    const open = spray && surface !== null && this.ice.coverAt(x, z) <= CLOSED
     const drops = open ? spatter({ position: vec3(x, surface, z), velocity, size, depth }, this.spray).map((launch) => fall(launch, this.floorAt)) : []
     if (open) this.silt.stir(x, z, STIR.around + size * STIR.wider, strength * STIR.most * (1 - smoothstep(...STIR.depth, depth / size)))
     for (const { landing, radius, vx, vz, delay, flight, inWater } of drops) {
@@ -434,14 +429,15 @@ export class Simulation {
   /**
    * Something happened where another player is: it is seen and heard here too, and the water feels it.
    * Returns what this simulation reports of it, which must not be told to the others again.
+   * `spray` is false for a splash of somebody who tells of more than a walker makes: it throws up nothing.
    */
-  hear(event: Told): GameEvent {
+  hear(event: Told, spray = true): GameEvent {
     const { x, z } = event.position
     if (event.type === 'splash') {
       // As where a thing falls in here: the splash is made of the water that lies there before it is pushed aside.
-      const pool = this.affordsSpray() ? this.poolAt(x, z) : NO_WATER
-      this.water.sim.disturb(x, z, 0.12 + event.size, event.strength * 0.07)
-      return this.splash(event.itemId, event.position, event.velocity, event.size, event.strength, pool)
+      const pool = this.poolAt(x, z)
+      this.water.sim.disturb(x, z, SHOVE.around + event.size, event.strength * SHOVE.most)
+      return this.splash(event.itemId, event.position, event.velocity, event.size, event.strength, pool, spray)
     }
     if (event.type === 'soil') {
       this.marks.erase(x, z, DIG.radius)
@@ -449,14 +445,6 @@ export class Simulation {
     } else if (event.type === 'step' && event.surface === 'water') this.water.sim.disturb(x, z, 0.18, 0.012)
     this.emit(event)
     return event
-  }
-
-  /** Whether one more splash of another player may throw up its drops, which it then has done. */
-  private affordsSpray(): boolean {
-    const { left, at } = this.toldSpray
-    const saved = Math.min(TOLD_SPRAY.saved, left + (this.clock - at) * TOLD_SPRAY.perSecond)
-    this.toldSpray = { left: saved >= 1 ? saved - 1 : saved, at: this.clock }
-    return saved >= 1
   }
 
   /** The jackdaws flew up this many seconds ago, or sit on the tower: told by somebody who was here before. */
@@ -606,7 +594,7 @@ export class Simulation {
       const strength = splashStrength(contact.speed, size)
       // The splash is made of the water that lies here now, before it is pushed aside.
       const pool = this.poolAt(contact.position.x, contact.position.z)
-      sim.disturb(contact.position.x, contact.position.z, 0.12 + size, strength * 0.07)
+      sim.disturb(contact.position.x, contact.position.z, SHOVE.around + size, strength * SHOVE.most)
       this.footwork.breakIce(contact.position.x, contact.position.z, ICE_FALL.radius + size, strength * ICE_FALL.force)
       // The water has begun to brake it: the direction is the one it has now, the speed the one it came with.
       const velocity = item.body.linvel()
