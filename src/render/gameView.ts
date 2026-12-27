@@ -22,6 +22,7 @@ import { Boulders } from './boulders'
 import { riseAbove, THIN } from './mist'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
+import { CompanionsView } from './companionsView'
 import { LitterView } from './litterView'
 import { PlayerView } from './playerView'
 import { PostPipeline } from './post'
@@ -86,6 +87,8 @@ export class GameView {
   readonly litter: LitterView
   private readonly items: ItemRenderer
   readonly body = new PlayerView()
+  /** The other players of the room. They are also seen in the water. */
+  private readonly others = new CompanionsView()
   private readonly ruins: RuinsView
   private readonly animals: AnimalRenderer
   private readonly insects: InsectRenderer
@@ -154,7 +157,7 @@ export class GameView {
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
       this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
-      this.items.group, this.body.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
+      this.items.group, this.body.group, this.others.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [
       this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
@@ -230,6 +233,7 @@ export class GameView {
     this.ground.update(env)
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
+    this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.litter.update(dt, pose.eye, this.body.soles, env)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.animals.update(sim.wildlife.animals, alpha, dt, pose.eye)
@@ -317,6 +321,7 @@ export class GameView {
     })
     this.animals.dispose()
     this.body.dispose()
+    this.others.dispose()
     this.terrain.dispose()
     this.ground.dispose()
     this.litter.dispose()

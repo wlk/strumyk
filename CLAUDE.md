@@ -39,6 +39,9 @@ npm run build           # type check and dist/
 npm run test:built      # builds the game and starts it in Chrome, Firefox and WebKit; CI runs it without a graphics card
 tools/check_rules.sh    # layers, seeded randomness, no markup strings, named exports only; CI runs it
 tools/check_metadata.sh # no picture carries photo metadata; CI runs it; needs exiftool
+npm install --prefix server       # once: the relay for rooms is a package of its own
+npm run dev --prefix server       # the relay on http://localhost:8787; the browser tests start it themselves
+npm run typecheck --prefix server && npm run check --prefix server   # what CI runs for the relay
 ```
 
 There is no linter or formatter. `npm run build`, `npm run test:coverage` and `tools/check_rules.sh` are the checks that
@@ -80,6 +83,30 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - **Season and weather** become numbers in `config/environment.ts` (`EnvironmentState`), which move smoothly to their
   new values. Simulation and picture read those numbers instead of asking which season it is. Only music and birds
   choose by name.
+
+## Walking together
+
+Up to four players share a forest. Read the rules under *Walking together* in [docs/PLAN.md](docs/PLAN.md) before you
+change anything that more than one player can touch.
+
+- **Every browser runs the whole simulation.** `game/shared/` tells the others what this player did and applies what
+  they did. `net/` is the way there: names, frames, and the rules of the relay (`net/relay.ts`), which `server/` (a
+  Cloudflare Worker, one Durable Object per room) and the relay of the tests (`tests/roomRelay.ts`) both use.
+- **The relay knows nothing about the game** and must stay that way. It keeps no forest, only a room's password.
+- **New things that players can change must be shared**, or the forests drift apart: who may change it (a row in the
+  ledger, or one keeper), how the others hear of it (a `Message`), and what a late player is told (`Snapshot`).
+- **Never trust another player.** Every value of a message is checked in `shared/messages.ts` before it reaches the
+  simulation: finite, within its range, of its length. Add the check together with the field, and give a new kind of
+  message its price in `shared/hearing.ts`: that is what keeps one player from stalling the others.
+- **What the simulation reports to the others** goes out as events (`Told`) or deeds (`Deed`), and comes in through
+  `Simulation.hear` and `Simulation.repeat`. These must not report again, or it echoes for ever.
+- **A late player is told how the forest differs from an untouched one**, so nobody may hear that on top of a saved
+  walk. `knockAt` asks who is in the room before the forest is built: with others there it begins untouched, alone the
+  saved walk goes on. Whatever a saved walk brings back must be told to those who come later (`Simulation.movedBefore`),
+  and whatever others change far away must reach the saved walk (`SharedWorld.farThings`).
+- **`PROTOCOL` in `net/wire.ts`** goes up when frames or the hello change. A change of messages needs nothing: players
+  with different builds are never in one room.
+- Tests for two or more players run whole simulations over `TestRelay`, without sockets: `tests/together.test.ts`.
 
 ## Code style
 
@@ -170,6 +197,7 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
 | Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `Simulation.remember` and `resume`, `tests/savedWalk.test.ts` |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
+| Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers; if it is saved: told to late players after a reload, `tests/togetherSaved.test.ts` |
 | Design rule or new risk | `docs/PLAN.md` |
 
 ## Git and pull requests

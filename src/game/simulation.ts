@@ -23,8 +23,9 @@ import { looseDepth } from '../sim/litter/looseDepth'
 import { fall, spatter, splashStrength, type Drop, type FloorAt } from '../sim/spatter'
 import { StreamWater } from '../sim/streamWater'
 import { Silt } from '../sim/silt'
+import { FAR } from '../sim/waterSim'
 import { splatter, WetMarks } from '../sim/wetMarks'
-import { DIG, Ground } from '../world/ground'
+import { DIG, Ground, type Current } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
 import { daylightAt, isSheltered } from '../world/daylight'
 import { discover, LANDMARKS, SHOVEL_ID, shovelLandmark, type Landmark } from '../world/landmarks'
@@ -38,7 +39,8 @@ import { IceSheet } from '../sim/iceSheet'
 import { branchOnRay, CROWN } from '../world/branches'
 import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
-import { Footwork, type FootworkEvent, type IceEvent, type LeavesEvent } from './footwork'
+import { Companions } from './companions'
+import { Footwork, type FootDeed, type FootworkEvent, type IceEvent, type LeavesEvent } from './footwork'
 import { Gear, type GearEvent, type Strike } from './gear'
 import type { Carried, LyingThing, SavedWalk } from './savedWalk'
 import { Surroundings } from './surroundings'
@@ -52,14 +54,30 @@ export type GameEvent =
   /** Birds were startled. */
   | { readonly type: 'flush'; readonly position: Vec3 }
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
-  /** Something went into the water. `drops` is what it threw into the air, with the places where they come down. */
-  | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number; readonly drops: readonly Drop[] }
+  /**
+   * Something went into the water. `drops` is what it threw into the air, with the places where they come down.
+   * `velocity` is how it went in, m/s: whoever is told of the splash throws up drops of their own from that.
+   */
+  | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number; readonly velocity: Vec3; readonly drops: readonly Drop[] }
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
   /** An animal lets itself be heard. */
   | { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
   /** `leaves` is how deep fallen leaves lie there, metres. */
   | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3; readonly leaves: number }
   | { readonly type: 'discovery'; readonly landmark: Landmark }
+
+/** What this player did to the forest that the others in the room cannot see for themselves. */
+export type Deed = FootDeed | { readonly type: 'shake'; readonly treeId: number; readonly strength: number; readonly x: number; readonly z: number }
+/** What a player tells the others of what happened where they are. */
+export type Telling = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' }>
+/**
+ * The same as it is told. A splash comes without its drops: they are thrown up again by everybody who hears of it. A step
+ * comes without the depth of the leaves: everybody has the same leaves and looks for themselves.
+ */
+export type Told =
+  | Exclude<Telling, { readonly type: 'splash' | 'step' }>
+  | Omit<Extract<Telling, { readonly type: 'splash' }>, 'drops'>
+  | Omit<Extract<Telling, { readonly type: 'step' }>, 'leaves'>
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -111,6 +129,8 @@ const STIR = { most: 0.85, around: 0.15, wider: 2.2, depth: [1.5, 5] } as const
 const CLOSED = 0.5
 /** Height of the water surface, or null where there is none, and the metres of water below it. */
 interface Pool { readonly surface: number | null; readonly depth: number }
+/** A thing that goes in pushes the water aside: within so many metres around it, and so hard at a full splash. */
+const SHOVE = { around: 0.12, most: 0.07 } as const
 /** A boot that goes through the ice, m/s forward and down. */
 const BOOT_PLUNGE = { ahead: 3, down: 1 } as const
 /** Share of the speed of a blow that is left when it reaches the bed of the stream. */
@@ -147,12 +167,17 @@ export class Simulation {
   readonly gear: Gear
   readonly footwork: Footwork
   readonly shovelId: number
+  /** Things that an earlier walk left where they lie now. Whoever comes into this forest later has to be told about them. */
+  readonly movedBefore: readonly number[]
   readonly wildlife: Wildlife
+  /** The other players in the room. Nobody, while walking alone. */
+  readonly companions: Companions
   /** How many insects of every kind fly at the moment. They are only drawn. */
   insects: Readonly<Record<InsectKind, number>>
   private env: EnvironmentState
   private target: EnvironmentState
   private events: readonly GameEvent[] = []
+  private deeds: readonly Deed[] = []
   private submerged: ReadonlyMap<number, number> = new Map()
   private readonly legs: Legs
   private readonly surroundings: Surroundings
@@ -174,6 +199,7 @@ export class Simulation {
 
   /** `shovelSpot` picks the hiding place of the shovel. A saved walk goes on where it stopped, also with the shovel. */
   constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0, walk: SavedWalk | null = null) {
+    this.movedBefore = walk?.things.map(({ id }) => id) ?? []
     this.env = this.target = targetEnvironment(settings)
     // First of all: everything else is built on this ground.
     if (walk) this.ground.restore(walk.soil)
@@ -185,6 +211,7 @@ export class Simulation {
     this.surroundings = new Surroundings(layout, this.physics, this.ground, this.water, () => this.env.inflow,
       walk?.things.filter((thing) => thing !== shovel), walk ? new Set(carriedIds(walk)) : undefined)
     this.trees = new TreeIndex(layout.trees)
+    this.companions = new Companions(this.physics)
     if (shovel) this.physics.addItem(this.shovel, shovel.position, shovel.rotation, true)
     this.arrive(walk?.player.x ?? START.x, warmUp, walk)
     this.shovelSpot = Math.abs(Math.floor(walk?.shovelSpot ?? shovelSpot)) % layout.shovelSpots.length
@@ -203,33 +230,53 @@ export class Simulation {
     this.ice = new IceSheet(this.water.sim)
     this.silt = new Silt(this.water.sim)
     this.footwork = new Footwork({ physics: this.physics, ground: this.ground, water: this.water.sim, ice: this.ice, marks: this.marks }, this.player,
-      (event) => this.hearFeet(event), (strike) => this.hearGear(strike))
+      (event) => this.hearFeet(event), (strike) => this.hearGear(strike), (deed) => this.tell(deed))
     if (walk) this.resume(walk)
   }
 
+  /** Free what the browser does not free by itself. The simulation is of no use afterwards. */
+  dispose(): void { this.physics.dispose() }
+
   /** The player and everything that belongs to no place in the forest. */
   private resume(walk: SavedWalk): void {
-    const { player, things, places, sights, seconds } = walk
+    const { player, things } = walk
     this.player.resume(player, player.crouching)
     const { feet } = this.player
     for (const id of carriedIds(walk)) if (id !== this.shovelId) this.physics.addItem(this.layout.items[id]!, feet, quatFromYaw(0))
     this.gear.resume(walk)
     // Whatever was moving falls or drifts on from where it was.
     for (const { id, awake } of things) if (awake) this.physics.items.get(id)?.body.wakeUp()
+    this.recall(walk)
+  }
+
+  /**
+   * What the player knows of the forest and how long they have walked. By itself for a player who comes back into a
+   * room: the forest is told by the others then. Only before the first step, nothing may have looked at the clock yet.
+   */
+  recall({ places, sights, seconds }: Pick<SavedWalk, 'places' | 'sights' | 'seconds'>): void {
     this.known = new Set(places)
     this.sights = new Set(sights)
     this.clock = seconds
   }
 
-  /** All that the player changed, to go on later. `yaw` and `pitch` are the direction of the view. */
-  remember({ yaw, pitch }: { readonly yaw: number; readonly pitch: number }): SavedWalk {
+  /** Things of an earlier walk that lie in places which are not there yet. */
+  get waiting(): readonly LyingThing[] { return this.surroundings.waiting }
+
+  /**
+   * All that the player changed, to go on later. `yaw` and `pitch` are the direction of the view.
+   * `far`: things that others in the room moved where this player has not been, so that they exist here only by word.
+   */
+  remember({ yaw, pitch }: { readonly yaw: number; readonly pitch: number }, far: readonly LyingThing[] = []): SavedWalk {
     // The shovel in its hiding place is fixed, and what gets lost turns up again where it was in the beginning.
     const lying = [...this.physics.items.values()].filter(({ body }) => body.isEnabled() && body.isDynamic() && !this.isLost(body.translation()))
+    const told = far.filter(({ id, position }) => !this.physics.items.has(id) && !this.isLost(position))
+    // The word of the others is newer than what an earlier walk knew.
+    const newer = new Set(told.map(({ id }) => id))
     return {
       ...this.gear.carried,
       seconds: this.clock, player: { ...this.player.foothold, yaw, pitch, crouching: this.player.isCrouching },
       soil: this.ground.changes(), water: this.water.raised(),
-      things: [...this.surroundings.waiting, ...lying.map(({ id, body }) => ({ id, position: body.translation(), rotation: body.rotation(), awake: !body.isSleeping() }))],
+      things: [...told, ...this.waiting.filter(({ id }) => !newer.has(id)), ...lying.map(({ id, body }) => ({ id, position: body.translation(), rotation: body.rotation(), awake: !body.isSleeping() }))],
       shovelSpot: this.shovelSpot, places: [...this.known], sights: [...this.sights],
     }
   }
@@ -292,18 +339,21 @@ export class Simulation {
   /**
    * Something went into the stream: water flies up, and where it comes down on dry ground it leaves a mark that dries.
    * `pool` is the water as it was before the thing pushed it aside, for those who have done that already.
+   * Without `spray` nothing flies: the splash is only seen and heard.
    */
-  private splash(itemId: number | null, position: Vec3, velocity: Vec3, size: number, strength: number, pool = this.poolAt(position.x, position.z)): void {
+  private splash(itemId: number | null, position: Vec3, velocity: Vec3, size: number, strength: number, pool = this.poolAt(position.x, position.z), spray = true): GameEvent {
     const { x, z } = position
     const { surface, depth } = pool
-    const open = surface !== null && this.ice.coverAt(x, z) <= CLOSED
+    const open = spray && surface !== null && this.ice.coverAt(x, z) <= CLOSED
     const drops = open ? spatter({ position: vec3(x, surface, z), velocity, size, depth }, this.spray).map((launch) => fall(launch, this.floorAt)) : []
     if (open) this.silt.stir(x, z, STIR.around + size * STIR.wider, strength * STIR.most * (1 - smoothstep(...STIR.depth, depth / size)))
     for (const { landing, radius, vx, vz, delay, flight, inWater } of drops) {
       if (inWater) continue
       for (const stain of splatter(landing.x, landing.z, radius, Math.atan2(vz, vx), this.spray)) this.wetMarks.add(stain, delay + flight)
     }
-    this.emit({ type: 'splash', itemId, position, strength, size, drops })
+    const event = { type: 'splash', itemId, position, strength, size, velocity, drops } as const
+    this.emit(event)
+    return event
   }
 
   /** Digging and heaping leave no old marks and no ice behind. */
@@ -359,14 +409,66 @@ export class Simulation {
 
   private emit(...events: readonly GameEvent[]): void { this.events = [...this.events, ...events] }
 
+  /** What this player did since the last call, for the others in the room. */
+  takeDeeds(): readonly Deed[] {
+    const taken = this.deeds
+    this.deeds = []
+    return taken
+  }
+
+  private tell(deed: Deed): void { this.deeds = [...this.deeds, deed] }
+
   shakeTree(id: number, strength: number, x: number, z: number): void {
+    this.tell({ type: 'shake', treeId: id, strength, x, z })
+    this.shake(id, strength, x, z)
+  }
+
+  private shake(id: number, strength: number, x: number, z: number): void {
     const { drops, snow } = this.forest.shake(id, strength, x, z)
     this.emit({ type: 'shake', treeId: id, drops, snow, strength })
   }
 
+  /** Do what another player did where they are: the same ice breaks, the same tree drops its snow. */
+  repeat(deed: Deed): void {
+    if (deed.type === 'ice') this.footwork.breakIce(deed.x, deed.z, deed.radius, deed.force, false)
+    else if (deed.type === 'mark') this.marks.add(deed.footfall, deed.print)
+    else this.shake(deed.treeId, deed.strength, deed.x, deed.z)
+  }
+
+  /**
+   * Something happened where another player is: it is seen and heard here too, and the water feels it.
+   * Returns what this simulation reports of it, which must not be told to the others again.
+   * `spray` is false for a splash of somebody who tells of more than a walker makes: it throws up nothing.
+   */
+  hear(event: Told, spray = true): GameEvent {
+    const { x, z } = event.position
+    if (event.type === 'splash') {
+      // As where a thing falls in here: the splash is made of the water that lies there before it is pushed aside.
+      const pool = this.poolAt(x, z)
+      this.water.sim.disturb(x, z, SHOVE.around + event.size, event.strength * SHOVE.most)
+      return this.splash(event.itemId, event.position, event.velocity, event.size, event.strength, pool, spray)
+    }
+    if (event.type === 'step') {
+      if (event.surface === 'water') this.water.sim.disturb(x, z, 0.18, 0.012)
+      const step = { ...event, leaves: this.leavesUnder(event.surface, event.position) }
+      this.emit(step)
+      return step
+    }
+    if (event.type === 'soil') {
+      this.marks.erase(x, z, DIG.radius)
+      this.wetMarks.erase(x, z, DIG.radius)
+    }
+    this.emit(event)
+    return event
+  }
+
+  /** The jackdaws flew up this many seconds ago, or sit on the tower: told by somebody who was here before. */
+  birdsWereUp(seconds: number | null): void { this.flushedAt = seconds === null ? null : this.clock - seconds }
+
   step(intent: MoveIntent, pitch: number): void {
     this.clock += STEP
     this.env = approachEnvironment(this.env, this.target, STEP)
+    this.companions.step(this.clock)
     const { feet } = this.player
     // On a trunk above the stream the feet stay dry.
     const waterDepth = Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
@@ -444,7 +546,9 @@ export class Simulation {
     this.sights = seen
     this.emit(...news.map((notice) => ({ type: 'notice', notice }) as const))
     const before = this.flushedAt
-    this.flushedAt = startle(before, this.player.feet, this.clock)
+    // The birds stay up as long as anybody is near, and fly up for whoever comes first.
+    const scares = [this.player.feet, ...this.companions.all.map(({ now }) => now.feet)].map((feet) => startle(before, feet, this.clock))
+    this.flushedAt = scares.find((time) => time !== null) ?? null
     if (before === null && this.flushedAt !== null) this.emit({ type: 'flush', position: SEATS[0]! })
     this.discover()
   }
@@ -460,13 +564,21 @@ export class Simulation {
     this.untilWash -= STEP
     if (this.untilWash > 0) return
     this.untilWash = WASH_SECONDS
-    this.ground.wash(WASH_SECONDS, this.water.current)
+    this.ground.wash(WASH_SECONDS, this.ownCurrent())
+  }
+
+  /** Where several players stand at the same dam, one of them washes its soil away for all. */
+  private ownCurrent(): Current {
+    const { current } = this.water
+    if (this.companions.all.length === 0) return current
+    const { nz, minX, cell } = this.ground
+    return { speed: current.speed, depth: (c) => (this.companions.keeps(minX + (Math.floor(c / nz) + 0.5) * cell, FAR.last) ? current.depth(c) : 0) }
   }
 
   /** The shovel is a place of its own as long as nobody carries it. */
   private get landmarks(): readonly Landmark[] {
     const shovel = this.physics.items.get(this.shovelId)
-    if (!shovel?.body.isEnabled() || this.hands.item?.id === this.shovelId) return LANDMARKS
+    if (!shovel?.body.isEnabled() || this.hands.item?.id === this.shovelId || this.physics.isTaken(this.shovelId)) return LANDMARKS
     const { x, z } = shovel.body.translation()
     return [...LANDMARKS, shovelLandmark(x, z)]
   }
@@ -491,12 +603,13 @@ export class Simulation {
       wet.set(contact.itemId, contact.submerged)
       const item = this.physics.items.get(contact.itemId)
       const before = this.submerged.get(contact.itemId) ?? 0
-      if (!item || before > 0.02 || contact.speed < 0.9) continue
+      // What another player threw splashes where they play, and they tell.
+      if (!item || before > 0.02 || contact.speed < 0.9 || this.physics.led.has(item.id)) continue
       const size = Math.min(0.35, Math.cbrt(item.mass / 2450))
       const strength = splashStrength(contact.speed, size)
       // The splash is made of the water that lies here now, before it is pushed aside.
       const pool = this.poolAt(contact.position.x, contact.position.z)
-      sim.disturb(contact.position.x, contact.position.z, 0.12 + size, strength * 0.07)
+      sim.disturb(contact.position.x, contact.position.z, SHOVE.around + size, strength * SHOVE.most)
       this.footwork.breakIce(contact.position.x, contact.position.z, ICE_FALL.radius + size, strength * ICE_FALL.force)
       // The water has begun to brake it: the direction is the one it has now, the speed the one it came with.
       const velocity = item.body.linvel()
@@ -510,7 +623,8 @@ export class Simulation {
 
   private reportImpacts(impacts: readonly Impact[]): void {
     for (const { itemId, other, position, strength } of impacts) {
-      if (strength < QUIET_IMPACT) continue
+      // What another player moves hits things where they play, and they tell.
+      if (strength < QUIET_IMPACT || this.physics.led.has(itemId) || (other.type === 'item' && this.physics.led.has(other.id))) continue
       const item = this.physics.items.get(itemId)
       const stone = item?.kind === 'rock' && other.type === 'item' && this.physics.items.get(other.id)?.kind === 'rock'
       this.emit({ type: 'impact', surface: other.type === 'ground' ? 'ground' : stone || (item?.kind === 'rock' && other.type === 'stone') ? 'stone' : 'wood', position, strength })
@@ -539,8 +653,12 @@ export class Simulation {
     const { feet } = player
     const surface = this.surfaceUnder(waterDepth)
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)
-    const leaves = surface === 'leaves' ? looseDepth(feet.x, feet.z, { ground: this.ground, water: this.water.sim }, this.env) : 0
-    this.emit({ type: 'step', surface, pace: player.pace, position: feet, leaves })
+    this.emit({ type: 'step', surface, pace: player.pace, position: feet, leaves: this.leavesUnder(surface, feet) })
+  }
+
+  /** How deep fallen leaves lie under a boot, metres. */
+  private leavesUnder(surface: StepSurface, { x, z }: Vec3): number {
+    return surface === 'leaves' ? looseDepth(x, z, { ground: this.ground, water: this.water.sim }, this.env) : 0
   }
 
   /** At the ends of the stream, or below the ground. */
@@ -551,7 +669,7 @@ export class Simulation {
   /** The only shovel must never be lost for good. */
   private returnShovel(): void {
     const item = this.physics.items.get(this.shovelId)
-    if (!item || !item.body.isEnabled() || !item.body.isDynamic()) return
+    if (!item || !item.body.isEnabled() || !item.body.isDynamic() || this.physics.led.has(item.id)) return
     if (this.isLost(item.body.translation())) {
       this.hideShovel(0)
       // It has to be found again: the map must not show the hiding place.
@@ -564,13 +682,13 @@ export class Simulation {
     this.untilRecycle -= STEP
     if (this.untilRecycle > 0) return
     this.untilRecycle = RECYCLE_SECONDS
-    const { feet } = this.player
+    const walkers = [this.player.feet, ...this.companions.all.map(({ now }) => now.feet)]
     this.returnShovel()
     for (const item of this.physics.nearby) {
       const spawn = this.layout.items[item.id]
-      if (!spawn || !item.body.isEnabled() || this.hands.item?.id === item.id) continue
+      if (!spawn || !item.body.isEnabled() || this.hands.item?.id === item.id || this.physics.isTaken(item.id) || this.physics.led.has(item.id)) continue
       const p = item.body.translation()
-      if (!this.isLost(p) || (p.y > -20 && Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT)) continue
+      if (!this.isLost(p) || (p.y > -20 && walkers.some((feet) => Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT))) continue
       item.body.setTranslation(vec3(spawn.x, this.ground.heightAt(spawn.x, spawn.z) + 0.3, spawn.z), true)
       item.body.setLinvel(vec3(0, 0, 0), true)
       item.body.setAngvel(vec3(0, 0, 0), true)

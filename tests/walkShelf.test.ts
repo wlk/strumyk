@@ -229,3 +229,152 @@ describe('when saving or reading fails', () => {
     expect(shelf.walks).toEqual([])
   })
 })
+
+describe('a walk in the room of others', () => {
+  const ROOM = 'fast-spring-duck'
+  const text = (id: number): string | undefined => storage.data.get(`strumyk.walk.v1.${id}`)
+  /** A page that was loaded with the address of a room in which others walk already, once their forest has come. */
+  const visit = (room = ROOM): WalkShelf => {
+    const shelf = load()
+    expect(shelf.open(room)).toEqual({ walk: null, start: 'new' })
+    shelf.walkIn(room)
+    return shelf
+  }
+  /** The player's own walk, saved before they went anywhere. */
+  const ownWalk = (): string => {
+    const shelf = load()
+    shelf.open()
+    shelf.save(walkAt(START.x, 300))
+    return text(1)!
+  }
+
+  it('begins untouched, leaves the own walk as it is, and is saved as a walk of its own', () => {
+    const own = ownWalk()
+    const shelf = visit()
+    clock = 2000
+    expect(shelf.save(walkAt(130))).toBe('saved')
+    expect(shelf.walks.map(({ id, isCurrent }) => [id, isCurrent])).toEqual([[2, true], [1, false]])
+    expect(text(1)).toBe(own)
+    expect(load().canGoOn(1)).toBe(true)
+  })
+
+  it('is not saved before the others have told what their forest is like', () => {
+    const own = ownWalk()
+    const before = new Map(storage.data)
+    const shelf = load()
+    shelf.open(ROOM)
+    expect(shelf.save(walkAt(130))).toBe('away')
+    // Alone again without ever having arrived: the forest is still nobody's walk.
+    shelf.walkIn(null)
+    expect(shelf.save(walkAt(130))).toBe('away')
+    expect(storage.data).toEqual(before)
+    expect(text(1)).toBe(own)
+  })
+
+  it('goes on in the walk of that room when the player comes back into it', () => {
+    ownWalk()
+    visit().save(walkAt(130))
+    clock = 3000
+    const back = visit()
+    expect(back.save(walkAt(200, 500))).toBe('saved')
+    expect(back.walks.map(({ id, seconds }) => [id, seconds])).toEqual([[2, 500], [1, 300]])
+  })
+
+  it('goes on in the walk of that room also when another walk went on in between', () => {
+    ownWalk()
+    visit().save(walkAt(130))
+    const between = load()
+    between.choose(1)
+    clock = 3000
+    const back = visit()
+    expect(back.save(walkAt(200, 500))).toBe('saved')
+    expect(back.walks.map(({ id, seconds, isCurrent }) => [id, seconds, isCurrent])).toEqual([[2, 500, true], [1, 300, false]])
+  })
+
+  it('remembers the places, the sights and the time of the walk in that room, and of no other', () => {
+    ownWalk()
+    expect(load().remembered).toBeNull()
+    visit().save({ ...walkAt(130, 4000), places: ['pond', 'mill'], sights: ['tower'] })
+    const back = load()
+    back.open(ROOM)
+    expect(back.remembered).toEqual({ seconds: 4000, places: ['pond', 'mill'], sights: ['tower'] })
+    const elsewhere = load()
+    elsewhere.open('slow-moon-frog')
+    expect(elsewhere.remembered).toBeNull()
+  })
+
+  it('begins a walk of its own if another page went on with the walk of the room in the meantime', () => {
+    visit().save(walkAt(130))
+    const back = load()
+    back.open(ROOM)
+    // The same room in a second tab, a moment earlier.
+    clock = 3000
+    visit().save(walkAt(140))
+    const kept = text(1)
+    back.walkIn(ROOM)
+    clock = 4000
+    expect(back.save(walkAt(150))).toBe('saved')
+    expect(text(1)).toBe(kept)
+    expect(back.walks.map(({ id }) => id)).toEqual([2, 1])
+  })
+
+  it('is another walk in another room', () => {
+    visit().save(walkAt(130))
+    visit('slow-moon-frog').save(walkAt(200))
+    expect(load().walks.map(({ id }) => id).sort()).toEqual([1, 2])
+  })
+
+  it('is the walk of the one who opened the room: after loading the page again they go on in it, also with others there', () => {
+    const host = load()
+    host.open()
+    host.walkIn(ROOM)
+    host.save(walkAt(START.x))
+    clock = 4000
+    const again = visit()
+    expect(again.save(walkAt(130, 700))).toBe('saved')
+    expect(again.walks.map(({ id, seconds }) => [id, seconds])).toEqual([[1, 700]])
+  })
+
+  it('belongs to the player alone once it went on outside the room, and a later visit does not touch it', () => {
+    visit().save(walkAt(130))
+    const alone = load()
+    expect(alone.open().start).toBe('resumed')
+    alone.save(walkAt(140, 900))
+    const kept = text(1)
+    clock = 5000
+    visit().save(walkAt(150))
+    expect(text(1)).toBe(kept)
+    expect(load().walks.map(({ id }) => id)).toEqual([2, 1])
+  })
+
+  it('stays the walk of the room after leaving it by a button only until it is saved alone', () => {
+    const shelf = visit()
+    shelf.save(walkAt(130))
+    shelf.walkIn(null)
+    shelf.save(walkAt(135))
+    visit().save(walkAt(150))
+    expect(load().walks).toHaveLength(2)
+  })
+
+  it('has a copy that belongs to no room', () => {
+    const shelf = visit()
+    shelf.save(walkAt(130))
+    expect(shelf.copy()).toBe(true)
+    // The copy becomes the walk that goes on. Coming back into the room goes on in the walk of the room, not in the copy.
+    shelf.choose(2)
+    const kept = text(2)
+    clock = 6000
+    visit().save(walkAt(150, 800))
+    expect(text(2)).toBe(kept)
+    expect(load().walks.map(({ id, seconds }) => [id, seconds])).toEqual([[1, 800], [2, 60]])
+  })
+
+  it('begins anew in the room if the forest has changed since', () => {
+    visit().save(walkAt(130))
+    const shelf = load(other)
+    shelf.open(ROOM)
+    shelf.walkIn(ROOM)
+    shelf.save(walkAt(150))
+    expect(shelf.walks.map(({ id, fits }) => [id, fits])).toEqual([[1, false], [2, true]])
+  })
+})

@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "strumyk-rooms",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Nothing about how this is built or published is reported to anybody.
+  "send_metrics": false,
+  // One Durable Object per room. The SQLite kind is the one that the free plan has.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // One address may knock 60 times a minute: enough for four players behind one router, too little for guessing passwords.
+  "ratelimits": [{ "name": "KNOCKS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  // Pages that may open rooms. Add the address of a fork here.
+  "vars": { "ORIGINS": "https://wlk.github.io" },
+  "observability": { "enabled": true }
+}
