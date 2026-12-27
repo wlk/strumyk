@@ -1,10 +1,20 @@
 import * as THREE from 'three'
+import { DROP } from '../sim/spatter'
 import { SHELTERED } from '../world/daylight'
 import { GLSL_DAYLIGHT } from './daylightShader'
 import { shared } from './shaderKit'
 
-export type ParticleKind = 'drop' | 'snow' | 'powder' | 'leaf' | 'soil' | 'ice'
-const KIND: Record<ParticleKind, number> = { drop: 0, snow: 1, powder: 2, leaf: 3, soil: 4, ice: 5 }
+/** `spray` is the water of a splash: drops like those from the trees, but seen from close by, where they are no streaks. */
+export type ParticleKind = 'drop' | 'snow' | 'powder' | 'leaf' | 'soil' | 'ice' | 'spray'
+const KIND: Record<ParticleKind, number> = { drop: 0, snow: 1, powder: 2, leaf: 3, soil: 4, ice: 5, spray: 6 }
+/** Seconds of its way that a drop is drawn as, from far and from close by. */
+const STREAK = { drop: 0.011, spray: 0.0045 } as const
+/**
+ * Water in the air of a splash glints and smears: it is drawn `wider` than it is and never thinner than `pixels`,
+ * and takes `sun` of the light of the sun on top of the colour of the sky.
+ */
+const GLINT = { wider: 1.6, pixels: 2, sun: 0.9 } as const
+const [WIDER, PIXELS, SUN] = [GLINT.wider.toFixed(2), GLINT.pixels.toFixed(2), GLINT.sun.toFixed(2)]
 
 export interface ParticleSpawn {
   readonly kind: ParticleKind
@@ -19,8 +29,9 @@ export interface ParticleSpawn {
 
 export interface Landing { readonly kind: ParticleKind; readonly x: number; readonly y: number; readonly z: number; readonly size: number }
 
-const GRAVITY: Record<number, number> = { 0: -9.8, 1: -5.2, 2: -0.35, 3: -1.1, 4: -9.8, 5: -9.8 }
-const DRAG: Record<number, number> = { 0: 0.12, 1: 0.9, 2: 1.6, 3: 1.5, 4: 0.1, 5: 0.1 }
+/** Drops fall as the simulation says, which knows where each one of a splash comes down. */
+const GRAVITY: Record<number, number> = { 0: DROP.gravity, 1: -5.2, 2: -0.35, 3: -1.1, 4: -9.8, 5: -9.8, 6: DROP.gravity }
+const DRAG: Record<number, number> = { 0: DROP.drag, 1: 0.9, 2: 1.6, 3: 1.5, 4: 0.1, 5: 0.1, 6: DROP.drag }
 
 /** Everything small that falls: drops and snow shaken from trees, splashes and leaves. */
 export class Particles {
@@ -65,12 +76,13 @@ export class Particles {
           float away = length(cameraPosition - center);
           vec3 eye = normalize(cameraPosition - center);
           float size = aPlace.w; vec3 at; vFade = 1.0; vLit = 1.0;
-          if (vKind < 0.5) {
+          if (vKind < 0.5 || vKind > 5.5) {
             vec3 along = normalize(aMotion.xyz + vec3(0.0, -0.001, 0.0));
             vec3 side = normalize(cross(along, eye));
-            float width = max(size, away * uPixel * 1.2);
-            vFade = clamp(size / width, 0.25, 1.0);
-            float stretch = width + length(aMotion.xyz) * 0.011;
+            bool splash = vKind > 5.5;
+            float width = splash ? max(size * ${WIDER}, away * uPixel * ${PIXELS}) : max(size, away * uPixel * 1.2);
+            vFade = clamp(size * (splash ? ${WIDER} : 1.0) / width, splash ? 0.4 : 0.25, 1.0);
+            float stretch = width + length(aMotion.xyz) * (vKind < 0.5 ? ${STREAK.drop} : ${STREAK.spray});
             at = center + side * position.x * width * 2.0 + along * position.y * stretch * 2.0;
           } else if (vKind < 2.5 || vKind > 3.5) {
             vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), eye)), u = cross(eye, r);
@@ -94,7 +106,10 @@ export class Particles {
         void main(){
           vec2 q = vUv * 2.0 - 1.0; float r = dot(q, q);
           vec4 c;
-          if (vKind < 0.5) c = vec4(mix(vec3(0.35), fogColor * 1.35 + 0.12, 0.35 + 0.65 * (1.0 - abs(q.x))), (1.0 - smoothstep(0.35, 1.0, r)) * 0.75 * vFade);
+          if (vKind < 0.5 || vKind > 5.5) {
+            c = vec4(mix(vec3(0.35), fogColor * 1.35 + 0.12, 0.35 + 0.65 * (1.0 - abs(q.x))), (1.0 - smoothstep(0.35, 1.0, r)) * 0.75 * vFade);
+            if (vKind > 5.5) c = vec4(c.rgb * (1.0 + ${SUN} * uSunPower) + 0.1, min(1.0, c.a * 1.25));
+          }
           else if (vKind > 4.5) {
             // Splinters: three straight cuts through a piece of clear ice, tumbling.
             float turn = vSeed * 40.0 + uTime * (vSeed - 0.5) * 22.0;
@@ -153,7 +168,7 @@ export class Particles {
       if (this.delay[i]! > 0) { this.delay[i]! -= dt; i++; continue }
       const kind = v[at + 3]!
       const drag = Math.exp(-DRAG[kind]! * dt)
-      const push = kind === 0 ? 0.15 : kind >= 4 ? 0 : 1
+      const push = kind === 0 ? 0.15 : kind >= 4 ? 0 : 1 // the wind takes nothing of a splash along: its drops come down where the simulation says
       v[at] = (v[at]! - windX * push) * drag + windX * push
       v[at + 1] = v[at + 1]! * drag + GRAVITY[kind]! * dt
       v[at + 2] = (v[at + 2]! - windZ * push) * drag + windZ * push
@@ -161,7 +176,9 @@ export class Particles {
       p[at + 1]! += v[at + 1]! * dt
       p[at + 2]! += v[at + 2]! * dt
       this.life[i]! -= dt
-      if (p[at + 1]! <= this.floor[i]! || this.life[i]! <= 0) {
+      // The water of a splash may be bound for ground above the stream: it lands on its way down, not before.
+      const landed = p[at + 1]! <= this.floor[i]! && (kind !== KIND.spray || v[at + 1]! <= 0)
+      if (landed || this.life[i]! <= 0) {
         if (this.life[i]! > 0) {
           landings.push({ kind: (Object.keys(KIND) as ParticleKind[])[kind]!, x: p[at]!, y: this.floor[i]!, z: p[at + 2]!, size: p[at + 3]! })
         }

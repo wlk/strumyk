@@ -3,6 +3,7 @@ import { shared } from '../src/render/shaderKit'
 import { WaterSurface } from '../src/render/waterSurface'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { IceSheet } from '../src/sim/iceSheet'
+import { Silt } from '../src/sim/silt'
 import { StreamWater } from '../src/sim/streamWater'
 import { Ground } from '../src/world/ground'
 import { WORLD } from '../src/world/stream'
@@ -19,7 +20,7 @@ describe('the surface of the water', () => {
     const water = new StreamWater(ground)
     water.open(0, water.sim.nx, FLOOD)
     water.settle(FLOOD, 1)
-    const surface = new WaterSurface(water.sim, ground, new IceSheet(water.sim), 64)
+    const surface = new WaterSurface(water.sim, ground, new IceSheet(water.sim), new Silt(water.sim), 64)
     surface.update(1, LAKE)
     const { sim } = water
     const { index, drawRange } = surface.mesh.geometry

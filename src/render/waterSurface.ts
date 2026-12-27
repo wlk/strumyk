@@ -4,11 +4,22 @@ import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
 import { ICE_GLSL } from '../sim/ice'
 import type { IceSheet } from '../sim/iceSheet'
+import type { Silt } from '../sim/silt'
 import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
+import { SiltMap } from './siltMap'
 
 const WET = 0.002
+/** Circular waves: how many at once, how fast they fade per second, and after how many seconds nothing is left. */
 const RINGS = 20
+const RING = { fade: 1.7, seconds: 3, strongest: 1.2 } as const
+/** White water where something went in: from this strength of a ring on, how fast it fades per second, and how far it spreads, metres and m/s. */
+const FROTH = { from: 0.35, fade: 1.6, radius: 0.12, spread: 0.4 } as const
+/**
+ * Silt in the water: its colour in the light, how much of the light a metre of the muddiest water swallows (as a
+ * power of e), and how much thinner the cloud is between its billows.
+ */
+const SILT = { colour: [0.135, 0.092, 0.05], dense: 45, billows: 0.45 } as const
 /** Seconds between uploads of the water state. */
 const UPLOAD_SECONDS = 1 / 30
 const VELOCITY_EASE = 0.25
@@ -78,6 +89,8 @@ uniform sampler2D uRipple;
 uniform samplerCube uReflection;
 uniform vec3 uProbe, uSun, uSunColor, uLight, fogColor;
 uniform float uTime, uSunPower, uRain, uIce, uSnowfall, fogDensity;
+uniform sampler2D uSiltMap;
+uniform float uMuddy;
 uniform vec4 uRings[${RINGS}];
 varying vec3 vPos; varying vec2 vVel, vGrad; varying float vEta, vBed, vFogDepth;
 ${GLSL_NOISE}
@@ -120,13 +133,16 @@ void main(){
   float far = smoothstep(5.0, 30.0, vFogDepth);
   vec2 slope = waves.xy * (0.085 + 0.42 * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
   slope += clamp(vGrad, vec2(-0.9), vec2(0.9)) * 0.85;
+  float churned = 0.0;
   for (int i = 0; i < ${RINGS}; i++) {
     float age = uTime - uRings[i].z;
-    if (age < 0.0 || age > 3.0) continue;
+    if (age < 0.0 || age > ${RING.seconds.toFixed(1)}) continue;
     vec2 d = q - uRings[i].xy;
     float r = length(d);
     float front = age * 0.6;
-    slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * 1.7) * uRings[i].w;
+    slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * ${RING.fade.toFixed(2)}) * uRings[i].w;
+    // Air that went under with the thing comes up as froth, which spreads and breaks up.
+    churned = max(churned, smoothstep(${FROTH.from.toFixed(2)}, 1.0, uRings[i].w) * exp(-age * ${FROTH.fade.toFixed(2)}) * (1.0 - smoothstep(0.0, ${FROTH.radius.toFixed(2)} + age * ${FROTH.spread.toFixed(2)}, r)));
   }
   if (uRain > 0.01) slope += rainRings(q) * 0.55 * (1.0 - far);
   float ragged = 0.0, cloudy = 0.0;
@@ -151,6 +167,13 @@ void main(){
   vec3 murk = mix(vec3(0.2, 0.158, 0.1), vec3(0.075, 0.064, 0.048), plain) * uLight;
   float path = depth * (1.0 + 0.6 / max(view.y, 0.25));
   float clear = exp(-path * mix(2.6, 3.8, plain) * (1.0 + uRain * 0.8));
+  // Silt that something stirred up from the bed: pale billows that hide what lies below them.
+  if (uMuddy > 0.0) {
+    float silt = texture2D(uSiltMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r;
+    silt *= 1.0 - ${SILT.billows.toFixed(2)} * vnoise(q * 9.0 + uTime * 0.15);
+    murk = mix(murk, vec3(${SILT.colour.map((part) => part.toFixed(3)).join(', ')}) * uLight, min(1.0, silt * 2.0));
+    clear *= exp(-path * ${SILT.dense.toFixed(1)} * silt);
+  }
 
   // Falling water tears into white strands and mirrors nothing.
   float falling = smoothstep(0.5, 1.3, steep);
@@ -161,6 +184,7 @@ void main(){
   float white = smoothstep(0.55, 1.5, speed + steep * 1.5);
   float bubbles = smoothstep(0.52, 0.78, waves.z * 0.7 + vnoise((q - vVel * uTime * 0.0) * 34.0 + waves.xy * 2.0) * 0.45);
   float foam = max(white * bubbles * 0.75 * (1.0 - falling), falling * (0.25 + 0.6 * smoothstep(0.3, 0.75, strands)));
+  if (churned > 0.01) foam = max(foam, churned * smoothstep(0.38, 0.7, vnoise(q * 67.0 - uTime * 1.3) * 0.55 + vnoise(q * 29.0 + uTime * 0.9) * 0.5) * (1.0 - ice));
   // Scum gathers where the water stands still against something.
   float edge = smoothstep(0.0, 0.007, depth);
 
@@ -205,17 +229,18 @@ export class WaterSurface {
   private readonly columns: number
   /** First column of the ground grid that is in the map. */
   private first = 0
-  private nextRing = 0
   private readonly holes: IceMap
+  private readonly mud: SiltMap
   private readonly rings: THREE.Vector4[] = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0))
 
-  constructor(private readonly sim: WaterSim, private readonly ground: Ground, ice: IceSheet, reflectionSize: number) {
+  constructor(private readonly sim: WaterSim, private readonly ground: Ground, ice: IceSheet, silt: Silt, reflectionSize: number) {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
     this.texture = new THREE.DataTexture(this.data, nz, this.columns, THREE.RGBAFormat, THREE.FloatType)
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
     this.holes = new IceMap(ice, this.columns, nz)
+    this.mud = new SiltMap(silt, this.columns, nz)
     this.velocity = new Float32Array(nz * 2)
     this.oldLo = new Int16Array(this.columns)
     this.oldHi = new Int16Array(this.columns)
@@ -235,7 +260,7 @@ export class WaterSurface {
       uniforms: {
         uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
         uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
-        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uSnowfall: shared.uSnowfall,
+        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 },
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
     })
@@ -251,6 +276,7 @@ export class WaterSurface {
     this.texture.dispose()
     this.bed.dispose()
     this.holes.dispose()
+    this.mud.dispose()
     this.probe.dispose()
     ;(this.material.uniforms.uRipple!.value as THREE.Texture).dispose()
   }
@@ -266,10 +292,19 @@ export class WaterSurface {
     u.uLight!.value.setRGB(...(env.fogColor.map((c, i) => c * env.ambientIntensity * 0.95 + env.sunColor[i]! * sun) as [number, number, number]))
   }
 
-  /** Circular waves from something that hit the water. */
-  addRing(x: number, z: number, strength: number): void {
-    this.rings[this.nextRing]!.set(x, z, shared.uTime.value, Math.min(1.2, strength))
-    this.nextRing = (this.nextRing + 1) % RINGS
+  /**
+   * Circular waves from something that hit the water, now or in `delay` seconds. They take the place of the waves
+   * that have faded most, so the drops that fall back into a big splash do not wipe it out.
+   */
+  addRing(x: number, z: number, strength: number, delay = 0): void {
+    const now = shared.uTime.value
+    let [slot, least] = [0, Infinity]
+    for (let n = 0; n < RINGS; n++) {
+      const { z: began, w } = this.rings[n]!
+      const left = now - began > RING.seconds ? 0 : w * Math.exp(-RING.fade * Math.max(0, now - began))
+      if (left < least) [slot, least] = [n, left]
+    }
+    if (least < strength) this.rings[slot]!.set(x, z, now + delay, Math.min(RING.strongest, strength))
   }
 
   update(dt: number, cameraX: number): void {
@@ -284,6 +319,7 @@ export class WaterSurface {
     this.extendShores()
     this.writeIndex()
     this.holes.update(first)
+    this.material.uniforms.uMuddy!.value = this.mud.update(first) ? 1 : 0
     this.texture.needsUpdate = true
   }
 

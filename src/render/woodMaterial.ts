@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { layerIndex } from './textures'
 import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
+import { GLSL_SPILLED } from './wetMap'
 
 /**
  * Attributes shared by trees, fallen wood, sticks and branches (per instance or per vertex):
@@ -95,6 +96,9 @@ const SURFACE = /* glsl */ `
   float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : skyward)) + foot * 0.45 * (0.5 + vLook.w);
   mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius);
   float wet = max(uWet, vLook.y);
+  // Splashes show on top of wood that lies where it fell. Trees are too tall for a map of the ground, and loose things move.
+  float spill = vLook.z <= 0.0 && vSpot.w < 0.5 ? spilledAt(vWorldPos.xz) : 0.0;
+  if (spill > 0.0) wet = max(wet, soakedBy(spill, vWorldPos.xz) * smoothstep(0.1, 0.6, skyward));
   color *= mix(vec3(1.0), vec3(0.76, 0.69, 0.63), wet * 0.85);
   if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(spot.xz * 1.3 + spot.y * 0.9, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
   sRough = mix(mix(0.95, 0.64 + 0.28 * (1.0 - relief.z), wet * 0.8), 1.0, mossy);
@@ -117,6 +121,7 @@ varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying floa
 uniform float uWet, uSnow;
 uniform sampler2DArray uAlbedo, uRelief;
 ${GLSL_NOISE}
+${GLSL_SPILLED}
 `
 
 const patch = (thicken: boolean): Patch => ({
