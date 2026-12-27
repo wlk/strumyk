@@ -204,6 +204,18 @@ describe('the edges of the tower', () => {
     expect(low.feet.y - SITE_LEVEL).toBeCloseTo(floors[1], 1)
   })
 
+  it('lets everybody back from the very rim, however slowly they go and wherever exactly they stand', () => {
+    // The planks of the top end at about a = 0.25. Every few millimetres around the place where a boot just loses its hold.
+    const starts = Array.from({ length: 56 }, (_, n) => 0.29 + n * 0.004)
+    for (const how of [IDLE, { ...IDLE, crouch: true }, { ...IDLE, slow: true }]) for (const a of starts) {
+      const player = standingAt([a, -lane], floors[2] + 0.1)
+      const [from] = localOf(TOWER, player.feet.x, player.feet.z)
+      const { at, lowest } = pressOn(player, [1.1, -lane], how, 1.5)
+      expect(lowest, told(how, [1.1, -lane], at)).toBeGreaterThan(floors[2] - 0.1)
+      expect(at[0] - from, `from ${from.toFixed(3)}, ${told(how, [1.1, -lane], at)}`).toBeGreaterThan(0.2)
+    }
+  })
+
   it('still lets one down from the first floor onto the stairs where that is a step and no fall', () => {
     const player = standingAt([0.7, 0.9], floors[1] + 0.1)
     expect(walkTo(player, placeIn(TOWER, 0.9, lane), { seconds: 3 })).toBe(true)

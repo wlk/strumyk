@@ -15,6 +15,11 @@ const FOOT = 0.15
  * same place has hold in one step and none in the next, and the body would creep on. So "before" is asked this much wider, metres.
  */
 const SLACK = 0.03
+/**
+ * A boot that came into that slack from outside, up the stairs or off the fallen tree, has no hold where it is and would
+ * need a step as long as the slack to get any: slow steps never would. It may go wherever hold lies this near ahead, metres.
+ */
+const BACK = SLACK * 1.5
 /** A sill or the next step still counts as ground: the search begins this far above the feet, metres. */
 const ABOVE = 0.4
 const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
@@ -47,7 +52,17 @@ export const brinkAround = (world: PhysicsWorld, feet: Vec3, hold: Vec3): Brink 
     return found
   }
   const before = PROBES.map(([x, z]) => carries(feet.x + x, feet.z + z, wider))
-  return (dx, dz) => PROBES.some(([x, z], n) => before[n] && !carries(feet.x + dx + x, feet.z + dz + z, foot))
+  // Asked only of boots in the slack, and only once for all the ways that are tried from here.
+  const holds: (boolean | undefined)[] = []
+  const hasHold = (n: number): boolean => holds[n] ??= carries(feet.x + PROBES[n]![0], feet.z + PROBES[n]![1], foot)
+  return (dx, dz) => {
+    const far = Math.hypot(dx, dz)
+    return PROBES.some(([x, z], n) => {
+      if (!before[n] || carries(feet.x + dx + x, feet.z + dz + z, foot)) return false
+      if (far === 0 || hasHold(n)) return true
+      return !carries(feet.x + x + (dx / far) * BACK, feet.z + z + (dz / far) * BACK, foot)
+    })
+  }
 }
 
 /** The parts of a level movement along the walls of the tower, the bigger one first: that is how the body goes on along an edge. */
