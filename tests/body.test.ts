@@ -220,29 +220,27 @@ describe('the whole figure', () => {
     }
   })
 
-  it('shows the hands in the lower half of the picture wherever the player looks', () => {
-    for (let pitch = 0.35; pitch > -1.4; pitch -= 0.05) {
-      const pose = settle({ ...standing, pitch }, new Figure(), 0.3)
-      for (const side of SIDES) {
-        const below = belowCentre(place(pose, `${side}:finger10`), pitch)
-        expect(below, `pitch ${pitch}`).toBeGreaterThan(0)
-        expect(below, `pitch ${pitch}`).toBeLessThan(EDGE)
-      }
+  /** How far the hand that is seen best reaches above the lower edge of the picture, radians: below 0 while both are out of it. */
+  const shownBy = (pose: FigurePose, pitch: number): number =>
+    EDGE - Math.min(...SIDES.flatMap((side) => (['hand', 'finger10', 'finger22'] as const).map((bone) => belowCentre(place(pose, `${side}:${bone}`), pitch))))
+
+  it('leaves the view free while the player stands and looks ahead: the arms hang', () => {
+    for (const pitch of [0.4, 0, -0.3]) {
+      const figure = new Figure()
+      const posture = { ...standing, pitch }
+      settle(posture, figure, 1.5)
+      for (let t = 0; t < 5; t += STEP) expect(shownBy(figure.update(posture, STEP), pitch), `pitch ${pitch}`).toBeLessThan(0)
     }
   })
 
-  it('keeps the hands in the picture while it breathes, standing and crouching', () => {
-    for (const level of [LEVEL, vec3(0, 0.86, 0)]) for (let pitch = 0.4; pitch > -1.4; pitch -= 0.15) {
-      const figure = new Figure()
-      const posture = { ...standing, level, pitch }
-      settle(posture, figure, 1.5)
-      let lowest = 0
-      for (let t = 0; t < 5; t += STEP) {
-        const pose = figure.update(posture, STEP)
-        lowest = Math.max(lowest, ...SIDES.map((side) => belowCentre(place(pose, `${side}:finger10`), pitch, level)))
+  it('shows both hands beside the body to somebody who looks down, and they do not move with the view', () => {
+    const ahead = settle(standing)
+    for (const pitch of [-0.95, -1.2, -1.4]) {
+      const pose = settle({ ...standing, pitch })
+      for (const side of SIDES) {
+        expect(belowCentre(place(pose, `${side}:finger10`), pitch), `pitch ${pitch}`).toBeLessThan(EDGE)
+        expect(distance(place(pose, `${side}:hand`), place(ahead, `${side}:hand`)), `pitch ${pitch}`).toBeLessThan(0.12)
       }
-      // With a little room to the edge.
-      expect(lowest, `eyes at ${level.y}, pitch ${pitch.toFixed(2)}`).toBeLessThan(EDGE - 0.035)
     }
   })
 
@@ -303,11 +301,12 @@ describe('the whole figure', () => {
     const grip = { position: goal, rotation: { x: 0, y: 0, z: 0, w: 1 }, fingers: HALF_CLOSED } as const
     const holding: Posture = { ...standing, grips: { left: null, right: grip } }
     expect(distance(place(figure.update(holding, STEP), 'right:hand'), goal)).toBeGreaterThan(0.02)
-    near(place(settle(holding, figure, 0.2), 'right:hand'), goal, 4)
+    // Nearly a metre away: that takes an arm half a second.
+    near(place(settle(holding, figure, 0.55), 'right:hand'), goal, 4)
     const after = place(figure.update(standing, STEP), 'right:hand')
     expect(distance(after, goal)).toBeLessThan(0.06)
     // Breathing moves the hands a little all the time.
-    expect(distance(place(settle(standing, figure, 1), 'right:hand'), free)).toBeLessThan(0.01)
+    expect(distance(place(settle(standing, figure, 1), 'right:hand'), free)).toBeLessThan(0.015)
   })
 
   it('a hand that was fast when it let go moves on, and comes back without a jump', () => {

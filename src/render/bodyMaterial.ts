@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Look } from '../player/look'
 import { BODY } from '../player/skeleton'
-import { CLOTH } from './bodyShape'
+import { CLOTH, GLOVE_HEM } from './bodyShape'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 const number = (value: number): string => value.toFixed(4)
@@ -86,34 +86,70 @@ Cloth boots(float worn){
   return c;
 }`
 
-/** Leather: creases at every joint, stitched seams along the fingers and three on the back, dark where it is handled most. */
+/**
+ * Work gloves of goatskin: tan where they are worn, dark and smooth where they are handled, with earth on the fingertips. Leather
+ * shows its age in three sizes: patches of colour, wrinkles across the fingers, and grain, which only close eyes see. A knitted
+ * cuff goes on into the sleeve.
+ */
 const GLOVES = /* glsl */ `
+/** Welt of a seam with the thread beside it: x is its height in metres, y is 0..1 where the thread is. */
+vec2 sewn(float d, float along, float close){
+  return vec2(0.0008 * line(d, 0.0011) - 0.0004 * line(abs(d) - 0.0022, 0.0009), stitches(d - 0.0024, along, 0.0034) * close);
+}
+Cloth knitted(float around, float down, float close){
+  float ribs = sin(around * 38.0), loops = sin(down * 2600.0 + ribs);
+  float open = 0.5 + 0.5 * ribs * close;
+  return Cloth(vec3(0.052, 0.05, 0.043) * (0.45 + 0.65 * open + 0.12 * loops * close) * (0.8 + 0.4 * cloth(60.0)), 0.96, (open + 0.12 * loops * close) * 0.0009);
+}
 Cloth gloves(float worn){
-  float grain = cloth(430.0), wrinkled = cloth(105.0), along = vDetail.x, down = ${number(BODY.wrist)} - vRest.y;
-  Cloth c = Cloth(mix(vec3(0.135, 0.079, 0.038), vec3(0.285, 0.18, 0.092), worn * 0.8 + wrinkled * 0.2), 0.62, wrinkled * 0.0008 + grain * 0.00022);
-  c.color *= 0.88 + 0.24 * grain;
-  float finger = smoothstep(0.002, 0.008, along);
+  float along = vDetail.x, aside = vDetail.w, down = ${number(BODY.wrist)} - vRest.y, x = abs(vRest.x) - ${number(BODY.shoulder.x)};
+  float pixel = length(fwidth(vRest)), close = smoothstep(0.0019, 0.0007, pixel), middling = smoothstep(0.0032, 0.0012, pixel);
+  if (down < ${number(-GLOVE_HEM)}) return knitted(atan(vRest.z * 0.84, x), down, close);
+  float patches = cloth(34.0), wrinkled = cloth(105.0), grain = cloth(430.0) * close + 0.5 * (1.0 - close);
+  float finger = smoothstep(0.002, 0.01, along), back = smoothstep(-0.0045, 0.0045, aside);
+  Cloth c = Cloth(mix(vec3(0.13, 0.086, 0.045), vec3(0.32, 0.232, 0.128), worn * 0.45 + patches * 0.55), 0.74, wrinkled * 0.0007 + grain * 0.0002);
+  c.color *= 0.9 + 0.2 * grain;
+
+  // Wrinkles run across a finger. On the back they are fine and the leather over the bone is rubbed pale, inside they are deep and few.
+  float across = vRest.z * 95.0 + vRest.x * 70.0;
+  float fine = 1.0 - abs(vnoise(vec2(along * 620.0, across)) * 2.0 - 1.0);
+  float shifted = along + (vnoise(vec2(along * 90.0, across * 1.7)) - 0.5) * 0.0055;
   for (int i = 0; i < 2; i++) {
-    float d = along - (i == 0 ? vDetail.y : vDetail.z);
-    float crease = (line(d, 0.0011) + 0.7 * line(d - 0.0036, 0.001) + 0.7 * line(d + 0.0036, 0.001)) * finger * (0.6 + 0.8 * wrinkled);
-    c.height -= 0.0008 * crease;
-    c.color *= 1.0 - 0.28 * min(crease, 1.0);
+    float joint = i == 0 ? vDetail.y : vDetail.z;
+    float near = line(along - joint, 0.0085) * finger * middling;
+    c.height -= 0.00055 * near * fine * fine * (0.35 + 0.65 * back);
+    c.color *= 1.0 + near * (back * 0.16 - 0.24 * fine * fine * fine);
+    float d = shifted - joint;
+    float folds = max(line(d, 0.0012), max(0.7 * line(d - 0.0052, 0.0009), 0.6 * line(d + 0.0049, 0.0009))) * finger * (1.0 - back) * (0.45 + 0.8 * wrinkled) * middling;
+    c.height -= 0.0009 * folds;
+    c.color *= 1.0 - 0.42 * min(folds, 1.0);
   }
-  float seam = line(vDetail.w - 0.0042, 0.0009) * smoothstep(0.03, 0.045, down);
-  c.height += 0.0007 * seam;
-  c.color *= 1.0 - 0.35 * seam;
-  // Three ridges on the back, from the knuckles toward the wrist.
-  float back = smoothstep(0.006, 0.01, abs(vRest.x) - ${number(BODY.shoulder.x)}) * smoothstep(0.032, 0.042, down) * smoothstep(0.086, 0.078, down);
+  // Loose leather over the hand itself.
+  float ridge = 1.0 - abs(vnoise(vec2(vRest.y * 210.0 + vRest.z * 60.0, vRest.z * 60.0 + x * 70.0)) * 2.0 - 1.0);
+  float creased = ridge * ridge * ridge * smoothstep(0.35, 0.7, patches) * (1.0 - finger) * middling;
+  c.height -= 0.0008 * creased;
+  c.color *= 1.0 - 0.16 * creased;
+
+  // Seams: down the sides of the fingers, three tucks on the back, and the hem.
+  vec2 side = sewn(aside - 0.0052, along, close) * smoothstep(0.008, 0.02, along);
+  float onBack = smoothstep(0.004, 0.009, x) * smoothstep(0.036, 0.044, down) * smoothstep(0.088, 0.078, down);
   float spread = 0.72 + 0.28 * smoothstep(0.03, 0.09, down);
-  float ridges = line(vRest.z + 0.0205 * spread, 0.0011) + line(vRest.z, 0.0011) + line(vRest.z - 0.021 * spread, 0.0011);
-  c.height += 0.0009 * ridges * back;
-  c.color *= 1.0 - 0.25 * min(ridges * back, 1.0);
-  // Gathered by an elastic band at the wrist.
-  float gathered = smoothstep(0.022, 0.006, abs(down - 0.002));
-  c.height += gathered * (0.0009 * vnoise(vec2(vRest.z * 260.0, vRest.y * 30.0)) - 0.001 * line(down - 0.004, 0.0016));
-  float handled = smoothstep(0.35, 0.75, cloth(24.0) * 0.6 + 0.5 * smoothstep(0.05, 0.085, along)) + 0.5 * smoothstep(-0.006, -0.013, abs(vRest.x) - ${number(BODY.shoulder.x)});
-  c.color = mix(c.color, vec3(0.062, 0.041, 0.024), min(handled, 1.0) * 0.5);
-  c.rough = mix(c.rough, 0.5, min(handled, 1.0));
+  vec2 tucks = (sewn(vRest.z + 0.0205 * spread, down, close) + sewn(vRest.z, down, close) + sewn(vRest.z - 0.021 * spread, down, close)) * onBack;
+  float around = atan(vRest.z * 0.84, x) * 0.027;
+  float hem = stitches(down - ${number(-GLOVE_HEM + 0.0045)}, around, 0.0034) * close;
+  c.height += side.x + tucks.x - 0.0005 * hem;
+  float thread = min(side.y + tucks.y + hem, 1.0);
+
+  // What hands take hold with gets dark and smooth, and earth stays on the fingertips and in the wrinkles.
+  float inside = smoothstep(0.004, -0.009, x) * (1.0 - finger) + (1.0 - back) * finger;
+  float tip = smoothstep(vDetail.z - 0.004, vDetail.z + 0.012, along) * finger;
+  float handled = clamp(inside * 0.6 + tip * 0.45 + (patches - 0.5) * 0.9, 0.0, 1.0);
+  c.color = mix(c.color, c.color * vec3(0.42, 0.37, 0.33), handled * 0.8);
+  c.rough = mix(c.rough, 0.54, handled);
+  float earth = smoothstep(0.6, 0.85, (1.0 - patches) * 0.5 + wrinkled * 0.3 + tip * 0.32 + inside * 0.1);
+  c.color = mix(c.color, vec3(0.06, 0.042, 0.028), earth * 0.7);
+  c.rough = mix(c.rough, 0.95, earth);
+  c.color = mix(c.color, vec3(0.42, 0.36, 0.25) * (1.0 - 0.5 * earth), thread * 0.7);
   return c;
 }`
 

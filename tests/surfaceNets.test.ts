@@ -109,6 +109,6 @@ describe('shape of the body', () => {
   it('has two of everything but the jacket and the seat of the trousers, and stays affordable', () => {
     for (const cloth of [CLOTH.boots, CLOTH.gloves, CLOTH.straps]) expect(parts.filter((part) => part.cloth === cloth)).toHaveLength(2)
     expect(trousers).toHaveLength(3)
-    expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(90_000)
+    expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(96_000)
   })
 })

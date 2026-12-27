@@ -28,7 +28,7 @@ const twoWalkers = () => {
   there.enter(relay)
   relay.deliver()
   const { sim } = here
-  // Players see their own free arms in front of them, others see them hang: compared are two that carry their arms alike.
+  // Players carry their own free arms with the elbows bent, others see them hang: compared are two that carry their arms alike.
   const [draw, figure, hanging] = [drawnPlayer(sim), new Figure(), new Figure(1, 'hanging')]
   let view = { yaw: 0, pitch: -0.3 }
   let drawn: readonly FigurePose[] = []

@@ -47,10 +47,10 @@ const ARM = (UPPER_ARM + FOREARM) * 0.985
 const BREATH = { shoulders: 0.0045, arms: 0.008, rate: 0.24, sway: 0.009, swayRate: 0.13 } as const
 /** Closer to a trunk than this the hands are drawn back, metres. */
 const ROOM = { needed: 0.62, least: 0.18 } as const
-/** Arms follow the view a little later than the head. */
+/** Arms that go by the view, to point along it or to hang lower for somebody who looks down, follow it a little later than the head. */
 const FOLLOW_RATE = 14
 const AIR_RATE = 9
-const AIM_RATE = 20
+const AIM_RATE = 15
 const CRAMPED_RATE = 10
 /** No foot rolls faster than this onto its toes or its heel, radians per second. */
 const ROLL_RATE = 16
@@ -89,7 +89,7 @@ export class Figure {
   private readonly head: HeadMotion
 
   /** `seed`: people blink and look around at moments of their own. `manner`: how they hold arms that have nothing to do. */
-  constructor(seed = 0, private readonly manner: Manner = 'ready') { this.head = new HeadMotion(seed) }
+  constructor(seed = 0, private readonly manner: Manner = 'carried') { this.head = new HeadMotion(seed) }
 
   update(posture: Posture, dt: number): FigurePose {
     const { stride, grounded, kick, climb = null } = posture
@@ -129,7 +129,7 @@ export class Figure {
       ...feet.flatMap(([side, foot]) => this.leg(side, pelvis, foot, posture, dt)),
       ...SIDES.flatMap((side) => this.arm(side, chest, posture, this.moved(side, movingArm(side, seen, {
         manner: this.manner, low: lowness(socketOf(chest, side).y - posture.feet.y),
-        leg: signOf(side) * sway.ahead * Math.sign(forward), speed: Math.abs(forward), running: sway.running, air: this.air, cramped: this.cramped,
+        leg: signOf(side) * sway.ahead * Math.sign(forward), speed: Math.abs(forward), walking: sway.size, running: sway.running, air: this.air, cramped: this.cramped,
         kick: signOf(side) * kicking.sign * kicking.leg, aiming: side === 'left' ? this.aiming.at : 0,
       }), dt), alone, dt)),
     ])
