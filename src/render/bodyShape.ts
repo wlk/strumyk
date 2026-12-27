@@ -66,9 +66,9 @@ const sleeve = (): Part => make({
   follow: (_, y) => ['right:upperArm', 'right:foreArm', below(y, BODY.elbow, 0.055)],
 })
 
-/** Half the width and half the depth of the jacket at some heights, metres. */
+/** Half the width and half the depth of the jacket at some heights, metres. It gets wider toward the hem, where the legs need room. */
 const JACKET: readonly (readonly [y: number, width: number, depth: number])[] = [
-  [0.78, 0.202, 0.136], [0.94, 0.194, 0.128], [1.12, 0.157, 0.099], [1.26, 0.166, 0.104], [1.37, 0.145, 0.09], [1.44, 0.082, 0.074], [1.5, 0.074, 0.07],
+  [0.78, 0.216, 0.15], [0.94, 0.198, 0.132], [1.12, 0.157, 0.099], [1.26, 0.166, 0.104], [1.37, 0.145, 0.09], [1.44, 0.082, 0.074], [1.5, 0.074, 0.07],
 ]
 const jacketAt = (y: number): readonly [number, number] => {
   const above = JACKET.findIndex(([height]) => height > y)
@@ -101,12 +101,15 @@ const strapShape: Shape = (x, y, z) => {
 const strap = (): Part => make({ shape: strapShape, cloth: CLOTH.straps, cell: CELL.straps, follow: alongSpine, box: { min: [0.05, 1.05, -0.17], max: [0.2, 1.5, 0.17] } })
 
 const BOOT_TOP = 0.37
+/** Trousers lie so much closer under the jacket, metres: with all their folds they came through it at the hips. */
+const TUCKED = 0.014
 const upperLeg = limb([HIP, 0.92, 0], 0.092, [HIP, BODY.knee, 0], 0.066)
 const lowerLeg = limb([HIP, BODY.knee, 0], 0.066, [HIP, 0.28, 0.004], 0.054)
 /** The trousers are tucked into the boots, and gather above them. */
 const legShape: Shape = (x, y, z) => {
   const gathered = 0.007 * Math.exp(-(((y - BOOT_TOP - 0.035) / 0.03) ** 2))
-  return union(upperLeg(x, y, z), lowerLeg(x, y, z), 0.03) + folds(x, y, z, [BODY.knee, BOOT_TOP + 0.04, 0.88], 0.015) - gathered
+  const tucked = TUCKED * smoothstep(HEM - 0.02, HEM + 0.02, y)
+  return union(upperLeg(x, y, z), lowerLeg(x, y, z), 0.03) + folds(x, y, z, [BODY.knee, BOOT_TOP + 0.04, 0.88], 0.015) - gathered + tucked
 }
 const trouserLeg = (): Part => make({
   shape: legShape, beside: bootShape, cloth: CLOTH.trousers, cell: CELL.trousers, box: { min: [HIP - 0.12, 0.2, -0.12], max: [HIP + 0.12, 1.04, 0.12] },
