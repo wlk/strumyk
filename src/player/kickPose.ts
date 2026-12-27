@@ -40,6 +40,9 @@ const DRAWN = {
   along: { thigh: 0, knee: 0.75, ankle: -0.25, turns: 0.12, bends: 0.18 },
   above: { thigh: 1.15, knee: 1.45, ankle: 0, turns: 0.19, bends: 0.19 },
 } as const
+/** The boot of a walker comes from further up behind the body. Only a leg that is bent less than that of somebody who stands brings it low through the leaves. Radians. */
+const WALKED_THROUGH = 0.5
+const drawnFor = (from: Swing['from'], walking: boolean) => (from === 'along' && walking ? { ...DRAWN.along, knee: WALKED_THROUGH } : DRAWN[from])
 /**
  * The foot of a walker carries the body, or goes on with its step, and begins to follow the kick within this time, seconds. `knee`:
  * how far the leg is bent then, radians. That of the real one changes too fast when the leg is nearly straight.
@@ -96,7 +99,7 @@ const isSwungThrough = ({ walking, from }: Swing): boolean => walking && from !=
 /** The leg between the moment in which the key was pressed and the one in which the boot lands. */
 const forward = (legs: Legs, rest: Leg, goal: Leg, swing: Swing): Leg => {
   const { time, from } = swing
-  const [{ lands }, { turns, bends, ...drawn }] = [KICK, DRAWN[from]]
+  const [{ lands }, { turns, bends, ...drawn }] = [KICK, drawnFor(from, swing.walking)]
   const lifts = isSwungThrough(swing) ? WALKED.bends : 0
   // To the side only when it has passed the other leg.
   const [back, aside] = [minimumJerk((time - lifts) / (turns - lifts)), lerp(rest.aside, goal.aside, smoothstep(turns, lands, time) ** 2)]
@@ -111,9 +114,9 @@ const forward = (legs: Legs, rest: Leg, goal: Leg, swing: Swing): Leg => {
   }
 }
 /** The leg slows down after the boot has landed. `goesOn` is the speed that it is left with, compared with the one before, `share` the part of the time that this takes. `thigh`: where that came from. */
-const beyond = (goal: Leg, thigh: number, { goesOn, from }: Swing, share: number): Leg => {
+const beyond = (goal: Leg, thigh: number, { goesOn, from, walking }: Swing, share: number): Leg => {
   // A stamp that meets no ice any more goes on like a kick.
-  const [{ lands, leaves }, { knee, turns, bends }] = [KICK, DRAWN[from === 'above' ? 'behind' : from]]
+  const [{ lands, leaves }, { knee, turns, bends }] = [KICK, drawnFor(from === 'above' ? 'behind' : from, walking)]
   const on = goesOn * ((leaves - lands) / 2) * share * (2 - share)
   return {
     ...goal, thigh: goal.thigh + ((THIGH_LEFT * (goal.thigh - thigh)) / (lands - turns)) * on,
