@@ -100,11 +100,13 @@ change anything that more than one player can touch.
   message its price in `shared/hearing.ts`, all of it, because it is taken when the message is heard and not when it
   happens: that is what keeps one player from stalling the others.
 - **Names are text from strangers.** A name passes `cleanName` (`config/playerName.ts`) wherever it comes from, and
-  reaches the page only as text. What a walker wears follows from name and number (`player/look.ts`) and is never sent.
+  reaches the page only as text. What a walker looks like follows from name and number (`player/look.ts`) and is never sent.
 - **What the simulation reports to the others** goes out as events (`Told`) or deeds (`Deed`), and comes in through
   `Simulation.hear` and `Simulation.repeat`. These must not report again, or it echoes for ever.
 - **Others are drawn from what they tell about their body** (`WalkerPose`), a tenth of a second later. `postureOf` makes the
   same `Posture` of it that `ownPosture` makes for the own body, and `SharedWorld.whenSeen` holds back whatever else they do.
+- **Others have a head, and arms that hang**; the own body has neither, because the camera sits in it (`own` of `PlayerBody`, `Manner`
+  of `Figure`). Look at both after a change of the body. `__strumyk.view().others` are the others in the picture.
 - **A late player is told how the forest differs from an untouched one**, so nobody may hear that on top of a saved
   walk. `knockAt` asks who is in the room before the forest is built: with others there it begins untouched, alone the
   saved walk goes on. Whatever a saved walk brings back must be told to those who come later (`Simulation.movedBefore`),

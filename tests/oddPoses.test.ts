@@ -88,7 +88,7 @@ describe('players who say about themselves what nobody can do', () => {
       lunge: null, climb: null, kick: null, hands: { left: null, right: null }, held: [],
     }
     for (const way of [vec3(300, 0, 0), vec3(0, 0, -300), vec3(0, 300, 0), vec3(0, -300, 0)]) {
-      const [companions, figure] = [new Companions(world), new Figure()]
+      const [companions, figure] = [new Companions(world), new Figure(SOMEBODY, 'hanging')]
       let farthest = 0
       for (let n = 0; n < 240; n++) {
         // They stop and rush off again five times a second.

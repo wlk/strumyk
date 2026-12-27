@@ -7,7 +7,7 @@ import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
 import { poseOf } from '../src/player/pickUp'
 import type { MoveIntent } from '../src/player/player'
-import type { FigurePose } from '../src/player/skeleton'
+import { SIDES, type FigurePose } from '../src/player/skeleton'
 import type { ItemKind } from '../src/world/layout'
 import { drawnPlayer } from './drawnPlayer'
 import { TestRelay, walker } from './roomRelay'
@@ -28,10 +28,12 @@ const twoWalkers = () => {
   there.enter(relay)
   relay.deliver()
   const { sim } = here
-  const [draw, figure] = [drawnPlayer(sim), new Figure()]
+  // Players see their own free arms in front of them, others see them hang: compared are two that carry their arms alike.
+  const [draw, figure, hanging] = [drawnPlayer(sim), new Figure(), new Figure(1, 'hanging')]
   let view = { yaw: 0, pitch: -0.3 }
   let drawn: readonly FigurePose[] = []
   let off: number[] = []
+  let offHold: number[] = []
   const step = (intent: Intent = {}): void => {
     here.step({ yaw: view.yaw, ...intent }, view.pitch)
     there.step()
@@ -39,9 +41,12 @@ const twoWalkers = () => {
     drawn = [...drawn.slice(-BEHIND), draw(view.yaw, view.pitch)]
     const companion = there.sim.companions.get(here.shared.player)
     if (!companion) return
-    const seen = figure.update(postureOf(companion, there.sim.physics, poseOf, 1), STEP)
+    const posture = postureOf(companion, there.sim.physics, poseOf, 1)
+    const [seen, worn] = [figure, hanging].map((body) => body.update(posture, STEP)) as [FigurePose, FigurePose]
     const then = drawn.at(-1 - BEHIND)
-    if (then) off.push(...[...seen].map(([bone, { position }]) => length(sub(position, then.get(bone)!.position))))
+    if (!then) return
+    off.push(...[...seen].map(([bone, { position }]) => length(sub(position, then.get(bone)!.position))))
+    for (const side of SIDES) if (posture.grips[side] && !posture.reaching[side]) offHold.push(length(sub(worn.get(`${side}:hand`)!.position, then.get(`${side}:hand`)!.position)))
   }
   const go = (seconds: number, intent: Intent = {}): void => { for (let t = 0; t < seconds; t += STEP) step(intent) }
   const look = (yaw: number, pitch: number): void => { view = { yaw, pitch } }
@@ -62,13 +67,17 @@ const twoWalkers = () => {
     lookAt(item.body.translation())
     go(0.2)
   }
-  /** Metres between the joints that both draw while something happens: on average, and the share of them that is further away than 4 cm. */
-  const compare = (happens: () => void): { readonly mean: number; readonly far: number } => {
+  /**
+   * Metres between the joints that both draw while something happens: on average, and the share of them that is further away than
+   * 4 cm. `held`: the most between hands that have hold of something, where the arms hang otherwise.
+   */
+  const compare = (happens: () => void): { readonly mean: number; readonly far: number; readonly held: number | null } => {
     go(0.5)
     off = []
+    offHold = []
     happens()
     go(0.3)
-    return { mean: off.reduce((sum, value) => sum + value, 0) / off.length, far: off.filter((value) => value > 0.04).length / off.length }
+    return { mean: off.reduce((sum, value) => sum + value, 0) / off.length, far: off.filter((value) => value > 0.04).length / off.length, held: offHold.length > 0 ? Math.max(...offHold) : null }
   }
   return { here, there, sim, step, go, look, lookAt, nearest, goTo, compare }
 }
@@ -99,7 +108,9 @@ describe('what other players see of a player', () => {
     scene.goTo(rock)
     expectSame(() => { sim.gear.use(); scene.go(1.3) })
     expect(sim.hands.item).toBe(rock)
-    expectSame(() => scene.go(1, { forward: 1 }))
+    const { held } = scene.compare(() => scene.go(1, { forward: 1 }))
+    expect(held).not.toBeNull()
+    expect(held).toBeLessThan(0.03)
     expectSame(() => {
       scene.look(0, 0.1)
       scene.go(0.3)
