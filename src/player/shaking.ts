@@ -58,8 +58,9 @@ export const gripsOnTree = (point: Vec3, segment: Segment | null, yaw: number): 
 export interface Shaking { readonly point: Vec3; readonly far: number; readonly grips: Grips; readonly time: number }
 
 const farFrom = (point: Vec3, { eye }: View): number => Math.hypot(point.x - eye.x, point.z - eye.z)
+/** The hands come from where the player stands, who may look past the trunk. */
 export const beginShaking = (point: Vec3, segment: Segment | null, view: View): Shaking =>
-  ({ point, far: farFrom(point, view), grips: gripsOnTree(point, segment, yawOf(view)), time: 0 })
+  ({ point, far: farFrom(point, view), grips: gripsOnTree(point, segment, yawOf({ ...view, direction: sub(point, view.eye) })), time: 0 })
 export const isShaken = ({ time }: Shaking): boolean => time >= SHAKE.seconds
 /** Whoever shakes it has walked away, or turned around. */
 export const isLetGo = ({ point, far }: Shaking, view: View): boolean =>
