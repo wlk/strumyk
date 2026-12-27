@@ -45,6 +45,7 @@ describe('what players tell each other', () => {
       { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
       { type: 'told', event: { type: 'soil', action: 'heap', position: { x: 1, y: 2, z: 3 }, volume: 0.015 } },
       { type: 'told', event: { type: 'step', surface: 'water', pace: 'quiet', position: { x: 1, y: 2, z: 3 } } },
+      { type: 'told', event: { type: 'leaves', position: { x: 1, y: 2, z: 3 } } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
       { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1 } },
       { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' }, { type: 'name', name: 'Zo\u00eb B.' }, { type: 'name', name: '\u738b\u4f1f' },

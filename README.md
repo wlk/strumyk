@@ -273,7 +273,8 @@ room for up to four. It gets a name of three words, such as `fast-spring-duck`. 
 (*Copy the address*), or let them scan it from your screen (*Show a code to scan*). Whoever opens the address walks in
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
-- Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. They are arrows on the map.
+- Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. Near you their boots push fallen leaves
+  aside and kick them up, as yours do. They are arrows on the map.
 - The others have a head and a face, and turn them to where they look. Of yourself you see what you always see: arms, legs
   and your shadow.
 - **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
@@ -304,8 +305,8 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 - A room itself keeps nothing of the forest: only its name and its password, for 30 days after the last walker left.
   The forest is in the saved walks of those who were there. Whoever opens the address first brings theirs.
 - What the others carry at the moment your walk is saved lies where it grew when you go on alone.
-- Animals are everybody's own: the deer you see is not the deer the others see. So are fallen leaves: what the others throw
-  or drag moves yours, but their boots do not.
+- Animals are everybody's own: the deer you see is not the deer the others see. Fallen leaves do not come down in the same
+  places for everybody, and where others walked far away from you, or before you came, there is no trail in them.
 
 Everybody in a room needs the same version of the game; after an update, reload the page. Rooms are passed on by a
 small relay at Cloudflare. It sees the addresses of your computers on the internet, as every web server does, and

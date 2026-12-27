@@ -54,7 +54,7 @@ export interface SharedHooks {
   readonly now?: () => number
 }
 
-const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step'
+const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step' || event.type === 'leaves'
 
 /**
  * Keeps one forest for all players of a room, although each of them simulates their own. What a player does is told

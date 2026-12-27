@@ -4,9 +4,11 @@ import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
 import { Figure } from '../player/figure'
 import type { Drawn } from '../player/handling'
+import { solesOf } from '../player/soles'
+import type { Booted } from '../sim/litter/othersInLeaves'
 import { PlayerBody } from './playerBody'
 
-interface Walker { readonly figure: Figure; readonly body: PlayerBody }
+interface Walker extends Booted { readonly figure: Figure; readonly body: PlayerBody; soles: Booted['soles'] }
 /** In so many pictures the spare body is drawn: only some of them have a new mirror image. */
 const REHEARSAL = 8
 
@@ -21,6 +23,9 @@ export class CompanionsView {
   private spare: PlayerBody | null = null
   private rehearsed = 0
 
+  /** Everybody with both boots as they are drawn. */
+  get boots(): ReadonlyMap<number, Booted> { return this.walkers }
+
   /** `drawn` tells where a thing appears in this picture. */
   update({ companions, physics }: Pick<Simulation, 'companions' | 'physics'>, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
     const here = companions.all
@@ -28,9 +33,12 @@ export class CompanionsView {
     if (here.length === 0 && this.walkers.size === 0) return
     this.keep(here)
     for (const companion of here) {
-      const { figure, body } = this.walkers.get(companion.id)!
+      const walker = this.walkers.get(companion.id)!
+      const { figure, body } = walker
+      const pose = figure.update(postureOf(companion, physics, drawn, alpha), dt)
       body.wear(companions.lookOf(companion.id))
-      body.update(figure.update(postureOf(companion, physics, drawn, alpha), dt), shadow)
+      body.update(pose, shadow)
+      walker.soles = solesOf(pose)
     }
   }
 
@@ -45,7 +53,7 @@ export class CompanionsView {
     const ids = new Set(here.map(({ id }) => id))
     if (ids.size === this.walkers.size && [...ids].every((id) => this.walkers.has(id))) return
     for (const [id, { body }] of this.walkers) if (!ids.has(id)) this.remove(body)
-    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? { figure: new Figure(id, 'hanging'), body: this.addBody() }]))
+    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? { figure: new Figure(id, 'hanging'), body: this.addBody(), soles: [] }]))
   }
 
   private addBody(): PlayerBody {
