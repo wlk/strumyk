@@ -5,7 +5,8 @@ import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 const number = (value: number): string => value.toFixed(4)
 
-const HEAD = /* glsl */ `
+/** What all parts of a body share. Patterns are drawn on the place in the upright body, `vRest`, and so stick to it. */
+export const GLSL_CLOTH = /* glsl */ `
 varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;
 uniform float uWet;
 ${GLSL_NOISE}
@@ -123,7 +124,7 @@ export const createClothMaterial = (): THREE.MeshStandardMaterial =>
     unshaded: true,
     vertexHead: 'attribute float aCloth, aOpen; attribute vec4 aDetail; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = aDetail;',
-    fragmentHead: `${HEAD}${JACKET}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
+    fragmentHead: `${GLSL_CLOTH}${JACKET}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
     surface: /* glsl */ `
       float worn = cloth(9.0) * 0.6 + cloth(31.0) * 0.4;
       Cloth c;

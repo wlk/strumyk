@@ -3,6 +3,15 @@ import { expect, GamePage, test } from './game'
 /** Rooms need the relay: Playwright starts it, see playwright.config.ts. */
 const LOOK = '&season=lateAutumn&weather=overcast'
 
+/** How many meshes of other walkers are drawn into the picture of this player. */
+const othersInPicture = ({ page }: GamePage): Promise<number> => page.evaluate(() => new Promise((done) => {
+  const { others, camera } = window.__strumyk!.view()!
+  const drawn = new Set<object>()
+  // The mirror image of the water has cameras of its own.
+  others.group.traverse((part) => { part.onAfterRender = (_renderer, _scene, through) => { if (through === camera) drawn.add(part) } })
+  requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(drawn.size))))
+}))
+
 test('a room is opened in the settings, and whoever opens its address walks in the same forest', async ({ game, browser }) => {
   test.setTimeout(120_000)
   const { page } = game
@@ -55,9 +64,12 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   const [here, there] = [await game.item(rock), await other.item(rock)]
   expect(Math.hypot(here.x - there.x, here.y - there.y, here.z - there.z)).toBeLessThan(0.1)
 
-  // The second player looks at the first one: there is somebody in the picture.
-  await other.page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y! + 1.2, z!); g.advance(0.1) }, [mine.feet.x, mine.feet.y, mine.feet.z] as const)
+  // The second player looks the first one in the face: there is somebody in the picture, whole. Behind the player nobody is drawn.
+  await other.page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y! + 1.6, z!); g.advance(0.1) }, [mine.feet.x, mine.feet.y, mine.feet.z] as const)
+  await expect.poll(() => othersInPicture(other)).toBeGreaterThan(2)
   await other.page.screenshot({ path: 'test-results/rooms-other-walker.png' })
+  await other.page.evaluate(() => { const g = window.__strumyk!; g.look(g.state().yaw + Math.PI, 0) })
+  await expect.poll(() => othersInPicture(other)).toBe(0)
 
   // Whoever changes the weather changes it for the room.
   await other.page.keyboard.press('KeyN')

@@ -109,6 +109,14 @@ overgrown with ivy.
 - **The others have the same body.** A player tells what the body does and not what it looks like: feet, eyes, steps, a kick,
   and what each hand is on and how it lies there (`WalkerPose`). The same `Figure` makes a body of that for everybody who sees
   it, so their hands really are on the stone that they carry.
+- **Only others have a head.** The camera sits in the head of the own body: a face there would be seen from inside. So
+  `PlayerBody` gets a `Face` for everybody else, and without one it shows a body up to the collar and throws the shadow of a whole
+  one. The face follows from the number in the room (`faceOf`), so all see the same one and nobody has to tell it. Four walkers
+  always look different.
+- **Free arms are held in two ways** (`Manner` in `armPose.ts`). The own hands are kept up in front of the chest, or players would
+  not see them. Seen from outside nobody walks like that: the arms of others hang, swing further, and are bent by runners.
+- **Nobody stops the picture by coming in.** The shapes and the shader of a head take more than a tenth of a second. They are made
+  when the player enters a room, with a body for nobody that is drawn as a single point (`CompanionsView.rehearse`).
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward. All that they do waits
   just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens. Only who has which thing is written
   down at once, because all have to agree on that. Usually they tell of themselves 15 times a second; a hand that opens, a foot
@@ -154,6 +162,12 @@ Everything follows from what the player does at the moment, so a new action need
   its leg is stretched, and comes down with the body, never ahead of it. The arms go up and out, but stay in the picture.
 - **The eyes are in the head of this body.** They are a little lower while the legs are apart, and sink on steep ground, where one
   leg has to be bent. Only smooth curves get through to them, never a single step.
+- **The eyes look first, then the head follows** (`headPose.ts`), and the neck bends for a part of it. Up and down the lids go with
+  the eyes. Somebody who looks at nothing in particular glances aside now and then, by a few degrees, and blinks every few seconds:
+  a face without that is a mask. All of it comes from a seed, not from the player, who only turns the camera.
+- **A head is made like the rest of the body** (`headShape.ts`, `eyeShape.ts`). Lips, brows and lashes are painted (`faceMaterial.ts`):
+  they are thinner than the net of the shape. The hat hides the line of the hair, and the scarf the bend of the neck. The head
+  throws the shadow of a simpler and smaller one, or the nose would lie in its own shadow.
 - **The knees level out the ground** (`knees.ts`). A head is heavy and goes on the way it goes. Over a branch, a step or a ledge it
   rises and sinks softly, and less than the feet do, because the hips stay between what is below both of them. The slope is felt
   half a step ahead and behind, not where the capsule of the player touches something: the round side of a branch is no slope. Whoever

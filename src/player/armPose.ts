@@ -1,4 +1,4 @@
-import { add, clamp, cross, lerp, scale, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, lerp, scale, vec3, type Vec3 } from '../core/math'
 import { handTurn, RELAXED, type HandPose } from './handPose'
 import { aheadOf, rightOf } from './head'
 import { FOREARM, signOf, square, UPPER_ARM, type Side } from './skeleton'
@@ -72,22 +72,56 @@ const readyArm = (pitch: number): ArmAngles => {
 
 /** Nobody holds both arms alike: the left one is a little lower and turned further. */
 const UNEVEN: Readonly<Record<Side, ArmAngles>> = { left: { ...STILL, raise: -0.025, bend: -0.02, turn: 0.12, wrist: -0.05 }, right: STILL }
-/** Runners bend the elbows more and take the arms down, to swing them. */
-const RUNNING: ArmAngles = { ...STILL, raise: -0.38, bend: 0.12, inward: 0.12 }
-/** How far the arm swings to each side, radians for every m/s, and how much of it the elbow adds in front. */
-const SWING = { walking: 0.085, running: 0.13, elbow: 0.55 } as const
 /** In the air the arms go up and out, to keep the balance: those of a runner as well. */
 const AIRBORNE: ArmAngles = { ...STILL, raise: 0.16, spread: 0.34, bend: -0.2, inward: -0.08 }
-/** In front of a trunk the elbows go back and the hands come to the chest. */
-const CRAMPED: ArmAngles = { ...STILL, raise: -0.62, bend: 0.62 }
-/** The arm that does not throw points to where the thing is to fly. */
+/** The arm that does not throw points to where the thing is to fly: from where it is ready. */
 const AIMING: ArmAngles = { ...STILL, raise: 0.5, spread: -0.08, bend: -0.95, inward: -0.1, turn: 0.55 }
+
+/**
+ * Players see their own arms `ready` in the picture. Nobody walks through a forest like that: for others the arms of a walker are
+ * `hanging` beside the body.
+ */
+export type Manner = 'ready' | 'hanging'
+interface Carriage {
+  /** By the pitch of the view, and by how little room there is below the shoulder, 0..1. */
+  readonly rest: (pitch: number, low: number) => ArmAngles
+  /** What a runner does to it: with the elbows bent the arms can swing quickly. */
+  readonly running: ArmAngles
+  /** In front of a trunk the elbows go back and the hands come to the chest. */
+  readonly cramped: ArmAngles
+  /** How far the arm swings to each side, radians for every m/s. In front the elbow adds a part of that, and the hand comes `across` the body. */
+  readonly swing: { readonly walking: number; readonly running: number; readonly elbow: number; readonly across: number }
+}
+const HANGING: ArmAngles = { raise: -0.03, spread: 0.17, bend: 0.36, inward: 0.12, turn: 0.2, wrist: 0 }
+/** Low above the ground there is no room for hanging arms: they lie on the thighs. */
+const FOLDED: ArmAngles = { raise: 0.42, spread: 0.22, bend: 1.45, inward: 0.45, turn: 0.7, wrist: 0 }
+const CARRIAGES: Readonly<Record<Manner, Carriage>> = {
+  ready: {
+    rest: readyArm,
+    running: { ...STILL, raise: -0.38, bend: 0.12, inward: 0.12 },
+    cramped: { ...STILL, raise: -0.62, bend: 0.62 },
+    swing: { walking: 0.085, running: 0.13, elbow: 0.55, across: 0 },
+  },
+  hanging: {
+    rest: (_, low) => mixAngles(HANGING, FOLDED, low),
+    running: { ...STILL, raise: -0.12, spread: 0.09, bend: 1.15, inward: 0.27, turn: 0.15 },
+    cramped: STILL,
+    swing: { walking: 0.16, running: 0.125, elbow: 0.5, across: 0.6 },
+  },
+}
+/** Below this height of the shoulder above the feet the arms begin to fold, and here they are folded: metres. */
+const LOW = { from: 1.02, to: 0.72 } as const
+/** 0..1: how little room there is for hanging arms. */
+export const lowness = (shoulder: number): number => clamp01((LOW.from - shoulder) / (LOW.from - LOW.to))
 /** A leg that kicks takes the opposite arm along. */
 const KICKED = 0.45
 /** No elbow bends backwards, and an arm that does something is never quite straight, radians. */
 const NEARLY_STRAIGHT = 0.15
 
 interface ArmPosture {
+  readonly manner: Manner
+  /** 0..1: how close to the ground the shoulder is. */
+  readonly low: number
   /** The leg of the same side is ahead of the body (1) or behind it (-1). */
   readonly leg: number
   readonly speed: number
@@ -103,8 +137,11 @@ interface ArmPosture {
 const times = (angles: ArmAngles, t: number): ArmAngles => mixAngles(STILL, angles, t)
 
 /** The arm of somebody on the move: it swings against the leg of its side, which keeps the body from turning. */
-export const movingArm = (side: Side, pitch: number, { leg, speed, running, air, cramped, kick, aiming }: ArmPosture): ArmAngles => {
-  const swing = -(leg * speed * lerp(SWING.walking, SWING.running, running) + kick * KICKED)
-  const arm = [UNEVEN[side], times(RUNNING, running * (1 - air)), times(AIRBORNE, air), times(CRAMPED, cramped), times(AIMING, aiming), { ...STILL, raise: swing, bend: swing * SWING.elbow }].reduce(addAngles, readyArm(pitch))
+export const movingArm = (side: Side, pitch: number, { manner, low, leg, speed, running, air, cramped, kick, aiming }: ArmPosture): ArmAngles => {
+  const { rest, running: runner, cramped: stopped, swing } = CARRIAGES[manner]
+  const raise = -(leg * speed * lerp(swing.walking, swing.running, running) + kick * KICKED)
+  const arm = [
+    UNEVEN[side], times(runner, running * (1 - air)), times(AIRBORNE, air), times(stopped, cramped), { ...STILL, raise, bend: raise * swing.elbow, inward: raise * swing.across },
+  ].reduce(addAngles, mixAngles(rest(pitch, low), addAngles(readyArm(pitch), AIMING), aiming))
   return { ...arm, bend: Math.max(NEARLY_STRAIGHT, arm.bend) }
 }

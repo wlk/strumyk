@@ -88,7 +88,7 @@ export class GameView {
   private readonly items: ItemRenderer
   readonly body = new PlayerView()
   /** The other players of the room. They are also seen in the water. */
-  private readonly others = new CompanionsView()
+  readonly others = new CompanionsView()
   private readonly ruins: RuinsView
   private readonly animals: AnimalRenderer
   private readonly insects: InsectRenderer

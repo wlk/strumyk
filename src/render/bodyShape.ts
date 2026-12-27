@@ -1,22 +1,22 @@
-import { clamp01, lerp, smoothstep, vec3, type Vec3 } from '../core/math'
+import { lerp, smoothstep, vec3, type Vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
 import { BODY, fingerBone, HAND, PHALANGES, square, TOES, type Bone, type Side } from '../player/skeleton'
+import { cut, limb, union, type Point } from './shapes'
 import { openness, surfaceNet, type Box, type Shape, type Surface } from './surfaceNets'
 
-/** Which cloth covers a part; the shader knows them by number. */
-export const CLOTH = { jacket: 0, trousers: 1, boots: 2, gloves: 3, straps: 4 } as const
+/** What covers a part; the shaders know it by number. From `skin` on it belongs to the head, which has a shader of its own. */
+export const CLOTH = { jacket: 0, trousers: 1, boots: 2, gloves: 3, straps: 4, skin: 5, hat: 6, hair: 7, scarf: 8, eyes: 9, lids: 10 } as const
 export type Cloth = (typeof CLOTH)[keyof typeof CLOTH]
 /** A corner follows up to two bones; the second one with the given share. */
 export type Follow = readonly [bone: Bone, next: Bone, share: number]
 /** On a glove: how far along its finger a corner is, where the two outer joints of that finger are, and the way from its middle plane. */
 export type Detail = readonly [along: number, middle: number, outer: number, aside: number]
-const PLAIN: Detail = [0, 0, 0, 0]
 
 export interface Part {
   readonly surface: Surface
   readonly cloth: Cloth
   readonly follow: (x: number, y: number, z: number) => Follow
-  readonly detail: (x: number, y: number, z: number) => Detail
+  readonly detail?: (x: number, y: number, z: number) => Detail
   /** One number for each corner: 0 in a gap, 1 in the open. */
   readonly open: Float32Array
 }
@@ -27,34 +27,18 @@ interface Plan extends Pick<Part, 'cloth' | 'follow'> {
   readonly cell: number
   /** Other parts that are close, and keep the light away. */
   readonly beside?: Shape
+  /** What lies inside of this is never seen. */
+  readonly cover?: Shape
 }
-const make = ({ shape, box, cell, cloth, follow, beside }: Plan): Part => {
-  const surface = surfaceNet(shape, box, cell)
+export const make = ({ shape, box, cell, cloth, follow, beside, cover }: Plan): Part => {
+  const surface = surfaceNet(shape, box, cell, cover)
   const around: Shape = beside ? (x, y, z) => Math.min(shape(x, y, z), beside(x, y, z)) : shape
-  return { surface, cloth, follow, detail: () => PLAIN, open: openness(surface, around) }
+  return { surface, cloth, follow, open: openness(surface, around) }
 }
 
 const [HIP, ARM] = [BODY.hip.x, BODY.shoulder.x]
 /** Sizes of the cells: hands are close to the eyes. Metres. */
-const CELL = { glove: 0.0038, sleeve: 0.0075, boot: 0.0095, straps: 0.0085, trousers: 0.0125, jacket: 0.018 } as const
-
-const union = (a: number, b: number, soft: number): number => {
-  const h = Math.max(soft - Math.abs(a - b), 0) / soft
-  return Math.min(a, b) - h * h * soft * 0.25
-}
-const cut = (a: number, b: number, soft: number): number => -union(-a, -b, soft)
-
-type Point = readonly [number, number, number]
-/** A limb with round ends whose thickness changes from one end to the other. */
-const limb = ([ax, ay, az]: Point, ra: number, [bx, by, bz]: Point, rb: number): Shape => {
-  const [dx, dy, dz] = [bx - ax, by - ay, bz - az]
-  const square = dx * dx + dy * dy + dz * dz
-  return (x, y, z) => {
-    const [px, py, pz] = [x - ax, y - ay, z - az]
-    const t = clamp01((px * dx + py * dy + pz * dz) / square)
-    return Math.hypot(px - dx * t, py - dy * t, pz - dz * t) - lerp(ra, rb, t)
-  }
-}
+const CELL = { glove: 0.0038, sleeve: 0.0075, boot: 0.0095, straps: 0.0085, trousers: 0.0125, jacket: 0.018, pack: 0.03 } as const
 
 /** Folds of thick cloth: round ridges with sharp valleys between them. They run askew across the limb and gather at `joints`. */
 const folds = (x: number, y: number, z: number, joints: readonly number[], depth: number): number => {
@@ -243,7 +227,7 @@ const otherSide = (bone: Bone): Bone => bone.replace(/^right:/, 'left:' satisfie
 const mirrored = ({ surface, cloth, follow, detail, open }: Part): Part => {
   const flip = (v: number, i: number): number => (i % 3 === 0 ? -v : v)
   return {
-    cloth, open, detail: (x, y, z) => detail(-x, y, z), surface: { position: surface.position.map(flip), normal: surface.normal.map(flip), index: surface.index.map((_, i, all) => all[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]!) },
+    cloth, open, ...(detail && { detail: (x, y, z) => detail(-x, y, z) }), surface: { position: surface.position.map(flip), normal: surface.normal.map(flip), index: surface.index.map((_, i, all) => all[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]!) },
     follow: (x, y, z) => { const [a, b, share] = follow(-x, y, z); return [otherSide(a), otherSide(b), share] },
   }
 }
@@ -251,9 +235,8 @@ const mirrored = ({ surface, cloth, follow, detail, open }: Part): Part => {
 /** Everything the player can see of their own body. */
 export const bodyParts = (): readonly Part[] => [jacket(), seat(), ...[sleeve(), glove(), strap(), trouserLeg(), boot()].flatMap((part) => [part, mirrored(part)])]
 
-/** Head with a woollen hat, and the backpack: only their shadows are ever seen. */
-export const shadowParts = (): readonly Part[] => {
-  const head = limb([0, 1.5, 0], 0.07, [0, 1.655, -0.015], 0.115)
-  const pack: Shape = (x, y, z) => Math.hypot(Math.max(0, Math.abs(x) - 0.1), Math.max(0, Math.abs(y - 1.2) - 0.18), Math.max(0, Math.abs(z - 0.2) - 0.04)) - 0.055
-  return [make({ shape: (x, y, z) => Math.min(head(x, y, z), pack(x, y, z)), box: { min: [-0.22, 0.9, -0.2], max: [0.22, 1.84, 0.36] }, cell: 0.03, cloth: CLOTH.jacket, follow: () => ['chest', 'chest', 0] })]
-}
+/** The backpack. Of their own one players only see the shadow. */
+export const backpack = (): Part => make({
+  shape: (x, y, z) => Math.hypot(Math.max(0, Math.abs(x) - 0.1), Math.max(0, Math.abs(y - 1.2) - 0.18), Math.max(0, Math.abs(z - 0.2) - 0.04)) - 0.055,
+  box: { min: [-0.22, 0.9, 0.04], max: [0.22, 1.5, 0.36] }, cell: CELL.pack, cloth: CLOTH.jacket, follow: () => ['chest', 'chest', 0],
+})

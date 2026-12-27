@@ -30,6 +30,8 @@ export const createTestApi = (game: Game) => {
     },
     /** Rooms without the settings panel. Null where no relay is known. */
     room: () => game.roomActions,
+    /** As if the player had entered a room: the picture gets ready for others. */
+    expectOthers: () => { sim().companions.expected = true },
     /** For measuring: lets a script switch parts of the picture off. */
     view: () => game.gameView,
     particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,

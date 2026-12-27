@@ -272,6 +272,8 @@ room for up to four. It gets a name of three words, such as `fast-spring-duck`. 
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
 - Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. They are arrows on the map.
+- The others have a face, and turn their head to where they look. Hat and scarf have different colours, so you know who is who.
+  Of yourself you see what you always see: arms, legs and your shadow.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.

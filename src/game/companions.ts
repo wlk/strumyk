@@ -88,6 +88,8 @@ export class Companions {
   private walkers: ReadonlyMap<number, Companion> = new Map()
   /** The number of this player in the room. Lower numbers go first where two could do the same thing. */
   self = 0
+  /** The player has entered a room: from now on somebody can appear in any picture. */
+  expected = false
 
   constructor(private readonly physics: PhysicsWorld) {}
 

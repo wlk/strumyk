@@ -121,6 +121,7 @@ export class SharedWorld {
     this.leave()
     this.link = link
     this.me = this.sim.companions.self = you
+    this.sim.companions.expected = true
     this.things.renumber(you)
     this.others = players.filter((id) => id !== you)
     if (this.others.length > 0) this.ask([])
