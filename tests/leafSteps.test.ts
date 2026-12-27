@@ -1,15 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
-import { Figure } from '../src/player/figure'
-import { footingAround } from '../src/player/footing'
-import { NO_GRIPS } from '../src/player/grips'
 import type { MoveIntent } from '../src/player/player'
 import { solesOf, type Sole } from '../src/player/soles'
 import { LeafLitter, type LooseLeaf } from '../src/sim/litter/leafLitter'
 import { DEEP, litterDepth } from '../src/world/litter'
 import { TOWER } from '../src/world/site'
 import { zAt } from '../src/world/stream'
+import { drawnPlayer } from './drawnPlayer'
 import { ofType, startSession, type Session } from './session'
 
 let sim: Simulation
@@ -23,18 +21,15 @@ const RIGHT = 1
 /** The leaves that the picture shows around the player, and the boots that go through them. */
 const withLeaves = () => {
   const litter = new LeafLitter({ ground: sim.ground, water: sim.water.sim, depthAt: litterDepth }, { perMetre: 300, reach: 5, size: 1 })
-  const figure = new Figure()
+  const draw = drawnPlayer(sim)
   let soles: readonly Sole[] = []
   /** Everything that happens in a time, and the most leaves that were in the air at once. */
   const play = (seconds: number, intent: Partial<MoveIntent> = {}, each: (soles: readonly Sole[]) => void = () => {}) => {
     let most = 0
     for (let t = 0; t < seconds; t += STEP) {
       run(STEP, intent)
-      const { player, footwork } = sim
-      soles = solesOf(figure.update({
-        feet: player.feet, level: player.eye(1), yaw: intent.yaw ?? 0, pitch: 0, motion: player.motion, grounded: player.isGrounded, stride: sim.stride,
-        footing: footingAround(sim.physics, player.feet), grips: NO_GRIPS, thrown: false, free: 2, kick: footwork.swing,
-      }, STEP))
+      const { player } = sim
+      soles = solesOf(draw(intent.yaw ?? 0, 0))
       litter.follow(player.feet.x, player.feet.z)
       litter.update(STEP, soles, sim.environment)
       most = Math.max(most, litter.flying)
@@ -96,8 +91,9 @@ describe('in the fallen leaves of late autumn', () => {
     const most = play(0.4, { yaw: ALONG }, (soles) => {
       const boot = soles[RIGHT]!
       const [ahead, height] = [boot.x - feet.x, boot.y - sim.ground.heightAt(boot.x, boot.z)]
+      // The leg is drawn back first.
+      if (ahead > furthest && ahead < 0.4) expect(height).toBeLessThan(0.08)
       furthest = Math.max(furthest, ahead)
-      if (ahead < 0.4) expect(height).toBeLessThan(0.07)
     })
     expect(furthest).toBeGreaterThan(0.6)
     expect(most).toBeGreaterThan(50)
@@ -125,9 +121,9 @@ describe('in the fallen leaves of late autumn', () => {
     const most = play(0.4, uphill, (soles) => {
       const boot = soles[RIGHT]!
       const [ahead, height] = [boot.z - feet.z, boot.y - sim.ground.heightAt(boot.x, boot.z)]
-      furthest = Math.max(furthest, ahead)
       deepest = Math.min(deepest, height)
-      if (ahead < 0.4) highest = Math.max(highest, height)
+      if (ahead > furthest && ahead < 0.4) highest = Math.max(highest, height)
+      furthest = Math.max(furthest, ahead)
     })
     expect(furthest).toBeGreaterThan(0.55)
     expect(deepest).toBeGreaterThan(-0.04)

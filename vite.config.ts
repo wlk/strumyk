@@ -18,7 +18,7 @@ export default defineConfig(({ command }) => ({
     coverage: {
       provider: 'v8',
       // Rendering, audio and UI need a real browser: the Playwright suite covers them.
-      include: ['src/core/**', 'src/config/**', 'src/world/**', 'src/sim/**', 'src/physics/**', 'src/player/**', 'src/audio/score.ts', 'src/audio/grains.ts', 'src/audio/birdsong.ts', 'src/audio/concert.ts', 'src/game/gear.ts', 'src/game/simulation.ts', 'src/game/companions.ts', 'src/game/nameTags.ts', 'src/game/rooms.ts', 'src/game/shared/**', 'src/net/**', 'src/game/savedWalk.ts', 'src/game/walkShelf.ts'],
+      include: ['src/core/**', 'src/config/**', 'src/world/**', 'src/sim/**', 'src/physics/**', 'src/player/**', 'src/audio/score.ts', 'src/audio/grains.ts', 'src/audio/birdsong.ts', 'src/audio/concert.ts', 'src/game/gear.ts', 'src/game/simulation.ts', 'src/game/companions.ts', 'src/game/companionPosture.ts', 'src/game/nameTags.ts', 'src/game/ownPosture.ts', 'src/game/walkerPose.ts', 'src/game/rooms.ts', 'src/game/shared/**', 'src/net/**', 'src/game/savedWalk.ts', 'src/game/walkShelf.ts'],
       exclude: ['src/player/input.ts'],
       thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
     },

@@ -72,9 +72,8 @@ overgrown with ivy.
 - `Silt` is the mud that a splash churns up. It lives in the cells of the water, drifts with the flow, spreads, sinks,
   and costs nothing while the water is clear. Whatever makes a splash goes through `Simulation.splash`: drops, wet
   marks and silt come from there together.
-- The player's body has no animation files. `Gait` places the feet, `grips.ts` the hands, and `Figure` bends the limbs
-  between them; `PlayerBody` only draws the result. Hands follow the thing they hold as it is drawn, never the other way round.
-- `eyesAt` is the only place that knows where the eyes are. Camera and aim both use it.
+- The player's body has no animation files, see [The body](#the-body). `PlayerBody` only draws what `Figure` works out.
+- `eyesAt` is the only place that knows where the eyes are. Camera and aim both use it, and both go down with a body that bends.
 - The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
   Large folds are part of the shape. Creases, seams and grain are drawn in `bodyMaterial.ts`, and how much light reaches a
   gap is worked out once from the same shapes.
@@ -112,10 +111,23 @@ overgrown with ivy.
   message costs more than others (`WORK.splash`), and of each player only a few a second get their drops (`SPRAY`):
   one takes about a millisecond, and 500 at once from one player held everything up for two seconds. The others only
   move the water and are heard. Only water that flew is counted.
+- **The others have the same body.** A player tells what the body does and not what it looks like: feet, eyes, steps, a kick,
+  and what each hand is on and how it lies there (`WalkerPose`). The same `Figure` makes a body of that for everybody who sees
+  it, so their hands really are on the stone that they carry.
+- **Only others have a head.** The camera sits in the head of the own body: a face there would be seen from inside. So the
+  own `PlayerBody` ends at the collar and throws the shadow of a whole one, and everybody else is seen with a face.
+- **Free arms are held in two ways** (`Manner` in `armPose.ts`). The own hands are kept up in front of the chest, or players would
+  not see them. Seen from outside nobody walks like that: the arms of others hang, swing further, and are bent by runners.
+- **Nobody stops the picture by coming in.** The shapes and the shader of a head take more than a tenth of a second. They are made
+  when the player enters a room, with a body for nobody that is drawn as a single point (`CompanionsView.rehearse`).
+- **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward. All that they do waits
+  just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens. Only who has which thing is written
+  down at once, because all have to agree on that. Usually they tell of themselves 15 times a second; a hand that opens, a foot
+  that leaves the ground and whatever goes fast in their hands is told in the step in which it happens.
 - Fallen leaves are not sent: they belong to the view, and everybody has their own. The boots of the others go through them as
   they are drawn (`sim/litter/othersInLeaves.ts`), so they fly alike but not leaf for leaf, and only within reach. A pose says
-  whether a kick sweeps; the ground below that boot is looked up where it is seen. Steps and kicks are told without the depth of
-  the leaves, and everybody who hears of one looks how deep they lie there (`Simulation.hear`).
+  whether a kick goes along the ground. Steps and kicks are told without the depth of the leaves, and everybody who hears of
+  one looks how deep they lie there (`Simulation.hear`).
 - Deeds are told before events. A rock breaks the ice and then the water comes out: heard the other way round, the
   splash finds the ice whole and throws up nothing.
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them. What one player may
@@ -137,16 +149,110 @@ overgrown with ivy.
   any writing, each with two marks at most, and a few signs, 20 in all. Nothing that could be markup, invisible or turn
   the writing round. Only exactly such a name is believed from others (`isPlayerName`), and it reaches the page as text
   alone (`ui/nameTags.ts`). Names need not differ: two Annas are two Annas.
-- What a walker wears follows from their name (`player/look.ts`), and nothing of it is sent. In a room, the lowest
-  number keeps the jacket of their name and whoever has the same takes the next free one, so with eight jackets four
-  walkers are always told apart, and every computer comes to the same result. A jacket can change when somebody comes or
-  goes. The name is told when a room is entered, to each newcomer by all who are there, and whenever it changes.
+- What a walker looks like follows from their name (`player/look.ts`), and nothing of it is sent. In a room, the lowest
+  number keeps the jacket and the hat of their name and whoever has the same takes the next free one, so with eight jackets
+  and five hats four walkers are always told apart, and every computer comes to the same result. A jacket and a hat can
+  change when somebody comes or goes, a face never does. The name is told when a room is entered, to each newcomer by all
+  who are there, and whenever it changes.
 - Names over heads are page elements above the picture (`game/nameTags.ts` says which, `ui/nameTags.ts` shows them):
   sharp at every resolution, and nothing to keep on the graphics card. They fade with distance and where the mist ends,
   and the ground hides them. Trees and boulders do not: a name behind a trunk is still read.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
+
+## The body
+
+Everything follows from what the player does at the moment, so a new action needs a place for the hands and not a new animation.
+
+- **Feet first.** `Gait` puts the feet on the ground and keeps them there, `Hands` says where things are, and `Figure` bends
+  the limbs between them. The hips come from the feet, the arms from the shoulders.
+- **Walking** has the angles that studies of walking and running give for hip, knee and ankle: the heel lands first, the
+  foot rolls over the toes, the hips turn, drop and sway a little, the arms swing against the legs. Steps get longer *and*
+  quicker with the speed. People who walk backwards land on their toes.
+- **The body follows the way that it really goes**, not the wish of the player. A wall, a trunk or the edge of the forest turns
+  them aside: `Player.motion` is what came out of that. Feet, lean, the bob of the head and the speed of what is thrown all use it.
+  Only the legs that shove a stone along push where the player wants to go (`Player.push`), also when it has stopped them.
+- **Steps are counted in one place** (`steps.ts`), for the game and for the tests: feet, footfalls and bob belong together. Walking
+  turns into running within about one step, and whoever slows down makes the step shorter instead of ending it in slow motion.
+- **A jump on the way is one long step.** The foot whose turn it is reaches ahead and lands first, the other one trails behind with
+  the heel up and makes the next step. On the spot both come down together, the toes before the heels. A foot leaves the ground when
+  its leg is stretched, and comes down with the body, never ahead of it. The arms go up and out, but stay in the picture.
+- **The eyes are in the head of this body.** They are a little lower while the legs are apart, and sink on steep ground, where one
+  leg has to be bent. Only smooth curves get through to them, never a single step.
+- **The eyes look first, then the head follows** (`headPose.ts`), and the neck bends for a part of it. Up and down the lids go with
+  the eyes. Somebody who looks at nothing in particular glances aside now and then, by a few degrees, and blinks every few seconds:
+  a face without that is a mask. All of it comes from a seed, not from the player, who only turns the camera.
+- **A head is made like the rest of the body** (`headShape.ts`, `eyeShape.ts`). Lips, brows and lashes are painted (`faceMaterial.ts`):
+  they are thinner than the net of the shape. The hat hides the line of the hair, and the scarf the bend of the neck. The head
+  throws the shadow of a simpler and smaller one, or the nose would lie in its own shadow.
+- **The knees level out the ground** (`knees.ts`). A head is heavy and goes on the way it goes. Over a branch, a step or a ledge it
+  rises and sinks softly, and less than the feet do, because the hips stay between what is below both of them. The slope is felt
+  half a step ahead and behind, not where the capsule of the player touches something: the round side of a branch is no slope. Whoever
+  is stopped by something feels no slope, and the shaking of the capsule in front of a ledge that is a bit too high stays in the
+  knees. When a jump ends the head falls on for a moment, until the knees have caught it.
+- **A knee is a hinge** (`legPose.ts`). It points ahead of a leg that stands, below a foot that comes up behind and above one that
+  is lifted onto something. A leg folds until the calf meets the thigh and no further: the foot passes below the hip, or the hips
+  rise. With the heel right below the hip a knee could point anywhere, so it takes a moment to swing to the other side.
+- **A boot needs a place for its whole sole** (`foothold.ts`). It lies on a slope as far as an ankle bends, stands on one tread of
+  a stair and not on its edge, and stops in front of a tree, a trunk or a steep bank. What lies between two such places is stepped
+  over: the foot goes up before it and comes down behind it (`stepOver.ts`). Feet see the real steps of a stair, not the smooth
+  slope that carries the capsule of the player (`FILTER.boots`).
+- **Feet are as fast as feet.** Where one lands follows the walk, but only while the foot can still get there in time: or somebody
+  who changes their mind would come down halfway between two steps of a stair. It never flies back. On the ground it stays where it
+  is, and turns around its ball when the hips turn away by more than 55 degrees.
+- **Climbing onto a trunk** (`ontoTrunk.ts`) puts one foot up, then the body over that foot, and the other foot follows. A foot that
+  comes from behind swings past below the hip first. In front of the wood it goes up until its toes are above the middle of the
+  trunk, and only then ahead. From 0.7 m on the hands press on the bark first. The head goes ahead over the trunk, and the camera
+  with it.
+- **Crouching** (`trunk.ts`) bends knees and back. The feet stand further behind, below the weight of the bent body, and the knees
+  go outward instead of into the ground.
+- **A kick is a whip** (`kickPose.ts`). The thigh goes ahead and slows down before the boot lands, so the shin comes last and is
+  the fastest. On ice the knee goes up and the boot stamps down in a straight line. Through leaves it sweeps close to the ground
+  and swings up behind them. The back leans away, the other arm swings ahead, and the whole body goes along to what is further
+  away. The toe cap stops at the surface of the thing, and goes on only as fast as the thing flies off.
+- **Whoever kicks stands on one leg.** Somebody who walks makes one last quick step, pushes off with the foot that is behind the
+  body then, and swings it through. Until it is back they get no further than the other leg allows, whatever keys are pressed.
+  Steps are only heard when a foot comes down.
+- **Hands touch what they hold.** `touch.ts` lays the palm on the real surface of a stone, of bark or of a shaft and closes each
+  finger until it is there. Shapes of the fingers are worked out when they are needed for the first time and kept. A grip belongs
+  to the thing: hands follow the thing as it is drawn, never the other way round. The palm that carries a stone is below it.
+- **Hands take a thing the way they will carry it.** Then no wrist has to do what people cannot do (`wrist.ts`): the thing turns
+  a little in front of the body, or the elbow gives way.
+- **The body goes where the hands need it.** `stoop.ts` tells how far the shoulders have to move for what the hands reach, and
+  the camera goes with them. For something light people bend the back, for a load the knees.
+- **The weight stays above the feet**, that of the body and that of the load. One foot goes forward (`lunge.ts`), the hips go back
+  (`trunk.ts`), and the shoulders lean away from a heavy stone.
+- **A throw is a way of the hand.** `launch.ts` gives the place of the thing for every moment from the shoulder to the point where
+  the hand opens, and there it has just the speed of the throw. So nothing jumps, and the thing turns the way the hand turned it.
+  Whoever asks for a throw while they still lift the thing draws it back on the way up, and the swing goes on from there with the
+  speed that it has. The arm cannot stop at once either (`followThrough.ts`). That is only true for hands that moved: nobody throws
+  a trunk from which they push themselves up.
+- **Dragged wood is moved by forces**, and the hands are drawn on it. They take it where it is balanced, if that is close: light
+  wood at the height of the elbows, heavy wood with straight arms. Wood that points at the player goes past the hip.
+- **Nothing jumps, whatever is broken off.** Players let go, turn round and press the next key at any moment. The body goes on
+  from where it is, with the speed that it has, and what is left of the old movement fades away: `Unbroken` does that for the
+  bending, `HandMotion` for the hands. Goals that run away, such as a stone that falls into a hole, are followed no faster than
+  people move.
+- **The body first, then the things.** A step of `Hands` moves every task on, bends the body for all of them together, and then puts
+  whatever is held where the hands of *this* body are. So two tasks at once cannot pull an arm off.
+- **A hand that would have to turn around on what it holds** lets go and takes hold again, as people do, and goes along with the
+  thing meanwhile. There is always one direction in which that happens, whatever the formula for the grip.
+- **Two hands are not three.** What needs both hands waits for the left one, which may still be packing something, and the left
+  one waits for a stroke of the shovel. Where the player looked when they pressed the key counts, not where they look when the
+  hands are free at last. A stone of up to 15 kg rests on one arm for the moment that the other hand needs. A heavier one keeps
+  both: it has to be put down or packed before anything else is taken, and a tree is only leaned on.
+- **Hands close only on what they reach.** What a trunk or a bank keeps out of reach is not offered, and a thing that stays out of
+  reach is given up after a second. Nothing is in the backpack that no hand has had.
+- **Speeds are per second, never per picture.** The simulation makes 60 steps, the screen shows 30 to 240 pictures. What `Figure`
+  remembers from one picture to the next changes at a rate per second, so the body looks the same on all of them.
+- Whatever changes the world waits for the hand: a stone can be thrown once it has been lifted, drops fall when the hands reach
+  the trunk, soil comes out when the blade is in the ground.
+
+The angles of hip, knee, ankle, shoulder and elbow, the times of a throw, the order of thigh and shin in a kick and the way hands
+open before they grasp come from published studies. The limits of wrist, forearm, knee and ankle, the shares of the body weight,
+the times of a kick, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry
+the head and how quickly somebody changes from walking to running are estimates.
 
 ## Risks that shaped the design
 
@@ -182,6 +288,26 @@ overgrown with ivy.
 | Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
 | Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
 | An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
+| A hand hovers above a stone, or its fingers go through it | Fingers close until they touch the surface that is drawn; tests measure the gap for every shape |
+| A hand is turned further than its bones allow | Grips are chosen for the arm that will carry the thing; tests compare wrists and forearms with human limits, whatever is held and however it lies |
+| The body stands in a way that nobody could keep up | Tests weigh the body together with its load in every action: the weight has to stay between heels and toes |
+| Hips and camera jerk with every step | The hips follow smooth curves between the steps and never the feet alone; a test limits how fast they change |
+| A thing jumps when the hand opens | It is let go with exactly the speed that it had in the hand; a test compares the last step in the hand with the first one in the air |
+| Boots sink into slopes, or go through trunks, trees and the edges of steps | Every step looks for a foothold with room for the whole sole and at the ground in between; tests walk against, over and onto all of it, starting with either foot |
+| Someone who walks gets stuck at a thin trunk | The round end of the capsule rests on it: after 0.15 s without getting on it is climbed like a thicker one |
+| Wood goes through the legs, or a boot steps into it | Its near end is turned past the hip, and whoever grabs it steps beside it; tests try it in every direction |
+| Wood that is too heavy tears the arms off | It holds the player back instead, and is pulled before it is lifted |
+| Moves that take time make the game feel slow | Keys work at once: what is pressed too early is done as soon as the hand is ready, and walking away gives a pick-up up |
+| Head, body or hands jump when somebody does two things at once, or breaks one off | A test plays at random, much wilder than people do, and limits how fast everything moves; the worst cases of longer runs have tests of their own |
+| Boots rush around among trunks and in quick turns | A second test at random walks, runs, jumps, turns and climbs there, and measures every boot, knee and hip |
+| Boots snap into place on fast screens | Tests draw the same walk at 30, 60, 144 and 240 pictures per second |
+| A kick on the move drags the other foot along | It is put down ahead of the body first, and the body waits for the leg; a test kicks in every part of a step |
+| Legs walk into the wall while the body slides along it | Everything that moves with the body gets the way that was really covered; tests compare the two along walls and at the edge of the forest |
+| The view jolts when a runner is stopped, jumps or starts to walk | Size and kind of the bob change like on a spring, whatever the steps do; a test limits how fast, from every part of a step |
+| A landing stops the body within a sixtieth of a second, and hips, legs and view jerk | The eyes keep the speed of the fall and are caught like on a spring, also where rising ground meets a runner; tests limit how fast eyes, hips, feet and knees move there |
+| The view jerks over every branch, step and ledge, most of all when a jump ends on the round side of a trunk | The knees follow the ground half a step ahead and behind, and never the normal of what the capsule touches; tests walk, run and jump over, onto and off such things, push against ledges, and limit how suddenly the eyes change their speed |
+| Feet stumble along a wall, where the controller stands still for a single step now and then | What the legs get is smoothed as soon as something turns the body aside; a test measures the steps |
+| Knees and feet flip to the other side when a heel comes close to the hip | Legs fold only as far as people can. Where a foot goes past the hip all the same, foot and knee change sides at a limited speed; a test lifts a foot right past it |
 | The body mirrors as a headless figure | It is hidden while the reflections are drawn |
 | Character controller does not climb steps of 20 cm | The player walks on a smooth slope along each flight, things lie on the real steps |
 | Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
@@ -205,6 +331,7 @@ overgrown with ivy.
 | Piles and dams slip a little with every load | After the first contacts things are laid back exactly as they were, asleep; dams count as clogged |
 | The forest changes with a new version, and saved numbers mean other things | `forestMark` is saved with each walk; if it differs, the walk stays in the list and a new one begins |
 | A broken save locks the player out for good | Everything is checked when it is read, and a walk that cannot go on is put aside |
+| A walk is saved while a hand is still on its way: a thing would be in two places, or in none | What counts as carried is not among the things that lie around, wherever it is at the moment; what is just being thrown falls from there |
 | An old tab writes its walk over the one that went on in another tab | A page saves only if nobody else has saved or deleted the walk since it did; numbers of walks are never used again |
 | Two players take the same rock | The relay puts both requests in one order; the second is undone before a second has passed |
 | Things lie in different places for different players | One player at a time says where a thing is; a thing at rest is sent once more with its exact place |
@@ -213,16 +340,18 @@ overgrown with ivy.
 | Somebody arrives while others dig and carry | Their question travels in the same order as everything else; what came before it is in the answer, what came after is applied on top; soil and broken ice are numbered so nothing counts twice |
 | A player with other code walks in another forest | The build time is part of the hello; a room takes only one build |
 | Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
-| Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost |
+| Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost. What others do happens a moment after it is heard, so the whole price is taken at once, and no more waits to be seen than can happen in one step |
 | Things that do not exist fill the book | Only the loose things of the forest and the shovel can be in it |
 | A name is text from a stranger: markup, signs that hide or turn the writing, a name as long as the screen | One rule for what a name is, applied to what is typed, stored, in the address and heard from others; shown as text, in one line, cut off with dots |
 | Somebody changes their name without end, and all change jackets | A name costs four times a step (`shared/hearing.ts`); looks are worked out again only when a name or the room changes |
-| Two walkers look alike | Jackets are given out by number inside a room, from what everybody knows anyway; no message could disagree with it |
+| Two walkers look alike | Jackets and hats are given out by number inside a room, from what everybody knows anyway; no message could disagree with it. Faces are not: somebody whose skin and hair change on the way would be worse than two with the same |
 | Somebody takes the name of another, and with a lower number their jacket too | Accepted: names need not differ, and whoever is in a room was let in. The settings show the own name, and a password keeps strangers out |
 | A walker who is not listened to any more still holds a jacket for the others | Accepted: on the computer that shut them out their jacket is free again, so one jacket can differ between computers until they leave |
 | An answer about the forest that never ends | Each player is told once; the newcomer waits 5 seconds for the next piece and 90 for all of it, then asks somebody else |
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
-| The relay costs money | One frame per player 15 times a second, with everything in it; rooms sleep when nobody sends; no forest is stored |
+| Others see an arm stop short in the middle of a throw | What goes fast in the hands is told with every step, and the step before the hand opens is told as well |
+| A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
+| The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
 | A saved walk and the forest of a room are laid on top of each other | Who is in the room is asked before the forest is built; with others there it begins untouched |
 | The untouched forest of a visitor is saved over a walk | A visit is a walk of its own, and is not saved before the forest of the room has arrived |
@@ -235,8 +364,12 @@ overgrown with ivy.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
-  animals and their ways, insects, bodies of animals, songs.
+  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging,
+  landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs.
+- The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
+  branches and steps, hands in the picture, grips on every shape, wrists within human limits, weight above the feet, boots on slopes
+  and stairs and against trees and trunks, jumping, climbing, crouching, kicking, picking up, throwing, dragging, shaking, digging,
+  several numbers of pictures per second, and random players for everything at once.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,

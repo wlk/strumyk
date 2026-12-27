@@ -1,243 +1,206 @@
-import {
-  add, clamp, clamp01, cross, ease, length, lerp, lerp3, normalize, quatBetween, quatFromAxes, quatFromAxis, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate,
-  scale, smoothstep, sub, vec3, type Quat, type Vec3,
-} from '../core/math'
-import { Gait, turnBetween, type FootPose, type Walk } from './gait'
-import { handTurn, withinReach, type Grips, type HandPose } from './grips'
-import { aheadOf, eyesAt, nod, rightOf } from './head'
-import {
-  bend, BODY, boneAlong, fingerBone, FOREARM, HAND, PHALANGES, SHIN, signOf, SIDES, SOLE, square, THIGH, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Side,
-} from './skeleton'
+import { add, clamp, clamp01, ease, length, lerp, lerp3, normalize, pulled, quatFromAxis, quatFromYaw, quatMix, quatMultiply, scale, sub, vec3, type Moving, type Vec3 } from '../core/math'
+import { armFrom, lowness, movedToward, movingArm, type ArmAngles, type Manner } from './armPose'
+import { elbowOf, HANGING_ELBOW } from './carrying'
+import { Gait, type FootPose, type Walk } from './gait'
+import { withinReach, type Grips } from './grips'
+import { HandMotion } from './handMotion'
+import { fingersOf } from './handPose'
+import { aheadOf, eyesAt } from './head'
+import { HeadMotion } from './headPose'
+import { kickedBody, NOT_KICKING, type Swing } from './kickPose'
+import { legPose, lowered, rollToReach, type Leg, type LegState } from './legPose'
+import { leanDuring } from './ontoTrunk'
+import type { Reaching, Things } from './reach'
+import { bend, boneAlong, FOREARM, signOf, SIDES, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Side } from './skeleton'
+import { sizeAt, swayOf, swingingAt, swungOn, SWINGING } from './sway'
+import { bentOn, NOT_TURNED, reachWith, socketOf, spineOf, trunkAlong, turnToward, type TrunkPosture, type Turned } from './trunk'
+import { comfortable, easedPole, handFrom, straightHand, wristOf } from './wrist'
+
+export type { Swing } from './kickPose'
 
 export interface Posture extends Walk {
   /** Eyes of the player with the head held level, metres in the world. */
   readonly level: Vec3
   readonly pitch: number
   readonly grips: Grips
-  /** The hands have just let go of something with force. */
-  readonly thrown: boolean
   /** Free way ahead of the chest, metres. */
   readonly free: number
   readonly kick: Swing | null
+  /** What the hands are on, and those that are still on their way to it. */
+  readonly things: Things
+  readonly reaching: Reaching
+  /** 0..1: the right arm is drawn back for a throw, and the left one points ahead. */
+  readonly drawn: number
+  /** The shoulders are turned to the left by this, as in a throw, radians. */
+  readonly twist: number
+  /** 0..1: bends with the back instead of the knees, for something light. */
+  readonly stoop: number
+  /** What the arms carry in front of the body, or what pulls at them, kilograms. */
+  readonly load: number
 }
-type Floor = (x: number, z: number) => number
-/**
- * A kick of the right leg: how far it is stretched, 0..1, and the place that the middle of the boot goes to. A boot that sweeps
- * through leaves gets the `floor` below them: it goes along that, and up only at the end.
- */
-export interface Swing { readonly stretch: number; readonly at: Vec3; readonly floor: Floor | null }
 
 const UP = vec3(0, 1, 0)
-/** Height of the eyes of somebody who stands upright, and of somebody who crouches. */
-const EYES = { upright: 1.64, crouched: 0.86 } as const
-/** The top of the spine, seen from the level eyes: below and a little behind. Who looks at their feet leans back. */
-const NECK = { below: 0.215, behind: 0.04, back: 0.12 } as const
-const SPINE = BODY.neck - BODY.hip.y
-/** How far the back bends forward: crouched, and for every m/s. */
-const LEAN = { crouched: 0.62, perSpeed: 0.035 } as const
-/** The whole foot from the ankle to the ball, metres. */
-const BALL = 0.13
-/** In a kick the boot is lifted on its way, with the toes up, and the hip follows. */
-const KICK = { side: 'right', lift: 0.16, toes: -0.4, hip: 0.12 } as const
-/** How late a boot that sweeps goes up. */
-const RISES = 3
-const LEG = (THIGH + SHIN) * 0.998
 /** A shoulder gives way this far before the hand has to let go, metres. */
 const SHOULDER_GIVES = 0.17
 const ARM = (UPPER_ARM + FOREARM) * 0.985
-
-/** Free hands, seen from the eyes: raised in front while looking ahead, hanging beside the body while looking down. */
-const RAISED = { side: 0.225, up: -0.248, ahead: 0.41, follow: 0.85, highest: 0.45 } as const
-const HANGING = { side: 0.275, up: -0.68, ahead: 0.14, from: 0.8, to: 1.3 } as const
-/** Nobody holds both hands alike: the left one is a little lower, closer and further out. */
-const UNEVEN: Readonly<Record<Side, { readonly side: number; readonly up: number; readonly ahead: number; readonly turn: number }>> = {
-  left: { side: 0.012, up: -0.01, ahead: -0.022, turn: 0.16 }, right: { side: 0, up: 0, ahead: 0, turn: 0 },
-}
-const RELAXED: HandPose['curl'] = [0.36, 0.5, 0.32]
-/** A relaxed hand closes more from finger to finger, the little one most. The thumb is not counted. */
-const CASCADE = [0, 0.62, 0.92, 1.14, 1.32] as const
-const LOOSE_THUMB = 0.08
-/** Breathing lifts the shoulders, and the hands are never quite still: metres, and turns per second. */
-const BREATH = { shoulders: 0.0045, hands: 0.003, rate: 0.24, sway: 0.0035, swayRate: 0.13 } as const
-const SWING = 0.17
+/** Breathing lifts the shoulders, and the arms are never quite still: metres, radians, and turns per second. */
+const BREATH = { shoulders: 0.0045, arms: 0.008, rate: 0.24, sway: 0.009, swayRate: 0.13 } as const
 /** Closer to a trunk than this the hands are drawn back, metres. */
-const ROOM = 0.62
-/** Seconds to take hold of something, to let go, and to finish a throw. */
-const HOLD_SECONDS = 0.13
-const RELEASE_SECONDS = 0.32
-const FOLLOW_THROUGH = { ahead: 0.17, up: 0.02 } as const
-
-interface Hold { readonly weight: number; readonly thrown: boolean; /** The last grip, as seen from the camera. */ readonly last: HandPose | null }
-const FREE: Hold = { weight: 0, thrown: false, last: null }
-
-const mixHands = (a: HandPose, b: HandPose, t: number): HandPose => ({
-  position: lerp3(a.position, b.position, t), rotation: quatMix(a.rotation, b.rotation, t),
-  curl: [lerp(a.curl[0], b.curl[0], t), lerp(a.curl[1], b.curl[1], t), lerp(a.curl[2], b.curl[2], t)], thumb: lerp(a.thumb, b.thumb, t),
-})
+const ROOM = { needed: 0.62, least: 0.18 } as const
+/** Arms follow the view a little later than the head. */
+const FOLLOW_RATE = 14
+const AIR_RATE = 9
+const AIM_RATE = 20
+const CRAMPED_RATE = 10
+/** No foot rolls faster than this onto its toes or its heel, radians per second. */
+const ROLL_RATE = 16
+/** The waist lets the hips sink and rise no faster than this when a foot lands or leaves the ground, m/s. */
+const SINK_RATE = 1.5
+/** The chest turns toward what a hand reaches for, and back again, no faster than this: share of the way per second. */
+const TURN_RATE = 9
+/** A shoulder that goes along with its hand: toward this point, by how much of the way, 0..1. */
+interface Along { readonly target: Vec3; readonly weight: number }
+const NOT_ALONG: Along = { target: vec3(0, 0, 0), weight: 0 }
 
 /** From the way the player moves to the pose of the whole body. */
 export class Figure {
   private readonly gait = new Gait()
-  private holds: Readonly<Record<Side, Hold>> = { left: FREE, right: FREE }
-  private room = 1
+  private readonly hands: Readonly<Record<Side, HandMotion>> = { left: new HandMotion(), right: new HandMotion() }
+  private along: Readonly<Record<Side, Along>> = { left: NOT_ALONG, right: NOT_ALONG }
+  /** How far the hips have sunk below the place that the back has for them, metres. */
+  private sunk = 0
+  /** How far the feet roll so that the legs reach them, radians. */
+  private rolls: Readonly<Record<Side, number>> = { left: 0, right: 0 }
+  private legs: Readonly<Partial<Record<Side, LegState>>> = {}
+  /** Arms that have nothing to do. */
+  private arms: Partial<Record<Side, ArmAngles>> = {}
+  /** Speed as the upper body feels it, m/s, and what the steps make of it. */
+  private motion = vec3(0, 0, 0)
+  private swinging = swingingAt(0)
+  /** Direction of the back in the last picture. */
+  private spine: Vec3 | null = null
+  private turned: Turned = NOT_TURNED
+  private cramped = 0
+  private air = 0
+  private aiming: Moving = { at: 0, speed: 0 }
   private clock = 0
+  /** Pitch of the view that the arms have followed so far. */
+  private pitch: number | null = null
+  private readonly head: HeadMotion
+
+  /** `seed`: people blink and look around at moments of their own. `manner`: how they hold arms that have nothing to do. */
+  constructor(seed = 0, private readonly manner: Manner = 'ready') { this.head = new HeadMotion(seed) }
 
   update(posture: Posture, dt: number): FigurePose {
+    const { stride, grounded, kick, climb = null } = posture
+    const kicking = kick ? kickedBody(kick, posture.feet, posture.yaw) : NOT_KICKING
     this.clock += dt
     this.gait.update(posture, dt)
-    this.room = lerp(this.room, clamp((posture.free - 0.14) / (ROOM - 0.14), 0.3, 1), ease(10, dt))
-    const crouched = clamp01((EYES.upright - (posture.level.y - posture.feet.y)) / (EYES.upright - EYES.crouched))
-    const speed = Math.hypot(posture.motion.x, posture.motion.z)
-    const ahead = aheadOf(posture.yaw)
-    const lean = LEAN.crouched * crouched + LEAN.perSpeed * speed
-    const spine = add(scale(ahead, Math.sin(lean)), scale(UP, Math.cos(lean)))
-    const neck = sub(posture.level, add(scale(UP, NECK.below), scale(ahead, NECK.behind + NECK.back * nod(posture.pitch) * (1 - crouched))))
-    const hip = sub(neck, scale(spine, SPINE))
-    const pelvis = this.upright(hip, spine, rightOf(this.gait.yaw))
-    const chest = this.upright(add(hip, scale(spine, BODY.waist - BODY.hip.y)), spine, rightOf(posture.yaw))
+    const seen = this.pitch === null ? posture.pitch : lerp(this.pitch, posture.pitch, ease(FOLLOW_RATE, dt))
+    this.pitch = seen
+    this.cramped = lerp(this.cramped, clamp01((ROOM.needed - posture.free) / (ROOM.needed - ROOM.least)), ease(CRAMPED_RATE, dt))
+    this.air = lerp(this.air, grounded || climb ? 0 : 1, ease(AIR_RATE, dt))
+    this.aiming = pulled(this.aiming, posture.drawn, AIM_RATE, dt)
+    this.motion = lerp3(this.motion, posture.motion, ease(SWINGING, dt))
+    this.swinging = swungOn(this.swinging, Math.hypot(posture.motion.x, posture.motion.z), grounded, dt)
+    const ahead = aheadOf(this.gait.yaw)
+    const forward = this.motion.x * ahead.x + this.motion.z * ahead.z
+    const sway = swayOf(stride, this.swinging)
+    // Nobody balances on their feet on the move, least of all where a jump ends: the pace counts, not how much they swing.
+    const walking = sizeAt(Math.hypot(this.motion.x, this.motion.z))
+    const carrying = SIDES.map((side) => this.gait.carries(side, posture.feet, walking))
+    // A trunk carries whoever leans on it.
+    const support = climb ? [...carrying, sub(climb.to, posture.feet)] : carrying
+    const trunkPosture: TrunkPosture = {
+      // The body that goes along with a kick is not bent for that: as if the ground went along as well.
+      ...posture, feet: add(posture.feet, kicking.along), hips: this.gait.yaw, forward, sway, kicking, turned: this.turned, support, bend: climb && leanDuring(climb).bend, crouch: posture.crouch ?? 0,
+    }
+    const spine = bentOn(this.spine, spineOf(trunkPosture), dt)
+    const trunk = trunkAlong(spine, trunkPosture)
+    this.turned = turnToward(this.turned, spine, posture.yaw, this.gait.yaw, dt)
+    this.spine = spine
+    const standing = SIDES.map((side) => [side, this.gait.foot(side)] as const)
+    const pelvis = this.sinking(trunk.pelvis, standing, dt)
+    const feet = standing.map(([side, foot]) => [side, this.rolled(side, pelvis, foot, dt)] as const)
+    const chest = this.turnedChest(trunk.chest, posture, dt)
+    const alone = !SIDES.every((side) => this.hands[side].isBusy)
     return new Map<Bone, BonePose>([
-      ['pelvis', pelvis], ['chest', chest],
-      ...SIDES.flatMap((side) => [...this.leg(side, pelvis, side === KICK.side ? posture.kick : null, posture.yaw), ...this.arm(side, chest, posture, crouched, dt)]),
+      ['pelvis', pelvis], ['chest', chest], ...this.head.update(posture, chest, dt),
+      ...feet.flatMap(([side, foot]) => this.leg(side, pelvis, foot, posture, dt)),
+      ...SIDES.flatMap((side) => this.arm(side, chest, posture, this.moved(side, movingArm(side, seen, {
+        manner: this.manner, low: lowness(socketOf(chest, side).y - posture.feet.y),
+        leg: signOf(side) * sway.ahead * Math.sign(forward), speed: Math.abs(forward), running: sway.running, air: this.air, cramped: this.cramped,
+        kick: signOf(side) * kicking.sign * kicking.leg, aiming: side === 'left' ? this.aiming.at : 0,
+      }), dt), alone, dt)),
     ])
   }
 
-  private upright(position: Vec3, spine: Vec3, right: Vec3): BonePose {
-    const x = square(right, spine)
-    return { position, rotation: quatFromAxes(x, spine, cross(x, spine)) }
+  private sinking(pelvis: BonePose, feet: Parameters<typeof lowered>[1], dt: number): BonePose {
+    const { x, y, z } = pelvis.position
+    const wanted = y - lowered(pelvis, feet).position.y
+    this.sunk += clamp(wanted - this.sunk, -SINK_RATE * dt, SINK_RATE * dt)
+    return { ...pelvis, position: vec3(x, y - this.sunk, z) }
   }
 
-  private leg(side: Side, pelvis: BonePose, kick: Swing | null, view: number): readonly (readonly [Bone, BonePose])[] {
-    const { at, yaw, tilt } = kick ? swung(this.gait.foot(side), kick, view) : this.gait.foot(side)
-    const toes = aheadOf(yaw)
-    const joined = add(pelvis.position, rotate(pelvis.rotation, vec3(signOf(side) * BODY.hip.x, 0, 0)))
-    const way = sub(add(at, scale(UP, BODY.ankle)), joined)
-    const hip = kick ? add(joined, scale(normalize(way), clamp(length(way) - LEG, 0, KICK.hip))) : joined
-    const outward = scale(rightOf(this.gait.yaw), signOf(side) * 0.22)
-    const { joint, end } = bend(hip, add(at, scale(UP, BODY.ankle)), THIGH, SHIN, add(aheadOf(this.gait.yaw), outward))
-    // A leg that is too short for the step lifts its heel.
-    const heel = kick ? 0 : Math.asin(clamp((end.y - at.y - BODY.ankle) / BALL, 0, 0.85))
-    return [
-      [`${side}:thigh`, boneAlong(hip, sub(joint, hip), toes)],
-      [`${side}:shin`, boneAlong(joint, sub(end, joint), toes)],
-      [`${side}:foot`, { position: end, rotation: quatMultiply(quatFromYaw(yaw), quatFromAxis(vec3(1, 0, 0), -Math.max(heel, tilt) - Math.min(0, tilt))) }],
-    ]
+  /** A foot that rolls because the leg does not reach it, and back again. */
+  private rolled(side: Side, pelvis: BonePose, foot: FootPose, dt: number): FootPose {
+    const roll = this.rolls[side] + clamp(rollToReach(side, pelvis, foot) - this.rolls[side], -ROLL_RATE * dt, ROLL_RATE * dt)
+    this.rolls = { ...this.rolls, [side]: roll }
+    return { ...foot, tilt: foot.tilt + roll }
   }
 
-  private arm(side: Side, chest: BonePose, posture: Posture, crouched: number, dt: number): readonly (readonly [Bone, BonePose])[] {
-    const sign = signOf(side)
-    const socket = add(chest.position, rotate(chest.rotation, vec3(sign * BODY.shoulder.x, BODY.shoulder.y - BODY.waist + BREATH.shoulders * this.wave(BREATH.rate), 0)))
-    const hand = withinReach(this.hand(side, posture, crouched, dt), socket, ARM + SHOULDER_GIVES)
+  private leg(side: Side, pelvis: BonePose, foot: FootPose, { kick, yaw }: Posture, dt: number): Leg['bones'] {
+    const leg = legPose(side, pelvis, foot, this.gait.yaw, side === kick?.side ? kick : null, yaw, { leg: this.legs[side] ?? null, dt })
+    this.legs = { ...this.legs, [side]: leg }
+    return leg.bones
+  }
+
+  private moved(side: Side, wish: ArmAngles, dt: number): ArmAngles {
+    const angles = movedToward(this.arms[side] ?? wish, wish, dt)
+    this.arms = { ...this.arms, [side]: angles }
+    return angles
+  }
+
+  /** A single hand that reaches for something takes its shoulder along. */
+  private turnedChest(chest: BonePose, { grips, reaching }: Posture, dt: number): BonePose {
+    const both = reaching.left && reaching.right
+    const next = (side: Side): Along => {
+      const [{ target, weight }, grip, way] = [this.along[side], grips[side], both ? null : reaching[side]]
+      return { target: grip && way ? grip.position : target, weight: weight + clamp((way?.body ?? 0) - weight, -TURN_RATE * dt, TURN_RATE * dt) }
+    }
+    this.along = { left: next('left'), right: next('right') }
+    return SIDES.reduce((turned, side) => (this.along[side].weight > 0 ? reachWith(turned, side, this.along[side].target, this.along[side].weight) : turned), chest)
+  }
+
+  private arm(side: Side, chest: BonePose, posture: Posture, angles: ArmAngles, alone: boolean, dt: number): readonly (readonly [Bone, BonePose])[] {
+    const { yaw, pitch, level, grips, things, reaching } = posture
+    const socket = socketOf(chest, side, BREATH.shoulders * this.wave(BREATH.rate))
+    const alive = { ...angles, raise: angles.raise + BREATH.arms * this.wave(BREATH.rate, -0.08), spread: angles.spread + BREATH.sway * this.wave(BREATH.swayRate, signOf(side) * 0.2) }
+    const free = armFrom(side, socket, yaw, alive)
+    const grip = grips[side]
+    const { hand: wanted, weight, loose } = this.hands[side].update({
+      side, alone, thing: things[side], reach: reaching[side]?.hand ?? 1,
+      free: { ...free.hand, elbow: normalize(sub(free.elbow, lerp3(socket, free.hand.position, 0.5))) },
+      grip: grip && { ...grip, elbow: normalize(grip.elbow ?? elbowOf(side, HANGING_ELBOW, yaw)) },
+      eyes: eyesAt(level, yaw, pitch), camera: quatMultiply(quatFromYaw(yaw), quatFromAxis(vec3(1, 0, 0), pitch)),
+    }, dt)
+    const hand = withinReach(wanted, socket, ARM + SHOULDER_GIVES)
     const way = sub(hand.position, socket)
     const shoulder = add(socket, scale(normalize(way), Math.max(0, length(way) - ARM)))
-    const pole = add(scale(UP, -1), add(scale(rightOf(posture.yaw), sign * 0.38), scale(aheadOf(posture.yaw), -0.3)))
+    const hanging = hand.elbow ?? free.elbow
+    const pole = weight > 0 ? lerp3(normalize(hanging), normalize(easedPole({ side, shoulder, pole: hanging }, hand)), weight) : hanging
     const { joint } = bend(shoulder, hand.position, UPPER_ARM, FOREARM, pole)
-    const front = aheadOf(posture.yaw)
+    const straight = straightHand({ side, shoulder, pole }, hand.position)
+    const rotation = quatMix(hand.rotation, handFrom(side, straight, comfortable(wristOf(side, straight, hand.rotation))), loose)
+    const front = aheadOf(yaw)
     return [
       [`${side}:upperArm`, boneAlong(shoulder, sub(joint, shoulder), front)],
       [`${side}:foreArm`, boneAlong(joint, sub(hand.position, joint), add(front, UP))],
-      [`${side}:hand`, hand],
-      ...fingersOf(side, hand),
+      [`${side}:hand`, { position: hand.position, rotation }],
+      ...fingersOf(side, { ...hand, rotation }),
     ]
   }
 
   /** -1..1 */
   private wave(rate: number, phase = 0): number { return Math.sin((this.clock * rate + phase) * 2 * Math.PI) }
-
-  /** The free hand, what it holds, or something in between. */
-  private hand(side: Side, posture: Posture, crouched: number, dt: number): HandPose {
-    const free = this.freeHand(side, posture, crouched)
-    const grip = posture.grips[side]
-    const eyes = eyesAt(posture.level, posture.yaw, posture.pitch)
-    const camera = quatMultiply(quatFromYaw(posture.yaw), quatFromAxis(vec3(1, 0, 0), posture.pitch))
-    const before = this.holds[side]
-    if (grip) {
-      const weight = Math.min(1, before.weight + dt / HOLD_SECONDS)
-      this.holds = { ...this.holds, [side]: { weight, thrown: false, last: seenFrom(eyes, camera, grip) } }
-      return mixHands(free, grip, smoothstep(0, 1, weight))
-    }
-    if (!before.last) return free
-    const weight = before.weight - dt / RELEASE_SECONDS
-    const thrown = before.thrown || (posture.thrown && before.weight === 1)
-    this.holds = { ...this.holds, [side]: weight > 0 ? { ...before, weight, thrown } : FREE }
-    if (weight <= 0) return free
-    const done = 1 - weight
-    const reach = thrown ? Math.sin(Math.min(1, done * 1.6) * Math.PI) : 0
-    const last = { ...before.last, position: add(before.last.position, vec3(0, FOLLOW_THROUGH.up * reach, -FOLLOW_THROUGH.ahead * reach)), curl: thrown ? RELAXED : before.last.curl }
-    return mixHands(free, placedAt(eyes, camera, last), smoothstep(0, 1, weight))
-  }
-
-  private freeHand(side: Side, { level, yaw, pitch, motion }: Posture, crouched: number): HandPose {
-    const sign = signOf(side)
-    const [ahead, right] = [aheadOf(yaw), rightOf(yaw)]
-    const speed = Math.hypot(motion.x, motion.z)
-    // The arm goes with the opposite leg.
-    const swing = -sign * this.gait.spread * SWING * (1 + speed * 0.18)
-    const own = UNEVEN[side]
-    const alive = add(scale(UP, BREATH.hands * this.wave(BREATH.rate, -0.08)), scale(right, BREATH.sway * this.wave(BREATH.swayRate, sign * 0.2)))
-    const tilt = Math.min(pitch, RAISED.highest) * RAISED.follow
-    const view = add(scale(ahead, Math.cos(tilt)), scale(UP, Math.sin(tilt)))
-    const above = cross(right, view)
-    const raised: HandPose = {
-      position: add(eyesAt(level, yaw, pitch), add(alive, add(scale(right, sign * (RAISED.side + own.side - Math.max(0, swing) * 0.25)), add(scale(above, RAISED.up + own.up + Math.abs(swing) * 0.15), scale(view, (RAISED.ahead + own.ahead + swing) * this.room))))),
-      // The palms face each other and a little down, with loose wrists.
-      ...facing(side, add(add(view, scale(above, -0.1 - own.turn)), scale(right, -sign * (0.3 + own.turn))), add(scale(right, -sign * (0.85 - own.turn)), scale(above, -0.62))),
-    }
-    const hanging: HandPose = {
-      position: add(level, add(alive, add(scale(right, sign * (HANGING.side + own.side)), add(scale(UP, (HANGING.up + own.up) * (1 - 0.45 * crouched)), scale(ahead, HANGING.ahead + own.ahead + swing * 1.1))))),
-      ...facing(side, add(add(scale(UP, -1), scale(ahead, 0.42 - own.turn)), scale(right, -sign * 0.12)), add(scale(right, -sign), scale(ahead, -0.45 - own.turn))),
-    }
-    return mixHands(raised, hanging, smoothstep(HANGING.from, HANGING.to, -pitch))
-  }
 }
-
-/** Height of a boot that sweeps, on its way from one place to another: a bank ahead lifts it. */
-const swept = (from: Vec3, to: Vec3, { x, z }: Vec3, stretch: number, floor: Floor): number => {
-  const above = (at: Vec3): number => at.y - floor(at.x, at.z)
-  return floor(x, z) + lerp(above(from), above(to), stretch ** RISES)
-}
-
-/** From where the foot stands to where it kicks. */
-const swung = (foot: FootPose, { stretch, at, floor }: Swing, yaw: number): FootPose => {
-  const ankle = sub(at, scale(aheadOf(yaw), SOLE))
-  const straight = lerp3(foot.at, ankle, stretch)
-  return {
-    at: { ...straight, y: floor ? swept(foot.at, ankle, straight, stretch, floor) : straight.y + KICK.lift * Math.sin(stretch * Math.PI) },
-    yaw: foot.yaw + turnBetween(foot.yaw, yaw) * stretch, tilt: lerp(foot.tilt, KICK.toes, stretch),
-  }
-}
-
-const facing = (side: Side, fingers: Vec3, palm: Vec3): Omit<HandPose, 'position'> => {
-  const along = normalize(fingers)
-  return { rotation: handTurn(side, along, square(palm, along)), curl: RELAXED, thumb: LOOSE_THUMB }
-}
-
-const seenFrom = (eyes: Vec3, camera: Quat, hand: HandPose): HandPose => {
-  const back = quatInverse(camera)
-  return { ...hand, position: rotate(back, sub(hand.position, eyes)), rotation: quatMultiply(back, hand.rotation) }
-}
-const placedAt = (eyes: Vec3, camera: Quat, hand: HandPose): HandPose =>
-  ({ ...hand, position: add(eyes, rotate(camera, hand.position)), rotation: quatMultiply(camera, hand.rotation) })
-
-/** Directions of the closed thumb, seen from the right wrist: first beside the palm, then across the fingers. */
-const THUMB = [normalize(vec3(-0.55, -0.7, -0.45)), normalize(vec3(-0.62, -0.72, 0.3)), normalize(vec3(-0.35, -0.55, 0.75))] as const
-
-const fingersOf = (side: Side, hand: HandPose): readonly (readonly [Bone, BonePose])[] => HAND.flatMap((shape, n) => {
-  // Whatever is held is touched by all fingers alike.
-  const more = lerp(CASCADE[n]!, 1, clamp01((hand.thumb - LOOSE_THUMB) / 0.25))
-  // The left hand is the mirror image of the right one.
-  const mirror = (v: Vec3): Vec3 => (side === 'right' ? v : vec3(-v.x, v.y, v.z))
-  const straight = mirror(shape.direction)
-  const palm = mirror(vec3(-1, 0, 0))
-  const axis = normalize(cross(straight, palm))
-  // Closed fingers lie side by side.
-  const together = quatBetween(straight, normalize(vec3(0, straight.y, straight.z * 0.25)))
-  let at = mirror(shape.base)
-  let turn: Quat = { x: 0, y: 0, z: 0, w: 1 }
-  return Array.from({ length: PHALANGES }, (_, joint): readonly [Bone, BonePose] => {
-    if (n === 0) turn = quatBetween(straight, normalize(lerp3(straight, mirror(THUMB[joint]!), hand.thumb)))
-    else turn = quatMultiply(joint === 0 ? together : turn, quatFromAxis(axis, hand.curl[joint]! * more))
-    const pose = { position: add(hand.position, rotate(hand.rotation, at)), rotation: quatMultiply(hand.rotation, turn) }
-    at = add(at, rotate(turn, scale(straight, shape.lengths[joint]!)))
-    return [fingerBone(side, n, joint), pose]
-  })
-})

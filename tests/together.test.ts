@@ -21,7 +21,7 @@ const rockNear = (sim: Simulation): Item => {
 const take = ({ sim }: Walker, id: number) => {
   const { x, z } = placeOf(sim, id)
   sim.player.teleport(x, z + 0.7)
-  return sim.gear.hands.take(id)
+  return sim.gear.hands.take(id, placeOf(sim, id))
 }
 
 describe('two players in one room', () => {
@@ -40,6 +40,7 @@ describe('two players in one room', () => {
     // The first one walks alone for a while: a rock carried away, a hole dug.
     const rock = rockNear(a.sim)
     expect(take(a, rock.id)).toBe('held')
+    for (let n = 0; n < 60; n++) a.step()
     for (let n = 0; n < 30; n++) a.step({ forward: 1 })
     a.sim.gear.putDown()
     const { x, z } = a.sim.player.feet
@@ -48,8 +49,11 @@ describe('two players in one room', () => {
     for (let n = 0; n < 90; n++) a.step()
     expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeGreaterThan(0.3)
 
+    expect(a.sim.companions.expected).toBe(false)
     expect(a.enter(relay, { build: 'test', key: null, create: true })).toBe(true)
     relay.deliver()
+    // Nobody is there yet, but the picture can get ready for them.
+    expect(a.sim.companions.expected).toBe(true)
     expect(b.enter(relay)).toBe(true)
     relay.deliver()
     expect(b.said).toEqual(['arrived'])
@@ -82,7 +86,7 @@ describe('two players in one room', () => {
   it('a rock that one carries is in their hands for the other too, and lies where they put it down', () => {
     const rock = rockNear(a.sim)
     expect(take(a, rock.id)).toBe('held')
-    pass(0.5)
+    pass(1.5)
     const theirs = b.sim.physics.items.get(rock.id)!
     expect(b.sim.physics.isCarried(rock.id)).toBe(true)
     expect(distance(theirs.body.translation(), rock.body.translation())).toBeLessThan(0.1)
@@ -98,15 +102,16 @@ describe('two players in one room', () => {
   it('a thrown rock lands in the same place for both', () => {
     const rock = rockNear(a.sim)
     take(a, rock.id)
-    pass(0.4)
+    pass(1.2)
     a.sim.gear.primaryStart()
     pass(0.8)
     a.sim.gear.primaryEnd({ x: 0, y: 0, z: 0 })
     expect(a.sim.hands.item).toBeNull()
+    pass(0.4)
+    // On a slope it may roll back.
+    for (const { sim } of [a, b]) expect(distance(placeOf(sim, rock.id), a.sim.player.feet)).toBeGreaterThan(1.5)
     pass(4)
-    const [here, there] = [placeOf(a.sim, rock.id), placeOf(b.sim, rock.id)]
-    expect(distance(here, a.sim.player.feet)).toBeGreaterThan(1.5)
-    expect(distance(here, there)).toBeLessThan(0.05)
+    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.02)
   })
 
   it('when two reach for the same rock at the same moment, one of them has it', () => {
@@ -122,18 +127,20 @@ describe('two players in one room', () => {
     expect(a.shared.ledger.get(rock.id)!.holder).toBe(winner.shared.player)
     winner.sim.gear.putDown()
     pass(2)
-    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.02)
+    // A stick may drift away on the stream. The others see it where it was a moment ago.
+    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.05)
   })
 
   it('what one puts into the backpack is gone for the other, until it is taken out again', () => {
     const [first, second] = [rockNear(b.sim), rockNear(b.sim)]
     take(b, first.id)
+    pass(1.2)
     b.sim.player.teleport(placeOf(b.sim, second.id).x, placeOf(b.sim, second.id).z + 0.7)
     expect(b.sim.gear.stowHeld()).toBe(true)
-    pass(0.3)
+    pass(1)
     expect(a.sim.physics.items.get(first.id)!.body.isEnabled()).toBe(false)
     b.sim.gear.selectSlot(0)
-    pass(0.3)
+    pass(1)
     expect(a.sim.physics.items.get(first.id)!.body.isEnabled()).toBe(true)
     expect(a.sim.physics.isCarried(first.id)).toBe(true)
     b.sim.gear.putDown()
@@ -170,7 +177,7 @@ describe('two players in one room', () => {
   })
 
   it('steps and splashes of the other are heard', () => {
-    b.heard.length = 0
+    a.heard.length = b.heard.length = 0
     for (let n = 0; n < 120; n++) {
       a.step({ forward: 1 })
       b.step()
@@ -179,7 +186,7 @@ describe('two players in one room', () => {
     const steps = b.heard.filter((event) => event.type === 'step')
     expect(steps.length).toBeGreaterThan(1)
     // What is heard from the other is not told back to them.
-    expect(a.heard.filter((event) => event.type === 'step').length).toBeLessThan(steps.length + 3)
+    expect(a.heard.filter((event) => event.type === 'step').length).toBeLessThan(steps.length + 2)
   })
 
   it('what one throws into the stream splashes for the other too: drops, wet banks and muddy water', () => {
@@ -216,9 +223,11 @@ describe('two players in one room', () => {
   it('what a player carried stays in the forest when they leave', () => {
     const [inHand, inPack] = [rockNear(b.sim), rockNear(b.sim)]
     take(b, inPack.id)
+    pass(1.2)
     expect(b.sim.gear.stowHeld()).toBe(true)
+    pass(1)
     take(b, inHand.id)
-    pass(0.4)
+    pass(1.2)
     expect(a.sim.physics.items.get(inPack.id)!.body.isEnabled()).toBe(false)
     expect(a.sim.physics.isCarried(inHand.id)).toBe(true)
     const stood = b.sim.player.feet

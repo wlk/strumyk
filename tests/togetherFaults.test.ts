@@ -21,7 +21,7 @@ const rockNear = (sim: Simulation): Item => {
 const take = ({ sim }: Walker, id: number) => {
   const { x, z } = placeOf(sim, id)
   sim.player.teleport(x, z + 0.7)
-  return sim.gear.hands.take(id)
+  return sim.gear.hands.take(id, placeOf(sim, id))
 }
 const CREATE = { build: 'test', key: null, create: true } as const
 
@@ -99,12 +99,10 @@ describe('two walkers and things that go wrong', () => {
 
   it('things that are not in the forest are in nobody\'s book', () => {
     const odd = stranger(relay)
-    const size = a.shared.ledger.size
     for (let id = a.sim.shovelId + 1; id < a.sim.shovelId + 40; id++) odd.seat.toAll(encode({ type: 'op', op: { type: 'claim', id } }))
     odd.seat.toAll(encode({ type: 'op', op: { type: 'hold', id: 999_999 } }))
     pass(0.3)
-    expect(a.shared.ledger.size).toBe(size)
-    expect(b.shared.ledger.size).toBe(size)
+    for (const { shared, sim } of [a, b]) expect([...shared.ledger.keys()].filter((id) => id > sim.shovelId)).toEqual([])
     odd.seat.leave()
     pass(0.2)
   })
@@ -128,8 +126,7 @@ describe('two walkers and things that go wrong', () => {
     const onTheBank = encode({ type: 'told', event: { type: 'splash', itemId: null, position: dry, strength: 1, size: 0.3, velocity: { x: 0, y: -6, z: 0 } } })
     a.heard.length = 0
     for (const frame of inFrames([...Array.from({ length: 20 }, () => onTheBank), ...Array.from({ length: 60 }, (_, n) => splashAt(n))])) odd.seat.toOthers(frame)
-    relay.deliver()
-    a.step()
+    pass(0.2)
     // All of them are heard and move the water.
     expect(splashes()).toHaveLength(80)
     const thrown = splashes().filter(({ drops }) => drops.length > 0).length
@@ -139,14 +136,13 @@ describe('two walkers and things that go wrong', () => {
     const other = stranger(relay)
     a.heard.length = 0
     other.seat.toOthers(splashAt(70))
-    relay.deliver()
-    a.step()
+    pass(0.2)
     expect(splashes()[0]!.drops.length).toBeGreaterThan(8)
     other.seat.leave()
     pass(4)
     a.heard.length = 0
     odd.seat.toOthers(splashAt(61))
-    pass(0.1)
+    pass(0.2)
     expect(splashes()).toHaveLength(1)
     expect(splashes()[0]!.drops.length).toBeGreaterThan(8)
     expect(a.said).not.toContain('unheard')
@@ -221,10 +217,10 @@ describe('two walkers and things that go wrong', () => {
   it('what a walker did just before the room was lost still counts', () => {
     const rock = rockNear(a.sim)
     expect(take(a, rock.id)).toBe('held')
-    pass(0.5)
+    pass(1.5)
     expect(a.sim.gear.stowHeld()).toBe(true)
-    // The room never hears of it.
-    a.step()
+    // The room never hears that it has got into the backpack.
+    for (let n = 0; n < 60; n++) a.step()
     a.leave()
     relay.deliver()
     expect(a.shared.ledger.get(rock.id)).toEqual({ owner: a.shared.player, holder: null, packedBy: a.shared.player })
@@ -250,6 +246,7 @@ describe('walkers who leave', () => {
     // Before anybody else comes, the first one carries a rock somewhere else.
     moved = rockNear(a.sim)
     take(a, moved.id)
+    for (let n = 0; n < 60; n++) a.step()
     for (let n = 0; n < 30; n++) a.step({ forward: 1 })
     a.sim.gear.putDown()
     for (let n = 0; n < 120; n++) a.step()
@@ -263,8 +260,9 @@ describe('walkers who leave', () => {
   it('somebody who leaves while another is still arriving is gone for that one too', () => {
     const rock = rockNear(b.sim)
     expect(take(b, rock.id)).toBe('held')
+    together(relay, [a, b], 1.2)
     expect(b.sim.gear.stowHeld()).toBe(true)
-    together(relay, [a, b], 0.5)
+    together(relay, [a, b], 1)
     expect(a.shared.ledger.get(rock.id)?.packedBy).toBe(b.shared.player)
     c.enter(relay)
     // The newcomer has asked, and the answer will still have the one in it who leaves now.
@@ -285,6 +283,7 @@ describe('walkers who leave', () => {
     const lay = placeOf(c.sim, moved.id)
     const before = c.sim.ground.volumeChange()
     expect(take(a, a.sim.shovelId)).toBe('held')
+    together(relay, [a, c], 1.5)
     a.sim.gear.primaryStart()
     for (let n = 0; n < 150; n++) {
       a.step({}, -1.1)
@@ -299,6 +298,7 @@ describe('walkers who leave', () => {
     expect(c.sim.ground.volumeChange() - before).toBeCloseTo(-soil, 3)
 
     expect(take(a, moved.id)).toBe('held')
+    together(relay, [a, c], 1.2)
     for (let n = 0; n < 240; n++) {
       a.step({ forward: 1 })
       c.step()

@@ -16,8 +16,13 @@ export interface WoodShape {
   readonly limbs: readonly (readonly BranchNode[])[]
   /** The thicker part, used for collisions and for water. */
   readonly capsules: readonly CapsuleSegment[]
+  /** What a palm feels of wood that is too wide for a fist. */
+  readonly hull?: RockShape
 }
 export type ItemShape = RockShape | WoodShape
+
+/** A thing that hands hold like a stone, by its surface. Null for wood that a fist closes around. */
+export const lumpOf = (shape: ItemShape): RockShape | null => (shape.kind === 'rock' ? shape : shape.hull ?? null)
 
 /** Evenly spread unit directions. */
 export const sphereDirections = (count: number): readonly Vec3[] =>

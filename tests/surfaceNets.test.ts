@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { vec3, type Vec3 } from '../src/core/math'
 import { BODY, BONES } from '../src/player/skeleton'
-import { bodyParts, CLOTH, shadowParts } from '../src/render/bodyShape'
+import { backpack, bodyParts, CLOTH, type Part } from '../src/render/bodyShape'
 import { openness, surfaceNet, type Surface } from '../src/render/surfaceNets'
 
 /** Every edge belongs to exactly two triangles that run through it in opposite directions. */
@@ -57,13 +58,33 @@ describe('openness', () => {
 
 describe('shape of the body', () => {
   const parts = bodyParts()
+  const cornersOf = ({ surface: { position } }: Part): readonly Vec3[] => Array.from({ length: position.length / 3 }, (_, i) => vec3(position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!))
+  const jacket = cornersOf(parts[0]!)
+  const hem = Math.min(...jacket.map(({ y }) => y))
+  const trousers = parts.filter(({ cloth }) => cloth === CLOTH.trousers)
 
   it('is closed everywhere and faces outward, also on the mirrored side', () => {
-    for (const { surface, cloth } of [...parts, ...shadowParts()]) {
+    for (const { surface, cloth } of [...parts, backpack()]) {
       expect(surface.index.length, `cloth ${cloth}`).toBeGreaterThan(300)
       expect(openEdges(surface), `cloth ${cloth}`).toBe(0)
       expect(volume(surface), `cloth ${cloth}`).toBeGreaterThan(0)
     }
+  })
+
+  it('wears the jacket over the trousers', () => {
+    const angle = ({ x, z }: Vec3) => Math.atan2(x, z)
+    const reach = (place: Vec3) => Math.max(...jacket.filter((c) => Math.abs(c.y - place.y) < 0.015 && Math.cos(angle(c) - angle(place)) > 0.985).map(({ x, z }) => Math.hypot(x, z)))
+    for (const corner of trousers.flatMap(cornersOf).filter(({ y }) => y > hem + 0.02)) {
+      expect(Math.hypot(corner.x, corner.z), JSON.stringify(corner)).toBeLessThan(reach(corner) + 0.004)
+    }
+  })
+
+  it('ends in a round seat and not in a flat hem when its owner bends down', () => {
+    const seat = trousers.flatMap((part) => cornersOf(part).filter(({ x, y, z }) => { const [bone, next, share] = part.follow(x, y, z); return bone === 'pelvis' && (next === 'pelvis' || share < 0.02) }))
+    const width = (from: number, to: number) => Math.max(0, ...seat.filter(({ y }) => y > hem - to && y < hem - from).map(({ x }) => Math.abs(x)))
+    expect(width(0, 0.015)).toBeGreaterThan(0.14)
+    expect(width(0.045, 0.06)).toBeGreaterThan(0.06)
+    expect(width(0.045, 0.06)).toBeLessThan(width(0, 0.015) - 0.02)
   })
 
   it('is dark inside the sleeve and between the fingers, but not on the back of the hand', () => {
@@ -85,8 +106,9 @@ describe('shape of the body', () => {
     }
   })
 
-  it('has two of everything but the jacket, and stays affordable', () => {
-    for (const cloth of [CLOTH.trousers, CLOTH.boots, CLOTH.gloves, CLOTH.straps]) expect(parts.filter((part) => part.cloth === cloth)).toHaveLength(2)
+  it('has two of everything but the jacket and the seat of the trousers, and stays affordable', () => {
+    for (const cloth of [CLOTH.boots, CLOTH.gloves, CLOTH.straps]) expect(parts.filter((part) => part.cloth === cloth)).toHaveLength(2)
+    expect(trousers).toHaveLength(3)
     expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(90_000)
   })
 })

@@ -58,16 +58,13 @@ export const takeFrom = (pack: Backpack, index: number): { readonly pack: Backpa
   return { id: item.id, pack: withSlot(pack, index, left.length > 0 ? { ...slot, items: left } : null) }
 }
 
-/** The backpack without one thing, wherever it was. */
+/** The backpack without one thing, wherever it was: no hand could take it, or another player was faster. */
 export const without = (pack: Backpack, id: number): Backpack => {
-  if (!pack.slots.some((slot) => slot?.items.some((item) => item.id === id))) return pack
-  return {
-    ...pack,
-    slots: pack.slots.map((slot) => {
-      const left = slot?.items.filter((item) => item.id !== id) ?? []
-      return slot && left.length > 0 ? { ...slot, items: left } : null
-    }),
-  }
+  const index = pack.slots.findIndex((slot) => slot?.items.some((item) => item.id === id))
+  const slot = pack.slots[index]
+  if (!slot) return pack
+  const left = slot.items.filter((item) => item.id !== id)
+  return withSlot(pack, index, left.length > 0 ? { ...slot, items: left } : null)
 }
 
 export const addSoil = (pack: Backpack, volume: number): { readonly pack: Backpack; readonly added: number } => {

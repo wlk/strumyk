@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hints, type Situation } from '../src/ui/hints'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, bothHands: false, ...patch })
 const PUT_DOWN = /\[(G|Q)\] put down/
 
 describe('hints', () => {
@@ -27,6 +27,8 @@ describe('hints', () => {
     expect(hints(situation({ held: 'rock', target: 'branch' })).around).toBe('To drag the branch, put the rock down first')
     expect(hints(situation({ held: 'rock', target: 'stick' })).around).toBe('[E] Put the stick into the backpack')
     expect(hints(situation({ held: 'rock', target: 'tree' })).around).toBe('[E] Shake the tree')
+    expect(hints(situation({ held: 'rock', target: 'stick', bothHands: true })).around).toBe('To pack the stick, put the rock down first')
+    expect(hints(situation({ held: 'rock', target: 'log', bothHands: true })).around).toBe('To drag the log, put the rock down first')
   })
 
   it('only stones and sticks are hard enough to hit something with', () => {

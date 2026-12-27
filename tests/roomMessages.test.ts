@@ -1,15 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import type { WalkerPose } from '../src/game/companions'
+import type { WalkerPose } from '../src/game/walkerPose'
 import { applyOp, renumbered, UNTOUCHED, withoutPlayer, type Ledger, type ThingOp } from '../src/game/shared/ledger'
 import { encode, FRAME_ROOM, MOST, parse, parseAll, together, type Message, type ThingState } from '../src/game/shared/messages'
 import { inParts, PART, readSnapshot, writeSnapshot, type Snapshot } from '../src/game/shared/snapshot'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../src/net/pack'
 import { dispatch, RoomSocket, type RoomEvents, type Wire } from '../src/net/room'
 import { control, fromPlayer, LIMITS } from '../src/net/wire'
+import type { FingerBends } from '../src/player/handPose'
 
 const pose: WalkerPose = {
-  feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: 1.64, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
-  stride: { count: 42, progress: 0.5, length: 0.78 }, pace: 'walk', held: null, drag: null, kick: null, shaking: null, thrown: false, soil: 0,
+  feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
+  stride: { count: 42, progress: 0.5, length: 0.78 }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
+  hands: { left: null, right: null }, held: [], soil: 0,
+}
+const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
+/** Everything at once, more than anybody can do. */
+const busy: WalkerPose = {
+  ...pose, grounded: false, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5 },
+  lunge: { side: 'right', by: { x: 0.25, y: 0, z: -0.5 }, both: { x: 0, y: 0, z: -0.125 } },
+  climb: { from: { x: 12.5, y: 1.25, z: -3.5 }, to: { x: 13, y: 2, z: -3.5 }, yaw: -1.5, time: 0.25, wood: { a: { x: 13, y: 1.75, z: -6 }, b: { x: 13, y: 1.75, z: 1 }, radius: 0.25 } },
+  kick: { side: 'left', onto: { x: 12, y: 1.25, z: -3.5 }, walking: true, time: 0.25, at: { x: 13, y: 1.5, z: -3.5 }, over: 0.25, from: 'along', goesOn: 0.5, share: 1 },
+  hands: {
+    left: { on: 9, what: 4, grip: { position: { x: 0.125, y: 0, z: -0.125 }, rotation: { x: 0, y: 1, z: 0, w: 0 }, fingers, elbow: { x: 0, y: -1, z: 0 } }, reach: null },
+    right: { on: null, what: 5, grip: { position: { x: 13, y: 2.5, z: -4 }, rotation: { x: 1, y: 0, z: 0, w: 0 }, fingers }, reach: { hand: 0.5, body: 0.25 } },
+  },
+  held: [{ id: 9, position: { x: 12.75, y: 2.5, z: -3.25 }, rotation: { x: 0, y: 1, z: 0, w: 0 } }, { id: 10, position: { x: 12, y: 2, z: -3 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }],
 }
 const thing: ThingState = {
   id: 7, position: { x: 3, y: 1.5, z: -2 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0.5, y: -1, z: 0 }, spin: { x: 0, y: 2, z: 0 }, resting: false, fixed: false,
@@ -18,13 +33,8 @@ const there = (message: Message): Message | null => parse(encode(message))
 
 describe('what players tell each other', () => {
   it('arrives as it was sent', () => {
-    const busy: WalkerPose = {
-      ...pose, grounded: false, pace: 'run', thrown: true, soil: 0.125,
-      held: { id: 9, position: { x: 12.75, y: 2.5, z: -3.25 }, rotation: { x: 0, y: 1, z: 0, w: 0 } }, drag: { id: 11, anchor: { x: 0.5, y: 0, z: -1.5 } },
-      kick: { stretch: 0.5, at: { x: 13, y: 1.5, z: -3.5 }, sweeps: true }, shaking: { point: { x: 13, y: 2.5, z: -4 }, push: 0.03125 },
-    }
     const messages: readonly Message[] = [
-      { type: 'pose', pose }, { type: 'pose', pose: busy },
+      { type: 'pose', pose, ago: 0 }, { type: 'pose', pose: busy, ago: 1 },
       { type: 'things', things: [thing, { ...thing, id: 8, resting: true, fixed: true }] },
       { type: 'ground', count: 3, edits: { cells: Uint32Array.of(5, 70_000, 3_000_000), deltas: Float32Array.of(-0.125, 0.25, 0.5) } },
       { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } },
@@ -44,7 +54,8 @@ describe('what players tell each other', () => {
   })
 
   it('is as short as 15 messages a second need', () => {
-    expect(encode({ type: 'pose', pose }).length).toBeLessThan(140)
+    expect(encode({ type: 'pose', pose, ago: 0 }).length).toBeLessThan(140)
+    expect(encode({ type: 'pose', pose: busy, ago: 1 }).length).toBeLessThan(1000)
     expect(encode({ type: 'things', things: Array.from({ length: 80 }, () => thing) }).length).toBeLessThan(LIMITS.frame / 4)
   })
 
@@ -56,8 +67,54 @@ describe('what players tell each other', () => {
     expect(Math.abs(state!.velocity.y)).toBeLessThanOrEqual(300)
   })
 
+  it('no pose of a walker is taken for nonsense, however far they bend, climb or fall', () => {
+    const wild: WalkerPose = {
+      ...busy, feet: { x: -9999, y: -9999, z: 9999 }, pitch: 2, eyes: { x: 9, y: -9, z: -9 }, motion: { x: 0, y: -1e6, z: 0 }, stride: { count: 12_345_678, progress: 1.0000001, length: 99 }, soil: 9,
+      body: { crouch: 1.5, twist: 9, drawn: -0.5, stoop: 2, load: 1e6 }, lunge: { side: 'left', by: { x: 99, y: 0, z: 0 }, both: { x: 0, y: 0, z: -99 } },
+      kick: { ...busy.kick!, time: 99, over: -1, goesOn: 1.5, share: -0.1 }, climb: { ...busy.climb!, time: 99, wood: { ...busy.climb!.wood!, radius: 1e-9 } },
+      hands: { left: { ...busy.hands.left!, grip: { ...busy.hands.left!.grip, position: { x: 99, y: 0, z: 0 }, elbow: { x: 0, y: 0, z: 0 } }, reach: { hand: 1.1, body: -0.1 } }, right: { ...busy.hands.right!, grip: { ...busy.hands.right!.grip, elbow: { x: 0.42, y: -1, z: 0.3 } } } },
+      held: Array.from({ length: 40 }, () => busy.held[0]!),
+    }
+    const told = there({ type: 'pose', pose: wild, ago: 0 }) as Extract<Message, { type: 'pose' }>
+    expect(told).not.toBeNull()
+    expect(told.pose.hands.left!.grip.elbow).toBeUndefined()
+    // A trunk that lies no higher than the feet is none to climb onto, and one without a length has no direction.
+    const { from, to, wood } = busy.climb!
+    for (const climb of [{ ...busy.climb!, to: { ...to, y: from.y } }, { ...busy.climb!, to: { ...to, x: from.x + 9 } }, { ...busy.climb!, wood: { ...wood!, b: wood!.a } }]) {
+      expect((there({ type: 'pose', pose: { ...busy, climb }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose).toEqual({ ...busy, climb: null })
+    }
+    // Whoever is somewhere else all of a sudden does not kick there and stand here, and nobody is told to run faster than anybody could.
+    for (const kick of [{ ...busy.kick!, at: { x: 40, y: 1.5, z: -3.5 } }, { ...busy.kick!, onto: { x: 12, y: 1.25, z: 9 } }]) {
+      expect((there({ type: 'pose', pose: { ...busy, kick }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose).toEqual({ ...busy, kick: null })
+    }
+    const { motion } = (there({ type: 'pose', pose: { ...busy, motion: { x: 80, y: -20, z: -80 } }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose
+    expect(Math.hypot(motion.x, motion.z)).toBeLessThan(15)
+    expect(motion.y).toBe(-20)
+  })
+
+  it('a hand, a climb or a kick that makes no sense is no message', () => {
+    const broken = (n: number, change: (row: unknown[]) => void): Message | null => {
+      const values = JSON.parse(encode({ type: 'pose', pose: busy, ago: 1 })) as unknown[]
+      change(values[n] as unknown[])
+      return parse(JSON.stringify(values))
+    }
+    expect(broken(22, () => {})).not.toBeNull()
+    // A finger bent backwards, a turn that is none, an elbow that points nowhere, a thing that has no number, and too many things.
+    expect(broken(22, (hand) => { hand[12] = -2 })).toBeNull()
+    expect(broken(22, (hand) => { hand.splice(5, 4, 0, 0, 0, 0) })).toBeNull()
+    expect(broken(22, (hand) => { hand[24] = [0, 0.1, 0] })).toBeNull()
+    expect(broken(22, (hand) => { hand[0] = 0.5 })).toBeNull()
+    expect(broken(24, (held) => { held.push(...Array.from({ length: 12 }, () => held[0])) })).toBeNull()
+    // Onto a trunk that lies below the feet, or that is nothing but a point.
+    expect(broken(20, (climb) => { climb[4] = 1 })).toBeNull()
+    expect(broken(20, (climb) => { climb[8] = [13, 1.75, -6, 13, 1.75, -6, 0.25] })).toBeNull()
+    // A boot far away from the feet: the ground is looked at every few centimetres along its way.
+    expect(broken(21, (kick) => { (kick[1] as number[])[0] = 112 })).toBeNull()
+    expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
+  })
+
   it('turns of more than a whole circle arrive as the same direction', () => {
-    const turned = there({ type: 'pose', pose: { ...pose, yaw: 0.5 + 40 * Math.PI } }) as Extract<Message, { type: 'pose' }>
+    const turned = there({ type: 'pose', pose: { ...pose, yaw: 0.5 + 40 * Math.PI }, ago: 0 }) as Extract<Message, { type: 'pose' }>
     expect(turned.pose.yaw).toBeCloseTo(0.5, 4)
   })
 
@@ -83,20 +140,24 @@ describe('what players tell each other', () => {
     expect(parse('["e","splash",3,1,2,3,0.5,0.05,0,-4,0]')).not.toBeNull()
     expect(parse('["e","splash",3,1,2,3,0.5,0.05,250,-4,0]')).toBeNull()
     const bad = (change: (values: unknown[]) => void): string => {
-      const values = JSON.parse(encode({ type: 'pose', pose })) as unknown[]
+      const values = JSON.parse(encode({ type: 'pose', pose, ago: 0 })) as unknown[]
       change(values)
       return JSON.stringify(values)
     }
     expect(parse(bad((values) => { values[1] = 1e9 }))).toBeNull()
     expect(parse(bad((values) => { values[1] = 'NaN' }))).toBeNull()
-    expect(parse(bad((values) => { values[17] = [1, 2] }))).toBeNull()
-    expect(parse(bad((values) => { values[17] = 'rock' }))).toBeNull()
+    expect(parse(bad((values) => { values[25] = 2 }))).toBeNull()
+    expect(parse(bad((values) => { values[9] = 80 }))).toBeNull()
+    for (let n = 18; n <= 24; n++) {
+      expect(parse(bad((values) => { values[n] = [1, 2] })), `value ${n}`).toBeNull()
+      expect(parse(bad((values) => { values[n] = 'rock' })), `value ${n}`).toBeNull()
+    }
     expect(parse(JSON.stringify(['i', ...Array.from({ length: MOST.things + 1 }, () => JSON.parse(encode({ type: 'things', things: [thing] }))[1])]))).toBeNull()
     expect(parse(encode({ type: 'ground', count: 1, edits: { cells: new Uint32Array(MOST.cells + 1), deltas: new Float32Array(MOST.cells + 1) } }))).toBeNull()
   })
 
   it('travels together in one frame, as long as it fits', () => {
-    const messages: readonly Message[] = [{ type: 'pose', pose }, { type: 'things', things: [thing] }, { type: 'deed', count: 1, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } }]
+    const messages: readonly Message[] = [{ type: 'pose', pose, ago: 0 }, { type: 'things', things: [thing] }, { type: 'deed', count: 1, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } }]
     const frames = together(messages.map(encode))
     expect(frames).toHaveLength(1)
     expect(parseAll(frames[0]!)).toEqual(messages)
@@ -112,7 +173,7 @@ describe('what players tell each other', () => {
   })
 
   it('a frame with one wrong message in it is not believed at all', () => {
-    expect(parseAll(`[${encode({ type: 'pose', pose })},["o","steal",7,0]]`)).toBeNull()
+    expect(parseAll(`[${encode({ type: 'pose', pose, ago: 0 })},["o","steal",7,0]]`)).toBeNull()
     expect(parseAll('[[]]')).toBeNull()
     expect(parseAll('nonsense')).toBeNull()
     expect(parseAll(`[${Array.from({ length: MOST.together + 1 }, () => encode({ type: 'ask', of: 1 })).join(',')}]`)).toBeNull()

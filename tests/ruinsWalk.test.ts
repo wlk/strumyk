@@ -80,6 +80,28 @@ describe('walking in the tower', () => {
     }
   })
 
+  it('steps that are too high for a foot are in its way: it does not go for what lies below them', () => {
+    const player = newPlayer(...placeIn(TOWER, -1.95, 0.6))
+    let seen = 0
+    for (const [flight, along] of [[[[-1.95, lane], [lane - 0.3, lane]], 0], [[[lane, lane], [lane, 0]], 1]] as const) for (const [a, b] of flight) {
+      const goal = placeIn(TOWER, a, b)
+      for (let t = 0; t < 12 && Math.hypot(goal[0] - player.feet.x, goal[1] - player.feet.z) > 0.25; t += 0.1) {
+        walkTo(player, goal, { seconds: 0.1 })
+        const [here, footing] = [localOf(TOWER, player.feet.x, player.feet.z), footingAround(world, player.feet)]
+        for (let ahead = 0; ahead < 1.2; ahead += 0.05) {
+          const place = along === 0 ? [here[0] + ahead, lane] as const : [lane, here[1] - ahead] as const
+          if (Math.max(...place.map(Math.abs)) > inner - 0.05) continue
+          const [x, z] = placeIn(TOWER, ...place)
+          const [height, top] = [footing(x, z), world.castRay({ x, y: player.feet.y + 0.75, z }, { x: 0, y: -1, z: 0 }, 3)!.point.y]
+          // No foot gets past a place where it has no room, not even below the open flight.
+          if (height === null) { seen++; break }
+          expect(height, `${place}, feet at ${player.feet.y - SITE_LEVEL}`).toBeCloseTo(top, 2)
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(20)
+  })
+
   it('leads back down as well', () => {
     const player = newPlayer(...placeIn(TOWER, door, -1.6))
     follow(player, [...FIRST_FLIGHT, ...SECOND_FLIGHT, [lane, lane], [-1.95, lane], [-1.95, 0.6], [door, -1.6], [door, -4.5]])

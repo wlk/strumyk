@@ -1,77 +1,76 @@
 import * as THREE from 'three'
-import { vec3 } from '../core/math'
+import { postureOf } from '../game/companionPosture'
 import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
-import type { Item } from '../physics/physicsWorld'
 import { Figure } from '../player/figure'
-import { footingAround } from '../player/footing'
-import type { HandState } from '../player/hands'
-import { eyesAt } from '../player/head'
-import type { BonePose } from '../player/skeleton'
+import type { Drawn } from '../player/handling'
 import { solesOf } from '../player/soles'
 import type { Booted } from '../sim/litter/othersInLeaves'
 import { PlayerBody } from './playerBody'
-import { gripsOf } from './playerView'
-
-/** Free way ahead of the chest of somebody else: nobody looks whether they stand in front of a trunk, metres. */
-const ROOM_AHEAD = 0.75
-const EMPTY: HandState = { mode: 'empty' }
 
 interface Walker extends Booted { readonly figure: Figure; readonly body: PlayerBody; soles: Booted['soles'] }
+/** In so many pictures the spare body is drawn: only some of them have a new mirror image. */
+const REHEARSAL = 8
 
 /** The other players of a room, as they walk through this player's picture. */
 export class CompanionsView {
   readonly group = new THREE.Group()
   private walkers: ReadonlyMap<number, Walker> = new Map()
+  /**
+   * A body for nobody, as soon as others can come. Shapes and shaders of a head take long to make: whoever comes first
+   * would stop the picture. It is drawn as a point for a moment, and keeps the shader on the graphics card from then on.
+   */
+  private spare: PlayerBody | null = null
+  private rehearsed = 0
 
   /** Everybody with both boots as they are drawn. */
   get boots(): ReadonlyMap<number, Booted> { return this.walkers }
 
   /** `drawn` tells where a thing appears in this picture. */
-  update(sim: Simulation, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
-    const here = sim.companions.all
+  update({ companions, physics }: Pick<Simulation, 'companions' | 'physics'>, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+    const here = companions.all
+    if (companions.expected) this.rehearse()
     if (here.length === 0 && this.walkers.size === 0) return
     this.keep(here)
-    for (const companion of here) this.pose(sim, companion, this.walkers.get(companion.id)!, drawn, alpha, dt, shadow)
+    for (const companion of here) {
+      const walker = this.walkers.get(companion.id)!
+      const { figure, body } = walker
+      const pose = figure.update(postureOf(companion, physics, drawn, alpha), dt)
+      body.wear(companions.lookOf(companion.id))
+      body.update(pose, shadow)
+      walker.soles = solesOf(pose)
+    }
+  }
+
+  private rehearse(): void {
+    if (this.rehearsed > REHEARSAL) return
+    this.spare ??= this.addBody()
+    this.spare.group.visible = this.rehearsed++ < REHEARSAL
   }
 
   /** A body for everybody who is there, and none for those who left. */
   private keep(here: readonly Companion[]): void {
     const ids = new Set(here.map(({ id }) => id))
     if (ids.size === this.walkers.size && [...ids].every((id) => this.walkers.has(id))) return
-    for (const [id, walker] of this.walkers) if (!ids.has(id)) this.remove(walker)
-    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? this.add()]))
+    for (const [id, { body }] of this.walkers) if (!ids.has(id)) this.remove(body)
+    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? { figure: new Figure(id, 'hanging'), body: this.addBody(), soles: [] }]))
   }
 
-  private add(): Walker {
-    const walker: Walker = { figure: new Figure(), body: new PlayerBody(false), soles: [] }
-    this.group.add(walker.body.group)
-    return walker
+  private addBody(): PlayerBody {
+    const body = new PlayerBody(false)
+    this.group.add(body.group)
+    return body
   }
 
-  private remove({ body }: Walker): void {
+  private remove(body: PlayerBody): void {
     this.group.remove(body.group)
     body.dispose()
   }
 
-  private pose(sim: Simulation, companion: Companion, walker: Walker, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
-    const { feet, yaw, pitch, eyes, motion, grounded, stride, held, drag, kick, shaking, thrown } = companion.poseAt(alpha)
-    walker.body.wear(sim.companions.lookOf(companion.id))
-    const { physics, ground } = sim
-    const level = vec3(feet.x, feet.y + eyes, feet.z)
-    const item = physics.items.get(held?.id ?? drag?.id ?? -1) ?? null
-    const state: HandState = !item ? EMPTY : held ? { mode: 'holding', itemId: item.id } : { mode: 'dragging', itemId: item.id, anchor: drag!.anchor }
-    const posture = walker.figure.update({
-      feet, level, yaw, pitch, motion, grounded, stride, footing: footingAround(physics, feet), thrown, free: ROOM_AHEAD,
-      kick: kick && { stretch: kick.stretch, at: kick.at, floor: kick.sweeps ? (x, z) => ground.nearHeight(x, z) : null },
-      grips: gripsOf(item?.body.isEnabled() ? item : null, state, shaking, eyesAt(level, yaw, pitch), yaw, drawn),
-    }, dt)
-    walker.body.update(posture, shadow)
-    walker.soles = solesOf(posture)
-  }
-
   dispose(): void {
-    for (const walker of this.walkers.values()) this.remove(walker)
+    for (const { body } of this.walkers.values()) this.remove(body)
+    if (this.spare) this.remove(this.spare)
     this.walkers = new Map()
+    this.spare = null
   }
 }

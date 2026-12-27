@@ -2,15 +2,16 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
 import { insectsIn, type InsectKind, type Voice } from '../config/fauna'
 import type { Season, Settings } from '../config/settings'
-import { clamp01, length, quatFromYaw, quatMultiply, scale, smoothstep, vec3, type Vec3 } from '../core/math'
+import { add, dot, length, normalize, quatFromYaw, quatMultiply, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import { applyWater, type WaterField } from '../physics/buoyancy'
 import { PhysicsWorld, STEP, type Impact, type ItemSpec } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
-import type { Stride } from '../player/gait'
 import { eyesAt } from '../player/head'
-import { Player, type MoveIntent, type Pace } from '../player/player'
+import { Player, SPEED, type MoveIntent, type Pace } from '../player/player'
+import { Steps } from '../player/steps'
+import type { Stride, Sway } from '../player/sway'
 import { BootMarks } from '../sim/bootMarks'
 import { Habitat } from '../sim/fauna/habitat'
 import { sightThrough } from '../sim/fauna/watcher'
@@ -83,8 +84,6 @@ export type Told =
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
 
-/** Metres between two steps that can be heard. */
-const STRIDE: Readonly<Record<Pace, number>> = { quiet: 0.6, walk: 0.78, run: 1.05 }
 const WASH_SECONDS = 0.5
 const ROOT_REACH = 0.3
 /** No tree has roots wider than this. */
@@ -150,6 +149,14 @@ const carriedIds = ({ pack, hand }: Carried): readonly number[] => [...pack.slot
 export const viewDirection = (yaw: number, pitch: number): Vec3 =>
   vec3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
 
+/** Level direction in which somebody wants to walk. */
+const wayOf = ({ forward, right, yaw }: MoveIntent): Vec3 =>
+  normalize(vec3(-Math.sin(yaw) * forward + Math.cos(yaw) * right, 0, -Math.cos(yaw) * forward - Math.sin(yaw) * right))
+
+/** 1 for somebody who walks where they look, 0 to the side, -1 backwards. */
+const forwardIn = ({ direction }: View, motion: Vec3): number =>
+  dot(normalize(vec3(direction.x, 0, direction.z)), normalize(vec3(motion.x, 0, motion.z)))
+
 /** The whole game without pictures or sound: fixed steps in, events out. */
 export class Simulation {
   readonly physics = new PhysicsWorld()
@@ -183,9 +190,7 @@ export class Simulation {
   private readonly legs: Legs
   private readonly surroundings: Surroundings
   private legLoad = 1
-  private nextStep = STRIDE.walk
-  private stepLength: number = STRIDE.walk
-  private steps = 0
+  private readonly steps = new Steps()
   private clock = 0
   private untilRecycle = RECYCLE_SECONDS
   private untilGather = 0
@@ -269,13 +274,16 @@ export class Simulation {
    * `far`: things that others in the room moved where this player has not been, so that they exist here only by word.
    */
   remember({ yaw, pitch }: { readonly yaw: number; readonly pitch: number }, far: readonly LyingThing[] = []): SavedWalk {
+    const { carried } = this.gear
+    // A hand may still be on its way to what counts as carried. What is just being thrown does not any more: it falls from there.
+    const inHands = new Set(carriedIds(carried))
     // The shovel in its hiding place is fixed, and what gets lost turns up again where it was in the beginning.
-    const lying = [...this.physics.items.values()].filter(({ body }) => body.isEnabled() && body.isDynamic() && !this.isLost(body.translation()))
+    const lying = [...this.physics.items.values()].filter(({ id, body }) => body.isEnabled() && !body.isFixed() && !inHands.has(id) && !this.isLost(body.translation()))
     const told = far.filter(({ id, position }) => !this.physics.items.has(id) && !this.isLost(position))
     // The word of the others is newer than what an earlier walk knew.
     const newer = new Set(told.map(({ id }) => id))
     return {
-      ...this.gear.carried,
+      ...carried,
       seconds: this.clock, player: { ...this.player.foothold, yaw, pitch, crouching: this.player.isCrouching },
       soil: this.ground.changes(), water: this.water.raised(),
       things: [...told, ...this.waiting.filter(({ id }) => !newer.has(id)), ...lying.map(({ id, body }) => ({ id, position: body.translation(), rotation: body.rotation(), awake: !body.isSleeping() }))],
@@ -384,9 +392,13 @@ export class Simulation {
 
   get hands(): Hands { return this.gear.hands }
   /** The step that the player is making. A foot comes down exactly when it is heard. */
-  get stride(): Stride {
-    return { count: this.steps, length: this.stepLength, progress: clamp01(1 - (this.nextStep - this.player.distanceWalked) / this.stepLength) }
-  }
+  get stride(): Stride { return this.steps.stride }
+  /** The same between the last two movements: pictures come more often than those. */
+  strideAt(alpha: number): Stride { return this.steps.strideAt(alpha) }
+  /** What the steps do to the head, between the last two movements. */
+  swayAt(alpha: number): Sway { return this.steps.swayAt(alpha) }
+  /** Eyes of the player between the last two movements, with the head held level: they follow the body when it bends down or kicks. */
+  eyeAt(alpha: number): Vec3 { return add(this.player.eye(alpha), add(this.hands.bendAt(alpha), this.footwork.leanAt(alpha))) }
   get environment(): EnvironmentState { return this.env }
   get targetEnvironment(): EnvironmentState { return this.target }
   get time(): number { return this.clock }
@@ -480,15 +492,20 @@ export class Simulation {
     const { feet } = this.player
     // On a trunk above the stream the feet stay dry.
     const waterDepth = Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
-    this.player.step(intent, STEP, { waterDepth, load: this.legLoad * this.hands.slowdown() * (1 - PACK_LOAD * weightOf(this.gear.backpack) / BACKPACK.maxWeight) })
+    this.player.step(intent, STEP, {
+      waterDepth, most: this.footwork.speedLimit(wayOf(intent)),
+      load: this.legLoad * this.hands.slowdown(wayOf(intent), SPEED[this.player.pace]) * (1 - PACK_LOAD * weightOf(this.gear.backpack) / BACKPACK.maxWeight),
+    })
     this.legLoad = this.legs.step(this.player, this.hands.item?.id ?? null, STEP)
-    this.view = { eye: eyesAt(this.player.eye(1), intent.yaw, pitch), direction: viewDirection(intent.yaw, pitch) }
+    this.footwork.swing()
+    this.view = { eye: eyesAt(add(this.player.eye(1), this.footwork.leanAt()), intent.yaw, pitch), direction: viewDirection(intent.yaw, pitch) }
     this.gear.step(this.view, STEP)
-    this.footwork.step(this.view, this.env, this.stride)
+    // Before the feet move: the picture shows them after the step was counted, and the marks have to lie below the same feet.
+    this.reportSteps(waterDepth)
+    this.footwork.step(this.view, this.env, this.stride, this.hands.lunge)
     this.moveWater()
     this.physics.step()
     this.reportImpacts(this.physics.takeImpacts())
-    this.reportSteps(waterDepth)
     this.forest.update(STEP, { ...this.env, settling: false })
     this.snow.update(this.physics.nearby, this.submerged, this.env, STEP, isSheltered)
     this.wetMarks.update(this.env, STEP)
@@ -662,11 +679,9 @@ export class Simulation {
   }
 
   private reportSteps(waterDepth: number): void {
-    const { player } = this
-    if (player.distanceWalked < this.nextStep) return
-    this.stepLength = STRIDE[player.pace]
-    this.nextStep = player.distanceWalked + this.stepLength
-    this.steps++
+    const { player, footwork } = this
+    const { distanceWalked: distance, speed, isGrounded: grounded } = player
+    if (!this.steps.update({ distance, speed, forward: forwardIn(this.view, player.motion), grounded }, footwork.drivenStep, STEP)) return
     const { feet } = player
     const surface = this.surfaceUnder(waterDepth)
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)

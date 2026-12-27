@@ -12,6 +12,20 @@ const POINTS = 7
 /** Every n-th strip is solid: closer ones would lie inside each other. */
 const SOLID = 2
 
+/** Flat below, from one edge to the other, and round above: a hand under a slab touches the edges, not the hollow between them. */
+const hullOf = (limbs: WoodShape['limbs'], half: number): RockShape => {
+  const nodes = limbs.flat()
+  const most = (of: (node: BranchNode) => number): number => Math.max(...nodes.map(of))
+  const [long, wide] = [most(({ x }) => Math.abs(x)), most(({ z }) => Math.abs(z)) + half]
+  const [above, below] = [most(({ y }) => y) + half, most(({ y }) => -y) + half]
+  // How fast the round side falls toward the edges: a parabola, metres per square metre.
+  const falls = (above + below - 2 * half) / wide ** 2
+  return measured((d) => {
+    const upper = (2 * above) / Math.max(1e-6, d.y + Math.sqrt(d.y ** 2 + 4 * falls * above * d.z ** 2))
+    return Math.min(upper, d.y < 0 ? below / -d.y : Infinity, long / Math.max(1e-6, Math.abs(d.x)), wide / Math.max(1e-6, Math.abs(d.z)))
+  })
+}
+
 export const makeBark = (variant: number, random: Random): WoodShape => {
   const [length, width, trunk, half] = [between(random, ...BARK.length), between(random, ...BARK.width), between(random, ...BARK.trunk), between(random, ...BARK.half)]
   const middle = trunk * Math.cos(width / trunk / 4)
@@ -26,7 +40,7 @@ export const makeBark = (variant: number, random: Random): WoodShape => {
     })
   })
   const capsules = limbs.filter((_, s) => s % SOLID === 0).map((strip) => ({ a: strip[0]!, b: strip.at(-1)!, radius: half }))
-  return { kind: 'bark', limbs, capsules }
+  return { kind: 'bark', limbs, capsules, hull: hullOf(limbs, half) }
 }
 
 /** Where the bracket grew out of the trunk it is flat, and below, where the pores are, nearly so. Shares of its half axes. */

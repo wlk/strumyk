@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Simulation } from '../src/game/simulation'
-import { loadRapier } from '../src/physics/physicsWorld'
+import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { countOf } from '../src/player/backpack'
 import { IDLE } from '../src/player/player'
 import { placeIn, TOWER } from '../src/world/site'
 import { zAt } from '../src/world/stream'
@@ -30,6 +31,21 @@ describe('places the player has not come back to yet', () => {
     expect(Math.abs(level(third, DAM - 1.5) - high)).toBeLessThan(0.03)
   }, 180_000)
 })
+
+/** Lay a thing in front of the player, uphill so that it stays there, and look at it. */
+const present = (sim: Simulation, kind: 'rock' | 'stick', skip: readonly number[] = []): { readonly id: number; readonly look: (seconds: number) => void } => {
+  const { feet } = sim.player
+  const { id, body } = [...sim.physics.items.values()].find((item) => item.kind === kind && item.mass < 6 && !skip.includes(item.id) && item.body.isDynamic())!
+  body.setTranslation({ x: feet.x, y: feet.y + 0.4, z: feet.z - 0.8 }, true)
+  run(sim, 1)
+  const look = (seconds: number): void => {
+    const [{ x, y, z }, eye] = [at(sim, id), sim.player.eye()]
+    const [yaw, pitch] = [Math.atan2(eye.x - x, eye.z - z), Math.atan2(y - eye.y, Math.hypot(x - eye.x, z - eye.z))]
+    for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw }, pitch)
+  }
+  look(0.1)
+  return { id, look }
+}
 
 describe('awkward moments to stop', () => {
   let sim: Simulation
@@ -77,6 +93,51 @@ describe('awkward moments to stop', () => {
     expect(walk.hand).toBeNull()
     expect(walk.things.map(({ id }) => id)).toContain(branch.id)
     sim.gear.putDown()
+  })
+
+  it('while a hand is still on its way to a thing: it is in the hand then, and nowhere else', () => {
+    const { id, look } = present(sim, 'rock')
+    sim.gear.use()
+    look(0.1)
+    expect(sim.hands.item?.id).toBe(id)
+    expect(thing(sim, id).body.isDynamic(), 'it still lies there').toBe(true)
+    const walk = sim.remember(VIEW)
+    expect(walk.things.map((lying) => lying.id)).not.toContain(id)
+    const next = reload(walk)
+    run(next, 1.5)
+    expect(next.hands.item?.id).toBe(id)
+    expect(next.hands.isReady).toBe(true)
+    expect(apart(at(next, id), next.player.eye())).toBeLessThan(0.9)
+    look(1.5)
+  })
+
+  it('while the other hand is on its way to the next one: that is in the backpack', () => {
+    const held = sim.hands.item!.id
+    const { id, look } = present(sim, 'stick', [held])
+    sim.gear.use()
+    look(0.1)
+    expect(thing(sim, id).body.isDynamic(), 'it still lies there').toBe(true)
+    const next = reload(sim.remember(VIEW))
+    expect(next.hands.item?.id).toBe(held)
+    expect(countOf(next.gear.backpack, 'stick')).toBe(1)
+    expect(thing(next, id).body.isEnabled()).toBe(false)
+    look(1.5)
+  })
+
+  it('while a hand is about to let go of a throw: the thing falls from there', () => {
+    const id = sim.hands.item!.id
+    const from = at(sim, id)
+    sim.gear.primaryStart()
+    run(sim, 0.5)
+    sim.gear.primaryEnd({ x: 0, y: 0, z: 0 })
+    run(sim, 0.05)
+    expect(sim.hands.work.launch).not.toBeNull()
+    const next = reload(sim.remember(VIEW))
+    expect(next.hands.item).toBeNull()
+    expect(apart(at(next, id), from)).toBeLessThan(1)
+    run(next, 1.5)
+    expect(at(next, id).y).toBeLessThan(from.y - 0.5)
+    run(sim, 1)
   })
 
   it('a thing in the air falls on, it does not hang there', () => {

@@ -29,6 +29,10 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
   const later = await page.evaluate(() => window.__strumyk!.state())
   expect(later.time - begun.time).toBeGreaterThan(0.9)
 
+  // Nobody can come in here, but the shader of their faces has to work in every engine.
+  await page.evaluate(() => window.__strumyk!.expectOthers())
+  await expect.poll(() => page.evaluate(() => window.__strumyk!.view()!.renderer.info.programs!.some(({ cacheKey }) => cacheKey.includes('face'))), { message: 'faces can be drawn', timeout: START }).toBe(true)
+
   // Kept with the results of the run: CI offers the pictures of all engines for download.
   const picture = await page.locator('#view').screenshot({ path: report.outputPath('picture.png') })
   expect(picture.byteLength).toBeGreaterThan(PICTURE)

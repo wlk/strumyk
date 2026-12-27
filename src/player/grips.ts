@@ -1,130 +1,65 @@
-import { add, clamp, cross, length, lerp3, normalize, quatFromAxes, quatInverse, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
-import type { Item } from '../physics/physicsWorld'
-import { SHOVEL } from '../world/itemShapes'
-import { aheadOf, rightOf } from './head'
-import { HAND, signOf, SIDES, square, type BonePose, type Side } from './skeleton'
+import { add, clamp, cross, length, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { handTurn, mixBends, type FingerBends, type HandPose } from './handPose'
+import { signOf, square, type BonePose, type Side } from './skeleton'
+import { closedOn, laidOn, roundSurface } from './touch'
 
-/** Where a hand is and what its fingers do. The place is that of the wrist. */
-export interface HandPose extends BonePose {
-  /** Bend of the three joints of every finger, radians. */
-  readonly curl: readonly [number, number, number]
-  /** 0: the thumb lies beside the palm, 1: it closes over the fingers. */
-  readonly thumb: number
-}
 export type Grips = Readonly<Record<Side, HandPose | null>>
 export const NO_GRIPS: Grips = Object.freeze({ left: null, right: null })
 
 /** From the wrist to the middle of the palm, and half the thickness of a gloved hand, metres. */
 const PALM = { along: 0.07, thick: 0.017 } as const
-/** Stones heavier than this take both hands, kilograms. */
+/**
+ * Stones heavier than this take both hands, kilograms. Up to the second weight one arm holds them against the body for the moment
+ * that the other hand needs to pack something.
+ */
 export const TWO_HANDED = 6
-/** A stick is held this far behind its middle, metres, but not at its very end. */
-const STICK = { behind: 0.08, most: 0.36 } as const
-/** On the shovel the right hand stays at the end of the handle. The left one slides: as far down as the arm reaches, metres. */
-const SHOVEL_HANDS = { right: SHOVEL.grip + 0.06, left: [0.42, 0.34, 0.26, 0.18].map((down) => SHOVEL.grip + down), reach: 0.66 } as const
-/** The left shoulder, roughly, seen from the eyes. */
-const LEFT_SHOULDER = { side: -0.18, up: -0.26, ahead: -0.12 } as const
-const FINGER = 0.01
-
-/** Turn of a hand whose fingers point along `fingers` and whose palm faces `palm`; both at right angles. */
-export const handTurn = (side: Side, fingers: Vec3, palm: Vec3): Quat => {
-  const x = scale(palm, -signOf(side))
-  const y = scale(fingers, -1)
-  return quatFromAxes(x, y, cross(x, y))
-}
-
-/** Fingers bent around something round: a thin stick is enclosed, a big stone only touched. */
-export const curlAround = (radius: number): HandPose['curl'] => {
-  const [a, b, c] = HAND[2]!.lengths
-  const joint = (bone: number): number => 2 * Math.atan(bone / 2 / (radius + FINGER))
-  return [joint(a), joint(b), joint(c)]
-}
+export const ONE_ARM = 15
 
 /** A palm on a surface: `palm` is the direction into the thing, `fingers` roughly where the fingers point. */
-export const palmOn = (side: Side, surface: Vec3, palm: Vec3, fingers: Vec3, radius: number, thumb = 0.6): HandPose => {
+export const palmOn = (side: Side, surface: Vec3, palm: Vec3, fingers: Vec3): BonePose => {
   const along = square(fingers, palm)
-  const position = sub(surface, add(scale(palm, PALM.thick), scale(along, PALM.along)))
-  return { position, rotation: handTurn(side, along, palm), curl: curlAround(radius), thumb }
+  return { position: sub(surface, add(scale(palm, PALM.thick), scale(along, PALM.along))), rotation: handTurn(side, along, palm) }
+}
+
+/** The end of a piece of wood that the thumb points to: ahead, and to the middle of the body. */
+export const thumbSide = (side: Side): Vec3 => vec3(-0.8 * signOf(side), 0.1, -0.6)
+
+/** A handle lies a little askew in the palm, as it does in a relaxed wrist: tangent of the angle. */
+export const ASKEW = 0.45
+/** A palm on something round that goes through the origin along `axis`. The thumb is on the side of `axis`. */
+const palmAround = (side: Side, axis: Vec3, palm: Vec3, radius: number, askew: number): BonePose => {
+  const facing = square(palm, axis)
+  const across = scale(cross(facing, axis), signOf(side))
+  return laidOn(side, palmOn(side, scale(facing, -radius), facing, normalize(add(across, scale(axis, askew)))), roundSurface(axis, radius))
+}
+
+/**
+ * How fingers close around round things is worked out once for every thickness and for a few ways to lie askew in the palm. It
+ * takes a tenth of a millisecond, too long for every picture. Steps between them in metres and tangents of angles, and how
+ * many ways to lie askew there are at most.
+ */
+const TABLE = { radius: 0.0005, askew: 0.15, ways: 64 } as const
+const fists = new Map<number, FingerBends>()
+const fistAt = (side: Side, radius: number, askew: number): FingerBends => {
+  const key = (radius * TABLE.ways + askew + TABLE.ways / 2) * 2 + (side === 'right' ? 1 : 0)
+  const known = fists.get(key)
+  if (known) return known
+  const axis = vec3(1, 0, 0)
+  const thick = radius * TABLE.radius
+  const fist = closedOn(side, palmAround(side, axis, vec3(0, -1, 0), thick, askew * TABLE.askew), roundSurface(axis, thick))
+  fists.set(key, fist)
+  return fist
+}
+const fistAround = (side: Side, radius: number, askew: number): FingerBends => {
+  const thick = Math.round(radius / TABLE.radius)
+  const at = clamp(askew / TABLE.askew, -TABLE.ways / 2, TABLE.ways / 2 - 1)
+  return mixBends(fistAt(side, thick, Math.floor(at)), fistAt(side, thick, Math.ceil(at)), at - Math.floor(at))
 }
 
 /** Around a handle that points along `axis`; the thumb is on the side of `axis`, the palm faces about `palm`. */
-const around = (side: Side, middle: Vec3, axis: Vec3, palm: Vec3, radius: number): HandPose => {
-  const facing = square(palm, axis)
-  const across = scale(cross(facing, axis), signOf(side))
-  // The handle lies a little askew in the palm, as it does in a relaxed wrist.
-  const fingers = normalize(add(across, scale(axis, 0.45)))
-  return palmOn(side, sub(middle, scale(facing, radius)), facing, fingers, radius, 0.95)
-}
-
-const local = (item: BonePose, point: Vec3): Vec3 => add(item.position, rotate(item.rotation, point))
-
-const gripRock = (item: Item, at: BonePose, yaw: number): Grips => {
-  const { shape } = item
-  if (shape.kind !== 'rock') return NO_GRIPS
-  const [ahead, right] = [aheadOf(yaw), rightOf(yaw)]
-  const touch = (side: Side, out: Vec3, fingers: Vec3): HandPose => {
-    const distance = shape.surface(rotate(quatInverse(at.rotation), out)) * item.scale
-    return palmOn(side, add(at.position, scale(out, distance)), scale(out, -1), fingers, distance, 0.35)
-  }
-  const from = (r: number, up: number, a: number): Vec3 => normalize(add(scale(right, r), add(vec3(0, up, 0), scale(ahead, a))))
-  if (item.mass <= TWO_HANDED) return { left: null, right: touch('right', from(0.84, -0.42, -0.3), add(ahead, vec3(0, 0.25, 0))) }
-  const both = (side: Side): HandPose => touch(side, from(signOf(side) * 0.95, -0.12, -0.28), add(ahead, vec3(0, 0.1, 0)))
-  return { left: both('left'), right: both('right') }
-}
-
-const gripStick = (item: Item, at: BonePose, yaw: number): Grips => {
-  const { shape } = item
-  if (shape.kind === 'rock') return NO_GRIPS
-  const nodes = shape.limbs[0]!
-  const size = item.scale
-  const x = Math.max(-STICK.behind / size, (nodes.at(-1)!.x - nodes[0]!.x) * -STICK.most)
-  const next = clamp(nodes.findIndex((node) => node.x > x), 1, nodes.length - 1)
-  const [a, b] = [nodes[next - 1]!, nodes[next]!]
-  const middle = lerp3(a, b, clamp((x - a.x) / (b.x - a.x), 0, 1))
-  const axis = normalize(rotate(at.rotation, sub(b, a)))
-  // From the right and a little from below, whatever the roll of the stick.
-  const palm = add(scale(rightOf(yaw), -0.8), vec3(0, 0.6, 0))
-  return { left: null, right: around('right', local(at, scale(middle, size)), axis, palm, a.r * size) }
-}
-
-const gripShovel = (at: BonePose, eyes: Vec3, yaw: number): Grips => {
-  const axis = normalize(rotate(at.rotation, vec3(1, 0, 0)))
-  const right = rightOf(yaw)
-  const shoulder = add(eyes, add(scale(right, LEFT_SHOULDER.side), add(vec3(0, LEFT_SHOULDER.up, 0), scale(aheadOf(yaw), LEFT_SHOULDER.ahead))))
-  const spots = SHOVEL_HANDS.left.map((x) => local(at, vec3(x, 0, 0)))
-  const left = spots.find((spot) => length(sub(spot, shoulder)) < SHOVEL_HANDS.reach) ?? spots.at(-1)!
-  const hold = (side: Side, palm: Vec3): HandPose => around(side, side === 'left' ? left : local(at, vec3(SHOVEL_HANDS.right, 0, 0)), axis, palm, SHOVEL.handle)
-  // One hand pushes from above, the other one carries from below.
-  return { right: hold('right', add(scale(right, -0.75), vec3(0, -0.5, 0))), left: hold('left', add(scale(right, 0.7), vec3(0, 0.6, 0))) }
-}
-
-/** How the hands hold a thing that is carried by a player with these eyes who looks along `yaw`. */
-export const gripsOn = (item: Item, at: BonePose, eyes: Vec3, yaw: number): Grips =>
-  item.shape.kind === 'rock' ? gripRock(item, at, yaw) : item.kind === 'shovel' ? gripShovel(at, eyes, yaw) : gripStick(item, at, yaw)
-
-/** Both hands on something heavy that is pulled along: `anchor` is where it was grabbed. */
-export const gripsWhilePulling = (anchor: Vec3, axis: Vec3, radius: number, yaw: number): Grips => {
-  const right = rightOf(yaw)
-  // The hands lie side by side on wood that points ahead, or across.
-  const sideways = Math.abs(axis.x * right.x + axis.z * right.z) > 0.6
-  const along = axis.x * aheadOf(yaw).x + axis.z * aheadOf(yaw).z < 0 ? scale(axis, -1) : axis
-  const hold = (side: Side): HandPose => {
-    const sign = signOf(side)
-    if (sideways) return palmOn(side, add(anchor, add(scale(right, sign * 0.1), vec3(0, radius, 0))), vec3(0, -1, 0), aheadOf(yaw), radius, 0.9)
-    return around(side, add(anchor, scale(along, sign * -0.06)), along, add(scale(right, -sign * 0.8), vec3(0, -0.5, 0)), radius)
-  }
-  return { left: hold('left'), right: hold('right') }
-}
-
-/** Both palms against a trunk; `push` moves them to and fro, metres. Hands that hold something stay out of it. */
-export const gripsOnTree = (point: Vec3, yaw: number, push: number): Grips => {
-  const [ahead, right] = [aheadOf(yaw), rightOf(yaw)]
-  const [left, other] = SIDES.map((side): HandPose => {
-    const out = signOf(side)
-    const surface = add(point, add(scale(right, out * 0.085), add(vec3(0, side === 'left' ? 0.03 : -0.05, 0), scale(ahead, push))))
-    return { ...palmOn(side, surface, ahead, add(vec3(0, 1, 0), scale(right, -out * 0.25)), 0.16), thumb: 0.1 }
-  })
-  return { left: left!, right: other! }
+export const around = (side: Side, middle: Vec3, axis: Vec3, palm: Vec3, radius: number, askew = ASKEW): HandPose => {
+  const hand = palmAround(side, axis, palm, radius, askew)
+  return { ...hand, position: add(middle, hand.position), fingers: fistAround(side, radius, askew) }
 }
 
 /** Hands that cannot get there stay within reach of the shoulder. */

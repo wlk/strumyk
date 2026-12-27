@@ -11,13 +11,18 @@ export const signOf = (side: Side): number => (side === 'right' ? 1 : -1)
  */
 export const BODY = {
   hip: { x: 0.095, y: 0.93 }, knee: 0.51, ankle: 0.1,
-  waist: 1.13, neck: 1.43,
+  /** `neck` is the top of the back, `throat` the middle of the bend above it, and the head turns on `head`. */
+  waist: 1.13, neck: 1.43, throat: 1.475, head: 1.54,
   shoulder: { x: 0.18, y: 1.385 }, elbow: 1.1, wrist: 0.84,
 } as const
 export const THIGH = BODY.hip.y - BODY.knee
 export const SHIN = BODY.knee - BODY.ankle
 /** The middle of the sole lies this far ahead of the ankle. */
 export const SOLE = 0.056
+/** The joint of the toes, seen from the ankle above flat ground: a foot bends there when the heel is lifted. */
+export const TOES = { ahead: 0.115, up: 0.03 } as const
+/** The middle of an eye. It sees with its front, which is `r` further ahead. */
+export const EYE = { x: 0.0318, y: 1.64, ahead: 0.0868, r: 0.0127 } as const
 export const UPPER_ARM = BODY.shoulder.y - BODY.elbow
 export const FOREARM = BODY.elbow - BODY.wrist
 
@@ -25,14 +30,16 @@ export const FOREARM = BODY.elbow - BODY.wrist
 export const FINGERS = 5
 export const PHALANGES = 3
 type FingerBone = `finger${number}${number}`
-type LimbBone = 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'foot' | FingerBone
-export type Bone = 'pelvis' | 'chest' | `${Side}:${LimbBone}`
-const LIMBS: readonly LimbBone[] = ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot']
+type LimbBone = 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'foot' | 'toes' | FingerBone
+type FaceBone = 'eye' | 'lid'
+export type Bone = 'pelvis' | 'chest' | 'neck' | 'head' | `${Side}:${LimbBone | FaceBone}`
+const LIMBS: readonly LimbBone[] = ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toes']
 export const fingerBone = (side: Side, finger: number, joint: number): Bone => `${side}:finger${finger}${joint}`
 
 export const BONES: readonly Bone[] = [
-  'pelvis', 'chest',
+  'pelvis', 'chest', 'neck', 'head',
   ...SIDES.flatMap((side): Bone[] => [
+    `${side}:eye`, `${side}:lid`,
     ...LIMBS.map((limb): Bone => `${side}:${limb}`),
     ...Array.from({ length: FINGERS * PHALANGES }, (_, i) => fingerBone(side, Math.floor(i / PHALANGES), i % PHALANGES)),
   ]),

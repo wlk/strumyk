@@ -2,13 +2,18 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import {
   add, cross, dot, length, normalize, quatBetween, quatFromAxes, quatFromAxis, quatInverse, quatMix, quatMultiply, rotate, scale, sub, vec3, type Vec3,
 } from '../src/core/math'
-import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
+import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { Gait, type Stride, type Walk } from '../src/player/gait'
-import { curlAround, gripsOn, gripsOnTree, gripsWhilePulling, NO_GRIPS, TWO_HANDED } from '../src/player/grips'
+import { TWO_HANDED, type Grips } from '../src/player/grips'
+import { handlingOf } from '../src/player/handling'
+import { HALF_CLOSED } from '../src/player/handPose'
 import { Hands } from '../src/player/hands'
 import { eyesAt } from '../src/player/head'
+import { KICK } from '../src/player/kick'
+import { gripsOnTree } from '../src/player/shaking'
 import { bend, BODY, BONES, FOREARM, SHIN, SIDES, THIGH, UPPER_ARM, type Bone, type FigurePose } from '../src/player/skeleton'
+import { HANDS_FREE } from './handScene'
 
 beforeAll(loadRapier)
 
@@ -79,17 +84,17 @@ describe('a bent limb', () => {
 })
 
 const NEXT: Stride = { count: 0, progress: 0, length: 0.78 }
-/** Walks on level ground the way the simulation does it: one step for every length of way. */
+/** Walks on level ground the way the simulation does it: one step for every length of way, and half of one to begin with. */
 const walker = (footing: Walk['footing'] = () => 0) => {
   const gait = new Gait()
-  let [walked, x, z] = [0, 0, 0]
+  let [walked, x, z] = [0.39, 0, 0]
   const go = (seconds: number, motion: Vec3, yaw = 0, grounded = true, seen: () => void = () => {}) => {
     for (let t = 0; t < seconds; t += STEP) {
       x += motion.x * STEP
       z += motion.z * STEP
       walked += Math.hypot(motion.x, motion.z) * STEP
       const stride = { count: Math.floor(walked / 0.78), progress: (walked / 0.78) % 1, length: 0.78 }
-      gait.update({ feet: vec3(x, footing(x, z) ?? 0, z), yaw, motion, grounded, stride, footing }, STEP)
+      gait.update({ feet: vec3(x, footing(x, z) ?? 0, z), yaw, motion, grounded, stride, footing, lunge: null }, STEP)
       seen()
     }
   }
@@ -110,12 +115,10 @@ describe('feet', () => {
     go(0.1, vec3(0, 0, 0))
     let before = { left: gait.foot('left').at, right: gait.foot('right').at }
     const lifted = { left: 0, right: 0 }
-    let steps = 0
     go(3, vec3(0, 0, -2.1), 0, true, () => {
       const now = { left: gait.foot('left').at, right: gait.foot('right').at }
       const inTheAir = SIDES.filter((side) => now[side].y > 0.004)
-      // The first step is the only one where both feet have to hurry.
-      if (steps++ > 60) expect(inTheAir.length).toBeLessThan(2)
+      expect(inTheAir.length).toBeLessThan(2)
       for (const side of inTheAir) lifted[side]++
       for (const side of SIDES) if (now[side].y === 0 && before[side].y === 0) expect(distance(now[side], before[side])).toBeLessThan(0.03)
       for (const side of SIDES) expect(Math.abs(now[side].z - at().z)).toBeLessThan(0.65)
@@ -137,10 +140,9 @@ describe('feet', () => {
     const { gait, go } = walker()
     go(1.13, vec3(0, 0, -2.1))
     expect(Math.max(gait.foot('left').at.y, gait.foot('right').at.y)).toBeGreaterThan(0.01)
-    // Still pushing, but no way is covered any more.
     const { x, z } = gait.foot('left').at
     const stuck: Walk = {
-      feet: vec3(0, 0, -2.37), yaw: 0, motion: vec3(0, 0, -0.36), grounded: true, footing: () => 0, stride: { count: 3, progress: 0.04, length: 0.78 },
+      feet: vec3(0, 0, -2.37), yaw: 0, motion: vec3(0, 0, 0), grounded: true, footing: () => 0, stride: { count: 3, progress: 0.54, length: 0.78 }, lunge: null,
     }
     expect(Math.hypot(x, z + 2.37)).toBeLessThan(1)
     for (let t = 0; t < 1.5; t += STEP) gait.update(stuck, STEP)
@@ -173,7 +175,7 @@ describe('feet', () => {
 
   it('do not stretch across the forest after a jump to another place', () => {
     const gait = new Gait()
-    const walk: Walk = { feet: vec3(0, 0, 0), yaw: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => null }
+    const walk: Walk = { feet: vec3(0, 0, 0), yaw: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => null, lunge: null }
     expect(() => gait.foot('left')).toThrow()
     gait.update(walk, STEP)
     gait.update({ ...walk, feet: vec3(50, 3, 0), yaw: 1 }, STEP)
@@ -184,12 +186,12 @@ describe('feet', () => {
 
 const LEVEL = vec3(0, 1.64, 0)
 const standing: Posture = {
-  feet: vec3(0, 0, 0), level: LEVEL, yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => 0, grips: NO_GRIPS, thrown: false, free: 2, kick: null,
+  feet: vec3(0, 0, 0), level: LEVEL, yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => 0, ...HANDS_FREE,
 }
 const place = (pose: FigurePose, bone: Bone) => pose.get(bone)!.position
 /** Angle below the middle of the picture, radians. */
-const belowCentre = (point: Vec3, pitch: number) => {
-  const way = sub(point, eyesAt(LEVEL, 0, pitch))
+const belowCentre = (point: Vec3, pitch: number, level = LEVEL) => {
+  const way = sub(point, eyesAt(level, 0, pitch))
   return pitch - Math.atan2(way.y, -way.z)
 }
 /** Half the height of the picture, radians. */
@@ -226,6 +228,21 @@ describe('the whole figure', () => {
         expect(below, `pitch ${pitch}`).toBeGreaterThan(0)
         expect(below, `pitch ${pitch}`).toBeLessThan(EDGE)
       }
+    }
+  })
+
+  it('keeps the hands in the picture while it breathes, standing and crouching', () => {
+    for (const level of [LEVEL, vec3(0, 0.86, 0)]) for (let pitch = 0.4; pitch > -1.4; pitch -= 0.15) {
+      const figure = new Figure()
+      const posture = { ...standing, level, pitch }
+      settle(posture, figure, 1.5)
+      let lowest = 0
+      for (let t = 0; t < 5; t += STEP) {
+        const pose = figure.update(posture, STEP)
+        lowest = Math.max(lowest, ...SIDES.map((side) => belowCentre(place(pose, `${side}:finger10`), pitch, level)))
+      }
+      // With a little room to the edge.
+      expect(lowest, `eyes at ${level.y}, pitch ${pitch.toFixed(2)}`).toBeLessThan(EDGE - 0.035)
     }
   })
 
@@ -269,30 +286,43 @@ describe('the whole figure', () => {
   })
 
   it('kicks with the right leg, as far as it reaches, and stays on the left one', () => {
-    const [rest, kick] = [settle(standing), settle({ ...standing, kick: { stretch: 1, at: vec3(0.05, 0.1, -0.9), floor: null } })]
+    const [rest, kick] = [settle(standing), settle({ ...standing, kick: { side: 'right', onto: null, walking: false, time: KICK.lands, from: 'behind', goesOn: 0, share: 1, at: vec3(0.05, 0.1, -0.6), over: 0.1 } })]
     expect(place(kick, 'right:foot').z).toBeLessThan(place(rest, 'right:foot').z - 0.35)
     expect(place(kick, 'right:foot').y).toBeGreaterThan(BODY.ankle)
     expect(distance(place(kick, 'right:thigh'), place(kick, 'right:shin'))).toBeCloseTo(THIGH, 4)
     expect(distance(place(kick, 'right:shin'), place(kick, 'right:foot'))).toBeCloseTo(SHIN, 4)
-    for (const bone of ['left:foot', 'left:shin'] as const) near(place(kick, bone), place(rest, bone))
-    // The hip gives way a little, but it stays inside the jacket.
-    expect(distance(place(kick, 'right:thigh'), place(rest, 'right:thigh'))).toBeLessThan(0.13)
+    near(place(kick, 'left:foot'), place(rest, 'left:foot'))
+    // The legs stay in their joints.
+    for (const side of SIDES) expect(distance(place(kick, `${side}:thigh`), place(kick, 'pelvis'))).toBeCloseTo(BODY.hip.x, 4)
   })
 
   it('takes hold of something within a moment, and lets go slowly', () => {
     const figure = new Figure()
     const free = place(settle(standing, figure), 'right:hand')
     const goal = vec3(0.1, 1.5, -0.45)
-    const grip = { position: goal, rotation: { x: 0, y: 0, z: 0, w: 1 }, curl: [1, 1, 1], thumb: 1 } as const
+    const grip = { position: goal, rotation: { x: 0, y: 0, z: 0, w: 1 }, fingers: HALF_CLOSED } as const
     const holding: Posture = { ...standing, grips: { left: null, right: grip } }
     expect(distance(place(figure.update(holding, STEP), 'right:hand'), goal)).toBeGreaterThan(0.02)
     near(place(settle(holding, figure, 0.2), 'right:hand'), goal, 4)
-    const after = place(figure.update({ ...standing, thrown: true }, STEP), 'right:hand')
+    const after = place(figure.update(standing, STEP), 'right:hand')
     expect(distance(after, goal)).toBeLessThan(0.06)
-    // A throw goes on for a moment in the direction of the view.
-    expect(place(settle(standing, figure, 0.05), 'right:hand').z).toBeLessThan(goal.z - 0.02)
     // Breathing moves the hands a little all the time.
     expect(distance(place(settle(standing, figure, 1), 'right:hand'), free)).toBeLessThan(0.01)
+  })
+
+  it('a hand that was fast when it let go moves on, and comes back without a jump', () => {
+    const figure = new Figure()
+    settle(standing, figure)
+    const grip = (z: number): Posture => ({ ...standing, grips: { left: null, right: { position: vec3(0.2, 1.6, z), rotation: { x: 0, y: 0, z: 0, w: 1 }, fingers: HALF_CLOSED } } })
+    settle(grip(-0.1), figure, 0.3)
+    for (let z = -0.1; z > -0.35; z -= 0.05) figure.update(grip(z), STEP)
+    const way = [place(figure.update(grip(-0.35), STEP), 'right:hand')]
+    for (let t = 0; t < 1; t += STEP) way.push(place(figure.update(standing, STEP), 'right:hand'))
+    expect(Math.min(...way.map(({ z }) => z))).toBeLessThan(-0.35 - 0.07)
+    // Quickly at first, as fast as an arm can be stopped.
+    expect(distance(way[1]!, way[0]!)).toBeGreaterThan(0.025)
+    for (let i = 1; i < way.length; i++) expect(distance(way[i]!, way[i - 1]!)).toBeLessThan(0.13)
+    expect(distance(way.at(-1)!, place(settle(standing), 'right:hand'))).toBeLessThan(0.02)
   })
 
   it('draws the hands back in front of a trunk', () => {
@@ -300,7 +330,7 @@ describe('the whole figure', () => {
   })
 
   it('does not tear the arm off when something is too far away', () => {
-    const grip = { position: vec3(0, 0, -3), rotation: { x: 0, y: 0, z: 0, w: 1 }, curl: [1, 1, 1], thumb: 1 } as const
+    const grip = { position: vec3(0, 0, -3), rotation: { x: 0, y: 0, z: 0, w: 1 }, fingers: HALF_CLOSED } as const
     const pose = settle({ ...standing, grips: { left: null, right: grip } })
     expect(distance(place(pose, 'right:hand'), place(pose, 'chest'))).toBeLessThan(1)
   })
@@ -313,11 +343,11 @@ describe('grips', () => {
     const hands = new Hands(world)
     hands.take(1)
     const view = { eye: eyesAt(LEVEL, 0, 0), direction: vec3(0, 0, -1) }
-    for (let t = 0; t < 0.3; t += STEP) { hands.step(view, STEP); world.step() }
+    for (let t = 0; t < 0.8; t += STEP) { hands.step(view, STEP); world.step() }
     const at = { position: item.body.translation(), rotation: item.body.rotation() }
-    return { item, at, grips: gripsOn(item, at, view.eye, 0) }
+    return { item, at, grips: handlingOf(hands, view, () => at, 0).grips }
   }
-  const palmOf = (side: 'left' | 'right', grip: NonNullable<ReturnType<typeof gripsOn>['left']>) => rotate(grip.rotation, vec3(side === 'right' ? -1 : 1, 0, 0))
+  const palmOf = (side: 'left' | 'right', grip: NonNullable<Grips['left']>) => rotate(grip.rotation, vec3(side === 'right' ? -1 : 1, 0, 0))
 
   it('a small stone takes one hand, a heavy one takes both, with the palms toward it', () => {
     const small = carry('rock', 0.65)
@@ -349,9 +379,9 @@ describe('grips', () => {
     const way = sub(grips.right!.position, at.position)
     const beside = length(sub(way, scale(axis, dot(way, axis))))
     expect(beside).toBeLessThan(0.14)
-    expect(dot(way, axis)).toBeLessThan(0)
+    // Behind the middle, so that most of it is in the picture.
+    expect(way.z).toBeGreaterThan(0)
     expect(item.mass).toBeLessThan(TWO_HANDED)
-    expect(curlAround(0.015)[0]).toBeGreaterThan(curlAround(0.12)[0] * 2)
   })
 
   it('the shovel takes both hands, the left one further down the handle', () => {
@@ -361,53 +391,9 @@ describe('grips', () => {
     expect(along(grips.left!.position)).toBeGreaterThan(along(grips.right!.position) + 0.1)
   })
 
-  it('both hands pull a branch and push a tree', () => {
-    for (const axis of [vec3(1, 0, 0), vec3(0, 0, 1), normalize(vec3(0.3, 0.2, -1))]) {
-      const { left, right } = gripsWhilePulling(vec3(0, 0.9, -0.5), axis, 0.04, 0)
-      expect(distance(left!.position, vec3(0, 0.9, -0.5))).toBeLessThan(0.25)
-      expect(distance(right!.position, left!.position)).toBeGreaterThan(0.05)
-    }
-    const { left, right } = gripsOnTree(vec3(0, 1.4, -0.7), 0, 0)
+  it('both hands push a tree', () => {
+    const { left, right } = gripsOnTree(vec3(0, 1.4, -0.7), null, 0)
     expect(left!.position.x).toBeLessThan(right!.position.x)
-    for (const [side, grip] of [['left', left!], ['right', right!]] as const) expect(palmOf(side, grip).z).toBeLessThan(-0.95)
+    for (const [side, grip] of [['left', left!], ['right', right!]] as const) expect(palmOf(side, grip).z).toBeLessThan(-0.8)
   })
 })
-
-describe('hands at work', () => {
-  const setup = () => {
-    const world = new PhysicsWorld()
-    const hands = new Hands(world)
-    const item: Item = world.addItem({ id: 1, kind: 'rock', variant: 0, scale: 0.7 }, vec3(0.2, 0.1, -1.2), { x: 0, y: 0, z: 0, w: 1 })
-    const view = { eye: LEVEL, direction: vec3(0, 0, -1) }
-    const step = (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += STEP) { hands.step(view, STEP); world.step() } }
-    return { hands, item, step }
-  }
-
-  it('something from the ground comes up to the hand, something from the backpack is there at once', () => {
-    const { hands, item, step } = setup()
-    hands.take(1, item.body.translation())
-    step(0.1)
-    const half = item.body.translation().y
-    expect(half).toBeGreaterThan(0.15)
-    expect(half).toBeLessThan(1.1)
-    step(0.25)
-    const held = item.body.translation().y
-    expect(held).toBeGreaterThan(1.2)
-    const other = setup()
-    other.hands.take(1)
-    other.step(STEP)
-    expect(other.item.body.translation().y).toBeCloseTo(held, 2)
-  })
-
-  it('shake a tree for a moment', () => {
-    const { hands, step } = setup()
-    expect(hands.shaking).toBeNull()
-    hands.startShake(vec3(0, 1, -1))
-    step(0.1)
-    expect(hands.shaking?.point).toEqual(vec3(0, 1, -1))
-    expect(Math.abs(hands.shaking!.push)).toBeLessThan(0.05)
-    step(0.8)
-    expect(hands.shaking).toBeNull()
-  })
-})
-

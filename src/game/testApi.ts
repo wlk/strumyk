@@ -26,11 +26,13 @@ export const createTestApi = (game: Game) => {
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
         room: game.room, look: s.companions.ownLook,
-        companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
+        companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
       }
     },
     /** Rooms without the settings panel. Null where no relay is known. */
     room: () => game.roomActions,
+    /** As if the player had entered a room: the picture gets ready for others. */
+    expectOthers: () => { sim().companions.expected = true },
     /** For measuring: lets a script switch parts of the picture off. */
     view: () => game.gameView,
     particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,
