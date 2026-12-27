@@ -43,7 +43,13 @@ const crestLevel = ({ tops, width }: Crest, inflow: number): number => {
   return hi
 }
 
-export interface Columns { readonly nx: number; readonly minX: number; readonly cell: number }
+export interface Columns {
+  readonly nx: number
+  readonly minX: number
+  readonly cell: number
+  /** Side brooks: where they join, and the share of the discharge that the stream has only from there on. */
+  readonly brooks?: readonly { readonly mouth: number; readonly share: number }[]
+}
 
 /** How high the undisturbed stream stands along its way, for any discharge. */
 export class StreamProfile {
@@ -51,13 +57,16 @@ export class StreamProfile {
   /** Friction, width and slope of a column in one number: times the discharge it gives the conveyance. */
   private readonly drag: Float32Array
   private readonly crests: readonly Crest[]
+  /** Share of the discharge that has reached each column. */
+  private readonly carried: Float32Array
   /** Above the source there is no water. */
   private readonly first: number
 
-  constructor({ nx, minX, cell }: Columns) {
+  constructor({ nx, minX, cell, brooks = [] }: Columns) {
     const at = (i: number): number => minX + (i + 0.5) * cell
     this.bed = Float32Array.from({ length: nx }, (_, i) => bedHeight(at(i)) - barHeight(at(i), 0))
     this.crests = BARS.map((bar) => crestOf(bar.x, Math.floor((bar.x - minX) / cell)))
+    this.carried = Float32Array.from({ length: nx }, (_, i) => brooks.reduce((left, { mouth, share }) => (at(i) < mouth ? left - share : left), 1))
     this.first = clamp(Math.ceil((SOURCE_X - minX) / cell), 0, nx)
     this.drag = Float32Array.from({ length: nx }, (_, i) => {
       const slope = Math.max(FLATTEST, (bedHeight(at(i) - REACH) - bedHeight(at(i) + REACH)) / (2 * REACH))
@@ -68,12 +77,12 @@ export class StreamProfile {
   /** Surface height of every column. From the lower end up: a hollow is full when its water reaches the next sill downstream. */
   levels(inflow: number): Float32Array {
     const levels = new Float32Array(this.bed.length)
-    const dams = new Map(this.crests.map((crest) => [crest.column, crestLevel(crest, Math.max(0, inflow))]))
+    const dams = new Map(this.crests.map((crest) => [crest.column, crestLevel(crest, Math.max(0, inflow) * (this.carried[crest.column] ?? 1))]))
     let level = -Infinity
     levels.fill(-Infinity, 0, this.first)
     for (let i = levels.length - 1; i >= this.first; i--) {
       const dam = dams.get(i) ?? -Infinity
-      level = Math.max(level, this.bed[i]! + dam, this.bed[i]! + levelFor(this.drag[i]! * Math.max(0, inflow)))
+      level = Math.max(level, this.bed[i]! + dam, this.bed[i]! + levelFor(this.drag[i]! * this.carried[i]! * Math.max(0, inflow)))
       levels[i] = level
     }
     return levels

@@ -46,6 +46,8 @@ export interface Species {
   readonly flare: number
   /** Keeps dead leaves in winter (young beech, as in the photos). */
   readonly understorey: boolean
+  /** A storm broke the top off: thickness of the trunk there, as a share of its foot. */
+  readonly snapped?: number
 }
 
 const base: Omit<Species, 'name' | 'bark' | 'height' | 'radius'> = {
@@ -65,6 +67,11 @@ export const SPECIES: readonly Species[] = [
   { ...base, name: 'hazel', bark: 'smooth', height: 5.4, radius: 0.03, stems: 9, spread: 0.3, footprint: 0.2, clear: 0.35, limbs: 5, limbLength: 0.24, bend: 0.1, forks: [3, 3], flare: 0.2, understorey: true },
   { ...base, name: 'pole', bark: 'smooth', height: 11, radius: 0.055, clear: 0.45, limbs: 11, limbLength: 0.2, bend: 0.12, forks: [4, 4], flare: 0.5 },
   { ...base, name: 'bush', bark: 'smooth', height: 2.1, radius: 0.013, stems: 12, spread: 0.42, footprint: 0.3, clear: 0.12, limbs: 6, limbLength: 0.34, limbAngle: 0.95, bend: 0.12, forks: [3, 3], flare: 0.1, understorey: true },
+  // Trees of the photos 3, 6 and 11: an old beech that lost its top, two beeches from one foot, one with a trunk like an S, and a pair of oaks.
+  { ...base, name: 'brokenBeech', bark: 'smooth', height: 9.5, radius: 0.46, clear: 0.42, limbs: 6, limbLength: 0.34, limbAngle: 1.05, bend: 0.09, lift: 0.1, flare: 1.9, snapped: 0.5 },
+  { ...base, name: 'twinBeech', bark: 'smooth', height: 21, radius: 0.27, stems: 2, spread: 0.055, footprint: 0.3, clear: 0.34, limbs: 9, limbLength: 0.24, flare: 1.7 },
+  { ...base, name: 'bentBeech', bark: 'smooth', height: 15, radius: 0.17, clear: 0.32, limbs: 11, limbLength: 0.26, bend: 0.34, flare: 1.4 },
+  { ...base, name: 'twinOak', bark: 'furrowed', height: 19, radius: 0.23, stems: 2, spread: 0.13, footprint: 0.26, clear: 0.4, limbs: 8, limbLength: 0.24, flare: 1.3 },
 ]
 
 /** Every species grows in so many different shapes. */
@@ -132,7 +139,7 @@ const growStem = (species: Species, index: number, random: Random): readonly Bra
       x: start.x + out.x * lean * height * t + Math.cos(wave * 3) * drift,
       y: height * t * Math.cos(lean),
       z: start.z + out.z * lean * height * t + Math.sin(wave * 3) * drift,
-      r: Math.max(0.006, radius * (1 - t * 0.93) ** 0.8),
+      r: species.snapped ? radius * lerp(1, species.snapped, t) : Math.max(0.006, radius * (1 - t * 0.93) ** 0.8),
     }
   })
 }

@@ -57,6 +57,24 @@ describe('shortcuts of the solver', () => {
     expect(near.depthAt(80, 0.8)).toBeGreaterThan(0.03)
   })
 
+  it('has the water of a side brook below its mouth, wherever the player is', () => {
+    const inflow = 0.2
+    const flowAt = (focus: number, share: number): ((x: number) => number) => {
+      const springs = share > 0 ? [{ x: 20, z: 4, radius: 0.5, share }] : []
+      const sim = new WaterSim({ nx: 320, nz: 16, cell: 0.5, minX: 0, minZ: 0, seepage: 0, springs, bed: (x, z) => -x * 0.01 + Math.abs(z - 4) * 0.1 })
+      for (let i = 0; i < 320; i++) for (let k = 6; k < 10; k++) sim.addWater(i * 16 + k, 0.2)
+      sim.focusOn(focus)
+      run(sim, 100, inflow)
+      return (x) => sim.dischargeAt(x) / inflow
+    }
+    const near = flowAt(10, 0.3)
+    expect(near(10), 'above it').toBeCloseTo(0.7, 1)
+    expect(near(30), 'below it').toBeCloseTo(1, 1)
+    // From there the spring is too far away to run.
+    const [far, alone] = [flowAt(140, 0.3), flowAt(140, 0)]
+    expect(far(80) / alone(80), 'far below it').toBeCloseTo(1, 2)
+  })
+
   it('fills the pool behind a dam near the player just as fast', () => {
     const make = () => new WaterSim({ nx: 1300, nz: 16, cell: 0.1, minX: 0, minZ: 0, bed: (x, z) => -x * 0.02 + Math.abs(z - 0.8) * 0.4 + (Math.abs(x - 70) < 0.3 ? 0.25 : 0) })
     const pools = [null, 65].map((focus) => {

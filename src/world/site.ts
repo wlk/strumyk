@@ -42,7 +42,7 @@ const REACH = { minX: 84, maxX: 102, minZ: 0, maxZ: 24 } as const
 /** Width of the strip around the tower where its level ground turns into the slope, metres. */
 const LEVELLED = 1.5
 
-type Height = (x: number, z: number) => number
+export type Height = (x: number, z: number) => number
 
 const nearSite = (x: number, z: number): boolean => x > REACH.minX && x < REACH.maxX && z > REACH.minZ && z < REACH.maxZ
 
