@@ -154,6 +154,49 @@ describe('two walkers and things that go wrong', () => {
     pass(0.2)
   })
 
+  it('what somebody calls themselves is believed only if it is a name', () => {
+    const odd = stranger(relay)
+    pass(0.2)
+    const called = (): string => a.sim.companions.nameOf(odd.id)
+    const noNames = ['"<img src=x onerror=alert(1)>"', '5', `"${'a'.repeat(21)}"`, '"An\\u202ena"', '" Anna"', '"An  na"', '""', 'null', '["Anna"]']
+    for (const noName of noNames) {
+      odd.seat.toOthers(`["n",${noName}]`)
+      pass(0.1)
+      expect(called(), noName).toBe('')
+    }
+    odd.seat.toOthers('["n","Odd One"]')
+    pass(0.1)
+    expect(called()).toBe('Odd One')
+    expect(b.sim.companions.nameOf(odd.id)).toBe('Odd One')
+    // What is no name does not take away the one before.
+    odd.seat.toOthers('["n","<b>Odd</b>"]')
+    pass(0.1)
+    expect(called()).toBe('Odd One')
+    // Nobody is given the name of another.
+    expect(a.sim.companions.nameOf(b.shared.player)).toBe('')
+    odd.seat.leave()
+    pass(0.2)
+    expect(called()).toBe('')
+  })
+
+  it('somebody who changes their name without end is not listened to any more', () => {
+    const odd = stranger(relay)
+    pass(0.2)
+    const unheard = (): number => a.said.filter((word) => word === 'unheard').length
+    const before = unheard()
+    // Every new name can change what all the others wear: it costs more than a step.
+    const names = Array.from({ length: 5000 }, (_, n) => encode({ type: 'name', name: `Odd ${n}` }))
+    for (const frame of inFrames(names)) odd.seat.toOthers(frame)
+    relay.deliver()
+    a.step()
+    expect(unheard()).toBe(before + 1)
+    expect(a.sim.companions.nameOf(odd.id)).not.toBe('Odd 4999')
+    expect(a.sim.companions.nameOf(b.shared.player)).toBe('')
+    expect(a.shared.players).toEqual([b.shared.player])
+    odd.seat.leave()
+    pass(0.2)
+  })
+
   it('somebody who sends far more than a walker ever would is not listened to any more, and the others are', () => {
     const odd = stranger(relay)
     const feet = a.sim.player.feet

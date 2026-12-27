@@ -7,8 +7,9 @@ import { climbAway, escapeUpTree, isBehindTrunk } from './climbing'
 import { flyAway } from './flying'
 import type { Habitat } from './habitat'
 import { individual } from './individual'
+import { opening } from './opening'
 import { PLANS, type Member } from './plans'
-import { advance, restOfWay, setOut, stay, turnBack, type Animal, type Leg } from './route'
+import { advance, lookUp, restOfWay, setOut, stay, turnBack, type Animal, type Leg } from './route'
 import { runAway, WALKERS, type Runner, type Scene } from './walking'
 import { canSee, distanceTo, type Watcher } from './watcher'
 
@@ -23,6 +24,8 @@ interface Visitor {
   readonly isNew: boolean
   /** The trees it climbs. */
   readonly trunks?: readonly TreePlacement[]
+  /** It was there first and is more curious than afraid. */
+  readonly isCurious: boolean
 }
 export interface Call { readonly voice: Voice; readonly position: Vec3 }
 
@@ -30,8 +33,15 @@ export interface Call { readonly voice: Voice; readonly position: Vec3 }
 const ALARM: Readonly<Partial<Record<AnimalKind, number>>> = {
   squirrel: 3, roeDeer: 9, wildBoar: 9, fox: 8, hare: 6, hedgehog: 2.2, tits: 2.2, blackbird: 3.5, jay: 5, woodpecker: 4.5, bullfinches: 3, mallards: 5,
 }
+/**
+ * Those at the beginning of a walk stand not much further away than others take flight. They let everybody come this near, metres,
+ * however shy they are: otherwise the first steps would end the scene before they have looked up.
+ */
+const CURIOUS = 6
 /** Who runs is noticed earlier, who sneaks later. Speeds in m/s. */
 const NOISE = { slow: 1.3, fast: 3, quiet: 0.6, loud: 1.5 } as const
+/** Somebody who moves faster than this is seen, m/s. */
+const NOTICED = 0.5
 const HIGH_IN_THE_SKY: ReadonlySet<AnimalKind> = new Set(['cranes', 'geese', 'buzzard'])
 const BIRDS: ReadonlySet<AnimalKind> = new Set(['tits', 'blackbird', 'jay', 'woodpecker', 'bullfinches', 'kingfisher', 'mallards'])
 const FLIGHT_SPEED = 9
@@ -92,22 +102,31 @@ export class Wildlife {
 
   /** Somebody comes right now if there is a place for them. */
   summon(kind: AnimalKind, season: Season, scene: Scene): boolean {
-    const members = PLANS[kind](scene, season)
+    return this.bring(kind, PLANS[kind](scene, season))
+  }
+
+  /**
+   * Somebody is there already when the walk begins, if there is a good place in view. Only before the first picture:
+   * everybody else comes from out of sight.
+   */
+  open(season: Season, scene: Scene): boolean { return this.bring('roeDeer', opening(scene, season), true) }
+
+  private bring(kind: AnimalKind, members: readonly Member[] | null, isCurious = false): boolean {
     if (!members) return false
     // Those who come together keep together.
     const pace = between(this.random, ...PACE)
-    this.visitors = [...this.visitors, ...members.filter(({ legs }) => legs.some(({ type }) => type === 'move')).map((member) => this.enter(kind, member, pace))]
+    this.visitors = [...this.visitors, ...members.filter(({ legs }) => legs.some(({ type }) => type === 'move')).map((member) => this.enter(kind, member, pace, isCurious))]
     return true
   }
 
-  /** The scene for `summon`, as it was at the last step. */
-  sceneAt(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>): Scene {
-    return { habitat: this.habitat, random: this.random, isFrozen: false, watcher: { ...at, speedX: 0, speedZ: 0 } }
+  /** The scene for `summon` and `open`, for a player who stands still. */
+  sceneAt(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, isFrozen = false): Scene {
+    return { habitat: this.habitat, random: this.random, isFrozen, watcher: { ...at, speedX: 0, speedZ: 0 } }
   }
 
-  private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number): Visitor {
+  private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number, isCurious: boolean): Visitor {
     const self = individual(this.random, look)
-    return { kind, wait, isLeaving: false, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
+    return { kind, wait, isCurious, isLeaving: false, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
   }
 
   private watch(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, dt: number): Watcher {
@@ -138,15 +157,16 @@ export class Wildlife {
 
   private live(visitor: Visitor, scene: Scene, dt: number): Visitor | null {
     if (visitor.wait > 0) return { ...visitor, wait: visitor.wait - dt }
-    const animal = advance(visitor.animal, dt)
     const { kind } = visitor
     const { watcher } = scene
+    const isMoving = Math.hypot(watcher.speedX, watcher.speedZ) > NOTICED
+    const animal = advance(isMoving ? lookUp(visitor.animal) : visitor.animal, dt)
     if (HIGH_IN_THE_SKY.has(kind)) return animal.legs.length > 0 ? { ...visitor, animal } : null
     const distance = distanceTo(watcher, animal.position)
     if (distance > LOST) return null
     if (animal.legs.length === 0) return this.isGone(animal, scene, distance) ? null : this.leave({ ...visitor, animal }, scene)
     if (!visitor.isLeaving && this.isOver(kind, scene)) return this.leave({ ...visitor, animal }, scene)
-    if (visitor.isLeaving || distance > this.alarmAt(kind, watcher) * animal.self.shyness) return { ...visitor, animal }
+    if (visitor.isLeaving || distance > this.alarmAt({ ...visitor, animal }, watcher)) return { ...visitor, animal }
     return this.startle({ ...visitor, animal }, scene)
   }
 
@@ -155,9 +175,10 @@ export class Wildlife {
     return (this.climate !== null && !this.usual.has(kind)) || (isFrozen && kind === 'mallards')
   }
 
-  private alarmAt(kind: AnimalKind, { speedX, speedZ }: Watcher): number {
+  private alarmAt({ kind, animal, isCurious }: Visitor, { speedX, speedZ }: Watcher): number {
     const speed = Math.hypot(speedX, speedZ)
-    return (ALARM[kind] ?? 0) * (speed < NOISE.slow ? NOISE.quiet : speed > NOISE.fast ? NOISE.loud : 1)
+    const usual = isCurious ? CURIOUS : (ALARM[kind] ?? 0) * animal.self.shyness
+    return usual * (speed < NOISE.slow ? NOISE.quiet : speed > NOISE.fast ? NOISE.loud : 1)
   }
 
   private isGone({ position, up }: Animal, { watcher }: Scene, distance: number): boolean {

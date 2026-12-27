@@ -44,7 +44,7 @@ const file = (scene: Scene, kind: Runner, { looks, gap, voice }: Walkers): reado
   }))
 }
 
-const deer = ({ random }: Scene, season: Season): Walkers => {
+export const deer = ({ random }: Scene, season: Season): Walkers => {
   const herd = season === 'winter' || season === 'lateAutumn'
   const does = herd ? count(random, 2, 4) : count(random, 0, 2)
   // Fawns are born in May. They follow their mother and lose the spots by autumn.

@@ -54,8 +54,10 @@ export class CompanionsView {
     body.dispose()
   }
 
-  private pose({ physics, ground }: Simulation, companion: Companion, walker: Walker, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
+  private pose(sim: Simulation, companion: Companion, walker: Walker, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
     const { feet, yaw, pitch, eyes, motion, grounded, stride, held, drag, kick, shaking, thrown } = companion.poseAt(alpha)
+    walker.body.wear(sim.companions.lookOf(companion.id))
+    const { physics, ground } = sim
     const level = vec3(feet.x, feet.y + eyes, feet.z)
     const item = physics.items.get(held?.id ?? drag?.id ?? -1) ?? null
     const state: HandState = !item ? EMPTY : held ? { mode: 'holding', itemId: item.id } : { mode: 'dragging', itemId: item.id, anchor: drag!.anchor }

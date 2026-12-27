@@ -2,6 +2,7 @@ import { lerp, lerp3, quatMix, type Quat, type Vec3 } from '../core/math'
 import type { PhysicsWorld } from '../physics/physicsWorld'
 import type { Swing } from '../player/figure'
 import { turnBetween, type Stride } from '../player/gait'
+import { looksOf, lookOf, type Look } from '../player/look'
 import type { Pace } from '../player/player'
 
 /** Another player as they are seen at one moment. */
@@ -96,26 +97,68 @@ export class Companion {
  */
 export class Companions {
   private walkers: ReadonlyMap<number, Companion> = new Map()
-  /** The number of this player in the room. Lower numbers go first where two could do the same thing. */
-  self = 0
+  private number = 0
+  private called = ''
+  /** What the others call themselves. A name can be known before its walker is seen. */
+  private names: ReadonlyMap<number, string> = new Map()
+  /** What everybody wears, until somebody comes, goes or changes their name. */
+  private worn: ReadonlyMap<number, Look> | null = null
 
   constructor(private readonly physics: PhysicsWorld) {}
+
+  /** The number of this player in the room. Lower numbers go first where two could do the same thing. */
+  get self(): number { return this.number }
+  set self(number: number) {
+    this.number = number
+    this.worn = null
+  }
+
+  /** What this player is called. Empty as long as no name is chosen. */
+  get ownName(): string { return this.called }
+  set ownName(name: string) {
+    this.called = name
+    this.worn = null
+  }
 
   get all(): readonly Companion[] { return [...this.walkers.values()] }
   get(id: number): Companion | null { return this.walkers.get(id) ?? null }
 
   receive(id: number, pose: WalkerPose, clock: number): void {
     const known = this.walkers.get(id)
-    if (known) known.receive(pose, clock)
-    else this.walkers = new Map([...this.walkers, [id, new Companion(id, pose, clock)]])
+    if (known) return known.receive(pose, clock)
+    this.walkers = new Map([...this.walkers, [id, new Companion(id, pose, clock)]])
+    this.worn = null
   }
 
   /** They left. Returns who it was, with their last pose. */
   remove(id: number): Companion | null {
     const gone = this.walkers.get(id) ?? null
     this.walkers = new Map([...this.walkers].filter(([other]) => other !== id))
+    this.worn = null
     return gone
   }
+
+  /** Another player says what they are called. An empty name is none. */
+  name(id: number, name: string): void {
+    if (this.nameOf(id) === name) return
+    this.names = new Map([...[...this.names].filter(([other]) => other !== id), ...(name === '' ? [] : [[id, name] as const])])
+    this.worn = null
+  }
+
+  nameOf(id: number): string { return this.names.get(id) ?? '' }
+
+  /** Asked for every walker in every picture: worked out only when something changed. */
+  private get looks(): ReadonlyMap<number, Look> { return (this.worn ??= this.dress()) }
+
+  private dress(): ReadonlyMap<number, Look> {
+    const others = [...new Set([...this.walkers.keys(), ...this.names.keys()])].filter((id) => id !== this.number)
+    return looksOf([{ id: this.number, name: this.called }, ...others.map((id) => ({ id, name: this.nameOf(id) }))])
+  }
+
+  /** What this player wears, and what the others see them in. */
+  get ownLook(): Look { return this.looks.get(this.number)! }
+  /** What another player wears: the same on every computer of the room. */
+  lookOf(id: number): Look { return this.looks.get(id) ?? lookOf(this.nameOf(id)) }
 
   step(clock: number): void {
     for (const walker of this.walkers.values()) {

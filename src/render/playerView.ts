@@ -34,6 +34,7 @@ export class PlayerView {
     const feet = player.feetAt(alpha)
     const free = physics.castRay(vec3(level.x, level.y - HANDS.below, level.z), aheadOf(yaw), HANDS.ahead, FILTER.solid)
     const { hands } = sim
+    this.body.wear(sim.companions.ownLook)
     const figure = this.figure.update({
       feet, level, yaw, pitch, motion: player.motion, grounded: player.isGrounded, stride: sim.stride,
       footing: footingAround(physics, feet), kick: sim.footwork.swing, grips: gripsOf(hands.item, hands.state, hands.shaking, eye, yaw, drawn), thrown: this.hasThrown(sim),
