@@ -14,6 +14,8 @@ const LOOKAHEAD = 0.3
 const FADE_EVERY = 0.1
 const VARIANTS = 4
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
+/** Leaves of this depth rustle as loudly as they can, metres. */
+const LOUD_LEAVES = 0.12
 /**
  * A splash. Things between the sizes `small` and `big` (metres) sound from bright to hollow: the slap on the water
  * (hertz and seconds), and the air that went under and closes (`gulp`, hertz). Of the drops that come down again
@@ -161,7 +163,8 @@ export class Ambience {
     return buffer
   }
 
-  step(surface: StepSurface, pace: Pace): void {
+  /** `leaves` is how deep fallen leaves lie there, metres. */
+  step(surface: StepSurface, pace: Pace, leaves: number): void {
     const level = STEP_LEVEL[pace]
     if (surface === 'water') {
       this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.28, 0.16 * level, 0.02)
@@ -180,6 +183,24 @@ export class Ambience {
       this.burst('highpass', 1900 + Math.random() * 900, 0.4, 0.16, 0.05 * level, 0.012)
       this.burst('bandpass', 420, 0.8, 0.1, 0.06 * level)
       this.burst('highpass', 3000, 0.4, 0.09, 0.03 * level, 0.01, 0.06 + Math.random() * 0.05)
+      this.rustling(Math.min(1, leaves / LOUD_LEAVES) * level * 0.55, 0.3)
+    }
+  }
+
+  /** A boot sweeps through fallen leaves, and they come down again. */
+  leaves(depth: number, distance: number): void {
+    const level = (0.35 + 0.65 * Math.min(1, depth / LOUD_LEAVES)) / (1 + distance * 0.13)
+    this.burst('bandpass', 1300 + Math.random() * 400, 0.4, 0.3, 0.13 * level, 0.05)
+    this.rustling(level, 0.34)
+    this.rustling(level * 0.4, 0.75, 0.3)
+  }
+
+  /** Dry leaves that rub against each other: a soft rush, and many small crackles in it. */
+  private rustling(level: number, seconds: number, delay = 0): void {
+    if (level < 0.03) return
+    this.burst('highpass', 2300 + Math.random() * 700, 0.4, seconds, 0.08 * level, seconds * 0.25, delay)
+    for (let i = 0; i < 4 + 10 * level; i++) {
+      this.burst('bandpass', 2400 + Math.random() * 3600, 1.6, 0.02 + Math.random() * 0.03, 0.09 * level * (0.3 + Math.random()), 0.002, delay + Math.random() * seconds)
     }
   }
 

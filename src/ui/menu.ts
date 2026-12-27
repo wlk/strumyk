@@ -18,14 +18,14 @@ const RANGE_LABELS: Readonly<Record<RangeKey, string>> = {
 
 const CONTROLS: readonly (readonly [string, string])[] = [
   ['W A S D', 'walk'], ['W W', 'tap twice and hold: run'], ['Shift', 'hold: walk slowly'], ['Ctrl or C', 'hold: crouch'], ['Mouse or ← →', 'look around'], ['Space', 'jump, climb onto a trunk'], ['E', 'pick up, drag a branch, shake a tree'],
-  ['F or left button', 'tap to hit, hold to throw, with the shovel: dig, with empty hands: kick'], ['X', 'kick, to break ice'], ['G or right button', 'put down, with the shovel: heap up soil'],
+  ['F or left button', 'tap to hit, hold to throw, with the shovel: dig, with empty hands: kick'], ['X', 'kick, to break ice or throw up leaves'], ['G or right button', 'put down, with the shovel: heap up soil'],
   ['Q', 'put down, also the shovel'], ['R', 'put into the backpack'], ['1 – 8', 'take from the backpack'], ['I', 'open the backpack'],
   ['N', 'next season'], ['B', 'next weather'], ['Tab', 'this panel'],
 ]
 
 const TOUCH_CONTROLS: readonly (readonly [string, string])[] = [
   ['Left thumb', 'walk, only a little: slowly, far ahead: run'], ['Right thumb', 'look around'], ['Hit / throw', 'tap to hit, hold and let go to throw'],
-  ['Dig', 'hold to keep digging, move the thumb to look around'], ['Kick', 'break ice, shake a tree, knock things away'], ['Slots', 'tap to take from the backpack, tap again to put it back'],
+  ['Dig', 'hold to keep digging, move the thumb to look around'], ['Kick', 'break ice, shake a tree, knock things away, throw up leaves'], ['Slots', 'tap to take from the backpack, tap again to put it back'],
 ]
 
 const controls = (device: 'keys-only' | 'touch-only', list: readonly (readonly [string, string])[]): HTMLElement =>
