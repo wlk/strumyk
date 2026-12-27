@@ -1,17 +1,19 @@
 import './ui/style.css'
-import { defaultsFor, loadSettings } from './config/settings'
-import { Game } from './game/game'
+import { defaultsFor, loadSettings, type Settings } from './config/settings'
+import { Game, type Beginning } from './game/game'
+import type { SavedWalk } from './game/savedWalk'
 import { Simulation } from './game/simulation'
 import { createTestApi } from './game/testApi'
+import { WalkShelf } from './game/walkShelf'
 import { loadRapier } from './physics/physicsWorld'
 import { isHandheld } from './ui/device'
-import { createLayout } from './world/layout'
+import { createLayout, type Layout } from './world/layout'
 
 const storage = (): Storage | null => {
   try {
     return window.localStorage
   } catch {
-    return null // blocked in some private windows: play without saved settings
+    return null // blocked in some private windows: play without saved settings and walks
   }
 }
 
@@ -23,6 +25,21 @@ const shovelSpot = (search: string): number => {
   const wanted = new URLSearchParams(search).get('shovel')
   const spot = wanted ? Number(wanted) : Number.NaN
   return Number.isInteger(spot) && spot >= 0 ? spot : Math.floor(Math.random() * 1000)
+}
+
+/** The saved walk goes on, or a new one begins. Whatever is wrong with a saved walk must not keep anybody out of the forest. */
+const beginWalk = (layout: Layout, settings: Settings, store: Storage | null): Beginning => {
+  const shelf = new WalkShelf(store, layout)
+  const { walk, start } = shelf.open()
+  const create = (saved: SavedWalk | null): Simulation => new Simulation(layout, settings, undefined, shovelSpot(location.search), saved)
+  try {
+    return { sim: create(walk), layout, shelf, walk, start }
+  } catch (error) {
+    if (!walk) throw error
+    console.warn('The saved walk could not go on.', error)
+    shelf.beginNew()
+    return { sim: create(null), layout, shelf, walk: null, start: 'unreadable' }
+  }
 }
 
 const start = async (): Promise<void> => {
@@ -38,10 +55,10 @@ const start = async (): Promise<void> => {
     game.progress('Filling the stream…')
     await breathe()
     const layout = createLayout()
-    const sim = new Simulation(layout, game.settings, undefined, shovelSpot(location.search))
+    const beginning = beginWalk(layout, game.settings, store)
     game.progress('Growing the forest…')
     await breathe()
-    await game.begin(sim, layout)
+    await game.begin(beginning)
   } catch (error) {
     console.error(error)
     const detail = error instanceof Error ? error.message : String(error)

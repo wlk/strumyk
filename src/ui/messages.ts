@@ -1,4 +1,6 @@
 import type { Notice } from '../game/gear'
+import type { WalkTrouble } from '../game/walkKeeper'
+import type { WalkStart } from '../game/walkShelf'
 
 /** Shown while loading and in the settings. */
 export const DEVICES = 'Plays on computers, phones and tablets, with keyboard and mouse or by touch.'
@@ -6,6 +8,24 @@ export const DEVICES = 'Plays on computers, phones and tablets, with keyboard an
 /** Shown when the walk begins. */
 export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
 export const TOUCH_WELCOME = 'Left thumb: walk, pull further to run. Right thumb: look around. More buttons appear when there is something to do.'
+
+/** How the walk begins, before the keys. Nothing for somebody who is here for the first time. */
+const STARTS: Readonly<Record<WalkStart, string>> = {
+  new: '',
+  resumed: 'Your walk goes on where you left it.',
+  changedForest: 'The forest has changed since your last walk, so a new one begins.',
+  unreadable: 'Your last walk could not be read, so a new one begins.',
+}
+export const welcomeFor = (start: WalkStart, touch: boolean): string => {
+  const keys = touch ? TOUCH_WELCOME : WELCOME
+  return STARTS[start] ? `${STARTS[start]}\n${keys}` : keys
+}
+
+export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
+  failed: 'Your walk could not be saved: the browser has no room left for it. Delete a saved walk in the settings.',
+  elsewhere: 'This walk went on in another tab or was deleted there. It is not saved here any more. Reload the page to see the latest.',
+  unreadable: 'That walk cannot be read any more.',
+}
 
 /** What the player reads when something is found or cannot be done. */
 export const NOTICES: Readonly<Record<Notice, string>> = {

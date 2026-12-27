@@ -177,7 +177,7 @@ rain or snow before it works again.
 in your hand.
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
-one each time you load the game. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere.
+one in each new walk. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere.
 Tree roots stop the shovel.
 
 **Change the stream.** The water is simulated, not animated:
@@ -204,7 +204,34 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 - Birds sing all around you: cuckoo and chaffinch in spring, the oriole in summer, the robin in autumn. In winter and in
   the rain the forest is nearly silent.
 
-The forest itself is always the same. Changes you make are not saved: reloading the page starts again.
+The forest itself is always the same. What you change in it is [saved](#saved-walks).
+
+## Saved walks
+
+There is nothing to do for it: the walk is saved every 20 seconds, when you open the settings, and when you leave the page. The
+next time you open the game it goes on where you stopped.
+
+What is kept: where you stand and look, the backpack and the thing in your hand, the shovel, everything you moved, dug out or
+heaped up, the water behind your dams, and the places on the map. Tracks, broken ice and wet or snowy trees are not kept.
+
+*Saved walks* in the settings (`Tab`, or the button in the upper left corner) has a list of up to ten walks:
+
+| Button | What it does |
+| --- | --- |
+| **New walk** | begins in an untouched forest; the present walk stays in the list |
+| **Keep a copy** | keeps the walk as it is now, for example before you break a dam |
+| **Go on** | changes to that walk; the present one is saved first |
+| **Start again** | deletes the present walk and begins a new one |
+| **Delete**, **Delete all** | deletes one of the other walks, or all of them, and begins anew |
+
+Everything that deletes asks once more. Good to know:
+
+- Walks are stored in the browser, on this device only. Clearing the data of the page deletes them, and Safari does so by
+  itself when you have not opened the game for seven days in which you used the browser.
+- Private windows forget them when they are closed.
+- When a new version of the game changes the forest, for example with a new place, older walks cannot go on. They stay in the
+  list until you delete them, and a new walk begins.
+- When the same walk goes on in a second tab, the first one stops saving and says so. Reload it to see the latest.
 
 ## Settings
 
@@ -243,7 +270,7 @@ The same works for the hosted version, for example
 | `effectsOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
-| `shovel` | 0 to 6, place where the shovel stands | random |
+| `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
 ## Tests
@@ -331,7 +358,7 @@ switch it off for the address of the game.
 the mouse for about a second.
 
 **Strange settings after experiments.** They are stored under `strumyk.settings.v1` in the local storage of the page.
-Deleting that entry restores the defaults.
+Deleting that entry restores the defaults. The walks are beside it, under `strumyk.walks.v1` and `strumyk.walk.v1.` with a number.
 
 ## Project structure
 
@@ -344,10 +371,10 @@ src/
   sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
   player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
-  game/         ties everything together: simulation, tools, main loop
+  game/         ties everything together: simulation, tools, saved walks, main loop
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack, map, controls for touch screens
+  ui/           settings, list of saved walks, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 tools/          texture builder (Python), publishing script

@@ -76,10 +76,13 @@ export class Player {
   private lastPace: Pace = 'walk'
   private climb: Climb | null = null
   private footing: RayHit | null = null
+  /** Where the feet last stood firmly. */
+  private hold: Vec3
 
   constructor(private readonly world: PhysicsWorld, x: number, z: number, private readonly groundAt: (x: number, z: number) => number = terrainHeight) {
     this.position = vec3(x, groundAt(x, z) + this.center + 0.06, z)
     this.previous = this.position
+    this.hold = this.feet
     this.controller = world.rapier.createCharacterController(0.02)
     this.controller.enableAutostep(0.38, 0.12, true)
     this.controller.enableSnapToGround(0.35)
@@ -96,6 +99,8 @@ export class Player {
   /** Height of the middle of the body above the feet. */
   private get center(): number { return RADIUS + this.body.half }
   get feet(): Vec3 { return vec3(this.position.x, this.position.y - this.center, this.position.z) }
+  /** Where to go on after a break: not in the middle of a jump or halfway up a trunk. */
+  get foothold(): Vec3 { return this.hold }
   get atLimit(): boolean { return this.limited }
   get isGrounded(): boolean { return this.grounded }
   /** What is under the feet, or null in the air. */
@@ -122,11 +127,21 @@ export class Player {
   }
 
   teleport(x: number, z: number): void {
+    this.put(vec3(x, -Infinity, z), UPRIGHT)
+  }
+
+  /** Go on at a foothold of an earlier walk: on the ground, a trunk or a floor of the tower. */
+  resume(foothold: Vec3, crouching: boolean): void { this.put(foothold, crouching ? CROUCHED : UPRIGHT) }
+
+  /** The feet come down on the ground or, if that is higher, at the given height. */
+  private put({ x, y, z }: Vec3, body: Body): void {
     const spot = limitToCorridor(x, z)
-    this.changeBody(UPRIGHT)
-    this.eyes = [EYES.upright, EYES.upright]
-    this.position = vec3(spot.x, this.groundAt(spot.x, spot.z) + this.center + 0.06, spot.z)
+    this.changeBody(body)
+    const eyes = this.isCrouching ? EYES.crouched : EYES.upright
+    this.eyes = [eyes, eyes]
+    this.position = vec3(spot.x, Math.max(y, this.groundAt(spot.x, spot.z)) + this.center + 0.06, spot.z)
     this.previous = this.position
+    this.hold = this.feet
     this.velocity = vec3(0, 0, 0)
     this.climb = this.footing = null
     this.bend = [0, 0]
@@ -254,6 +269,7 @@ export class Player {
     if (travelled < this.speed * dt * 0.3) this.velocity = vec3(this.velocity.x * 0.6, this.velocity.y, this.velocity.z * 0.6)
     if (this.grounded) this.walked += travelled
     this.footing = this.lookDown()
+    if (this.grounded) this.hold = this.feet
     // A trunk in the way is climbed by walking on.
     const wanted = Math.hypot(wantX, wantZ)
     if (this.grounded && wanted > STANDING && travelled < wanted * dt * BLOCKED) this.beginClimb(Math.atan2(-wantX, -wantZ), CLIMB.walking)

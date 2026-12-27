@@ -359,3 +359,25 @@ test('says while loading and in the settings that phones are supported', async (
   await expect(page.getByTestId('menu-devices')).toContainText('phones and tablets')
   await expect(page.getByTestId('menu-devices')).toBeInViewport({ ratio: 1 })
 })
+
+test('saved walks are changed with a finger, and the list fits on small screens', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await game.openGround()
+  const { x } = (await game.state()).feet
+  await page.getByTestId('touch-menu').tap()
+  await page.getByTestId('walks').tap()
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    const menu = await page.locator('.menu').evaluate((element) => ({ shown: element.clientWidth, needed: element.scrollWidth }))
+    expect(menu.needed, `${width} × ${height}`).toBeLessThanOrEqual(menu.shown)
+  }
+  await Promise.all([page.waitForEvent('load'), page.getByTestId('walk-new').tap()])
+  await game.started()
+  expect((await game.state()).feet.x).toBeLessThan(20)
+  await page.getByTestId('touch-menu').tap()
+  await page.getByTestId('walks').tap()
+  await Promise.all([page.waitForEvent('load'), page.getByTestId('walk-1-change').tap()])
+  await game.started()
+  expect(Math.abs((await game.state()).feet.x - x)).toBeLessThan(0.5)
+})

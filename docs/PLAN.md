@@ -63,6 +63,9 @@ overgrown with ivy.
 - The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
+- A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,
+  things as one row each. Things come back asleep in the section where they lay, not in the one where the layout put them.
+- Changing to another walk loads the page again. So there is one way into a walk, and nothing of the old one can stay behind.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
@@ -109,16 +112,21 @@ overgrown with ivy.
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
+| A pond behind a dam takes four minutes to fill again after loading | Its height above the ordinary stream is saved, one number per column of the grid |
+| Piles and dams slip a little with every load | After the first contacts things are laid back exactly as they were, asleep; dams count as clogged |
+| The forest changes with a new version, and saved numbers mean other things | `forestMark` is saved with each walk; if it differs, the walk stays in the list and a new one begins |
+| A broken save locks the player out for good | Everything is checked when it is read, and a walk that cannot go on is put aside |
+| An old tab writes its walk over the one that went on in another tab | A page saves only if nobody else has saved or deleted the walk since it did; numbers of walks are never used again |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, backpack, digging, landmarks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
+  broken ice, boot marks, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
   animals and their ways, insects, bodies of animals, songs.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, ruins, map, animals, settings, all looks, body in the picture, shadows of the body.
+  tracks in snow, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

@@ -1,7 +1,7 @@
 # Strumyk
 
 A first-person walk along a small forest stream, in the browser. TypeScript, three.js, Rapier, Vite. No framework, no
-backend, no saved games. Every merge to `main` publishes the game to <https://wlk.github.io/strumyk/>.
+backend. Walks are saved in the browser. Every merge to `main` publishes the game to <https://wlk.github.io/strumyk/>.
 
 - [README.md](README.md): what the player can do, controls, settings, URL parameters, troubleshooting.
 - [docs/PLAN.md](docs/PLAN.md): design rules and the risks that shaped them. Read it before you change water, physics,
@@ -16,7 +16,8 @@ backend, no saved games. Every merge to `main` publishes the game to <https://wl
   way. New things in the world must take part in this, not only look right.
 - **Everything works from the keyboard alone, and everything works by touch alone.** The mouse only makes looking around
   easier. A new action needs a key *and* a button on the touch screen.
-- **The forest is the same on every load.** Only the place of the shovel changes. Reloading resets what the player did.
+- **The forest is the same on every load.** Only the place of the shovel changes. What the player did is saved by itself and
+  goes on after a reload; the list in the settings has several walks and begins new ones.
 - **All sound is generated** while playing. There are no audio files.
 - **Supported:** the newest Chrome, Firefox and Safari, on computers with a real graphics card and on phones and tablets.
   No fallbacks for older browsers.
@@ -66,6 +67,10 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
   colliders and picture all follow `Ground.onChange`. Never compute a ground height anywhere else.
 - **One place per thing.** `Gear` owns hands, backpack and shovel. A thing is in the world, in the hand or in the
   backpack, never in two of them. Soil is conserved.
+- **Saved walks.** `Simulation.remember` returns all that the player changed as a `SavedWalk`, and the constructor of `Simulation`
+  goes on from one. `WalkShelf` stores several, `WalkKeeper` decides when. Data from the browser is checked in `readWalk`, and a
+  bad save starts a new walk instead of failing. `forestMark` changes with the layout: every change of the forest ends all
+  walks of the players, so say so in the pull request.
 - **Axes and units.** +x runs downstream, y is up, z is across; metres, seconds, kilograms, radians. Yaw 0 looks toward
   −z. Place things by distance from the stream with `zAt(x, distance)` and `streamDistance(x, z)`, not with a raw z.
 - **Season and weather** become numbers in `config/environment.ts` (`EnvironmentState`), which move smoothly to their
@@ -157,6 +162,7 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 | Key or action | `player/input.ts`, `Game.handle`, `CONTROLS` and `TOUCH_CONTROLS` in `ui/menu.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, both README tables |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only` and `touch-only` |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
+| Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `Simulation.remember` and `resume`, `tests/savedWalk.test.ts` |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
 | Design rule or new risk | `docs/PLAN.md` |
 
