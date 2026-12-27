@@ -58,6 +58,9 @@ overgrown with ivy.
 - Ivy, ferns and grass of the ruins belong to `world/ruins` too (`ivy.ts`, `growth.ts`): they know the walls, their broken
   edges and their doors, and stay out of the way of people and of the view from the top.
 - The jackdaws on the tower are a function of the time since they were startled (`sim/jackdaws.ts`). The picture only reads it.
+- Nobody falls from the tower. That is a rule of the body and not a wall (`player/brink.ts`): in the tower it does not go
+  where nothing carries a foot within a metre below the last foothold, so it follows the floors, stairs and walls as they
+  are built, and things still fly over every edge. The fallen tree is left out: there one balances.
 - Animals are background: they move, flee and are heard, but nothing in the forest changes because of them, and they have
   random numbers of their own. Who comes when is one table in `config/fauna.ts`. `sim/fauna` plans a whole visit at once
   (`plans.ts`, `walking.ts`, `flying.ts`, `climbing.ts`) as a list of legs, and `route.ts` moves the animal along them. A
@@ -381,6 +384,10 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | Knees and feet flip to the other side when a heel comes close to the hip | Legs fold only as far as people can. Where a foot goes past the hip all the same, foot and knee change sides at a limited speed; a test lifts a foot right past it |
 | The body mirrors as a headless figure | It is hidden while the reflections are drawn |
 | Character controller does not climb steps of 20 cm | The player walks on a smooth slope along each flight, things lie on the real steps |
+| Somebody walks or jumps off the tower and lands on their feet six metres below, as if nothing had happened | In the tower the body stops at every edge with more than a metre below it, and goes on along it; tests press on over every edge walking, running, jumping and crouching, and measure the deepest fall |
+| The edge holds for a moment and then lets go: right at it the same place carries in one step and not in the next | What already hangs over an edge may go back, but whether it does is asked a little wider than whether a step leads over it |
+| Somebody comes to the rim from outside, up the stairs or off the fallen tree, stops in those few centimetres and never gets away: no slow step is long enough to reach hold | A boot without hold may go wherever hold lies near ahead, and nowhere else; a test starts every few millimetres around the rim and walks back, also crouching |
+| A gap between two planks counts as an edge and bars the way | A boot finds hold 15 cm around: narrower gaps are stepped over. Stubs of beams and the sapling in the hole carry nobody |
 | Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
 | From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
 | Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
@@ -461,7 +468,7 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
   and stairs and against trees and trunks, jumping, climbing, crouching, kicking, picking up, throwing, dragging, shaking, digging,
   several numbers of pictures per second, and random players for everything at once.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree, the edges of the tower.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
   tracks in snow, fallen leaves, ruins, map, animals, mushrooms, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
