@@ -97,7 +97,7 @@ export class Hands {
   private nearestInCone(eye: Vec3, direction: Vec3): AimTarget | null {
     let best: { score: number; id: number; point: Vec3 } | null = null
     for (const item of this.world.nearby) {
-      if (!item.body.isEnabled() || item.id === this.item?.id) continue
+      if (!item.body.isEnabled() || item.id === this.item?.id || this.world.isTaken(item.id)) continue
       const p = item.body.translation()
       if (Math.abs(p.x - eye.x) > 5 || Math.abs(p.z - eye.z) > 5) continue
       for (const float of item.floats) {
@@ -118,7 +118,7 @@ export class Hands {
   /** Pick up a rock or a stick, or grab a branch or a log at the given world point. */
   take(id: number, point?: Vec3): 'held' | 'dragging' | null {
     const item = this.world.items.get(id)
-    if (!item || this.current.mode !== 'empty') return null
+    if (!item || this.current.mode !== 'empty' || this.world.isTaken(id)) return null
     if (item.kind === 'branch' || item.kind === 'log') {
       const local = rotate(quatInverse(item.body.rotation()), sub(point ?? item.body.translation(), item.body.translation()))
       item.body.wakeUp()
@@ -155,6 +155,18 @@ export class Hands {
     if (this.grip) item.body.setRotation(this.grip, false)
     this.world.setStored(item, true)
     return item
+  }
+
+  /** The thing turned out to be in the hands of another player: let go without moving it. */
+  forget(): void {
+    const { item } = this
+    // Unless that player carries it, it is a thing of the world again.
+    if (item && this.current.mode === 'holding' && !this.world.isCarried(item.id)) {
+      item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
+      this.world.setItemCollisions(item, true)
+    }
+    this.current = EMPTY
+    this.grip = this.lift = null
   }
 
   /** Speed factor for the player while carrying or dragging. */

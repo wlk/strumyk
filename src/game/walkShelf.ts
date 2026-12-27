@@ -23,6 +23,8 @@ interface Entry {
   readonly place: string
   /** The forest it was saved in, see `forestMark`. */
   readonly forest: string
+  /** The room it was last saved in. Missing in walks of older versions, null for a walk alone. */
+  readonly room?: string | null
 }
 interface Index {
   readonly current: number | null
@@ -33,18 +35,24 @@ interface Index {
 const NO_WALKS: Index = { current: null, next: 1, walks: [] }
 
 /** A saved walk as the player sees it in the list. */
-export interface WalkSummary extends Omit<Entry, 'forest'> {
+export interface WalkSummary extends Omit<Entry, 'forest' | 'room'> {
   /** The one that is being played. */
   readonly isCurrent: boolean
   /** It can go on in the forest as it is now. */
   readonly fits: boolean
 }
 
+/** What a player keeps of a walk whose forest is told by others now. */
+export type WalkMemory = Pick<SavedWalk, 'seconds' | 'places' | 'sights'>
+
 /** How the game begins, for the message to the player. */
 export type WalkStart = 'new' | 'resumed' | 'changedForest' | 'unreadable'
 
-/** `elsewhere`: another page has gone on with the same walk or deleted it, so this one must not touch it any more. */
-export type SaveResult = 'saved' | 'failed' | 'elsewhere'
+/**
+ * `elsewhere`: another page has gone on with the same walk or deleted it, so this one must not touch it any more.
+ * `away`: the forest of this page is that of a room, and nobody has told yet what it is like. There is nothing to save.
+ */
+export type SaveResult = 'saved' | 'failed' | 'elsewhere' | 'away'
 
 const isEntry = (raw: unknown): raw is Entry => {
   if (typeof raw !== 'object' || raw === null) return false
@@ -60,6 +68,12 @@ export class WalkShelf {
   /** `savedAt` of that walk when this page last read or wrote it. */
   private seen = 0
   private isElsewhere = false
+  /** The room that the walk is in now. It is saved along, so that whoever comes back into that room goes on with this walk. */
+  private room: string | null = null
+  /** The forest of this page is that of others, who have not told yet what it is like. */
+  private isAway = false
+  /** The walk that the player saved in the room of this page when they were there before, as it was when the page loaded. */
+  private before: { readonly room: string; readonly entry: Entry; readonly memory: WalkMemory } | null = null
 
   constructor(private readonly storage: ShelfStorage | null, private readonly layout: Layout, private readonly now: () => number = Date.now) {
     this.forest = forestMark(layout)
@@ -68,13 +82,23 @@ export class WalkShelf {
   get canSave(): boolean { return this.storage !== null }
   /** The newest first. */
   get walks(): readonly WalkSummary[] {
-    return this.index.walks.map(({ forest, ...entry }) => ({ ...entry, isCurrent: entry.id === this.mine, fits: forest === this.forest })).sort((a, b) => b.savedAt - a.savedAt || a.id - b.id)
+    return this.index.walks.map(({ id, savedAt, seconds, place, forest }) => ({ id, savedAt, seconds, place, isCurrent: id === this.mine, fits: forest === this.forest }))
+      .sort((a, b) => b.savedAt - a.savedAt || a.id - b.id)
   }
   /** There is no room for a copy or another new walk. */
   get isFull(): boolean { return this.index.walks.length >= MAX_WALKS }
 
-  /** The walk that goes on now. One that cannot go on stays in the list, and a new one begins. */
-  open(): { readonly walk: SavedWalk | null; readonly start: WalkStart } {
+  /**
+   * The walk that goes on now. One that cannot go on stays in the list, and a new one begins.
+   * `visit`: the room of this page, in which others walk already. The forest is theirs, so it begins untouched and no
+   * saved walk is laid under it. Nothing is saved until `walkIn` says that their forest has come.
+   */
+  open(visit: string | null = null): { readonly walk: SavedWalk | null; readonly start: WalkStart } {
+    if (visit !== null) {
+      this.isAway = true
+      this.before = this.walkOf(visit)
+      return { walk: null, start: 'new' }
+    }
     const { current, walks } = this.index
     const entry = walks.find(({ id }) => id === current)
     if (!entry) return { walk: null, start: 'new' }
@@ -95,6 +119,33 @@ export class WalkShelf {
     return this.isElsewhere
   }
 
+  /** The newest walk that was saved in a room, if it can still be read. */
+  private walkOf(room: string): WalkShelf['before'] {
+    const [entry] = this.index.walks.filter((walk) => walk.room === room && walk.forest === this.forest).sort((a, b) => b.savedAt - a.savedAt)
+    const walk = entry ? readWalk(this.storage?.getItem(walkKey(entry.id)) ?? null, this.layout) : null
+    return entry && walk ? { room, entry, memory: { seconds: walk.seconds, places: walk.places, sights: walk.sights } } : null
+  }
+
+  /** Places, sights and time of the walk that the player saved in this room before. The forest itself is told by the others. */
+  get remembered(): WalkMemory | null { return this.before?.memory ?? null }
+
+  /**
+   * The walk is in a room from now on, or alone again with null. Whoever came into the forest of others goes on with
+   * the walk that they saved in that room last, or begins a new one: every other walk stays as it is.
+   */
+  walkIn(room: string | null): void {
+    if (this.isAway && room !== null) {
+      const { before } = this
+      // Not if another page has gone on with that walk since this one loaded.
+      if (before?.room === room && this.index.walks.find(({ id }) => id === before.entry.id)?.savedAt === before.entry.savedAt) {
+        this.mine = before.entry.id
+        this.seen = before.entry.savedAt
+      }
+      this.isAway = false
+    }
+    this.room = room
+  }
+
   /** Whether a walk is still there and can be read. */
   canGoOn(id: number): boolean {
     const isKnown = this.index.walks.some((entry) => entry.id === id && entry.forest === this.forest)
@@ -103,23 +154,25 @@ export class WalkShelf {
 
   /** Save the walk of this page. */
   save(walk: SavedWalk): SaveResult {
+    // An untouched forest must not take the place of a walk.
+    if (this.isAway) return 'away'
     if (this.wentElsewhere) return 'elsewhere'
     const { next, walks } = this.index
     const id = this.mine ?? next
-    const entry: Entry = { id, savedAt: this.now(), seconds: Math.round(walk.seconds), place: placeAt(walk.player.x), forest: this.forest }
+    const entry: Entry = { id, savedAt: this.now(), seconds: Math.round(walk.seconds), place: placeAt(walk.player.x), forest: this.forest, room: this.room }
     if (!this.write(id, writeWalk(walk), { current: id, next: Math.max(next, id + 1), walks: [...walks.filter((other) => other.id !== id), entry] })) return 'failed'
     this.mine = id
     this.seen = entry.savedAt
     return 'saved'
   }
 
-  /** Put a copy of the walk as it was last saved on the shelf. It stays as it is while the walk goes on. */
+  /** Put a copy of the walk as it was last saved on the shelf. It stays as it is while the walk goes on, and belongs to no room. */
   copy(): boolean {
     const { current, next, walks } = this.index
     const entry = walks.find(({ id }) => id === this.mine)
     const text = entry && this.storage?.getItem(walkKey(entry.id))
     if (!entry || !text || this.isFull) return false
-    return this.write(next, text, { current, next: next + 1, walks: [...walks, { ...entry, id: next }] })
+    return this.write(next, text, { current, next: next + 1, walks: [...walks, { ...entry, id: next, room: null }] })
   }
 
   /** After the next loading this walk goes on. */
