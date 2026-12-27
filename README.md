@@ -287,7 +287,8 @@ shovel break it as well. Light things drift where the ice is gone, and in the fr
   and springs back within a minute.
 - Rocks, trunks and the bed under water keep nothing.
 
-**Shake trees.** Stand close enough to put your hands on a trunk and press `E`. A wet tree drops water, a snowy one
+**Shake trees.** Stand close enough to put your hands on a trunk and press `E`. You need not aim exactly: look roughly
+toward the tree, and the closest trunk to the middle of the picture is the one. A wet tree drops water, a snowy one
 drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
 with both hands full you lean against the trunk.
 

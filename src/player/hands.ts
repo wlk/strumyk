@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { add, clamp, clamp01, ease, length, lerp, lerp3, minimumJerk, normalize, pulled, scale, smoothstep, sub, vec3, type Moving, type Vec3 } from '../core/math'
-import type { Item, PhysicsWorld } from '../physics/physicsWorld'
+import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import { aimAt } from './aiming'
 import { blowAt, isOver } from './blow'
 import { carriedBy, heldAt, holdOf, inPack, mixHolds, placeOf, turnFor, type Hold } from './carrying'
@@ -240,7 +240,7 @@ export class Hands {
     if (!this.view || this.shake) return
     const eye = add(this.view.eye, this.bends[0])
     const way = sub(point, eye)
-    this.shake = beginShaking(point, this.world.castRay(eye, normalize(way), length(way) + 0.1)?.segment ?? null, this.view)
+    this.shake = beginShaking(point, this.world.castRay(eye, normalize(way), length(way) + 0.1, FILTER.solid)?.segment ?? null, this.view)
   }
   get shaking(): Shaking | null { return this.shake }
 
