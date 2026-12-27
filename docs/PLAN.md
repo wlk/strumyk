@@ -330,6 +330,7 @@ the head and how quickly somebody changes from walking to running are estimates.
 | A broken save locks the player out for good | Everything is checked when it is read, and a walk that cannot go on is put aside |
 | A walk is saved while a hand is still on its way: a thing would be in two places, or in none | What counts as carried is not among the things that lie around, wherever it is at the moment; what is just being thrown falls from there |
 | An old tab writes its walk over the one that went on in another tab | A page saves only if nobody else has saved or deleted the walk since it did; numbers of walks are never used again |
+| Firefox ends the page of a closed tab in the middle of a step: the physics cannot be read any more, and the storage takes nothing | The walk is saved at `beforeunload`, before that happens; what fails later leaves the saved walk as it is |
 | Two players take the same rock | The relay puts both requests in one order; the second is undone before a second has passed |
 | Things lie in different places for different players | One player at a time says where a thing is; a thing at rest is sent once more with its exact place |
 | A knock or a splash is heard twice, or not at all | Only the player who leads a thing reports what it hits |

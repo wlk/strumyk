@@ -1,31 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_WALKS, WalkShelf, type ShelfStorage } from '../src/game/walkShelf'
-import type { SavedWalk } from '../src/game/savedWalk'
+import { MAX_WALKS, WalkShelf } from '../src/game/walkShelf'
 import { createLayout } from '../src/world/layout'
 import { START } from '../src/world/places'
+import { createStorage, walkAt } from './shelfStorage'
 
 const layout = createLayout()
 const other = createLayout(8)
-
-/** Storage with room for so many characters, like the one of a browser. */
-const createStorage = (room = Infinity): ShelfStorage & { readonly data: Map<string, string> } => {
-  const data = new Map<string, string>()
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    removeItem: (key) => { data.delete(key) },
-    setItem: (key, value) => {
-      const used = [...data].reduce((sum, [name, text]) => sum + (name === key ? 0 : text.length), 0)
-      if (used + value.length > room) throw new Error('QuotaExceededError')
-      data.set(key, value)
-    },
-  }
-}
-
-const walkAt = (x: number, seconds = 60): SavedWalk => ({
-  seconds, player: { x, y: 0, z: 0, yaw: 1, pitch: 0, crouching: false }, soil: [], water: [], things: [], pack: { slots: Array.from({ length: 8 }, () => null), soil: 0 },
-  hand: null, shovelSpot: 1, places: [], sights: [],
-})
 
 let storage: ReturnType<typeof createStorage>
 let clock = 0
