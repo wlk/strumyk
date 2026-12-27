@@ -10,6 +10,7 @@ import { SIDES, TOES, type FigurePose, type Side } from '../src/player/skeleton'
 import { zAt } from '../src/world/stream'
 import { drawnPlayer } from './drawnPlayer'
 import { ofType, startSession } from './session'
+import { LEVEL } from './streamScene'
 import { solePoints } from './walkScene'
 import { place } from './weight'
 
@@ -63,6 +64,8 @@ const kicked = ({ stone, ahead = 0.6, aside = 0.08, walk = {}, before = 0.4 }: S
   if (stone) {
     const { x, z } = add(spot, add(scale(aheadOf(YAW), ahead), scale(rightOf(YAW), aside)))
     stone.body.setTranslation({ x, y: sim.ground.heightAt(x, z) + 0.15, z }, true)
+    // Not as it happened to lie in the forest: from some sides it rolls out of reach.
+    stone.body.setRotation(LEVEL, true)
     stone.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     stone.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     for (let time = 0; time < 1; time += STEP) step(time, {})
