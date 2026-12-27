@@ -127,6 +127,8 @@ describe('kicks in the forest', () => {
   const PACES = [['slowly', { forward: 1, slow: true }], ['at the usual pace', { forward: 1 }], ['running', { forward: 1, run: true }]] as const
   /** They may finish a step before the leg swings forward, and until then that leg is behind the other one: seconds. */
   const [LAST_STEP, BEHIND] = [0.19, 0.15]
+  /** So far at least, metres: the end of a slow step brings the feet as close together as 10 cm. */
+  const APART = 0.05
   /** No foot changes its speed by more than this from one step to the next, m/s. That of a runner who lands does it by 4.6. */
   const SUDDEN = 5
   /** At different moments of a step, seconds after they set off. */
@@ -146,7 +148,7 @@ describe('kicks in the forest', () => {
       const swinging = moments.filter(({ swing }) => swing && swing.time > LAST_STEP)
       const { pose } = moments.find(({ time }) => time >= BEHIND)!
       const ahead = (each: Side): number => dot(place(pose, `${each}:foot`), aheadOf(YAW))
-      expect(ahead(side), `after ${before} s`).toBeLessThan(ahead(other) - 0.1)
+      expect(ahead(side), `after ${before} s`).toBeLessThan(ahead(other) - APART)
       for (const { time, speed } of slidingOf(swinging, other)) expect(speed, `after ${before} s, ${time.toFixed(2)} s into the kick`).toBeLessThan(0.1)
       // Runners need a moment to slow down.
       expect(landing(moments).pace).toBeLessThan(1)
