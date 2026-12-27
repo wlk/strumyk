@@ -1,6 +1,8 @@
 import { STEP } from '../physics/physicsWorld'
+import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
 import type { ParticleKind } from '../render/particles'
+import { sightThrough } from '../sim/fauna/watcher'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
@@ -53,6 +55,13 @@ export const createTestApi = (game: Game) => {
       const item = sim().physics.items.get(id)
       item?.body.setTranslation({ x, y, z }, true)
       item?.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    },
+    animals: () => sim().wildlife.animals.map(({ id, look, action, position: { x, y, z }, up, speed }) => ({ id, look, action, x, y, z, upY: up.y, speed })),
+    insects: () => game.gameView?.insectCount ?? 0,
+    /** Let somebody come now instead of waiting for them. Returns false if this is no place for them. */
+    summon(kind: AnimalKind): boolean {
+      const { wildlife, player: { feet: { x, z } }, environment } = sim()
+      return wildlife.summon(kind, game.settings.season, wildlife.sceneAt({ x, z, yaw: game.input.yaw, range: sightThrough(environment.fogDensity) }))
     },
     trees: () => sim().layout.trees.map(({ id, x, y, z, species, scale, leanX, leanZ }) => ({ id, x, y, z, species, scale, leanX, leanZ })),
     /** Metres of soil taken (-) or added (+) at world x, z. */

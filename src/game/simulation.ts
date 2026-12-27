@@ -1,7 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
+import { insectsIn, type InsectKind, type Voice } from '../config/fauna'
 import type { Settings } from '../config/settings'
 import { clamp01, quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
+import { createRandom } from '../core/random'
 import { applyWater, type WaterField } from '../physics/buoyancy'
 import { PhysicsWorld, STEP, type Impact } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
@@ -10,6 +12,9 @@ import type { Stride } from '../player/gait'
 import { eyesAt } from '../player/head'
 import { Player, type MoveIntent, type Pace } from '../player/player'
 import { BootMarks } from '../sim/bootMarks'
+import { Habitat } from '../sim/fauna/habitat'
+import { sightThrough } from '../sim/fauna/watcher'
+import { Wildlife } from '../sim/fauna/wildlife'
 import { SEATS, startle } from '../sim/jackdaws'
 import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
@@ -43,6 +48,8 @@ export type GameEvent =
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
   | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number }
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
+  /** An animal lets itself be heard. */
+  | { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
   | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3 }
   | { readonly type: 'discovery'; readonly landmark: Landmark }
 
@@ -79,6 +86,10 @@ const GATHER_SECONDS = 0.25
 /** Seconds the water gets after a jump to a place nobody has been to. */
 const ARRIVAL: WarmUp = { settleSeconds: 1, waterSeconds: 3 }
 const RECYCLE_MARGIN = 2.5
+/** Animals have a sequence of their own: the forest does not change with them. */
+const WILDLIFE_SEED = 4711
+/** From here on the stream is no place for ducks and kingfishers. */
+const FROZEN = 0.2
 const OUT_OF_SIGHT = 14
 
 const solidOfBoulder = ({ variant, x, y, z, yaw, scale }: BoulderPlacement): Solid => {
@@ -105,6 +116,9 @@ export class Simulation {
   readonly gear: Gear
   readonly footwork: Footwork
   readonly shovelId: number
+  readonly wildlife: Wildlife
+  /** How many insects of every kind fly at the moment. They are only drawn. */
+  insects: Readonly<Record<InsectKind, number>>
   private env: EnvironmentState
   private target: EnvironmentState
   private events: readonly GameEvent[] = []
@@ -140,6 +154,11 @@ export class Simulation {
     this.gear = new Gear(this.physics, this.ground, (x, z) => this.obstacleAt(x, z), (event) => this.hearGear(event),
       ({ eye, direction }, reach) => branchOnRay(this.trees.between(eye.x - CROWN, eye.x + CROWN), eye, direction, reach))
     this.legs = new Legs(this.physics)
+    this.wildlife = new Wildlife(new Habitat(layout, this.trees, {
+      heightAt: (x, z) => this.ground.heightAt(x, z), surfaceAt: (x, z) => this.water.sim.surfaceAt(x, z),
+    }), createRandom(WILDLIFE_SEED))
+    this.wildlife.configure(settings)
+    this.insects = insectsIn(settings)
     this.ice = new IceSheet(this.water.sim)
     this.footwork = new Footwork({ physics: this.physics, ground: this.ground, water: this.water.sim, ice: this.ice, marks: this.marks }, this.player,
       (event) => this.emit(event), (strike) => this.hearGear(strike))
@@ -213,7 +232,11 @@ export class Simulation {
   get discovered(): readonly Landmark[] { return this.landmarks.filter(({ id }) => this.known.has(id)) }
   /** When the jackdaws flew up, by the clock of this walk, or null while they sit on the tower. */
   get birdsUp(): number | null { return this.flushedAt }
-  configure(settings: Settings): void { this.target = targetEnvironment(settings) }
+  configure(settings: Settings): void {
+    this.target = targetEnvironment(settings)
+    this.wildlife.configure(settings)
+    this.insects = insectsIn(settings)
+  }
 
   /** Jump straight to the target weather, used when a session starts. */
   settleEnvironment(): void { this.env = this.target }
@@ -250,8 +273,15 @@ export class Simulation {
     this.snow.update(this.physics.nearby, this.submerged, this.env, STEP, isSheltered)
     this.washSoil()
     this.lookAround()
+    this.moveAnimals(intent.yaw)
     this.recycle()
     this.look()
+  }
+
+  private moveAnimals(yaw: number): void {
+    const { x, z } = this.player.feet
+    const calls = this.wildlife.step(STEP, { x, z, yaw, range: sightThrough(this.env.fogDensity) }, this.env.ice > FROZEN)
+    if (calls.length > 0) this.emit(...calls.map((call) => ({ type: 'call', ...call }) as const))
   }
 
   /** Prepare what the player walks toward. */
