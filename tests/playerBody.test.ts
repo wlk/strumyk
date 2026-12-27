@@ -153,7 +153,7 @@ describe('the others in the picture', () => {
     const [first, second] = view.group.children.map((body) => cornersOf(meshesOf(body), 50))
     for (const { x } of first!) expect(Math.abs(x - 2)).toBeLessThan(1)
     for (const { x } of second!) expect(Math.abs(x + 2)).toBeLessThan(1)
-    // Their arms hang. Only of their own hands players see more: those are held up in front of the chest.
+    // Their arms hang. Only their own ones do players carry with the elbows bent, to see something of them.
     expect(Math.min(...second!.map(({ z }) => z))).toBeGreaterThan(-0.3)
     companions.remove(4)
     companions.remove(5)

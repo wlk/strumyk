@@ -145,7 +145,7 @@ describe('a jump', () => {
       }))
       for (const { below, aside } of hands.flat()) {
         expect(below, `pitch ${pitch}`).toBeGreaterThan(0)
-        expect(below, `pitch ${pitch}`).toBeLessThan(EDGE - 0.1)
+        expect(below, `pitch ${pitch}`).toBeLessThan(EDGE)
         // Further apart than those of somebody who walks.
         expect(aside, `pitch ${pitch}`).toBeGreaterThan(0.6)
         expect(aside, `pitch ${pitch}`).toBeLessThan(SIDE)

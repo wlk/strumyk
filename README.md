@@ -196,12 +196,12 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 - a hollow between mounds, with a beech of two stems (location 6)
 - a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
-**See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
-close around what you hold, pull or push. Look down to see your legs and boots step over the ground, heel first and off
-the toes again. The body keeps its balance: it bends its knees for a load, puts a foot forward for something far away
-and leans back against a heavy stone. Your eyes go along: down when you bend, a little deeper when you land after a
-jump, ahead over a trunk that you climb onto. In the sun you throw a shadow; under clouds and in fog the ground is only
-a little darker around your feet.
+**See yourself.** You look out of the eyes of a person with a body. Your gloved hands close around what you hold, pull
+or push. With nothing to do your arms hang low and swing with your steps, and leave the view free. Look down to see
+them, and your legs and boots that step over the ground, heel first and off the toes again. The body keeps its balance:
+it bends its knees for a load, puts a foot forward for something far away and leans back against a heavy stone. Your
+eyes go along: down when you bend, a little deeper when you land after a jump, ahead over a trunk that you climb onto.
+In the sun you throw a shadow; under clouds and in fog the ground is only a little darker around your feet.
 
 **Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
 where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such

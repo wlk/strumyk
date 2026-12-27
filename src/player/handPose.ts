@@ -24,8 +24,12 @@ const handWith = (thumb: number, [a, b, c]: Triple, [first, middle, ring, little
   const finger = (more: number): Triple => [a * more, b * more, c * more]
   return [[thumb, thumb, thumb], finger(first), finger(middle), finger(ring), finger(little)]
 }
-/** A hand that does nothing closes more from finger to finger. */
-export const RELAXED = handWith(0.08, [0.36, 0.5, 0.32], [0.62, 0.92, 1.14, 1.32])
+/** A hand that does nothing closes more from finger to finger, and its thumb lies beside the first one. */
+export const RELAXED = handWith(0.4, [0.36, 0.58, 0.3], [0.7, 0.94, 1.1, 1.22])
+/** The hand of a runner: closed, with the thumb on the side of the first finger. Further closed it would go through that finger. */
+const ON_THE_FINGER: Triple = [0.55, 0.5, 0.8]
+const CLOSED = handWith(1, [1.42, 1.7, 0.95], [1, 1, 1, 1])
+export const LOOSE_FIST: FingerBends = [ON_THE_FINGER, CLOSED[1], CLOSED[2], CLOSED[3], CLOSED[4]]
 /** Ready to close, with nothing to lie on. */
 export const HALF_CLOSED = handWith(0.5, [0.5, 0.6, 0.4], [1, 1, 1, 1])
 
@@ -56,7 +60,7 @@ const THUMB = {
   loose: HAND[0]!.direction,
   closed: [normalize(vec3(-0.55, -0.7, -0.45)), normalize(vec3(-0.62, -0.72, 0.3)), normalize(vec3(-0.35, -0.55, 0.75))],
 } as const
-/** The thumb of a hand that does nothing: this far on the way from spread to closed. */
+/** The thumb as the shape of the hand has it: this far on the way from spread to closed. */
 const LOOSE_AT = 0.3
 const thumbDirection = (joint: number, bend: number): Vec3 => {
   const t = clamp01(bend)
