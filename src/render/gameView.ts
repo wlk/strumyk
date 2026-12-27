@@ -9,6 +9,7 @@ import { DriftingLeaves } from '../sim/drift'
 import type { Bone } from '../player/skeleton'
 import { daylightAt, isSheltered } from '../world/daylight'
 import type { Layout, TreePlacement } from '../world/layout'
+import { growMushrooms } from '../world/mushrooms'
 import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
 import { AnimalRenderer } from './animals/animalRenderer'
 import { InsectRenderer } from './animals/insectRenderer'
@@ -24,6 +25,7 @@ import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
 import { CompanionsView } from './companionsView'
 import { LitterView } from './litterView'
+import { MushroomsView } from './mushrooms/mushroomsView'
 import { PlayerView } from './playerView'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
@@ -85,6 +87,7 @@ export class GameView {
   private readonly boulders: Boulders
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
+  readonly mushrooms: MushroomsView
   readonly litter: LitterView
   private readonly items: ItemRenderer
   readonly body = new PlayerView()
@@ -143,7 +146,8 @@ export class GameView {
     this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
     this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre, preset.litter.reach)
     this.litter = new LitterView(textures.leaves, sim, preset.litter)
-    this.rows = [...this.terrain.rows, ...this.ground.rows]
+    this.mushrooms = new MushroomsView(growMushrooms(layout))
+    this.rows = [...this.terrain.rows, ...this.ground.rows, this.mushrooms.row]
     this.items = new ItemRenderer(layout.items)
     this.animals = new AnimalRenderer(preset.furLayers)
     this.insects = new InsectRenderer((x, z) => Math.max(sim.water.sim.surfaceAt(x, z) ?? -Infinity, sim.ground.heightAt(x, z)))
@@ -162,11 +166,11 @@ export class GameView {
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.spotDetails = createSpotDetails(layout.spots)
     this.scene.add(
-      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.spotDetails, this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
+      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.spotDetails, this.boulders.group, this.trees.group, this.ground.group, this.mushrooms.group, this.litter.group,
       this.items.group, this.body.group, this.others.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [
-      this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
+      this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.mushrooms.group, this.litter.group, this.items.group,
       this.ruins.details, this.spotDetails, this.body.group, this.animals.group, this.insects.group,
     ]
     this.camera.rotation.order = 'YXZ'
@@ -241,6 +245,7 @@ export class GameView {
     this.trees.assign(pose.eye, pose.yaw)
     this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
     this.ground.update(env)
+    this.mushrooms.update(env)
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
@@ -337,6 +342,7 @@ export class GameView {
     this.others.dispose()
     this.terrain.dispose()
     this.ground.dispose()
+    this.mushrooms.dispose()
     this.litter.dispose()
     this.surface.dispose()
     this.dug.dispose()
