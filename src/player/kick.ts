@@ -35,6 +35,9 @@ export class Kick {
     return Math.sin((t * Math.PI) / 2)
   }
 
+  /** Whether the boot is still on its way to where it lands. */
+  get swingsOut(): boolean { return this.time !== null && this.time < KICK.lands }
+
   /** Returns false while the last kick is not over. */
   start(): boolean {
     if (this.time !== null) return false

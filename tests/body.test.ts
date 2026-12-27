@@ -269,7 +269,7 @@ describe('the whole figure', () => {
   })
 
   it('kicks with the right leg, as far as it reaches, and stays on the left one', () => {
-    const [rest, kick] = [settle(standing), settle({ ...standing, kick: { stretch: 1, at: vec3(0.05, 0.1, -0.9) } })]
+    const [rest, kick] = [settle(standing), settle({ ...standing, kick: { stretch: 1, at: vec3(0.05, 0.1, -0.9), floor: null } })]
     expect(place(kick, 'right:foot').z).toBeLessThan(place(rest, 'right:foot').z - 0.35)
     expect(place(kick, 'right:foot').y).toBeGreaterThan(BODY.ankle)
     expect(distance(place(kick, 'right:thigh'), place(kick, 'right:shin'))).toBeCloseTo(THIGH, 4)

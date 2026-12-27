@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { GLSL_UNDER_LEAVES } from './litterMap'
 import { layerIndex } from './textures'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_SPILLED, SOAK } from './wetMap'
@@ -24,6 +25,7 @@ uniform vec4 uWaterRect;
 ${GLSL_DUG}
 ${GLSL_NOISE}
 ${GLSL_BOOT_MARKS}
+${GLSL_UNDER_LEAVES}
 ${GLSL_SPILLED}
 struct Ground { vec3 color; vec3 relief; };
 Ground groundLayer(vec2 uv, vec2 dx, vec2 dy, float layer){
@@ -105,6 +107,8 @@ const SURFACE = /* glsl */ `
       litter = Ground(mix(a.color, b.color, kind), mix(a.relief, b.relief, kind));
     }
     litter.color = pow(litter.color, vec3(1.3)) * 1.45 * uLitterTint * (0.8 + 0.42 * broad);
+    // What deep leaves cover is old, dark and damp.
+    litter.color *= mix(vec3(1.0), vec3(0.4, 0.34, 0.3), underLeaves(p.xz));
     color = litter.color; relief = litter.relief;
 
     if (soil > 0.01) {

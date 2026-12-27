@@ -20,8 +20,12 @@ export interface Posture extends Walk {
   readonly free: number
   readonly kick: Swing | null
 }
-/** A kick of the right leg: how far it is stretched, 0..1, and the place that the middle of the boot goes to. */
-export interface Swing { readonly stretch: number; readonly at: Vec3 }
+type Floor = (x: number, z: number) => number
+/**
+ * A kick of the right leg: how far it is stretched, 0..1, and the place that the middle of the boot goes to. A boot that sweeps
+ * through leaves gets the `floor` below them: it goes along that, and up only at the end.
+ */
+export interface Swing { readonly stretch: number; readonly at: Vec3; readonly floor: Floor | null }
 
 const UP = vec3(0, 1, 0)
 /** Height of the eyes of somebody who stands upright, and of somebody who crouches. */
@@ -35,6 +39,8 @@ const LEAN = { crouched: 0.62, perSpeed: 0.035 } as const
 const BALL = 0.13
 /** In a kick the boot is lifted on its way, with the toes up, and the hip follows. */
 const KICK = { side: 'right', lift: 0.16, toes: -0.4, hip: 0.12 } as const
+/** How late a boot that sweeps goes up. */
+const RISES = 3
 const LEG = (THIGH + SHIN) * 0.998
 /** A shoulder gives way this far before the hand has to let go, metres. */
 const SHOULDER_GIVES = 0.17
@@ -184,11 +190,18 @@ export class Figure {
   }
 }
 
+/** Height of a boot that sweeps, on its way from one place to another: a bank ahead lifts it. */
+const swept = (from: Vec3, to: Vec3, { x, z }: Vec3, stretch: number, floor: Floor): number => {
+  const above = (at: Vec3): number => at.y - floor(at.x, at.z)
+  return floor(x, z) + lerp(above(from), above(to), stretch ** RISES)
+}
+
 /** From where the foot stands to where it kicks. */
-const swung = (foot: FootPose, { stretch, at }: Swing, yaw: number): FootPose => {
+const swung = (foot: FootPose, { stretch, at, floor }: Swing, yaw: number): FootPose => {
   const ankle = sub(at, scale(aheadOf(yaw), SOLE))
+  const straight = lerp3(foot.at, ankle, stretch)
   return {
-    at: add(lerp3(foot.at, ankle, stretch), scale(UP, KICK.lift * Math.sin(stretch * Math.PI))),
+    at: { ...straight, y: floor ? swept(foot.at, ankle, straight, stretch, floor) : straight.y + KICK.lift * Math.sin(stretch * Math.PI) },
     yaw: foot.yaw + turnBetween(foot.yaw, yaw) * stretch, tilt: lerp(foot.tilt, KICK.toes, stretch),
   }
 }

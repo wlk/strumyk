@@ -19,6 +19,7 @@ import { SEATS, startle } from '../sim/jackdaws'
 import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
 import type { Solid } from '../sim/rasterize'
+import { looseDepth } from '../sim/litter/looseDepth'
 import { fall, spatter, splashStrength, type Drop, type FloorAt } from '../sim/spatter'
 import { StreamWater } from '../sim/streamWater'
 import { Silt } from '../sim/silt'
@@ -37,7 +38,7 @@ import { IceSheet } from '../sim/iceSheet'
 import { branchOnRay, CROWN } from '../world/branches'
 import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
-import { Footwork, type FootworkEvent, type IceEvent } from './footwork'
+import { Footwork, type FootworkEvent, type IceEvent, type LeavesEvent } from './footwork'
 import { Gear, type GearEvent, type Strike } from './gear'
 import type { Carried, LyingThing, SavedWalk } from './savedWalk'
 import { Surroundings } from './surroundings'
@@ -47,6 +48,7 @@ export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone'
 export type GameEvent =
   | Exclude<GearEvent, { readonly type: 'shakeTree' }>
   | IceEvent
+  | LeavesEvent
   /** Birds were startled. */
   | { readonly type: 'flush'; readonly position: Vec3 }
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
@@ -55,7 +57,8 @@ export type GameEvent =
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
   /** An animal lets itself be heard. */
   | { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
-  | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3 }
+  /** `leaves` is how deep fallen leaves lie there, metres. */
+  | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3; readonly leaves: number }
   | { readonly type: 'discovery'; readonly landmark: Landmark }
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
@@ -536,7 +539,8 @@ export class Simulation {
     const { feet } = player
     const surface = this.surfaceUnder(waterDepth)
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)
-    this.emit({ type: 'step', surface, pace: player.pace, position: feet })
+    const leaves = surface === 'leaves' ? looseDepth(feet.x, feet.z, { ground: this.ground, water: this.water.sim }, this.env) : 0
+    this.emit({ type: 'step', surface, pace: player.pace, position: feet, leaves })
   }
 
   /** At the ends of the stream, or below the ground. */
