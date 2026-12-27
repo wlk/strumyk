@@ -223,6 +223,8 @@ export class Game {
       this.input.pitch = walk.player.pitch
     }
     if (ROOMS_ADDRESS !== '') await this.openRooms(sim, door)
+    // Only now: a room takes the player to the others, and into its own season.
+    sim.welcome(this.current.season, this.input.yaw)
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)

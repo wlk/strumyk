@@ -161,6 +161,29 @@ test('everybody has a name from the first start, and keeps it', async ({ game })
   expect(kept).toEqual([{ name }])
 })
 
+test('whoever comes into a room finds a deer where the others are, in the season of the room', async ({ game, browser }) => {
+  test.setTimeout(120_000)
+  await game.open(LOOK)
+  // Far from where a new walk begins.
+  await game.openGround()
+  await game.menu()
+  await game.page.getByTestId('room-start').click()
+  await expect(game.page.getByTestId('room-current')).toContainText('you are alone in it')
+  const address = (await game.page.getByTestId('room-address').textContent())!
+
+  const context = await browser.newContext({ viewport: { width: 1000, height: 640 } })
+  const other = new GamePage(await context.newPage())
+  await other.page.goto(`${address}&test=1&quality=low&season=summer&weather=clear`)
+  await other.started()
+  expect((await other.state()).room?.status).toBe('together')
+  const { feet } = await other.state()
+  const deer = (await other.page.evaluate(() => window.__strumyk!.animals())).filter(({ look }) => look.startsWith('roe'))
+  expect(deer.map(({ look }) => look)).toContain('roeWinter')
+  expect(Math.min(...deer.map(({ x, z }) => Math.hypot(x - feet.x, z - feet.z)))).toBeLessThan(18)
+  expect(other.errors, 'console errors of the second player').toEqual([])
+  await context.close()
+})
+
 test('a saved walk is the forest of its room, and a visitor keeps the walk they had', async ({ game, browser }) => {
   test.setTimeout(180_000)
   const { page } = game

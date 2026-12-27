@@ -4,7 +4,8 @@ import type { Individual } from './individual'
 
 /** Ways to get from one place to another, and to stay at one. */
 export type Gait = 'walk' | 'trot' | 'run' | 'hop' | 'climb' | 'fly' | 'glide' | 'swim'
-export type Rest = 'stand' | 'graze' | 'sit' | 'cling' | 'perch' | 'peck' | 'float'
+/** `watch`: the head up and turned to the player. */
+export type Rest = 'stand' | 'watch' | 'graze' | 'sit' | 'cling' | 'perch' | 'peck' | 'float'
 
 export const UP = vec3(0, 1, 0)
 
@@ -89,7 +90,10 @@ export interface Newcomer extends Pick<Animal, 'id' | 'look' | 'scale' | 'self' 
 export const setOut = ({ legs, pace = 1, ...who }: Newcomer): Animal => {
   const first = legs.find((leg): leg is Move => leg.type === 'move')!
   const { at, up, forward } = spotOn(first, 0)!
-  return { ...who, pace, position: at, before: at, forward: upright(forward, up), up, action: first.gait, speed: first.speed * pace, travelled: 0, legs, progress: 0 }
+  // Who begins with a rest stands still from the first picture on, where its way begins.
+  const [now] = legs
+  const [action, speed] = now?.type === 'stay' ? [now.rest, 0] as const : [first.gait, first.speed * pace] as const
+  return { ...who, pace, position: at, before: at, forward: upright(forward, up), up, action, speed, travelled: 0, legs, progress: 0 }
 }
 
 /** Go on for a moment. An animal without legs has reached the end of its way and waits there. */
@@ -112,6 +116,12 @@ export const advance = (animal: Animal, dt: number): Animal => {
     ...animal, before: animal.position, action: leg.gait, speed, travelled: animal.travelled + step,
     ...(spot && { position: spot.at, up: spot.up, forward: spot.forward }), ...(isDone ? { legs: rest, progress: 0 } : { progress: animal.progress + step }),
   }
+}
+
+/** It stops feeding before its time if it was going to look up next. */
+export const lookUp = (animal: Animal): Animal => {
+  const [now, next] = animal.legs
+  return now?.type === 'stay' && now.rest === 'graze' && next?.type === 'stay' && next.rest === 'watch' ? { ...animal, legs: animal.legs.slice(1), progress: 0 } : animal
 }
 
 /** The rest of the way it came, back to where it started. */

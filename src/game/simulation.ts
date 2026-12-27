@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
 import { insectsIn, type InsectKind, type Voice } from '../config/fauna'
-import type { Settings } from '../config/settings'
+import type { Season, Settings } from '../config/settings'
 import { clamp01, length, quatFromYaw, quatMultiply, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import { applyWater, type WaterField } from '../physics/buoyancy'
@@ -497,6 +497,15 @@ export class Simulation {
     const { x, z } = this.player.feet
     const calls = this.wildlife.step(STEP, { x, z, yaw, range: sightThrough(this.env.fogDensity) }, this.env.ice > FROZEN)
     if (calls.length > 0) this.emit(...calls.map((call) => ({ type: 'call', ...call }) as const))
+  }
+
+  /**
+   * Somebody is there already when the walk begins, wherever that is. `yaw` is the direction of the view.
+   * Only before the first picture: later on nobody may appear out of nothing.
+   */
+  welcome(season: Season, yaw: number): void {
+    const { x, z } = this.player.feet
+    this.wildlife.open(season, this.wildlife.sceneAt({ x, z, yaw, range: sightThrough(this.env.fogDensity) }, this.env.ice > FROZEN))
   }
 
   /** Prepare what the player walks toward. */
