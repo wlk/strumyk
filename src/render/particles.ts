@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { DROP } from '../sim/spatter'
 import { SHELTERED } from '../world/daylight'
 import { GLSL_DAYLIGHT } from './daylightShader'
+import { GLSL_LEAF_UV } from './leafAtlas'
 import { shared } from './shaderKit'
 
 /** `spray` is the water of a splash: drops like those from the trees, but seen from close by, where they are no streaks. */
@@ -103,6 +104,7 @@ export class Particles {
         varying vec2 vUv; varying float vKind, vFade, vSeed, vLit;
         #include <common>
         #include <fog_pars_fragment>
+        ${GLSL_LEAF_UV}
         void main(){
           vec2 q = vUv * 2.0 - 1.0; float r = dot(q, q);
           vec4 c;
@@ -124,8 +126,7 @@ export class Particles {
             float lump = 1.0 - smoothstep(0.25, 1.0, r + 0.35 * sin(q.x * 7.0 + vSeed * 30.0) * sin(q.y * 6.0 + vSeed * 11.0));
             c = vec4(vec3(0.84, 0.87, 0.92) * (0.82 + 0.3 * uSunPower + 0.12 * q.y), lump * (vKind < 1.5 ? 0.95 : 0.28));
           } else {
-            vec2 cell = vec2(mod(floor(vSeed * 6.0), 4.0), floor(vSeed * 6.0 / 4.0));
-            vec4 t = texture2D(uLeaves, (cell + vUv * 0.96 + 0.02) / vec2(4.0, 2.0));
+            vec4 t = texture2D(uLeaves, leafUv(floor(vSeed * 6.0), vUv));
             if (t.a < 0.5) discard;
             float tone = dot(t.rgb, vec3(0.4, 0.5, 0.1));
             c = vec4(mix(uLeafA, uLeafB, vSeed) * (0.5 + tone * 1.6) * vLit, 1.0);

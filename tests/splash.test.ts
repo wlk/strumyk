@@ -4,11 +4,16 @@ import { ofType, startSession, type Session } from './session'
 
 let session: Session
 
-/** The deepest water within a few steps of the player. */
-const pool = () => {
+/** A rock that comes down on another one throws up little water, metres. */
+const FREE = 0.45
+
+/** The deepest water within a few steps of the player in which nothing lies, apart from the rock that falls. */
+const pool = (falling: number) => {
   const { sim } = session
   const { feet } = sim.player
+  const lying = [...sim.physics.items.values()].filter(({ id }) => id !== falling).map(({ body }) => body.translation())
   const places = Array.from({ length: 30 }, (_, i) => feet.x - 3 + i * 0.2).flatMap((x) => Array.from({ length: 30 }, (_, k) => ({ x, z: zAt(x, -1.5 + k * 0.1) })))
+    .filter((at) => lying.every(({ x, z }) => Math.hypot(x - at.x, z - at.z) > FREE))
   return places.reduce((best, at) => (sim.water.sim.depthAt(at.x, at.z) > sim.water.sim.depthAt(best.x, best.z) ? at : best))
 }
 
@@ -16,7 +21,7 @@ const pool = () => {
 const plunge = (speed: number) => {
   const { sim, run } = session
   const rock = [...sim.physics.items.values()].filter((item) => item.kind === 'rock' && item.body.isEnabled()).sort((a, b) => b.mass - a.mass)[0]!
-  const { x, z } = pool()
+  const { x, z } = pool(rock.id)
   rock.body.setTranslation({ x, y: sim.water.sim.surfaceAt(x, z)! + 0.6, z }, true)
   rock.body.setLinvel({ x: 0, y: -speed, z: 0 }, true)
   const splash = ofType(run(0.5), 'splash').find(({ itemId }) => itemId === rock.id)

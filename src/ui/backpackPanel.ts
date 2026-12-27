@@ -2,7 +2,7 @@ import { el, show } from './dom'
 import { sameBelongings, soilText, weightText, type Belongings } from './hotbar'
 import { icon } from './icons'
 
-const NAMES = { rock: 'Rock', stick: 'Stick', shovel: 'Shovel', branch: 'Branch' } as const
+const NAMES = { rock: 'Rock', stick: 'Stick', shovel: 'Shovel', branch: 'Branch', bark: 'Bark', fungus: 'Fungus', moss: 'Moss' } as const
 
 export interface BackpackCallbacks {
   readonly onTake: (slot: number) => void

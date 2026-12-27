@@ -1,9 +1,9 @@
 import { between, pick, type Random } from '../core/random'
 import { lerp } from '../core/math'
-import { LOG_SIZES, VARIANTS, type ItemKind } from './kinds'
+import { LOG_SIZES, OLD_SHAPES, VARIANTS, type ItemKind } from './kinds'
 import type { ItemSpawn, TreePlacement } from './layout'
-import { halfWidth, SOURCE_X, WORLD, zAt } from './stream'
-import { terrainHeight } from './terrain'
+import { slopeAt } from './slope'
+import { halfWidth, SOURCE_X, streamDistance, WORLD, zAt } from './stream'
 import { TreeIndex } from './woods'
 
 interface ItemPlan {
@@ -23,12 +23,6 @@ const ITEM_PLANS: readonly ItemPlan[] = [
   { kind: 'branch', dense: 1.4, reach: [1.4, 6], scale: [0.8, 1.15], room: 1.1, steepest: 0.45 },
   { kind: 'log', dense: 0.9, reach: [1.2, 7], scale: [0.9, 1.12], room: 1.2, steepest: 0.22 },
 ]
-/** Half of the stretch over which the slope counts, metres. */
-const LIE = 0.9
-
-const slopeAt = (x: number, z: number): number =>
-  Math.hypot(terrainHeight(x + LIE, z) - terrainHeight(x - LIE, z), terrainHeight(x, z + LIE) - terrainHeight(x, z - LIE)) / (LIE * 2)
-
 const SECTION = 10
 
 /** Logs that belong to the photos: from x, distance to x, distance. */
@@ -38,10 +32,26 @@ const PLACED_LOGS: readonly (readonly [number, number, number, number])[] = [
   [65.2, -0.7, 66.9, 0.35], [63.6, 0.2, 64.8, -0.15], [-38.5, -2.2, -36.6, -0.9],
 ]
 
+/** Where new shapes may lie: ground on which even a round stone stays, rise per run, and room to water and photo logs, metres. */
+const CALM = { steepest: 0.25, shore: 0.3, room: 2.5 } as const
+/** This share of the things there has a new shape. All others are what they always were. */
+const NEW_SHARE = 0.4
+
+const isCalm = (x: number, z: number): boolean =>
+  Math.abs(streamDistance(x, z)) > halfWidth(x) + CALM.shore && slopeAt(x, z) < CALM.steepest
+  // The logs of the photos lie on slopes, and what is beside them may be all that holds them.
+  && PLACED_LOGS.every(([x0, d0, x1, d1]) => Math.hypot(x - (x0 + x1) / 2, z - (zAt(x0, d0) + zAt(x1, d1)) / 2) > CALM.room)
+
+const shapeOf = (kind: ItemKind, roll: number, x: number, z: number): number => {
+  const old = roll * OLD_SHAPES[kind]
+  const rest = (old % 1) / NEW_SHARE
+  return rest < 1 && VARIANTS[kind] > OLD_SHAPES[kind] && isCalm(x, z) ? OLD_SHAPES[kind] + Math.floor(rest * (VARIANTS[kind] - OLD_SHAPES[kind])) : Math.floor(old)
+}
+
 const placeLog = (id: number, [x0, d0, x1, d1]: readonly [number, number, number, number]): ItemSpawn => {
   const [z0, z1] = [zAt(x0, d0), zAt(x1, d1)]
   const length = Math.hypot(x1 - x0, z1 - z0)
-  const variant = LOG_SIZES.reduce((best, [size], n) => (Math.abs(size - length) < Math.abs(LOG_SIZES[best]![0] - length) ? n : best), 0)
+  const variant = LOG_SIZES.slice(0, OLD_SHAPES.log).reduce((best, [size], n) => (Math.abs(size - length) < Math.abs(LOG_SIZES[best]![0] - length) ? n : best), 0)
   return { id, kind: 'log', variant, x: (x0 + x1) / 2, z: (z0 + z1) / 2, yaw: Math.atan2(z0 - z1, x1 - x0), scale: length / LOG_SIZES[variant]![0] }
 }
 
@@ -58,7 +68,7 @@ export const scatterItems = (trees: readonly TreePlacement[], random: Random): r
       const z = zAt(x, distance * (random() < 0.5 ? -1 : 1))
       if (!index.isFree(x, z, room) || (steepest < Infinity && slopeAt(x, z) > steepest)) continue
       items.push({
-        id: items.length, kind, variant: Math.floor(random() * VARIANTS[kind]), x, z,
+        id: items.length, kind, variant: shapeOf(kind, random(), x, z), x, z,
         yaw: pick(random, [0, 1.3, 2.2, 3.6, 4.4, 5.5]) + between(random, -0.5, 0.5), scale: between(random, ...scale),
       })
       placed++

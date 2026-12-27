@@ -644,7 +644,7 @@ export class Simulation {
       if (strength < QUIET_IMPACT || this.physics.led.has(itemId) || (other.type === 'item' && this.physics.led.has(other.id))) continue
       const item = this.physics.items.get(itemId)
       const stone = item?.kind === 'rock' && other.type === 'item' && this.physics.items.get(other.id)?.kind === 'rock'
-      this.emit({ type: 'impact', surface: other.type === 'ground' ? 'ground' : stone || (item?.kind === 'rock' && other.type === 'stone') ? 'stone' : 'wood', position, strength })
+      this.emit({ type: 'impact', surface: other.type === 'ground' || item?.kind === 'moss' ? 'ground' : stone || (item?.kind === 'rock' && other.type === 'stone') ? 'stone' : 'wood', position, strength })
       if (other.type === 'tree' && item && strength > 2) {
         const v = item.body.linvel()
         const speed = Math.max(0.1, Math.hypot(v.x, v.z))

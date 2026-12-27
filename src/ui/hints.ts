@@ -1,3 +1,4 @@
+import { isHard } from '../world/kinds'
 import type { ItemKind } from '../world/layout'
 
 export interface Situation {
@@ -25,6 +26,7 @@ export const NO_HINTS: Hints = { around: '', hand: '' }
 
 const PICK_UP: Readonly<Record<ItemKind, string>> = {
   rock: '[E] Pick up the rock', stick: '[E] Pick up the stick', branch: '[E] Drag the branch', log: '[E] Drag the log', shovel: '[E] Take the shovel',
+  bark: '[E] Pick up the bark', fungus: '[E] Pick up the fungus', moss: '[E] Pick up the moss',
 }
 
 const around = ({ held, target, climbable, icy }: Situation): string => {
@@ -39,7 +41,7 @@ const inHand = ({ held, canDig, hasSoil }: Situation): string => {
   if (held === null) return ''
   const keys = held === 'shovel'
     ? [canDig && '[F] dig', canDig && hasSoil && '[G] heap up soil', '[Q] put down', '[R] backpack']
-    : ['[F] hit, hold to throw', '[G] put down', '[R] backpack']
+    : [isHard(held) ? '[F] hit, hold to throw' : '[F] hold to throw', '[G] put down', '[R] backpack']
   return keys.filter(Boolean).join('   ')
 }
 

@@ -14,10 +14,17 @@ export interface Tube {
   readonly flare?: number
   /** Per-vertex look, for meshes that are not instanced: bark layer, wetness, height, moss. */
   readonly look?: readonly [number, number, number, number]
+  /** Texture layer of both ends, laid over them once from edge to edge: the rings of sawn wood. */
+  readonly ends?: number
 }
+
+/** How a corner tells the wood shader that it shows another texture layer than the rest: in the place of its flex. */
+export const faceOf = (layer: number): number => -1 - layer
 
 /** Metres of bark covered by one texture tile. */
 const TILE = 0.85
+/** Radius of the sawn face in the texture `cut_wood`, with its bark, as a share of the tile. */
+const SAWN_EDGE = 0.47
 
 const withFoot = (nodes: readonly BranchNode[]): readonly BranchNode[] => {
   const [a, b] = [nodes[0]!, nodes[1]!]
@@ -28,6 +35,46 @@ const withFoot = (nodes: readonly BranchNode[]): readonly BranchNode[] => {
   }
   const foot = [-0.55, -0.12, 0.02, 0.12, 0.26, 0.48, 0.8].filter((y) => y < height * 0.9).map(at)
   return [...foot, ...nodes.slice(1)]
+}
+
+/** The numbers of a mesh while it grows. */
+interface Growing {
+  readonly position: number[]
+  readonly normal: number[]
+  readonly uv: number[]
+  readonly twig: number[]
+  readonly look: number[]
+  readonly index: number[]
+}
+interface Face {
+  readonly node: BranchNode
+  /** Away from the wood. */
+  readonly out: Vec3
+  /** The first corner of the ring that it closes. */
+  readonly rim: number
+  readonly sides: number
+  readonly isFar: boolean
+  readonly twig: readonly [number, number, number, number]
+  readonly look: Tube['look']
+}
+
+/** A flat end with corners of its own, because light and texture break at its edge. */
+const addFace = ({ position, normal, uv, twig, look, index }: Growing, { node, out, rim, sides, isFar, twig: ofTwig, look: ofLook }: Face): void => {
+  const add = (x: number, y: number, z: number, u: number, v: number): void => {
+    position.push(x, y, z)
+    normal.push(out.x, out.y, out.z)
+    uv.push(u, v)
+    twig.push(...ofTwig)
+    if (ofLook) look.push(...ofLook)
+  }
+  const center = position.length / 3
+  add(node.x, node.y, node.z, 0.5, 0.5)
+  for (let s = 0; s <= sides; s++) {
+    const [at, angle] = [(rim + s) * 3, (s / sides) * Math.PI * 2]
+    add(position[at]!, position[at + 1]!, position[at + 2]!, 0.5 + SAWN_EDGE * Math.cos(angle), 0.5 + SAWN_EDGE * Math.sin(angle))
+  }
+  // The rings run the same way at both ends, so one of the faces has to be turned over.
+  for (let s = 1; s <= sides; s++) index.push(...(isFar ? [center, center + s, center + s + 1] : [center, center + s + 1, center + s]))
 }
 
 /** Build one geometry out of many tapered tubes. */
@@ -79,10 +126,19 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
       }
     })
     if (sides > 4) {
+      const lastRing = position.length / 3 - ring
       // Close the far end, seen on broken wood.
       const last = nodes.at(-1)!
       const dir = normalize(sub(last, nodes.at(-2)!))
       for (const [node, facing] of [[last, 1], [nodes[0]!, -1]] as const) {
+        if (tube.ends !== undefined) {
+          const isFar = facing === 1
+          addFace({ position, normal, uv, twig, look, index }, {
+            node, out: scale(dir, facing), rim: isFar ? lastRing : lastRing - (nodes.length - 1) * ring, sides, isFar,
+            twig: [node.r, faceOf(tube.ends), phase, Math.max(0, node.y - tube.nodes[0]!.y)], look: tube.look,
+          })
+          continue
+        }
         const center = position.length / 3
         const rim = facing === 1 ? center - ring : center - 1 - (nodes.length * ring)
         position.push(node.x, node.y, node.z)

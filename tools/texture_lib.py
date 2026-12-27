@@ -54,12 +54,47 @@ def delight(img, sigma, strength=0.85):
     return np.clip(img * gain[..., None], 0, 1)
 
 
+def even_out(img, sigma, strength=0.85):
+    """Like `delight`, but for each colour by itself: shade is bluer than sun."""
+    slow = np.dstack([ndimage.gaussian_filter(img[..., c], sigma, mode="reflect") for c in range(3)])
+    return np.clip(img * (img.reshape(-1, 3).mean(0) / np.maximum(slow, 1e-3)) ** strength, 0, 1)
+
+
 def tame_highlights(img, start=0.62, amount=0.55):
     """Compress white sky sheen baked into wet leaves."""
     lum = luminance(img)
     over = np.maximum(lum - start, 0)
     target = lum - over * amount
     return np.clip(img * (target / np.maximum(lum, 1e-3))[..., None], 0, 1)
+
+
+def level(sources):
+    """Pieces of the same thing from several photos: give all of them one average colour and one contrast."""
+    means = np.array([piece.reshape(-1, 3).mean(0) for piece in sources])
+    contrasts = np.array([luminance(piece).std() for piece in sources])
+    return [
+        np.clip((piece - mean) * (contrasts.mean() / max(contrast, 1e-3)) + means.mean(0), 0, 1)
+        for piece, mean, contrast in zip(sources, means, contrasts)
+    ]
+
+
+def stack(sources):
+    """Several pieces as one source for `quilt`, cut to the size of the smallest."""
+    height, width = min(p.shape[0] for p in sources), min(p.shape[1] for p in sources)
+    return np.concatenate([p[:height, :width] for p in sources], axis=0), height
+
+
+def tiling_noise(size, falloff, seed, stretch=1.0):
+    """Clouds without a seam, 0..1. A large `falloff` gives large soft shapes; `stretch` draws them out along v."""
+    rng = np.random.default_rng(seed)
+    v, u = np.meshgrid(np.fft.fftfreq(size) * size * stretch, np.fft.fftfreq(size) * size, indexing="ij")
+    radius = np.hypot(u, v)
+    radius[0, 0] = 1
+    spectrum = np.fft.fft2(rng.standard_normal((size, size))) / radius**falloff
+    spectrum[0, 0] = 0
+    noise = np.fft.ifft2(spectrum).real
+    low, high = np.percentile(noise, [1, 99])
+    return np.clip((noise - low) / (high - low), 0, 1).astype(np.float32)
 
 
 def _seam(cost):
@@ -86,15 +121,18 @@ def _seam_mask(err, flip):
 
 
 def quilt(src, size, block, overlap, seed=1, candidates=900, mirror=False, reuse_penalty=0.35):
-    """Toroidal image quilting: a seamless size x size tile grown from a photo patch.
+    """Toroidal image quilting: a seamless size x size tile grown from a photo patch, or from a list of them.
 
-    mirror adds flipped copies of a small source; reuse_penalty makes an area that was
+    mirror adds flipped copies of a small source, with "u" only from left to right: grain that runs at a slant
+    would meet its own mirror image. reuse_penalty makes an area that was
     already used less likely to be picked again, which hides repetition.
     """
     rng = np.random.default_rng(seed)
-    cell_h, cell_w = src.shape[:2]
+    src, cell_h = stack(src) if isinstance(src, list) else (src, src.shape[0])
+    cell_w = src.shape[1]
     if mirror:
         src = np.concatenate([src, src[:, ::-1]], axis=1)
+    if mirror is True:
         src = np.concatenate([src, src[::-1]], axis=0)
     used = np.zeros(src.shape[:2], dtype=np.float32)
     step = block - overlap

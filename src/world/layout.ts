@@ -1,5 +1,6 @@
 import { createRandom } from '../core/random'
 import { crossings, makeWood } from './deadwood'
+import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
 import { scatterItems } from './looseItems'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
@@ -88,8 +89,10 @@ export const createLayout = (seed = 7): Layout => {
   const trees = plantTrees(seed, crossings())
   const boulders = placeBoulders(trees, createRandom(seed + 1))
   const { ruins, wood } = createRuins()
+  const left = makeRoom(trees)
+  const [fallen, items] = [makeWood(createRandom(seed + 2)), scatterItems(trees, createRandom(seed + 3))]
   return {
-    trees: makeRoom(trees), wood: [...makeWood(createRandom(seed + 2)), ...wood], items: scatterItems(trees, createRandom(seed + 3)),
+    trees: left, wood: [...fallen, ...wood], items: [...items, ...scatterFinds(fallen, left, createRandom(seed + 4), items.length)],
     boulders: boulders.filter(({ x, z }) => distanceToWalls(x, z) > BOULDER_ROOM), shovelSpots: placeShovelSpots(trees, boulders), ruins,
   }
 }

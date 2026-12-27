@@ -23,6 +23,21 @@ const ICONS: Readonly<Record<ItemKind, readonly Stroke[]>> = {
     { d: 'M7 4 11 8M9 6 20 17', stroke: '#b98552', width: 2.6 },
     { d: 'M17 20 22 15 28 21Q29 28 28 28 22 29 17 20Z', fill: '#a9abae' },
   ],
+  bark: [
+    { d: 'M5 24Q8 13 20 5L27 9Q17 16 13 28Z', fill: '#7d6a55' },
+    { d: 'M27 9Q17 16 13 28L16 28Q20 17 29 12Z', fill: '#c08f5e' },
+    { d: 'M9 22Q12 14 21 8M12 25Q14 17 23 10', stroke: '#594836', width: 1.4 },
+  ],
+  fungus: [
+    { d: 'M4 21Q5 8 17 7 28 8 28 21Z', fill: '#8b8a88' },
+    { d: 'M7 17Q9 11 17 11 24 11 26 17', stroke: '#6b6966', width: 1.6 },
+    { d: 'M3 21Q16 17 29 21 28 26 16 26 4 26 3 21Z', fill: '#d8bd92' },
+  ],
+  moss: [
+    { d: 'M4 24Q3 16 9 14 11 8 17 10 23 7 25 14 30 17 28 24Z', fill: '#6f8f35' },
+    { d: 'M9 14Q11 8 17 10 23 7 25 14 17 12 9 14Z', fill: '#93b24a' },
+    { d: 'M4 24H28', stroke: '#4c3a28', width: 2.4 },
+  ],
 }
 
 export const drawing = (strokes: readonly Stroke[]): SVGSVGElement => {

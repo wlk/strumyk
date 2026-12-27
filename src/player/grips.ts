@@ -100,7 +100,7 @@ const gripShovel = (at: BonePose, eyes: Vec3, yaw: number): Grips => {
 
 /** How the hands hold a thing that is carried by a player with these eyes who looks along `yaw`. */
 export const gripsOn = (item: Item, at: BonePose, eyes: Vec3, yaw: number): Grips =>
-  item.kind === 'rock' ? gripRock(item, at, yaw) : item.kind === 'shovel' ? gripShovel(at, eyes, yaw) : gripStick(item, at, yaw)
+  item.shape.kind === 'rock' ? gripRock(item, at, yaw) : item.kind === 'shovel' ? gripShovel(at, eyes, yaw) : gripStick(item, at, yaw)
 
 /** Both hands on something heavy that is pulled along: `anchor` is where it was grabbed. */
 export const gripsWhilePulling = (anchor: Vec3, axis: Vec3, radius: number, yaw: number): Grips => {

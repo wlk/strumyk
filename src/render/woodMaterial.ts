@@ -8,10 +8,11 @@ import { GLSL_SPILLED } from './wetMap'
  *   aShake = sway x, sway z, jitter, snow load (below 0: as much as lies on the ground there)
  *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
  * Things that can be carried do not sway: their aShake starts with the direction of the snowy side.
+ * aTwig = radius, flex (below 0: this corner shows another texture layer, see `faceOf`), phase, height above the foot
  */
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 aTwig, aShake, aLook;
-varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
+varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise, vFace;
 uniform float uTime, uWind, uPixel;
 `
 
@@ -54,8 +55,8 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
   #endif
   float least = length(cameraPosition - world.xyz) * uPixel;
   if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }` : ''}
-  world.xyz += sway(world.xyz, aTwig.y, aTwig.z, aShake, aLook.z, root);
-  vLook = aLook; vBarkUv = uv; vLoad = aShake.w; vRadius = real; vRise = aTwig.w * size;
+  world.xyz += sway(world.xyz, max(0.0, aTwig.y), aTwig.z, aShake, aLook.z, root);
+  vLook = aLook; vBarkUv = uv; vLoad = aShake.w; vRadius = real; vRise = aTwig.w * size; vFace = aTwig.y;
   // Moss, snow and stains stick to things that move; w tells them apart.
   bool loose = aLook.z <= 0.0 && dot(aShake.xyz, aShake.xyz) > 0.01;
   vSky = loose ? aShake.xyz : vec3(0.0, 1.0, 0.0);
@@ -63,7 +64,8 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
 `
 
 const SURFACE = /* glsl */ `
-  float layer = floor(vLook.x + 0.5);
+  float face = step(vFace, -0.5);
+  float layer = floor(mix(vLook.x, -1.0 - vFace, face) + 0.5);
   // Boards in the ruins: snow lies on them where the roof is gone.
   float load = vLoad < 0.0 ? uSnow * snowReaches(vWorldPos) : vLoad;
   float far = length(vViewPosition);
@@ -94,7 +96,7 @@ const SURFACE = /* glsl */ `
   float foot = exp(-vRise * 1.4) * step(0.001, vLook.z);
   float side = dot(gNormal, normalize(vec3(-0.5, 0.35, -0.7)));
   float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : skyward)) + foot * 0.45 * (0.5 + vLook.w);
-  mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius);
+  mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius) * (1.0 - face);
   float wet = max(uWet, vLook.y);
   // Splashes show on top of wood that lies where it fell. Trees are too tall for a map of the ground, and loose things move.
   float spill = vLook.z <= 0.0 && vSpot.w < 0.5 ? spilledAt(vWorldPos.xz) : 0.0;
@@ -117,7 +119,7 @@ const SURFACE = /* glsl */ `
 
 const FRAGMENT_HEAD = /* glsl */ `
 #define MOSS ${layerIndex('moss')}.0
-varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise;
+varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise, vFace;
 uniform float uWet, uSnow;
 uniform sampler2DArray uAlbedo, uRelief;
 ${GLSL_NOISE}

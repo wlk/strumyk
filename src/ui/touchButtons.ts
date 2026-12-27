@@ -1,4 +1,5 @@
 import type { ItemKind } from '../world/layout'
+import { isHard } from '../world/kinds'
 import { hints, type Situation } from './hints'
 
 /** Every button has its fixed place, so that the thumb finds it without looking. */
@@ -6,7 +7,9 @@ export type TouchButton = 'use' | 'primary' | 'secondary' | 'kick' | 'drop' | 's
 /** What is written on a button; null hides it. */
 export type TouchLabels = Readonly<Record<TouchButton, string | null>>
 
-const PICK_UP = { rock: 'Pick up', stick: 'Pick up', branch: 'Drag', log: 'Drag', shovel: 'Take' } as const satisfies Readonly<Record<ItemKind, string>>
+const PICK_UP = {
+  rock: 'Pick up', stick: 'Pick up', branch: 'Drag', log: 'Drag', shovel: 'Take', bark: 'Pick up', fungus: 'Pick up', moss: 'Pick up',
+} as const satisfies Readonly<Record<ItemKind, string>>
 
 const use = ({ held, dragging, target }: Situation): string | null => {
   if (dragging) return 'Let go'
@@ -23,7 +26,7 @@ export const touchButtons = (now: Situation): TouchLabels => {
   const shovel = held === 'shovel'
   return {
     use: use(now),
-    primary: !holding ? null : !shovel ? 'Hit / throw' : canDig ? 'Dig' : null,
+    primary: !holding ? null : shovel ? (canDig ? 'Dig' : null) : isHard(held) ? 'Hit / throw' : 'Throw',
     secondary: shovel && canDig && hasSoil ? 'Heap up' : null,
     kick: kickable ? 'Kick' : null,
     drop: holding ? 'Put down' : null,

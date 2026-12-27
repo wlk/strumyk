@@ -147,7 +147,12 @@ test('kicks fallen leaves, where there are any', async ({ game }) => {
   await expect(kick).toHaveText('Kick')
   await kick.tap()
   await expect.poll(() => leavesInMotion(game), { intervals: [30] }).toBeGreaterThan(8)
-  await game.page.evaluate(() => window.__strumyk!.teleport(66, 0))
+  // In the stream lie no leaves that a boot could reach, but logs do: a place without any.
+  await game.page.evaluate(() => {
+    const g = window.__strumyk!
+    const items = g.items()
+    g.teleport(Array.from({ length: 80 }, (_, i) => 54 + i * 0.5).find((x) => items.every((item) => Math.hypot(item.x - x, item.z - g.zAt(x, 0)) > 2.5))!, 0)
+  })
   await expect(kick).toBeHidden()
 })
 
