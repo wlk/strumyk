@@ -1,12 +1,14 @@
 import { createRandom } from '../core/random'
+import { BOULDER_SIZE, movedAside } from './aside'
 import { crossings, makeWood } from './deadwood'
 import type { ItemKind } from './kinds'
 import { scatterItems } from './looseItems'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
 import { distanceToWalls } from './site'
+import { createSpots, plantSpots, type Occupies, type Spots } from './spots'
 import { placeBoulders } from './stones'
 import { zAt } from './stream'
-import type { BranchNode } from './treeSkeleton'
+import { SPECIES, type BranchNode } from './treeSkeleton'
 import { plantTrees } from './woods'
 
 export type { ItemKind }
@@ -26,11 +28,17 @@ export interface TreePlacement {
   readonly leanZ: number
 }
 
+/** What the surface of old wood looks like. Without a name it goes by thickness and moss. */
+export type WoodSkin = 'flaked' | 'bare' | 'rotten' | 'smooth' | 'clay' | 'earth' | 'turf'
+
 export interface FallenWood {
   readonly nodes: readonly BranchNode[]
   readonly moss: number
   /** Thin brush is only drawn; thick wood also collides and blocks water. */
   readonly solid: boolean
+  readonly skin?: WoodSkin
+  /** Lumps and dents, as a share of the thickness: earth between roots is not round. */
+  readonly rough?: number
 }
 
 export interface ItemSpawn {
@@ -63,6 +71,8 @@ export interface Layout {
   readonly wood: readonly FallenWood[]
   readonly items: readonly ItemSpawn[]
   readonly ruins: Ruins
+  /** What the places of the photos 3 to 11 have besides wood and trees. */
+  readonly spots: Spots
 }
 
 const SHOVEL_SPOTS: readonly (readonly [x: number, distance: number])[] = [[-41, -2.6], [-20.5, 2.2], [26.5, -4.4], [45.5, 3.6], [84.5, -4.2], [113, 3.4], [134, 7.2]]
@@ -75,21 +85,26 @@ const placeShovelSpots = (trees: readonly TreePlacement[], boulders: readonly Bo
     return { x, z: zAt(x, distance), yaw: n * 1.7 }
   })
 
-/** The forest grew first: only what stands in the way of the ruins is taken out, everything else stays where it always was. */
-const makeRoom = (trees: readonly TreePlacement[]): readonly TreePlacement[] => {
-  const left = trees.filter(isClearOfRuins).map((tree, id) => ({ ...tree, id }))
-  return [...left, ...plantRuins(left.length)]
+/** The forest grew first: only what stands in the way of the ruins and the other places is taken out, everything else stays where it always was. */
+const makeRoom = (trees: readonly TreePlacement[], isTaken: Occupies): readonly TreePlacement[] => {
+  const left = trees.filter((tree) => isClearOfRuins(tree) && !isTaken(tree.x, tree.z, trunkSize(tree))).map((tree, id) => ({ ...tree, id }))
+  const ruins = plantRuins(left.length)
+  return [...left, ...ruins, ...plantSpots(left.length + ruins.length)]
 }
+const trunkSize = ({ species, scale }: TreePlacement): number => (SPECIES[species]!.footprint + SPECIES[species]!.radius * 1.5) * scale
 
 /** Boulders closer to the tower than this would stand in its walls, metres. */
 const BOULDER_ROOM = 0.8
-
 export const createLayout = (seed = 7): Layout => {
   const trees = plantTrees(seed, crossings())
-  const boulders = placeBoulders(trees, createRandom(seed + 1))
+  const strewn = placeBoulders(trees, createRandom(seed + 1))
   const { ruins, wood } = createRuins()
+  const { spots, wood: spotWood, isTaken } = createSpots()
+  const boulders = strewn.filter(({ x, z, scale }) => distanceToWalls(x, z) > BOULDER_ROOM && !isTaken(x, z, scale * BOULDER_SIZE))
   return {
-    trees: makeRoom(trees), wood: [...makeWood(createRandom(seed + 2)), ...wood], items: scatterItems(trees, createRandom(seed + 3)),
-    boulders: boulders.filter(({ x, z }) => distanceToWalls(x, z) > BOULDER_ROOM), shovelSpots: placeShovelSpots(trees, boulders), ruins,
+    trees: makeRoom(trees, isTaken), boulders, ruins, spots,
+    wood: [...makeWood(createRandom(seed + 2)), ...wood, ...spotWood],
+    items: movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken),
+    shovelSpots: placeShovelSpots(trees, strewn),
   }
 }

@@ -18,6 +18,8 @@ const DOWNSTREAM = FAR.every / 2
 /** Fraction of the way blockages move to their target per step. */
 const BLOCKAGE_EASE = 0.12
 
+interface SourceSpot { readonly x: number; readonly z: number; readonly radius: number }
+
 export interface WaterSimOptions {
   readonly nx: number
   readonly nz: number
@@ -27,7 +29,9 @@ export interface WaterSimOptions {
   /** Without it all columns are closed until they are opened one after the other. */
   readonly bed?: (x: number, z: number) => number
   /** Where the water comes out of the ground. Without it, it comes in over the upper edge. */
-  readonly source?: { readonly x: number; readonly z: number; readonly radius: number }
+  readonly source?: SourceSpot
+  /** Side brooks: each brings a share of the inflow, and the stream above it has so much less. */
+  readonly springs?: readonly (SourceSpot & { readonly share: number })[]
   /** Manning roughness of a natural stream bed. */
   readonly manning?: number
   /** Loss of very thin films into the ground, m/s. */
@@ -74,6 +78,9 @@ export class WaterSim {
   /** Scratch copy of lo and hi while they are rebuilt. */
   private readonly oldRanges: Int16Array
   private sourceCells: readonly number[] = []
+  private readonly springs: NonNullable<WaterSimOptions['springs']>
+  /** The cells of each spring; none until its columns are open. */
+  private springCells: readonly (readonly number[])[]
   /** Columns whose bed is known. */
   private readonly open: Uint8Array
   readonly manning2: number
@@ -119,6 +126,8 @@ export class WaterSim {
     this.blockage = new Blockage(count, nz, nx)
     this.open = new Uint8Array(nx)
     this.source = options.source ?? null
+    this.springs = options.springs ?? []
+    this.springCells = this.springs.map(() => [])
     const { bed } = options
     if (bed) this.openColumns(0, nx, (i, k) => bed(minX + (i + 0.5) * cell, minZ + (k + 0.5) * cell))
   }
@@ -130,27 +139,32 @@ export class WaterSim {
       for (let k = 0; k < nz; k++) this.bed[i * nz + k] = bed(i, k)
       this.open[i] = 1
     }
-    if (!this.closed && this.sourceCells.length === 0) this.sourceCells = this.findSourceCells()
+    if (this.closed) return
+    if (this.sourceCells.length === 0) this.sourceCells = this.findSourceCells()
+    this.springCells = this.springCells.map((cells, n) => (cells.length > 0 ? cells : this.cellsAround(this.springs[n]!)))
   }
 
   isOpen(i: number): boolean { return this.open[i] === 1 }
 
   /** The cells around the source or, without one, the lowest cells of the first columns receive the inflow. */
   private findSourceCells(): readonly number[] {
+    if (this.source) return this.cellsAround(this.source)
     const cells: number[] = []
-    if (this.source) {
-      const { x, z, radius } = this.source
-      const [ci, ck, r] = [this.columnAt(x), this.rowAt(z), Math.ceil(radius / this.cell)]
-      if (!this.open[ci - r] || !this.open[ci + r]) return []
-      for (let i = ci - r; i <= ci + r; i++) for (let k = ck - r; k <= ck + r; k++) if (Math.hypot(i - ci, k - ck) <= r) cells.push(i * this.nz + k)
-      return cells
-    }
     if (!this.open[1] || !this.open[3]) return []
     for (let i = 1; i < 4; i++) {
       const row = Array.from({ length: this.nz }, (_, k) => i * this.nz + k)
       const lowest = Math.min(...row.map((c) => this.bed[c]!))
       cells.push(...row.filter((c) => this.bed[c]! < lowest + 0.05))
     }
+    return cells
+  }
+
+  /** Nothing as long as the columns there are closed. */
+  private cellsAround({ x, z, radius }: SourceSpot): readonly number[] {
+    const cells: number[] = []
+    const [ci, ck, r] = [this.columnAt(x), this.rowAt(z), Math.ceil(radius / this.cell)]
+    if (!this.open[ci - r] || !this.open[ci + r]) return []
+    for (let i = ci - r; i <= ci + r; i++) for (let k = ck - r; k <= ck + r; k++) if (Math.hypot(i - ci, k - ck) <= r) cells.push(i * this.nz + k)
     return cells
   }
 
@@ -224,7 +238,7 @@ export class WaterSim {
     if (!this.isOuterPass(UPSTREAM) || from === 0 || this.sourceIsWithin(from, this.to)) return
     let sum = 0
     for (let k = this.lo[from]!; k <= this.hi[from]!; k++) sum += depth[from * nz + k]! ** (5 / 3)
-    const share = sum > 0 && this.startsBelowSource(from) ? inflow / (sum * this.cell) : 0
+    const share = sum > 0 && this.startsBelowSource(from) ? (inflow * this.carriedAt(from)) / (sum * this.cell) : 0
     qx.fill(0, from * nz, (from + 1) * nz)
     for (let k = this.lo[from]!; k <= this.hi[from]!; k++) qx[from * nz + k] = share * depth[from * nz + k]! ** (5 / 3)
     this.faceLo[from] = Math.min(this.faceLo[from]!, this.lo[from]!)
@@ -238,14 +252,25 @@ export class WaterSim {
 
   private startsBelowSource(i: number): boolean { return !this.source || i > this.columnAt(this.source.x) }
 
+  /** Share of the inflow that the stream itself brings to column i: the rest comes out of the springs further down. */
+  private carriedAt(i: number): number { return this.springs.reduce((left, { x, share }) => (this.columnAt(x) >= i ? left - share : left), 1) }
+
   private addInflow(dt: number, inflow: number): void {
-    if (this.sourceCells.length === 0 || inflow <= 0 || !this.sourceIsWithin(this.from, this.to)) return
-    const rise = (inflow * dt) / (this.sourceCells.length * this.cell * this.cell)
-    for (const c of this.sourceCells) {
+    if (inflow <= 0) return
+    if (this.sourceCells.length > 0) this.pourInto(this.sourceCells, inflow * this.carriedAt(Math.floor(this.sourceCells[0]! / this.nz)) * dt)
+    for (let n = 0; n < this.springs.length; n++) this.pourInto(this.springCells[n]!, inflow * this.springs[n]!.share * dt)
+  }
+
+  /** Only where the water moves at the moment. Cubic metres. */
+  private pourInto(cells: readonly number[], volume: number): void {
+    const { nz, cell } = this
+    if (cells.length === 0 || cells[0]! < this.from * nz || cells[cells.length - 1]! >= this.to * nz) return
+    const rise = volume / (cells.length * cell * cell)
+    for (const c of cells) {
       this.depth[c] = this.depth[c]! + rise
-      this.markWet(Math.floor(c / this.nz), c % this.nz)
+      this.markWet(Math.floor(c / nz), c % nz)
     }
-    this.totals = { ...this.totals, inflow: this.totals.inflow + inflow * dt }
+    this.totals = { ...this.totals, inflow: this.totals.inflow + volume }
   }
 
   private markWet(i: number, k: number): void {

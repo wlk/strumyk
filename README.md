@@ -9,9 +9,9 @@
 
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
-A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
-places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream runs
-1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
+A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of eleven real
+places, above all a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream
+runs 1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
 dig, and build dams that really hold back the water.
 
 ![The pond in autumn: low sun on the water, rushes and orange trees](docs/screenshots/autumn-pond.webp)
@@ -109,7 +109,7 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 ## What you can do
 
 **Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
-12 metres of the water, a little more around the tower. From upstream to downstream:
+12 metres of the water, more around the tower and where there is something to see. From upstream to downstream:
 
 1. the source, where the water comes out between rocks
 2. a narrow brook through wet ground with ferns
@@ -126,6 +126,17 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 13. a wide stretch with islands
 14. an old forest with fallen giants
 15. a lake with reeds and a jetty
+
+Beside the stream lie more places from the photos, from upstream to downstream:
+
+- a side brook that joins the stream between low banks (location 10)
+- a trodden path along a slope under leaning beeches (location 11)
+- an undercut sandy bank with hanging roots, and a pale trunk across the water (location 9)
+- a clearing under beeches with a mossy stump, a small root plate and a shelter of sticks to crawl into (location 3)
+- a wide bowl between ridges with a bent, pale bough (location 7)
+- a pile of dark poles on a sawn stump, and a stump under a cap of moss (locations 4 and 5)
+- a hollow between mounds, with a beech of two stems (location 6)
+- a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
 **See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
 close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw

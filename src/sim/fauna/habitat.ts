@@ -1,4 +1,4 @@
-import type { Layout } from '../../world/layout'
+import type { FallenWood, Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
 import { WORLD } from '../../world/stream'
 import { SPECIES } from '../../world/treeSkeleton'
@@ -10,6 +10,8 @@ const CELL = 4
 const BOULDER = 0.11
 /** Fallen wood thicker than this is walked around, looked at every so many metres. */
 const LOG = { radius: 0.08, every: 0.4 } as const
+/** Thin sticks on the ground are stepped over, but not those that stand up, as in a shelter, metres. */
+const STANDS = 1
 /** The ground that can be seen ends further out, metres. */
 const EDGE = { x: 24, z: 56 } as const
 
@@ -23,6 +25,11 @@ export interface Land {
 
 const keyOf = (i: number, k: number): number => i * 4096 + k
 
+const isInTheWay = ({ solid, nodes }: FallenWood): boolean => {
+  const heights = nodes.map(({ y }) => y)
+  return solid && (nodes.some(({ r }) => r > LOG.radius) || Math.max(...heights) - Math.min(...heights) > STANDS)
+}
+
 /** The forest as animals know it: where to go, what is in the way, what to climb. */
 export class Habitat {
   private readonly cells: ReadonlyMap<number, readonly Circle[]>
@@ -31,7 +38,7 @@ export class Habitat {
     const circles: Circle[] = [
       ...layout.trees.map(({ x, z, species, scale }) => ({ x, z, r: (SPECIES[species]!.radius * 1.5 + SPECIES[species]!.footprint) * scale })),
       ...layout.boulders.map(({ x, z, scale }) => ({ x, z, r: BOULDER * scale })),
-      ...layout.wood.filter(({ solid, nodes }) => solid && nodes[0]!.r > LOG.radius).flatMap(({ nodes }) => nodes.slice(1).flatMap((b, n) => {
+      ...layout.wood.filter(isInTheWay).flatMap(({ nodes }) => nodes.slice(1).flatMap((b, n) => {
         const a = nodes[n]!
         const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / LOG.every))
         return Array.from({ length: parts }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / parts, z: a.z + ((b.z - a.z) * i) / parts, r: a.r }))
