@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { length, lerp3, quatMix, sub, vec3, type Quat, type Vec3 } from '../../core/math'
 import { NEARBY, type Item } from '../../physics/physicsWorld'
 import type { WalkerPose } from '../companions'
+import type { LyingThing } from '../savedWalk'
 import type { Simulation } from '../simulation'
 import { applyOp, renumbered, UNTOUCHED, withoutPlayer, type Ledger, type ThingOp } from './ledger'
 import type { ThingState } from './messages'
@@ -31,6 +32,9 @@ const STILL_THERE = vec3(0, 0, 0)
 /** Things from a backpack that is gone lie this high above where its owner stood, and this far above each other, metres. */
 const UNPACKED = { above: 0.4, apart: 0.25 } as const
 
+const lying = (id: number, position: Vec3, rotation: Quat, resting = false): ThingState =>
+  ({ id, position, rotation, velocity: STILL_THERE, spin: STILL_THERE, resting, fixed: false })
+
 const turned = (a: Quat, b: Quat): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) + Math.abs(a.w - b.w)
 
 /**
@@ -55,7 +59,10 @@ export class SharedThings {
   private bodies = 0
   private turn = 0
 
-  constructor(private readonly sim: Simulation, private me: number) {}
+  constructor(private readonly sim: Simulation, private me: number) {
+    // What an earlier walk moved lies elsewhere than in an untouched forest. It is in the book from the beginning, for whoever comes later.
+    this.book = new Map(sim.movedBefore.map((id) => [id, UNTOUCHED]))
+  }
 
   get ledger(): Ledger { return this.book }
 
@@ -275,7 +282,6 @@ export class SharedThings {
   forgetPlayer(player: number, last: WalkerPose | null): void {
     const { ledger, freed, unpacked } = withoutPlayer(this.book, player)
     this.book = ledger
-    const lying = (id: number, position: Vec3, rotation: Quat): ThingState => ({ id, position, rotation, velocity: STILL_THERE, spin: STILL_THERE, resting: false, fixed: false })
     for (const id of freed) {
       if (last?.held?.id === id) this.told.set(id, lying(id, last.held.position, last.held.rotation))
       this.settle(id)
@@ -298,12 +304,25 @@ export class SharedThings {
   /** All that differs from an untouched forest, for somebody who arrives later. */
   everything(): { readonly ledger: Ledger; readonly states: readonly ThingState[] } {
     const { physics, shovelId } = this.sim
+    // Where an earlier walk left things that are too far away to exist here yet.
+    const before = new Map(this.sim.waiting.map((thing) => [thing.id, thing]))
     const states = [...new Set([...this.book.keys(), shovelId])].flatMap((id): readonly ThingState[] => {
       const item = physics.items.get(id)
-      const state = item ? this.stateOf(item, item.body.isSleeping() || !item.body.isEnabled()) : this.told.get(id)
+      const left = before.get(id)
+      const state = item ? this.stateOf(item, item.body.isSleeping() || !item.body.isEnabled()) : this.told.get(id) ?? (left && lying(id, left.position, left.rotation, true))
       return state ? [state] : []
     })
     return { ledger: this.book, states }
+  }
+
+  /** Things that lie where another player said, too far from here to exist yet. They belong to the walk all the same. */
+  get far(): readonly LyingThing[] {
+    const { items } = this.sim.physics
+    return [...this.awaited].flatMap((id): readonly LyingThing[] => {
+      const state = this.told.get(id)
+      const { holder, packedBy } = this.book.get(id) ?? UNTOUCHED
+      return state && !items.has(id) && holder === null && packedBy === null ? [{ id, position: state.position, rotation: state.rotation, awake: false }] : []
+    })
   }
 
   /** The forest as somebody found it who was here before. */

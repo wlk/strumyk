@@ -5,7 +5,7 @@ import type { Settings } from '../config/settings'
 import { clamp01, quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import { applyWater, type WaterField } from '../physics/buoyancy'
-import { PhysicsWorld, STEP, type Impact } from '../physics/physicsWorld'
+import { PhysicsWorld, STEP, type Impact, type ItemSpec } from '../physics/physicsWorld'
 import { weightOf, BACKPACK } from '../player/backpack'
 import type { Hands, View } from '../player/hands'
 import type { Stride } from '../player/gait'
@@ -27,7 +27,7 @@ import { daylightAt, isSheltered } from '../world/daylight'
 import { discover, LANDMARKS, SHOVEL_ID, shovelLandmark, type Landmark } from '../world/landmarks'
 import type { BoulderPlacement, Layout } from '../world/layout'
 import { START } from '../world/places'
-import { NO_SIGHTS, seeSights } from '../world/sights'
+import { NO_SIGHTS, seeSights, type Sight } from '../world/sights'
 import { distanceToWalls } from '../world/site'
 import { WORLD, zAt } from '../world/stream'
 import { SPECIES } from '../world/treeSkeleton'
@@ -38,6 +38,7 @@ import { Legs } from '../player/legs'
 import { Companions } from './companions'
 import { Footwork, type FootDeed, type IceEvent } from './footwork'
 import { Gear, type GearEvent, type Strike } from './gear'
+import type { Carried, LyingThing, SavedWalk } from './savedWalk'
 import { Surroundings } from './surroundings'
 
 export type Surface = 'wood' | 'ground' | 'stone'
@@ -106,6 +107,9 @@ const solidOfBoulder = ({ variant, x, y, z, yaw, scale }: BoulderPlacement): Sol
   return { kind: 'ellipsoid', center: vec3(x, y, z), rotation: quatFromYaw(yaw), radii: vec3(radii.x * scale, radii.y * scale, radii.z * scale), solidity: 0.97 }
 }
 
+/** Everything in the backpack and in the hand. */
+const carriedIds = ({ pack, hand }: Carried): readonly number[] => [...pack.slots.flatMap((slot) => slot ?? []), ...(hand ? [hand.id] : [])]
+
 export const viewDirection = (yaw: number, pitch: number): Vec3 =>
   vec3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
 
@@ -123,6 +127,8 @@ export class Simulation {
   readonly gear: Gear
   readonly footwork: Footwork
   readonly shovelId: number
+  /** Things that an earlier walk left where they lie now. Whoever comes into this forest later has to be told about them. */
+  readonly movedBefore: readonly number[]
   readonly wildlife: Wildlife
   /** The other players in the room. Nobody, while walking alone. */
   readonly companions: Companions
@@ -145,20 +151,30 @@ export class Simulation {
   private untilWash = WASH_SECONDS
   private untilLook = LOOK_SECONDS
   private known: ReadonlySet<string> = new Set()
-  private sights = NO_SIGHTS
+  private sights: ReadonlySet<Sight> = NO_SIGHTS
+  private shovelSpot = 0
   private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
 
-  /** `shovelSpot` picks the hiding place of the shovel. */
-  constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0) {
+  /** `shovelSpot` picks the hiding place of the shovel. A saved walk goes on where it stopped, also with the shovel. */
+  constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0, walk: SavedWalk | null = null) {
+    this.movedBefore = walk?.things.map(({ id }) => id) ?? []
     this.env = this.target = targetEnvironment(settings)
+    // First of all: everything else is built on this ground.
+    if (walk) this.ground.restore(walk.soil)
     this.water = new StreamWater(this.ground, layout.wood, layout.boulders.map(solidOfBoulder))
-    this.surroundings = new Surroundings(layout, this.physics, this.ground, this.water, () => this.env.inflow)
+    if (walk) this.water.recall(walk.water, walk.things.filter(({ awake }) => !awake))
     this.shovelId = layout.items.length
+    // The shovel is no part of any section, it exists from the beginning.
+    const shovel = walk?.things.find(({ id }) => id === this.shovelId)
+    this.surroundings = new Surroundings(layout, this.physics, this.ground, this.water, () => this.env.inflow,
+      walk?.things.filter((thing) => thing !== shovel), walk ? new Set(carriedIds(walk)) : undefined)
     this.trees = new TreeIndex(layout.trees)
     this.companions = new Companions(this.physics)
-    this.arrive(START.x, warmUp)
-    this.hideShovel(shovelSpot)
+    if (shovel) this.physics.addItem(this.shovel, shovel.position, shovel.rotation, true)
+    this.arrive(walk?.player.x ?? START.x, warmUp, walk)
+    this.shovelSpot = Math.abs(Math.floor(walk?.shovelSpot ?? shovelSpot)) % layout.shovelSpots.length
+    if (!shovel) this.hideShovel(this.shovelSpot)
     this.forest = new Forest(layout.trees)
     for (let i = 0; i < 60; i++) this.forest.update(0.5, { ...this.env, settling: true })
     this.player = new Player(this.physics, START.x, zAt(START.x, START.distance), (x, z) => this.ground.heightAt(x, z))
@@ -173,19 +189,66 @@ export class Simulation {
     this.ice = new IceSheet(this.water.sim)
     this.footwork = new Footwork({ physics: this.physics, ground: this.ground, water: this.water.sim, ice: this.ice, marks: this.marks }, this.player,
       (event) => this.emit(event), (strike) => this.hearGear(strike), (deed) => this.tell(deed))
+    if (walk) this.resume(walk)
   }
 
   /** Free what the browser does not free by itself. The simulation is of no use afterwards. */
   dispose(): void { this.physics.dispose() }
 
+  /** The player and everything that belongs to no place in the forest. */
+  private resume(walk: SavedWalk): void {
+    const { player, things } = walk
+    this.player.resume(player, player.crouching)
+    const { feet } = this.player
+    for (const id of carriedIds(walk)) if (id !== this.shovelId) this.physics.addItem(this.layout.items[id]!, feet, quatFromYaw(0))
+    this.gear.resume(walk)
+    // Whatever was moving falls or drifts on from where it was.
+    for (const { id, awake } of things) if (awake) this.physics.items.get(id)?.body.wakeUp()
+    this.recall(walk)
+  }
+
+  /**
+   * What the player knows of the forest and how long they have walked. By itself for a player who comes back into a
+   * room: the forest is told by the others then. Only before the first step, nothing may have looked at the clock yet.
+   */
+  recall({ places, sights, seconds }: Pick<SavedWalk, 'places' | 'sights' | 'seconds'>): void {
+    this.known = new Set(places)
+    this.sights = new Set(sights)
+    this.clock = seconds
+  }
+
+  /** Things of an earlier walk that lie in places which are not there yet. */
+  get waiting(): readonly LyingThing[] { return this.surroundings.waiting }
+
+  /**
+   * All that the player changed, to go on later. `yaw` and `pitch` are the direction of the view.
+   * `far`: things that others in the room moved where this player has not been, so that they exist here only by word.
+   */
+  remember({ yaw, pitch }: { readonly yaw: number; readonly pitch: number }, far: readonly LyingThing[] = []): SavedWalk {
+    // The shovel in its hiding place is fixed, and what gets lost turns up again where it was in the beginning.
+    const lying = [...this.physics.items.values()].filter(({ body }) => body.isEnabled() && body.isDynamic() && !this.isLost(body.translation()))
+    const told = far.filter(({ id, position }) => !this.physics.items.has(id) && !this.isLost(position))
+    // The word of the others is newer than what an earlier walk knew.
+    const newer = new Set(told.map(({ id }) => id))
+    return {
+      ...this.gear.carried,
+      seconds: this.clock, player: { ...this.player.foothold, yaw, pitch, crouching: this.player.isCrouching },
+      soil: this.ground.changes(), water: this.water.raised(),
+      things: [...told, ...this.waiting.filter(({ id }) => !newer.has(id)), ...lying.map(({ id, body }) => ({ id, position: body.translation(), rotation: body.rotation(), awake: !body.isSleeping() }))],
+      shovelSpot: this.shovelSpot, places: [...this.known], sights: [...this.sights],
+    }
+  }
+
+  private get shovel(): ItemSpec { return { id: this.shovelId, kind: 'shovel', variant: 0, scale: 1 } }
+
   /** Stuck upright in the soil, as if somebody had just stopped working. */
   private hideShovel(n: number): void {
-    const { shovelSpots } = this.layout
-    const spot = shovelSpots[Math.abs(Math.floor(n)) % shovelSpots.length]!
+    this.shovelSpot = n
+    const spot = this.layout.shovelSpots[n]!
     const upright = { x: 0, y: 0, z: -Math.SQRT1_2, w: Math.SQRT1_2 }
     const lean = { x: Math.sin(0.09), y: 0, z: 0, w: Math.cos(0.09) }
     const item = this.physics.items.get(this.shovelId)
-      ?? this.physics.addItem({ id: this.shovelId, kind: 'shovel', variant: 0, scale: 1 }, vec3(0, 0, 0), upright)
+      ?? this.physics.addItem(this.shovel, vec3(0, 0, 0), upright)
     item.body.setBodyType(RAPIER.RigidBodyType.Fixed, false)
     item.body.setTranslation(vec3(spot.x, this.ground.heightAt(spot.x, spot.z) + 0.49, spot.z), false)
     item.body.setRotation(quatMultiply(quatFromYaw(spot.yaw), quatMultiply(lean, upright)), false)
@@ -343,14 +406,28 @@ export class Simulation {
   }
 
   /** Bring a place to life at once, with everything lying still and the water running. */
-  private arrive(x: number, { settleSeconds, waterSeconds }: WarmUp): void {
+  private arrive(x: number, { settleSeconds, waterSeconds }: WarmUp, walk: SavedWalk | null = null): void {
     const isNew = this.surroundings.complete(x)
     this.physics.gather(x)
     this.water.focusOn(x)
     if (!isNew) return
     for (let t = 0; t < settleSeconds; t += STEP) this.physics.step()
     this.physics.takeImpacts()
-    this.water.settle(this.env.inflow, waterSeconds)
+    if (!walk) {
+      this.water.settle(this.env.inflow, waterSeconds)
+      return
+    }
+    this.layBack(walk.things)
+    // Things in the water hold it back from the first moment, or the pond behind them would run out.
+    for (let t = 0; t < waterSeconds; t += STEP) this.water.update(this.physics.nearby, STEP, this.env.inflow)
+  }
+
+  /** New things wake up when they first touch the ground or each other, and piles would slip a little with every load. */
+  private layBack(things: readonly LyingThing[]): void {
+    for (const { id, position, rotation } of things) {
+      const item = this.physics.items.get(id)
+      if (item) this.physics.layStill(item, position, rotation)
+    }
   }
 
   /** Jump to another place, for tests and pictures. */
@@ -472,12 +549,16 @@ export class Simulation {
     this.emit({ type: 'step', surface, pace: player.pace, position: feet })
   }
 
+  /** At the ends of the stream, or below the ground. */
+  private isLost({ x, y, z }: Vec3): boolean {
+    return x > WORLD.maxX - RECYCLE_MARGIN || x < WORLD.minX + RECYCLE_MARGIN || y < this.ground.heightAt(x, z) - 1.5
+  }
+
   /** The only shovel must never be lost for good. */
   private returnShovel(): void {
     const item = this.physics.items.get(this.shovelId)
     if (!item || !item.body.isEnabled() || !item.body.isDynamic() || this.physics.led.has(item.id)) return
-    const p = item.body.translation()
-    if (p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5) {
+    if (this.isLost(item.body.translation())) {
       this.hideShovel(0)
       // It has to be found again: the map must not show the hiding place.
       this.known = new Set([...this.known].filter((id) => id !== SHOVEL_ID))
@@ -495,8 +576,7 @@ export class Simulation {
       const spawn = this.layout.items[item.id]
       if (!spawn || !item.body.isEnabled() || this.hands.item?.id === item.id || this.physics.isTaken(item.id) || this.physics.led.has(item.id)) continue
       const p = item.body.translation()
-      const lost = p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5
-      if (!lost || (p.y > -20 && walkers.some((feet) => Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT))) continue
+      if (!this.isLost(p) || (p.y > -20 && walkers.some((feet) => Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT))) continue
       item.body.setTranslation(vec3(spawn.x, this.ground.heightAt(spawn.x, spawn.z) + 0.3, spawn.z), true)
       item.body.setLinvel(vec3(0, 0, 0), true)
       item.body.setAngvel(vec3(0, 0, 0), true)

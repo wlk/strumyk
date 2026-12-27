@@ -1,10 +1,11 @@
 import { length, scale, sub, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
-import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type StowProblem } from '../player/backpack'
+import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
 import { Hands, STROKE_SECONDS, SWING_SECONDS, THROW, type AimTarget, type View } from '../player/hands'
 import type { BranchHit } from '../world/branches'
 import type { Ground } from '../world/ground'
 import type { Sight } from '../world/sights'
+import type { Carried } from './savedWalk'
 
 export type Notice = StowProblem | Sight | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 export type GearEvent =
@@ -66,6 +67,34 @@ export class Gear {
   /** 0..1 while a throw is being charged. */
   get charge(): number {
     return this.chargeStart === null ? 0 : Math.min(1, (this.clock - this.chargeStart) / THROW.chargeSeconds)
+  }
+
+  /** What to give back with `resume`. A branch that is dragged lies in the forest. */
+  get carried(): Carried {
+    const { state } = this.hands
+    return {
+      pack: { slots: this.pack.slots.map((slot) => slot && slot.items.map(({ id }) => id)), soil: this.pack.soil },
+      hand: state.mode === 'holding' ? { id: state.itemId, slot: this.slot } : null,
+    }
+  }
+
+  /** Go on with what was carried in an earlier walk. The things are in the world already. */
+  resume({ pack: { slots, soil }, hand }: Carried): void {
+    const packed = (ids: readonly number[]): Slot => {
+      const items = ids.map((id) => this.known(id))
+      for (const item of items) this.world.setStored(item, true)
+      return { kind: items[0]!.kind as SlotKind, items: items.map(({ id, kind, mass }) => ({ id, kind, mass })) }
+    }
+    this.pack = { slots: slots.map((ids) => ids && packed(ids)), soil }
+    if (!hand) return
+    this.hands.take(this.known(hand.id).id)
+    this.slot = hand.slot
+  }
+
+  private known(id: number): Item {
+    const item = this.world.items.get(id)
+    if (!item) throw new Error(`Thing ${id} is not in the world`)
+    return item
   }
 
   aim(): AimTarget | null { return this.hands.state.mode === 'dragging' ? null : this.hands.aim(this.view) }

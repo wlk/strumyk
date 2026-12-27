@@ -24,8 +24,11 @@ export interface RoomState {
 }
 const ALONE: RoomState = Object.freeze({ status: 'alone', name: null, players: 1, isHost: false, locked: false, key: null, problem: null })
 
-/** Milliseconds to wait for the relay, for the next piece of what the forest is like, and for all of it from one player. */
-const PATIENCE = { relay: 10_000, answer: 5_000, whole: 90_000 } as const
+/**
+ * Milliseconds to wait for the relay, for the next piece of what the forest is like, and for all of it from one player.
+ * `last`: for the only one left to ask. They may have knocked a moment earlier and still be growing their own forest.
+ */
+const PATIENCE = { relay: 10_000, answer: 5_000, last: 30_000, whole: 90_000 } as const
 /** A name that is made up may be taken, once in a blue moon. */
 const NAMES_TO_TRY = 4
 
@@ -34,9 +37,42 @@ export interface RoomsHooks extends Pick<SharedHooks, 'climate' | 'onClimate' | 
   readonly open: (url: string) => Wire
   readonly onChange: (state: RoomState) => void
   readonly onEvent: (event: RoomEvent) => void
+  /** The room is lost, and the player has changed something in the forest since: the others will never hear of it. */
+  readonly onApart?: () => void
 }
 
 interface Knocking { readonly create: boolean; readonly triesLeft: number; readonly key: string | null; readonly done: (entered: boolean) => void }
+
+/** A knock at a room before there is a forest to walk in. */
+export interface Door {
+  readonly invitation: Invitation
+  readonly socket: RoomSocket
+  /** How many walk in the room already. Nobody, too, if the room lets the player not in or the relay does not answer. */
+  readonly others: Promise<number>
+}
+
+/** Where no way to a relay can be opened at all. */
+const NO_WAY: Wire = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }
+
+/**
+ * Knock at the room of an invitation. Who is there decides which forest the player walks in: with others it is theirs,
+ * so the own saved walk must not be built first. `Rooms.join` goes on from here.
+ */
+export const knockAt = (relay: string, build: string, open: (url: string) => Wire, invitation: Invitation): Door => {
+  const { room, key } = invitation
+  const knock = { build, key, create: false }
+  try {
+    const socket = new RoomSocket(open(roomAddress(relay, room)), knock)
+    // A relay that is too slow now must not let the player in later, into a forest that was built for walking alone.
+    const timer = setTimeout(() => socket.giveUp(), PATIENCE.relay)
+    return { invitation, socket, others: socket.others.then((others) => { clearTimeout(timer); return others ?? 0 }) }
+  } catch {
+    // A door that is closed for good: nobody may knock a second time once the forest is built.
+    const socket = new RoomSocket({ ...NO_WAY }, knock)
+    socket.giveUp()
+    return { invitation, socket, others: Promise.resolve(0) }
+  }
+}
 
 /** Walking alone, or in a room with others: starting, entering and leaving rooms. */
 export class Rooms {
@@ -50,6 +86,8 @@ export class Rooms {
   private present = 0
   /** How long the player who is asked now has been telling, milliseconds. */
   private told = 0
+  /** The player changed the forest after the room was lost. */
+  private apart = false
 
   constructor(sim: Simulation, private readonly relay: string, private readonly build: string, private readonly hooks: RoomsHooks) {
     this.shared = new SharedWorld(sim, {
@@ -85,19 +123,25 @@ export class Rooms {
   /** Open a new room around the forest as it is. Resolves to whether that worked. */
   start(): Promise<boolean> { return new Promise((done) => this.knock(randomName(), { create: true, triesLeft: NAMES_TO_TRY, key: null, done })) }
 
-  /** Enter a room that somebody else has opened. The forest becomes theirs. */
-  join({ room, key }: Invitation): Promise<boolean> { return new Promise((done) => this.knock(room, { create: false, triesLeft: 0, key, done })) }
+  /**
+   * Enter a room that somebody else has opened. With others in it the forest becomes theirs, so it has to be untouched
+   * before: see `knockAt`, whose `knocked` goes on here.
+   */
+  join({ room, key }: Invitation, knocked: RoomSocket | null = null): Promise<boolean> {
+    return new Promise((done) => this.knock(room, { create: false, triesLeft: 0, key, done }, knocked))
+  }
 
-  private knock(name: string, knocking: Knocking): void {
+  private knock(name: string, knocking: Knocking, knocked: RoomSocket | null = null): void {
     this.quit()
     this.knocking = knocking
     this.set({ ...ALONE, status: 'entering', name })
     try {
-      this.socket = new RoomSocket(this.hooks.open(roomAddress(this.relay, name)), { build: this.build, key: knocking.key, create: knocking.create }, this.events())
+      this.socket = knocked ?? new RoomSocket(this.hooks.open(roomAddress(this.relay, name)), { build: this.build, key: knocking.key, create: knocking.create })
     } catch {
       return this.fail('unreachable')
     }
     this.wait(PATIENCE.relay, () => this.fail('unreachable'))
+    this.socket.listen(this.events())
   }
 
   private events(): RoomEvents {
@@ -126,6 +170,7 @@ export class Rooms {
     if (!this.socket) return
     this.me = you
     this.present = players.length
+    this.apart = false
     this.stopWaiting()
     this.news(news)
     this.shared.enter(this.socket, you, players)
@@ -140,8 +185,10 @@ export class Rooms {
       if (!this.shared.isWaiting) return
       const same = this.shared.asking === of
       this.told = same ? this.told + PATIENCE.answer : 0
-      // No more of the answer, or an answer without end: somebody else may know.
-      if (same && (this.shared.received === parts || this.told >= PATIENCE.whole)) {
+      const stuck = this.shared.received === parts
+      // No more of the answer, or an answer without end: somebody else may know. The last one who could is waited for longer.
+      const patience = !stuck ? PATIENCE.whole : this.shared.isLastToAsk ? PATIENCE.last : PATIENCE.answer
+      if (same && this.told >= patience) {
         this.told = 0
         this.shared.askAnother()
       }
@@ -204,5 +251,10 @@ export class Rooms {
   /** The host puts a password on the room, or takes it off. */
   lock(on: boolean): void { if (this.current.isHost) this.socket?.lock(on) }
 
-  update(yaw: number, pitch: number, events: readonly GameEvent[]): void { this.shared.update(yaw, pitch, events) }
+  update(yaw: number, pitch: number, events: readonly GameEvent[]): void {
+    const changed = this.shared.update(yaw, pitch, events)
+    if (!changed || this.apart || this.current.problem !== 'lost') return
+    this.apart = true
+    this.hooks.onApart?.()
+  }
 }

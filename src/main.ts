@@ -1,18 +1,24 @@
 import './ui/style.css'
-import { defaultsFor, loadSettings } from './config/settings'
-import { Game } from './game/game'
+import { ROOMS_ADDRESS } from './config/rooms'
+import { defaultsFor, loadSettings, type Settings } from './config/settings'
+import { BUILD } from './config/version'
+import { Game, type Beginning } from './game/game'
+import { knockAt } from './game/rooms'
+import type { SavedWalk } from './game/savedWalk'
 import { Simulation } from './game/simulation'
 import { createTestApi } from './game/testApi'
+import { WalkShelf } from './game/walkShelf'
 import { invitationIn } from './net/invitation'
+import { openWire } from './net/room'
 import { loadRapier } from './physics/physicsWorld'
 import { isHandheld } from './ui/device'
-import { createLayout } from './world/layout'
+import { createLayout, type Layout } from './world/layout'
 
 const storage = (): Storage | null => {
   try {
     return window.localStorage
   } catch {
-    return null // blocked in some private windows: play without saved settings
+    return null // blocked in some private windows: play without saved settings and walks
   }
 }
 
@@ -26,22 +32,49 @@ const shovelSpot = (search: string): number => {
   return Number.isInteger(spot) && spot >= 0 ? spot : Math.floor(Math.random() * 1000)
 }
 
+/**
+ * The saved walk goes on, or a new one begins. Whatever is wrong with a saved walk must not keep anybody out of the forest.
+ * `visiting`: the room of this page, if others walk in it. The forest is theirs then, and they can only tell how it differs from an untouched one.
+ */
+const beginWalk = (layout: Layout, settings: Settings, store: Storage | null, visiting: string | null): Omit<Beginning, 'door'> => {
+  const shelf = new WalkShelf(store, layout)
+  const { walk, start } = shelf.open(visiting)
+  const create = (saved: SavedWalk | null): Simulation => new Simulation(layout, settings, undefined, shovelSpot(location.search), saved)
+  try {
+    const sim = create(walk)
+    // Back in a room: the forest is told by the others, but the map and the time are the player's own.
+    if (shelf.remembered) sim.recall(shelf.remembered)
+    return { sim, layout, shelf, walk, start }
+  } catch (error) {
+    if (!walk) throw error
+    console.warn('The saved walk could not go on.', error)
+    shelf.beginNew()
+    return { sim: create(null), layout, shelf, walk: null, start: 'unreadable' }
+  }
+}
+
 const start = async (): Promise<void> => {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')
   const ui = document.querySelector<HTMLElement>('#ui')
   if (!canvas || !ui) throw new Error('The page is missing its canvas')
   const store = storage()
-  const game = new Game(canvas, ui, loadSettings(store, location.search, defaultsFor(isHandheld())), store)
+  const defaults = defaultsFor({ handheld: isHandheld(), development: import.meta.env.DEV })
+  const game = new Game(canvas, ui, loadSettings(store, location.search, defaults), store)
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) window.__strumyk = createTestApi(game)
+  // Asked first of all, so that the answer is there when the forest is to be built.
+  const invitation = ROOMS_ADDRESS === '' ? null : invitationIn(location.search, location.hash)
+  const door = invitation && knockAt(ROOMS_ADDRESS, BUILD, openWire, invitation)
   try {
     await loadRapier()
+    if (door) game.progress('Looking for the others…')
+    const visiting = door !== null && (await door.others) > 0 ? door.invitation.room : null
     game.progress('Filling the stream…')
     await breathe()
     const layout = createLayout()
-    const sim = new Simulation(layout, game.settings, undefined, shovelSpot(location.search))
+    const beginning = beginWalk(layout, game.settings, store, visiting)
     game.progress('Growing the forest…')
     await breathe()
-    await game.begin(sim, layout, invitationIn(location.search, location.hash))
+    await game.begin({ ...beginning, door })
   } catch (error) {
     console.error(error)
     const detail = error instanceof Error ? error.message : String(error)

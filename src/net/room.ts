@@ -39,24 +39,89 @@ export interface Wire {
 
 export interface Knock { readonly build: string; readonly key: string | null; readonly create: boolean }
 
-/** One player's way into one room. It is not opened again once it is closed: whoever wants back in knocks anew. */
+/** Most frames that are kept for a listener who is not there yet. A room that says more before the walk has begun is given up. */
+const MOST_KEPT = 4000
+
+/**
+ * One player's way into one room. It is not opened again once it is closed: whoever wants back in knocks anew.
+ * Without `events` it knocks all the same, and keeps what it hears for the one who listens later: who is in a room
+ * has to be known before there is a forest to walk in.
+ */
 export class RoomSocket implements Link {
+  /** How many others are in the room, as soon as the relay has said so. Null if it lets nobody in or does not answer. */
+  readonly others: Promise<number | null>
   private open = false
   private done = false
+  /** The way closed while nobody listened. */
+  private ended = false
+  /** This player closed it. */
+  private left = false
+  /** What was heard while nobody listened, in its order. Filled in place: it can be thousands of frames. */
+  private kept: string[] = []
+  private answered = false
+  private greet: (others: number | null) => void = () => {}
 
-  constructor(private readonly wire: Wire, knock: Knock, private readonly events: RoomEvents) {
+  constructor(private readonly wire: Wire, knock: Knock, private events: RoomEvents | null = null) {
+    this.others = new Promise((resolve) => { this.greet = resolve })
     wire.onopen = () => {
+      // Nobody says hello on a way that was given up.
+      if (this.done) return
       this.open = true
       wire.send(control({ type: 'hello', protocol: PROTOCOL, ...knock }))
     }
-    wire.onmessage = ({ data }) => { if (typeof data === 'string' && !this.done) dispatch(data, events) }
+    wire.onmessage = ({ data }) => { if (typeof data === 'string' && !this.done) this.hear(data) }
     wire.onclose = wire.onerror = () => this.end()
+  }
+
+  private hear(frame: string): void {
+    if (!this.answered) this.lookFor(frame)
+    if (this.events) return dispatch(frame, this.events)
+    if (this.kept.length >= MOST_KEPT) return this.giveUp()
+    this.kept.push(frame)
+  }
+
+  /** The first word of the relay says whether the player is in, and with whom. */
+  private lookFor(frame: string): void {
+    const read = readRelayFrame(frame)
+    if (read?.kind !== 'control' || (read.message.type !== 'welcome' && read.message.type !== 'refused')) return
+    const { message } = read
+    this.answer(message.type === 'welcome' ? message.players.filter((id) => id !== message.you).length : null)
+  }
+
+  private answer(others: number | null): void {
+    this.answered = true
+    this.greet(others)
+  }
+
+  /** From here on `events` hears what happens in the room, beginning with all that happened before. */
+  listen(events: RoomEvents): void {
+    this.events = events
+    const kept = this.kept
+    this.kept = []
+    for (const frame of kept) {
+      // The listener may have heard enough, and left.
+      if (this.left) return
+      dispatch(frame, events)
+    }
+    if (this.ended && !this.left) events.closed()
   }
 
   private end(): void {
     if (this.done) return
     this.done = true
-    this.events.closed()
+    this.answer(null)
+    if (this.events) this.events.closed()
+    else this.ended = true
+  }
+
+  /** Nobody waits for this room any longer. Whoever listens later hears that it is closed. */
+  giveUp(): void {
+    try {
+      this.wire.close()
+    } catch {
+      // It was closed already.
+    }
+    this.end()
   }
 
   private send(frame: string): void {
@@ -76,7 +141,8 @@ export class RoomSocket implements Link {
 
   /** Leave. Nothing is heard from this room afterwards, not even that it is closed. */
   close(): void {
-    this.done = true
+    this.done = this.left = true
+    this.answer(null)
     try {
       this.wire.close()
     } catch {

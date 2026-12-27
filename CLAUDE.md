@@ -1,7 +1,7 @@
 # Strumyk
 
 A first-person walk along a small forest stream, in the browser. TypeScript, three.js, Rapier, Vite. No framework, no
-backend, no saved games. Every merge to `main` publishes the game to <https://wlk.github.io/strumyk/>.
+backend. Walks are saved in the browser. Every merge to `main` publishes the game to <https://wlk.github.io/strumyk/>.
 
 - [README.md](README.md): what the player can do, controls, settings, URL parameters, troubleshooting.
 - [docs/PLAN.md](docs/PLAN.md): design rules and the risks that shaped them. Read it before you change water, physics,
@@ -16,7 +16,8 @@ backend, no saved games. Every merge to `main` publishes the game to <https://wl
   way. New things in the world must take part in this, not only look right.
 - **Everything works from the keyboard alone, and everything works by touch alone.** The mouse only makes looking around
   easier. A new action needs a key *and* a button on the touch screen.
-- **The forest is the same on every load.** Only the place of the shovel changes. Reloading resets what the player did.
+- **The forest is the same on every load.** Only the place of the shovel changes. What the player did is saved by itself and
+  goes on after a reload; the list in the settings has several walks and begins new ones.
 - **All sound is generated** while playing. There are no audio files.
 - **Supported:** the newest Chrome, Firefox and Safari, on computers with a real graphics card and on phones and tablets.
   No fallbacks for older browsers.
@@ -35,13 +36,17 @@ npx playwright install webkit firefox   # once, for the phones
 npx playwright test e2e/phone.spec.ts --project=iphone-safari   # or android-chrome, android-firefox
 npm run dev -- --host   # to open the game on a real phone in the same network
 npm run build           # type check and dist/
+npm run test:built      # builds the game and starts it in Chrome, Firefox and WebKit; CI runs it without a graphics card
+tools/check_rules.sh    # layers, seeded randomness, no markup strings, named exports only; CI runs it
+tools/check_metadata.sh # no picture carries photo metadata; CI runs it; needs exiftool
 npm install --prefix server       # once: the relay for rooms is a package of its own
 npm run dev --prefix server       # the relay on http://localhost:8787; the browser tests start it themselves
 npm run typecheck --prefix server && npm run check --prefix server   # what CI runs for the relay
 ```
 
-There is no linter or formatter. `npm run build` and `npm run test:coverage` are the checks that must pass. If water
-tests run into the time limit on a busy computer, use the limit of CI: `npm run test:coverage -- --testTimeout=180000`.
+There is no linter or formatter. `npm run build`, `npm run test:coverage` and `tools/check_rules.sh` are the checks that
+must pass. If water tests run into the time limit on a busy computer, use the limit of CI:
+`npm run test:coverage -- --testTimeout=180000`.
 
 **Several checkouts:** port 5180 is fixed, and the browser tests reuse whatever already runs there. With git worktrees
 they can silently test the code of another checkout. Check with `lsof -nP -iTCP:5180 -sTCP:LISTEN` first, and do not
@@ -69,6 +74,10 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
   colliders and picture all follow `Ground.onChange`. Never compute a ground height anywhere else.
 - **One place per thing.** `Gear` owns hands, backpack and shovel. A thing is in the world, in the hand or in the
   backpack, never in two of them. Soil is conserved.
+- **Saved walks.** `Simulation.remember` returns all that the player changed as a `SavedWalk`, and the constructor of `Simulation`
+  goes on from one. `WalkShelf` stores several, `WalkKeeper` decides when. Data from the browser is checked in `readWalk`, and a
+  bad save starts a new walk instead of failing. `forestMark` changes with the layout: every change of the forest ends all
+  walks of the players, so say so in the pull request.
 - **Axes and units.** +x runs downstream, y is up, z is across; metres, seconds, kilograms, radians. Yaw 0 looks toward
   −z. Place things by distance from the stream with `zAt(x, distance)` and `streamDistance(x, z)`, not with a raw z.
 - **Season and weather** become numbers in `config/environment.ts` (`EnvironmentState`), which move smoothly to their
@@ -91,6 +100,10 @@ change anything that more than one player can touch.
   message its price in `shared/hearing.ts`: that is what keeps one player from stalling the others.
 - **What the simulation reports to the others** goes out as events (`Told`) or deeds (`Deed`), and comes in through
   `Simulation.hear` and `Simulation.repeat`. These must not report again, or it echoes for ever.
+- **A late player is told how the forest differs from an untouched one**, so nobody may hear that on top of a saved
+  walk. `knockAt` asks who is in the room before the forest is built: with others there it begins untouched, alone the
+  saved walk goes on. Whatever a saved walk brings back must be told to those who come later (`Simulation.movedBefore`),
+  and whatever others change far away must reach the saved walk (`SharedWorld.farThings`).
 - **`PROTOCOL` in `net/wire.ts`** goes up when frames or the hello change. A change of messages needs nothing: players
   with different builds are never in one room.
 - Tests for two or more players run whole simulations over `TestRelay`, without sockets: `tests/together.test.ts`.
@@ -166,10 +179,13 @@ change anything that more than one player can touch.
 - Browser tests use the `game` fixture from `e2e/game.ts`; any console error fails them. Press real keys for what is
   being tested, and use `window.__strumyk` (`game/testApi.ts`) only to set up the scene and read the state. Let time
   pass with `game.advance(seconds)` rather than by waiting. Find elements by `data-testid`.
+- Development versions are silent until a box is ticked. Tests that need sound ask for it: `?effectsOn=true&musicOn=true`.
 - `__strumyk` exists on the development server, and in a build with `?test=1`. For pictures of one look, use the
   address: `?season=winter&weather=snow&quality=high`.
 - On a busy computer browser tests can fail for lack of time. Run the test alone, and compare with `main`, before you
   blame or change the code.
+- `e2e/built.smoke.ts` is the only browser test that CI runs, on runners that draw a few pictures a second. It shows
+  that the built game starts in every engine. Nothing in it may depend on speed, so behaviour stays in the other tests.
 
 ## What belongs together
 
@@ -179,8 +195,9 @@ change anything that more than one player can touch.
 | Key or action | `player/input.ts`, `Game.handle`, `CONTROLS` and `TOUCH_CONTROLS` in `ui/menu.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, both README tables |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only` and `touch-only` |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
+| Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `Simulation.remember` and `resume`, `tests/savedWalk.test.ts` |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
-| Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers |
+| Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers; if it is saved: told to late players after a reload, `tests/togetherSaved.test.ts` |
 | Design rule or new risk | `docs/PLAN.md` |
 
 ## Git and pull requests
@@ -188,8 +205,8 @@ change anything that more than one player can touch.
 - Never commit to `main`; branch from it as `feat/…`, `fix/…`, `perf/…`, `docs/…` or `chore/…`. Often several branches
   are in work at once in separate worktrees: leave the changes of others alone.
 - Commit messages: `feat: snow stays on things that are picked up`. Say what the player or developer gets.
-- Before you open a pull request, run `npm run build`, `npm run test:coverage` and the browser tests that touch the
-  change.
+- Before you open a pull request, run `npm run build`, `npm run test:coverage`, `tools/check_rules.sh` and the browser
+  tests that touch the change.
 - The description has *What changes*, *Good to know* if there is something, and a *Test plan* with check boxes. Tick
   only what was really done, and report failures and known limits openly.
 - `gh-pages` holds build output from CI. Never edit it by hand.

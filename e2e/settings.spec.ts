@@ -32,10 +32,11 @@ test('settings survive a reload', async ({ game }) => {
   await game.menu()
   await game.page.getByTestId('season-winter').click()
   await game.page.getByTestId('weather-clear').click()
+  await game.page.getByTestId('musicOn').click()
   await game.page.getByTestId('music').fill('0.2')
   await game.page.reload()
   await game.started()
-  expect((await game.state()).settings).toMatchObject({ season: 'winter', weather: 'clear', music: 0.2 })
+  expect((await game.state()).settings).toMatchObject({ season: 'winter', weather: 'clear', music: 0.2, musicOn: true, effectsOn: false })
   await expect(game.page.getByTestId('season-winter')).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -62,8 +63,13 @@ test('music and sound effects are switched off and on separately', async ({ game
   await page.goto('/?test=1')
   await game.started()
   await game.menu()
-  await expect(music).toBeChecked()
-  await expect(effects).toBeChecked()
+  // Development versions, such as this one, are silent until somebody ticks a box.
+  await expect(music).not.toBeChecked()
+  await expect(effects).not.toBeChecked()
+  await expect(page.getByTestId('music')).toBeDisabled()
+  expect((await game.state()).sound).toEqual({ music: 0, effects: 0 })
+  await music.click()
+  await effects.click()
   await expect.poll(loud).toEqual({ music: true, effects: true })
 
   await page.getByText('Music', { exact: true }).click()

@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, type Settings } from '../src/config/settings'
+import type { SavedWalk } from '../src/game/savedWalk'
 import { SharedWorld } from '../src/game/shared/sharedWorld'
 import type { Climate } from '../src/game/shared/messages'
 import { Simulation, type GameEvent } from '../src/game/simulation'
@@ -122,13 +123,13 @@ export class TestRelay {
   forget(): void { this.kept = null }
 }
 
-const LAYOUT = createLayout(7)
+export const LAYOUT = createLayout(7)
 const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
 
-/** One player with a simulation of their own, as the game sets it up. */
-export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0) => {
+/** One player with a simulation of their own, as the game sets it up. With a `walk`, an earlier walk goes on. */
+export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: SavedWalk | null = null) => {
   let own = { ...DEFAULT_SETTINGS, ...settings }
-  const sim = new Simulation(LAYOUT, own, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot)
+  const sim = new Simulation(LAYOUT, own, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
   const said: string[] = []
   let seat: Seat | null = null
   let refusal: Refusal | null = null

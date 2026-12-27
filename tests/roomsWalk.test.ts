@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { Rooms, type RoomEvent, type RoomState } from '../src/game/rooms'
+import { knockAt, Rooms, type RoomEvent, type RoomState } from '../src/game/rooms'
 import { encode, together as inFrames } from '../src/game/shared/messages'
 import { Simulation } from '../src/game/simulation'
 import { addressWith, invitationIn, invitationUrl, roomAddress } from '../src/net/invitation'
@@ -50,6 +50,8 @@ describe('starting, entering and leaving rooms', () => {
   let relay: TestRelay
   let wires: Wire[]
   let players: { readonly rooms: Rooms }[]
+  /** Whose walk became their own after a room was lost. */
+  let apart: Simulation[]
   const player = (build = 'test') => {
     const sim = forests[players.length]!
     const states: RoomState[] = []
@@ -57,6 +59,7 @@ describe('starting, entering and leaving rooms', () => {
     const rooms = new Rooms(sim, 'ws://relay.test', build, {
       open: () => { const wire = relay.open(); wires.push(wire); return wire },
       climate: () => DEFAULT_SETTINGS, onClimate: () => {}, onChange: (state) => states.push(state), onEvent: (event) => events.push(event),
+      onApart: () => { apart.push(sim) },
     })
     const step = (): void => {
       sim.step(IDLE, -0.4)
@@ -83,6 +86,7 @@ describe('starting, entering and leaving rooms', () => {
     relay = new TestRelay()
     wires = []
     players = []
+    apart = []
   })
   afterEach(() => {
     for (const { rooms } of players) rooms.leave()
@@ -113,6 +117,101 @@ describe('starting, entering and leaving rooms', () => {
     expect(a.rooms.state.players).toBe(2)
     expect(a.events).toEqual(['started', 'joined'])
     expect(b.events).toEqual(['entered'])
+  })
+
+  describe('knocking before there is a forest', () => {
+    const knock = (invitation: { readonly room: string; readonly key: string | null }) =>
+      knockAt('ws://relay.test', 'test', () => { const wire = relay.open(); wires.push(wire); return wire }, invitation)
+
+    it('tells who is in the room, and the player comes in by the same door', async () => {
+      const [a, b] = [player(), player()]
+      void a.rooms.start()
+      relay.deliver()
+      const door = knock(a.rooms.asInvitation!)
+      relay.deliver()
+      expect(await door.others).toBe(1)
+      // The forest is built in the meantime, and the room goes on.
+      for (let n = 0; n < 30; n++) a.step()
+      relay.deliver()
+      const entered = b.rooms.join(door.invitation, door.socket)
+      relay.deliver()
+      expect(await entered).toBe(true)
+      expect(relay.size).toBe(2)
+      expect(wires).toHaveLength(2)
+      expect(b.rooms.state).toMatchObject({ status: 'together', players: 2, isHost: false })
+      expect(a.rooms.state.players).toBe(2)
+    })
+
+    it('finds nobody in a room that is empty, and the player is its first walker', async () => {
+      const a = player()
+      const door = knock({ room: 'fast-spring-duck', key: null })
+      relay.deliver()
+      expect(await door.others).toBe(0)
+      const entered = a.rooms.join(door.invitation, door.socket)
+      expect(await entered).toBe(true)
+      expect(a.rooms.state).toMatchObject({ status: 'together', players: 1, isHost: true, name: 'fast-spring-duck' })
+      expect(relay.size).toBe(1)
+    })
+
+    it('finds nobody behind a door that stays shut, and the player is told why', async () => {
+      const [a, b] = [player(), player()]
+      void a.rooms.start()
+      relay.deliver()
+      a.rooms.lock(true)
+      relay.deliver()
+      const door = knock({ room: a.rooms.state.name!, key: null })
+      relay.deliver()
+      expect(await door.others).toBe(0)
+      expect(await b.rooms.join(door.invitation, door.socket)).toBe(false)
+      expect(b.rooms.state).toMatchObject({ status: 'alone', problem: 'password' })
+      expect(relay.size).toBe(1)
+    })
+
+    it('gives up a relay that does not answer in time, for good: the forest was built for walking alone by then', async () => {
+      const [a, b] = [player(), player()]
+      void a.rooms.start()
+      relay.deliver()
+      const door = knock(a.rooms.asInvitation!)
+      vi.advanceTimersByTime(10_000)
+      expect(await door.others).toBe(0)
+      // The answer comes after all, too late.
+      relay.deliver()
+      expect(await b.rooms.join(door.invitation, door.socket)).toBe(false)
+      relay.deliver()
+      expect(b.rooms.state).toMatchObject({ status: 'alone', problem: 'unreachable' })
+      expect(relay.size).toBe(1)
+      expect(a.rooms.state.players).toBe(1)
+    })
+
+    it('finds nobody where there is no way to a relay at all, and does not try again once the forest is built', async () => {
+      const a = player()
+      const door = knockAt('ws://relay.test', 'test', () => { throw new Error('no network') }, { room: 'fast-spring-duck', key: null })
+      expect(await door.others).toBe(0)
+      expect(await a.rooms.join(door.invitation, door.socket)).toBe(false)
+      expect(a.rooms.state).toMatchObject({ status: 'alone', problem: 'unreachable' })
+      expect(wires).toHaveLength(0)
+    })
+
+    it('waits for the one who knocked first and is still growing their forest', async () => {
+      const [a, b] = [player(), player()]
+      const door = knock({ room: 'fast-spring-duck', key: null })
+      relay.deliver()
+      expect(await door.others).toBe(0)
+      const entered = b.rooms.join(door.invitation)
+      relay.deliver()
+      // Nobody else could tell: the second one keeps waiting.
+      vi.advanceTimersByTime(12_000)
+      relay.deliver()
+      expect(b.rooms.state.status).toBe('entering')
+      void a.rooms.join(door.invitation, door.socket)
+      for (let n = 0; n < 20; n++) {
+        a.step()
+        relay.deliver()
+      }
+      expect(await entered).toBe(true)
+      expect(b.rooms.state).toMatchObject({ status: 'together', players: 2 })
+      expect(a.rooms.state).toMatchObject({ status: 'together', players: 2, isHost: true })
+    })
   })
 
   it('the first one can put a password on the room: made up, like the name, and part of the invitation', async () => {
@@ -221,6 +320,34 @@ describe('starting, entering and leaving rooms', () => {
     b.step()
   })
 
+  it('after the room is lost, the first thing the player changes makes the walk their own', async () => {
+    const [a, b] = [player(), player()]
+    void a.rooms.start()
+    relay.deliver()
+    void b.rooms.join(a.rooms.asInvitation!)
+    relay.deliver()
+    for (let n = 0; n < 5; n++) b.step()
+    expect(apart).toEqual([])
+    relay.cut(wires[1]!)
+    relay.deliver()
+    expect(b.rooms.state).toMatchObject({ status: 'alone', problem: 'lost' })
+    // Only walking on changes nothing: loading the page again leads back into the room, into the same walk.
+    for (let n = 0; n < 5; n++) b.step()
+    expect(apart).toEqual([])
+    const thing = [...b.sim.physics.nearby].find(({ kind, mass }) => kind === 'rock' && mass < 6)!
+    const { x, z } = thing.body.translation()
+    b.sim.player.teleport(x, z + 0.7)
+    expect(b.sim.gear.hands.take(thing.id)).toBe('held')
+    b.step()
+    expect(apart).toEqual([b.sim])
+    b.sim.gear.forget(thing.id)
+    for (let n = 0; n < 5; n++) b.step()
+    expect(apart).toEqual([b.sim])
+    // The one who stayed in the room changes what they like.
+    for (let n = 0; n < 5; n++) a.step()
+    expect(apart).toEqual([b.sim])
+  })
+
   it('if nobody tells what the forest is like, the player gives up and walks alone', async () => {
     const [a, b, c] = [player(), player(), player()]
     void a.rooms.start()
@@ -233,11 +360,14 @@ describe('starting, entering and leaving rooms', () => {
     const late = c.rooms.join(a.rooms.asInvitation!)
     relay.deliver()
     expect(c.rooms.state.status).toBe('entering')
-    // First the one who is there longest is asked, then the other one.
-    for (let n = 0; n < 2; n++) {
-      vi.advanceTimersByTime(5_100)
-      relay.deliver()
-    }
+    // First the one who is there longest is asked, then the other one. The last one gets more time: they may only be slow.
+    vi.advanceTimersByTime(5_100)
+    relay.deliver()
+    vi.advanceTimersByTime(20_000)
+    relay.deliver()
+    expect(c.rooms.state.status).toBe('entering')
+    vi.advanceTimersByTime(10_100)
+    relay.deliver()
     expect(await late).toBe(false)
     expect(c.rooms.state).toMatchObject({ status: 'alone', problem: 'silent' })
     expect(a.rooms.state.players).toBe(2)

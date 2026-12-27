@@ -29,6 +29,7 @@ test.describe('walking', () => {
   })
 
   test('begins without a click, and sounds with the first key at the latest', async ({ game }) => {
+    await game.open('&effectsOn=true')
     expect((await game.state()).playing).toBe(true)
     await expect(game.page.getByTestId('play')).toBeHidden()
     await expect(game.page.getByTestId('status')).toBeHidden()

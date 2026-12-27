@@ -1,5 +1,6 @@
 import type { AddBlockage } from './blockage'
-import { length } from '../core/math'
+import { length, type Vec3 } from '../core/math'
+import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { solidOf, type Item } from '../physics/physicsWorld'
 import type { FallenWood } from '../world/layout'
 import type { Area, Current, Ground } from '../world/ground'
@@ -47,6 +48,13 @@ const NOTABLE_CHANGE = 0.004
 
 interface Lodged { readonly since: number; readonly x: number; readonly y: number; readonly z: number }
 
+/** Water that stands this much higher than the ordinary stream is held back by something, metres. */
+const HELD_BACK = 0.02
+/** Shallower water does not tell how high the stream stands, metres. */
+const SHALLOW = 0.01
+/** Saved heights of the water are whole numbers of this many metres. */
+export const SAVED_WATER = 0.001
+
 /** Things up on the slopes never meet the water, not even above a dam. */
 const FLOOD_REACH = 4
 const nearWater = (x: number, z: number): boolean => Math.abs(streamDistance(x, z)) < halfWidth(x) + FLOOD_REACH
@@ -71,6 +79,8 @@ export class StreamWater {
   /** The same for the water that is in each column: far away it is still as the player left it. */
   private readonly flowOf: Float32Array
   private readonly levelOf: Float32Array
+  /** Metres that the water stood higher than the ordinary stream in an earlier walk, for columns that are not open yet. */
+  private readonly heldBack = new Map<number, number>()
   private focus: number | null = null
   private clock = 0
 
@@ -94,11 +104,50 @@ export class StreamWater {
     sim.openColumns(from, to, (i, k) => ground.cellHeight(i * sim.nz + k))
     if (this.flow === 0) this.setFlow(inflow)
     for (let i = from; i < Math.min(to, sim.nx); i++) {
-      this.fillColumn(i, this.levels[i]!)
+      this.fillColumn(i, this.levels[i]! + (this.heldBack.get(i) ?? 0))
+      this.heldBack.delete(i)
       this.flowOf[i] = this.flow
       this.levelOf[i] = this.levels[i]!
     }
     this.forgetCells(sim.minX + from * sim.cell, sim.minX + to * sim.cell)
+  }
+
+  /**
+   * How much higher than the ordinary stream the water stands along its way, for `recall`. A pond behind a dam takes
+   * minutes to fill, and its surface is level: one number per column is enough.
+   */
+  raised(): Runs {
+    return toRuns([[0, this.sim.nx]], (i) => Math.round(this.raisedBy(i) / SAVED_WATER))
+  }
+
+  private raisedBy(i: number): number {
+    if (!this.sim.isOpen(i)) return this.heldBack.get(i) ?? 0
+    const by = this.surfaceOf(i) - this.levelOf[i]!
+    return Number.isFinite(by) && by > HELD_BACK ? by : 0
+  }
+
+  /** Mean height of the water between the banks of a column. */
+  private surfaceOf(i: number): number {
+    const { nz, bed, depth, minX, cell } = this.sim
+    const x = minX + (i + 0.5) * cell
+    const [middle, width] = [this.sim.rowAt(centerZ(x)), Math.ceil(halfWidth(x) / cell)]
+    let [sum, count] = [0, 0]
+    for (let c = i * nz + middle - width; c <= i * nz + middle + width; c++) {
+      if (depth[c]! < SHALLOW) continue
+      sum += bed[c]! + depth[c]!
+      count++
+    }
+    return sum / count
+  }
+
+  /**
+   * Bring back an earlier walk, before the first columns are opened. Things that lay still in the water have been there
+   * for long: sand and leaves have closed the gaps between them.
+   */
+  recall(raised: Runs, lying: Iterable<{ readonly id: number; readonly position: Vec3 }>): void {
+    eachInRuns(raised, (i, height) => this.heldBack.set(i, height * SAVED_WATER))
+    const resting = [...lying].filter(({ position: { x, z } }) => nearWater(x, z))
+    this.lodged = new Map(resting.map(({ id, position: { x, y, z } }) => [id, { since: -CLOG_SECONDS * 3, x, y, z }]))
   }
 
   private fillColumn(i: number, level: number): void {

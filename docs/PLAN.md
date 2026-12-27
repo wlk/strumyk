@@ -63,6 +63,9 @@ overgrown with ivy.
 - The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
+- A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,
+  things as one row each. Things come back asleep in the section where they lay, not in the one where the layout put them.
+- Changing to another walk loads the page again. So there is one way into a walk, and nothing of the old one can stay behind.
 - **Walking together.** Every player still runs the whole simulation; a room only passes on what each of them did
   (`game/shared`). The forest is seeded and never sent. The relay (`server/`, rules in `net/relay.ts`) knows nothing about
   the game: it gives everybody a number from 0 to 3 and passes frames on, those sent to all in one order for everybody.
@@ -86,6 +89,18 @@ overgrown with ivy.
   answer already; what comes after it, also that somebody left, is done on top of the answer in the same order.
 - What a player did and the room has not passed on yet is kept (`SharedWorld.pending`). If the room is lost, it counts.
 - Losing the room never stops the walk: the forest stays as it is and the others are gone from it.
+- **Saved walks and rooms.** Others can only tell how their forest differs from an untouched one. So who is in a room is
+  asked before the forest is built (`knockAt`). With others there it begins untouched, and no saved walk is laid under it.
+  Alone in the room, the saved walk goes on and is the forest of the room. What an earlier walk moved is in the book from
+  the beginning (`Simulation.movedBefore`), or whoever comes later would see it where it grew.
+- A visit is saved as a walk of its own that knows its room (`WalkShelf.walkIn`). The walk that the visitor had before
+  stays in the list, and coming back into the room goes on in the walk of that room, with its places, sights and time
+  (`WalkShelf.remembered`). Nothing is saved before the forest of the room has arrived. Things that others moved where
+  this player never was exist here only by word, and are saved from that (`SharedWorld.farThings`). What the others
+  carry at that moment lies where it grew when the walk goes on alone.
+- A walk stays that of its room after a lost connection, so that loading the page again leads back into it. With the
+  first thing the player takes, puts down, digs or heaps up alone it is their own (`Rooms.onApart`): the room would
+  write over it otherwise.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
@@ -132,6 +147,11 @@ overgrown with ivy.
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
+| A pond behind a dam takes four minutes to fill again after loading | Its height above the ordinary stream is saved, one number per column of the grid |
+| Piles and dams slip a little with every load | After the first contacts things are laid back exactly as they were, asleep; dams count as clogged |
+| The forest changes with a new version, and saved numbers mean other things | `forestMark` is saved with each walk; if it differs, the walk stays in the list and a new one begins |
+| A broken save locks the player out for good | Everything is checked when it is read, and a walk that cannot go on is put aside |
+| An old tab writes its walk over the one that went on in another tab | A page saves only if nobody else has saved or deleted the walk since it did; numbers of walks are never used again |
 | Two players take the same rock | The relay puts both requests in one order; the second is undone before a second has passed |
 | Things lie in different places for different players | One player at a time says where a thing is; a thing at rest is sent once more with its exact place |
 | A knock or a splash is heard twice, or not at all | Only the player who leads a thing reports what it hits |
@@ -145,18 +165,25 @@ overgrown with ivy.
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
 | The relay costs money | One frame per player 15 times a second, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
+| A saved walk and the forest of a room are laid on top of each other | Who is in the room is asked before the forest is built; with others there it begins untouched |
+| The untouched forest of a visitor is saved over a walk | A visit is a walk of its own, and is not saved before the forest of the room has arrived |
+| What the host moved in an earlier walk lies where it grew for those who come later | Whatever a saved walk moved is in the book of the room from the beginning |
+| Whoever loads the page again in their own room, with a guest in it, loses map and time | The walk of a room remembers places, sights and time; only the forest is told by the others |
+| What was done alone after a lost connection is written over on coming back | With the first change alone the walk is no longer that of the room, and the room becomes another walk |
+| Two open the address at the same moment; the first is still growing their forest when the second asks | The last one who could tell is waited for 30 seconds, not 5 |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, backpack, digging, landmarks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
+  broken ice, boot marks, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
   animals and their ways, insects, bodies of animals, songs.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, ruins, map, animals, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
+  tracks in snow, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
-  one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room.
+  one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room,
+  a saved walk as the forest of a room, the saved walk of a visitor.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

@@ -64,12 +64,27 @@ describe('settings', () => {
   })
 
   it('starts phones and tablets with a low picture quality, until something else is chosen', () => {
-    expect(defaultsFor(false)).toEqual(DEFAULT_SETTINGS)
-    expect(defaultsFor(true)).toEqual({ ...DEFAULT_SETTINGS, quality: 'low' })
-    expect(loadSettings(memoryStorage(), '', defaultsFor(true)).quality).toBe('low')
-    expect(loadSettings(memoryStorage(), '?quality=high', defaultsFor(true)).quality).toBe('high')
+    const phone = defaultsFor({ handheld: true, development: false })
+    expect(defaultsFor({ handheld: false, development: false })).toEqual(DEFAULT_SETTINGS)
+    expect(phone).toEqual({ ...DEFAULT_SETTINGS, quality: 'low' })
+    expect(loadSettings(memoryStorage(), '', phone).quality).toBe('low')
+    expect(loadSettings(memoryStorage(), '?quality=high', phone).quality).toBe('high')
     const chosen = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ quality: 'medium' }) })
-    expect(loadSettings(chosen, '', defaultsFor(true)).quality).toBe('medium')
+    expect(loadSettings(chosen, '', phone).quality).toBe('medium')
+  })
+
+  it('is silent in development until a box is ticked, and remembers that', () => {
+    const silent = defaultsFor({ handheld: false, development: true })
+    expect(silent).toEqual({ ...DEFAULT_SETTINGS, musicOn: false, effectsOn: false })
+    expect(loudness(silent)).toEqual({ music: 0, effects: 0 })
+    expect(defaultsFor({ handheld: true, development: true })).toEqual({ ...silent, quality: 'low' })
+
+    const storage = memoryStorage()
+    saveSettings(storage, updateSettings(loadSettings(storage, '', silent), { season: 'winter' }))
+    expect(loudness(loadSettings(storage, '', silent))).toEqual({ music: 0, effects: 0 })
+    saveSettings(storage, updateSettings(loadSettings(storage, '', silent), { musicOn: true }))
+    expect(loudness(loadSettings(storage, '', silent))).toEqual({ music: DEFAULT_SETTINGS.music, effects: 0 })
+    expect(loadSettings(memoryStorage(), '?effectsOn=true', silent)).toMatchObject({ musicOn: false, effectsOn: true })
   })
 
   it('switches music and sound effects separately and keeps their volume', () => {

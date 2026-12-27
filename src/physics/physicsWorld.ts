@@ -275,12 +275,12 @@ export class PhysicsWorld {
     this.capsules.set(handle, { a, b, radius })
   }
 
-  addItem(spec: ItemSpec, position: Vec3, rotation: Quat): Item {
+  addItem(spec: ItemSpec, position: Vec3, rotation: Quat, asleep = false): Item {
     const shape = ITEM_SHAPES[spec.kind][spec.variant]
     if (!shape) throw new Error(`Unknown ${spec.kind} variant ${spec.variant}`)
     const body = this.rapier.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation)
-        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]),
+        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]).setSleeping(asleep),
     )
     // The player steps onto these; smaller things are shoved aside.
     const heavy = halfThickness(shape) * spec.scale > STEP_ON[spec.kind]
@@ -299,6 +299,15 @@ export class PhysicsWorld {
     const item: Item = { ...spec, body, shape, mass, floats: floatPoints(shape, spec.scale), collision }
     this.items.set(spec.id, item)
     return item
+  }
+
+  /** Put a thing back exactly as it lay. It stays asleep until it is touched, also in the middle of a pile. */
+  layStill({ body }: Item, position: Vec3, rotation: Quat): void {
+    body.setTranslation(position, false)
+    body.setRotation(rotation, false)
+    body.setLinvel(REST, false)
+    body.setAngvel(REST, false)
+    body.sleep()
   }
 
   step(): void {

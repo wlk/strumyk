@@ -93,7 +93,14 @@ export class SharedWorld {
   get received(): number { return this.waiting?.parts.length ?? 0 }
   /** The player who is being asked what the forest is like, or null. */
   get asking(): number | null { return this.waiting?.of ?? null }
+  /** Nobody else is left who could be asked. */
+  get isLastToAsk(): boolean {
+    const { waiting } = this
+    return waiting !== null && !this.others.some((id) => id !== waiting.of && !waiting.silent.includes(id))
+  }
   get ledger(): SharedThings['ledger'] { return this.things.ledger }
+  /** Things that others moved where this player has not been yet, for the saved walk. */
+  get farThings(): SharedThings['far'] { return this.things.far }
   private get isAlone(): boolean { return !this.link || this.others.length === 0 }
 
   /** The player is in a room now. `players` are those who were there before. */
@@ -220,20 +227,25 @@ export class SharedWorld {
     if (speed && Math.hypot(speed.x, speed.y, speed.z) > THROWN.speed) this.thrownUntil = this.sim.time + THROWN.seconds
   }
 
-  /** After every step of the simulation, with what happened in it. */
-  update(yaw: number, pitch: number, events: readonly GameEvent[]): void {
+  /** After every step of the simulation, with what happened in it. Returns whether the player took, put down, dug or heaped up something. */
+  update(yaw: number, pitch: number, events: readonly GameEvent[]): boolean {
     this.steps++
     this.things.step()
-    if (this.waiting) return
-    for (const op of this.things.ownOps()) {
+    if (this.waiting) return false
+    const ops = this.things.ownOps()
+    for (const op of ops) {
       this.noteThrow(op)
       this.order(op)
     }
+    const changed = ops.length > 0 || events.some((event) => event.type === 'soil' && !this.repeated.has(event))
     // What is hit or kicked goes where it goes for the one who did it.
     for (const event of events) if (event.type === 'strike' && event.target.type === 'item' && this.things.canClaim(event.target.id)) this.order(this.things.claim(event.target.id))
     const telling = this.steps % TELL_EVERY === 0
     if (telling) for (const op of this.things.claims()) this.order(op)
-    if (this.isAlone) return this.keepQuiet()
+    if (this.isAlone) {
+      this.keepQuiet()
+      return changed
+    }
     for (const event of events) if (isTold(event) && !this.repeated.has(event)) this.tell({ type: 'told', event })
     for (const deed of this.sim.takeDeeds()) this.tell({ type: 'deed', count: ++this.count, deed })
     if (this.steps % GROUND_EVERY === 0) this.tellGround()
@@ -244,6 +256,7 @@ export class SharedWorld {
       this.flush()
     }
     if (this.steps % ANSWER.every === 0) this.answerMore(1)
+    return changed
   }
 
   /** Nobody is there to hear: only the book is kept. */

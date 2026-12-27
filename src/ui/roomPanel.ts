@@ -44,7 +44,7 @@ export class RoomPanel {
   private readonly together = el('div', { class: 'room-part' },
     this.title, this.address, el('div', { class: 'options' }, this.copy, this.showCode), this.code, this.password, el('div', { class: 'options' }, this.lock, this.leave),
   )
-  private readonly status = el('p', { class: 'status', role: 'status', 'data-testid': 'room-status', hidden: '' })
+  private readonly status = el('p', { class: 'room-status', role: 'status', 'data-testid': 'room-status', hidden: '' })
   readonly root = el('fieldset', { class: 'room', 'data-testid': 'room', hidden: '' }, el('legend', {}, 'Walk together'), this.alone, this.entering, this.together, this.status)
   private state: RoomState | null = null
   private url: string | null = null

@@ -1,4 +1,5 @@
 import { clamp } from '../core/math'
+import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { WORLD } from './stream'
 import { terrainHeight } from './terrain'
 
@@ -18,6 +19,8 @@ const HEAP_RADIUS = 0.34
 const WASH = { speed: 0.55, rate: 0.035, depth: 0.01, notable: 0.003 } as const
 const EDGE = 4
 const SETTLED = 1e-4
+/** Saved changes are whole numbers of this many metres: nobody sees less, and finer numbers would fill the storage of the browser. */
+export const SAVED_SOIL = 1e-3
 
 /** Cells i0..i1 and k0..k1, inclusive. */
 export interface Area { readonly i0: number; readonly i1: number; readonly k0: number; readonly k1: number }
@@ -50,6 +53,8 @@ export class Ground {
   /** Columns whose original height is known. */
   private readonly known: Uint8Array
   private readonly heaped = new Set<number>()
+  /** Columns in which somebody dug or heaped up soil. */
+  private readonly touched: Uint8Array
   /** Soil that went since the listeners last heard of it: they need not follow every grain. */
   private washed = NOTHING_WASHED
   private readonly listeners = new Set<(area: Area) => void>()
@@ -65,6 +70,7 @@ export class Ground {
     this.base = new Float32Array(this.nx * this.nz)
     this.change = new Float32Array(this.nx * this.nz)
     this.known = new Uint8Array(this.nx)
+    this.touched = new Uint8Array(this.nx)
     if (stretch !== WORLD) this.prepare(0, this.nx)
   }
 
@@ -176,6 +182,18 @@ export class Ground {
     return sum * this.cell * this.cell
   }
 
+  /** All that was dug out or heaped up, for `restore`. */
+  changes(): Runs {
+    const { nz, touched, change } = this
+    const columns = Array.from(touched.keys()).filter((i) => touched[i] === 1)
+    return toRuns(columns.map((i) => [i * nz, (i + 1) * nz] as const), (c) => Math.round(change[c]! / SAVED_SOIL))
+  }
+
+  /** Bring back an earlier walk. Only before anybody listens: nobody is told. */
+  restore(changes: Runs): void {
+    eachInRuns(changes, (c, value) => this.set(c, value * SAVED_SOIL))
+  }
+
   private each(area: Area, visit: (i: number, k: number, c: number) => void): void {
     for (let i = area.i0; i <= area.i1; i++) for (let k = area.k0; k <= area.k1; k++) visit(i, k, i * this.nz + k)
   }
@@ -197,6 +215,7 @@ export class Ground {
 
   private put(c: number, value: number): void {
     this.change[c] = value
+    this.touched[Math.floor(c / this.nz)] = 1
     if (value > SETTLED) this.heaped.add(c)
     else this.heaped.delete(c)
   }

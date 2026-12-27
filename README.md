@@ -177,7 +177,7 @@ rain or snow before it works again.
 in your hand.
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
-one each time you load the game. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere.
+one in each new walk. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere.
 Tree roots stop the shovel.
 
 **Change the stream.** The water is simulated, not animated:
@@ -204,7 +204,36 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 - Birds sing all around you: cuckoo and chaffinch in spring, the oriole in summer, the robin in autumn. In winter and in
   the rain the forest is nearly silent.
 
-The forest itself is always the same. Changes you make are not saved: reloading the page starts again.
+The forest itself is always the same. What you change in it is [saved](#saved-walks).
+
+## Saved walks
+
+There is nothing to do for it: the walk is saved every 20 seconds, when you open the settings, and when you leave the page. The
+next time you open the game it goes on where you stopped.
+
+What is kept: where you stand and look, the backpack and the thing in your hand, the shovel, everything you moved, dug out or
+heaped up, the water behind your dams, and the places on the map. Tracks, broken ice and wet or snowy trees are not kept.
+
+*Saved walks* in the settings (`Tab`, or the button in the upper left corner) has a list of up to ten walks:
+
+| Button | What it does |
+| --- | --- |
+| **New walk** | begins in an untouched forest; the present walk stays in the list |
+| **Keep a copy** | keeps the walk as it is now, for example before you break a dam |
+| **Go on** | changes to that walk; the present one is saved first |
+| **Start again** | deletes the present walk and begins a new one |
+| **Delete**, **Delete all** | deletes one of the other walks, or all of them, and begins anew |
+
+Everything that deletes asks once more. Good to know:
+
+- Walks are stored in the browser, on this device only. Clearing the data of the page deletes them, and Safari does so by
+  itself when you have not opened the game for seven days in which you used the browser.
+- Private windows forget them when they are closed.
+- When a new version of the game changes the forest, for example with a new place, older walks cannot go on. They stay in the
+  list until you delete them, and a new walk begins.
+- When the same walk goes on in a second tab, the first one stops saving and says so. Reload it to see the latest.
+- A walk in the room of others is a walk of its own, see [Walking together](#walking-together). The list can grow
+  beyond ten that way.
 
 ## Walking together
 
@@ -223,8 +252,17 @@ the same forest: the same rocks in the same places, the same holes and dams, the
   After five wrong passwords the room lets nobody in for ten minutes.
 - **Leave the room** and you walk on alone, in the forest as it is. The same happens if your connection breaks. For
   the others, what you carried falls where you stood, with the things and the soil from your backpack.
-- A room keeps nothing of the forest. When the last walker leaves, what was built is gone; the name and the password
-  stay reserved for 30 days and are forgotten after that.
+- **Saved walks.** The walk around which you open a room stays your walk and is saved as always. When you load the
+  page again and nobody else is in the room, it goes on, and is the forest of the room again.
+- Whoever comes into a room where others walk gets their forest. This visit is a walk of its own in
+  [*Saved walks*](#saved-walks), and the walk you had before waits there untouched. Come back into the same room and you
+  go on in that walk, with your map and your time; what you carried lies where you stood. *Go on* with another walk
+  leaves the room.
+- After a lost connection, loading the page again leads back into the room. What you change alone in the meantime stays
+  yours: that walk is kept as it is, and the room is another walk from then on.
+- A room itself keeps nothing of the forest: only its name and its password, for 30 days after the last walker left.
+  The forest is in the saved walks of those who were there. Whoever opens the address first brings theirs.
+- What the others carry at the moment your walk is saved lies where it grew when you go on alone.
 - Animals are everybody's own: the deer you see is not the deer the others see.
 
 Everybody in a room needs the same version of the game; after an update, reload the page. Rooms are passed on by a
@@ -240,6 +278,7 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
 
 The loading screen and the top of the settings show which version is running: the date and time when it was built, in
 your time zone. With `npm run dev` they say *Development version*.
@@ -262,12 +301,12 @@ The same works for the hosted version, for example
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
 | `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
-| `musicOn` | `true` `false` | `true` |
+| `musicOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `music` | 0 to 1, volume of the music | 0.5 |
-| `effectsOn` | `true` `false` | `true` |
+| `effectsOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
-| `shovel` | 0 to 6, place where the shovel stands | random |
+| `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
@@ -279,6 +318,7 @@ npm test                # unit and simulation tests, no browser
 npm run test:watch      # the same, again after every change
 npm run test:coverage   # with coverage, fails below 80 % of lines
 npm run test:e2e        # plays the game in a real browser
+npm run test:built      # builds the game and starts it once in Chrome, Firefox and WebKit
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
@@ -302,14 +342,28 @@ npx playwright test e2e/phone.spec.ts --project=iphone-safari
 Imitated phones have the speed and the graphics card of your computer. To try a real one in the same network, run
 `npm run dev -- --host` and open the *Network* address that it prints.
 
+`test:built` builds the game, serves `dist/` on port 5181 and starts it once in Chrome, Firefox and WebKit, the engine of
+Safari. It only shows that the game would start as it is published; what the player can do is the business of `test:e2e`.
+It needs the same browsers from Playwright, and a free port: `PORT=5191 npm run test:built` chooses another one.
+
 ## Checks and hosting
 
-GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request: type check, production build, and all unit
-and simulation tests with the coverage limit. The browser tests are not part of it, because the runners have no graphics
-card; run `npm run test:e2e` yourself before a pull request.
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request:
 
-After every change of `main` that passes, the same workflow builds the game and `tools/publish_pages.sh` puts it on the
-branch `gh-pages`, which GitHub Pages serves. That branch holds build output only, never edit it by hand.
+- type check and production build;
+- all unit and simulation tests with the coverage limit;
+- the built game starts in Chrome, Firefox and WebKit (`npm run test:built`). The runners have no graphics card, so the
+  browsers draw with the processor, a few pictures a second. One picture of the forest from each engine can be
+  downloaded from the run as `built-game`;
+- rules that the compiler cannot see (`tools/check_rules.sh`): the layers of `src/`, seeded randomness, no markup
+  strings, named exports only. ShellCheck reads the scripts in `tools/`;
+- no picture carries photo metadata (`tools/check_metadata.sh`, needs [exiftool](https://exiftool.org/)).
+
+The other browser tests are not part of it, because they need a graphics card; run `npm run test:e2e` yourself before a
+pull request.
+
+After every change of `main` that passes all of this, the same workflow builds the game and `tools/publish_pages.sh`
+puts it on the branch `gh-pages`, which GitHub Pages serves. That branch holds build output only, never edit it by hand.
 
 ### The relay for rooms
 
@@ -343,8 +397,8 @@ The textures were cut from the photos and made seamless. To make them again, for
 npm run textures
 ```
 
-`tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata.
-`resources/` is ignored by git.
+`tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata;
+`tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
 
 ## Problems
 
@@ -369,7 +423,7 @@ another app. The game builds the picture again; the walk goes on where it was.
 check `chrome://gpu`.
 
 **No sound.** Browsers allow sound only after the first key or click on the page. Then check in the settings that *Music*
-and *Sound effects* are ticked and not turned down.
+and *Sound effects* are ticked and not turned down. With `npm run dev` they are not ticked at first.
 
 **Some keys do nothing.** Browser extensions with their own shortcuts, such as Vimium, can take keys away from the page.
 The game keeps the focus in a hidden text field, which makes Vimium step aside. If an extension still interferes,
@@ -379,7 +433,7 @@ switch it off for the address of the game.
 the mouse for about a second.
 
 **Strange settings after experiments.** They are stored under `strumyk.settings.v1` in the local storage of the page.
-Deleting that entry restores the defaults.
+Deleting that entry restores the defaults. The walks are beside it, under `strumyk.walks.v1` and `strumyk.walk.v1.` with a number.
 
 ## Project structure
 
@@ -392,11 +446,11 @@ src/
   sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
   player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
-  game/         ties everything together: simulation, tools, main loop; shared/: one forest for several players
+  game/         ties everything together: simulation, tools, saved walks, main loop; shared/: one forest for several players
   net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
-  ui/           settings, hints, backpack, map, controls for touch screens
+  ui/           settings, list of saved walks, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 server/         the relay for rooms: a Cloudflare Worker with one Durable Object per room, a package of its own
