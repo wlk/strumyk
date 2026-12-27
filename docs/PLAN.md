@@ -276,6 +276,9 @@ Everything follows from what the player does at the moment, so a new action need
   Whoever asks for a throw while they still lift the thing draws it back on the way up, and the swing goes on from there with the
   speed that it has. The arm cannot stop at once either (`followThrough.ts`). That is only true for hands that moved: nobody throws
   a trunk from which they push themselves up.
+- **What is put down goes a little toward the crosshair**, instead of falling at the feet. The hands open where they are, and the
+  thing gets a small speed toward the point that the player looks at (`setDownFrom` in `launch.ts`), the same point that a throw
+  flies to. A stone for both hands gets less. No arm swings for it: it is no more than a turn of the wrist gives.
 - **Dragged wood is moved by forces**, and the hands are drawn on it. They take it where it is balanced, if that is close: light
   wood at the height of the elbows, heavy wood with straight arms. Wood that points at the player goes past the hip.
 - **Nothing jumps, whatever is broken off.** Players let go, turn round and press the next key at any moment. The body goes on

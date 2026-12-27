@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, length, lerp, minimumJerk, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, length, lerp, minimumJerk, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import { lumpOf } from '../world/shapes'
 import { heldAt, holdOf, mixHolds, placeOf, type Hold } from './carrying'
@@ -17,6 +17,11 @@ export const THROW = {
 const SECONDS = { least: 0.12, most: 0.42 } as const
 /** Throws fly to the point under the crosshair, not beside it. */
 const AIM = { range: 30, nearest: 2, lift: 0.07 } as const
+/**
+ * What is put down goes a little toward the crosshair, too, instead of falling at the feet: its speed when the hands open, m/s.
+ * A stone that needs both hands gets less of it, kilograms.
+ */
+const SET_DOWN = { light: 1.2, heavy: 0.7, from: 4, to: 8 } as const
 /** Part of the speed of a runner that goes into the throw. */
 const CARRIED = 0.7
 /** A thing keeps the turn that the hand gave it, but no more than this, radians per second. */
@@ -86,11 +91,17 @@ const speedOf = (item: Item, charge: number): number => THROW.speed(item.mass, c
 /** The hand opens where it does for a full throw, or a little earlier. */
 const openingOf = ({ item, charge }: Pick<Launch, 'item' | 'charge'>): Hold => mixHolds(holdOf(item, 'carried'), holdOf(item, 'thrown'), 0.5 + 0.5 * windUp(charge))
 const opensAt = (launch: Pick<Launch, 'item' | 'charge' | 'turn'>, view: View): Vec3 => placeOf(launch.item, view, openingOf(launch), launch.turn).position
-const velocityFrom = (world: PhysicsWorld, item: Item, view: View, start: Vec3, charge: number): Vec3 => {
+/** The direction from a place to the point under the crosshair, and a little above it. */
+const toAim = (world: PhysicsWorld, view: View, from: Vec3): Vec3 => {
   const hit = world.castRay(view.eye, view.direction, AIM.range)
   const target = add(view.eye, scale(view.direction, Math.max(AIM.nearest, hit?.distance ?? AIM.range)))
-  return scale(normalize(add(normalize(sub(target, start)), vec3(0, AIM.lift, 0))), speedOf(item, charge))
+  return normalize(add(normalize(sub(target, from)), vec3(0, AIM.lift, 0)))
 }
+const velocityFrom = (world: PhysicsWorld, item: Item, view: View, start: Vec3, charge: number): Vec3 => scale(toAim(world, view, start), speedOf(item, charge))
+
+/** How a thing moves that is let go softly at `from`: toward the point under the crosshair, m/s. Then it falls. */
+export const setDownFrom = (world: PhysicsWorld, item: Item, view: View, from: Vec3): Vec3 =>
+  scale(toAim(world, view, from), lerp(SET_DOWN.light, SET_DOWN.heavy, smoothstep(SET_DOWN.from, SET_DOWN.to, item.mass)))
 
 /** Goes on from where the thing is, with the speed and the turn that it has there. */
 export const beginLaunch = (world: PhysicsWorld, begun: Omit<Launch, 'askew' | 'seconds' | 'time'>, view: View, twist: number): Launch => {
