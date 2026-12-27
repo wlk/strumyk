@@ -86,3 +86,33 @@ test('the compass turns with the view, and the map leaves room for the settings'
   await page.getByTestId('play').click()
   await expect(map).toBeVisible()
 })
+
+test('the map can be switched off in the settings, and stays off after a reload', async ({ game }) => {
+  const { page } = game
+  const [map, caption, box] = [page.getByTestId('map'), page.getByTestId('map-caption'), page.getByTestId('mapOn')]
+  await game.menu()
+  await expect(box).toBeChecked()
+  // By keyboard alone, like everything else.
+  await box.focus()
+  await page.keyboard.press('Space')
+  await expect(box).not.toBeChecked()
+  await page.getByTestId('play').click()
+  await expect(page.locator('.hud')).toBeVisible()
+  await expect(map).toBeHidden()
+
+  await page.evaluate(() => { const g = window.__strumyk!; g.teleport(69, 1); g.advance(0.5) })
+  await expect(caption).toBeHidden()
+  expect((await game.state()).discovered, 'places are found without the map as well').toEqual(['oaks'])
+
+  await page.reload()
+  await game.started()
+  await expect(map).toBeHidden()
+
+  await game.menu()
+  await box.click()
+  await page.getByTestId('play').click()
+  await expect(map).toBeVisible()
+  await expect(map).toHaveAttribute('aria-label', /Places found: Old oaks$/)
+  await expect.poll(async () => (await look(map)).signs, 'drawn again').toBeGreaterThan(0.002)
+  await expect(caption, 'old news are not told').toHaveText('Old oaks')
+})
