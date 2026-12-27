@@ -1,4 +1,4 @@
-import { expect, test } from './game'
+import { expect, test, type GamePage } from './game'
 
 const QUIET = '&season=lateAutumn&weather=overcast&wind=0'
 
@@ -87,6 +87,48 @@ test.describe('things on the ground', () => {
     expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeGreaterThan(0.8)
     await game.page.keyboard.press('KeyE')
     expect((await game.state()).hands.mode).toBe('empty')
+  })
+})
+
+test.describe('things that go into the stream', () => {
+  /** Stands on the bank with a rock in the hand and looks at the water two steps downstream. */
+  const atTheStream = async (game: GamePage): Promise<void> => {
+    await game.presentItem('rock')
+    await game.page.keyboard.press('KeyE')
+    await game.page.evaluate(() => {
+      const api = window.__strumyk!
+      api.teleport(36, -1.4)
+      api.advance(0.5)
+      const x = api.state().feet.x + 1.6
+      api.lookAt(x, api.water(x, 0).surface!, api.zAt(x, 0))
+      api.advance(0.1)
+    })
+  }
+
+  test('a thrown rock splashes, muddies the water and wets the banks, and both are gone after a while', async ({ game }) => {
+    await game.open('&season=summer&weather=clear&wind=0')
+    await atTheStream(game)
+    const { feet } = await game.state()
+    /** Wet marks within reach of a splash at the feet of the player. Things settle into the stream elsewhere, too. */
+    const marks = async () => (await game.wetMarks()).filter((mark) => Math.hypot(mark.x - feet.x, mark.z - feet.z) < 8)
+    expect(await marks()).toHaveLength(0)
+    await game.page.keyboard.down('KeyF')
+    await game.page.waitForTimeout(350)
+    await game.page.keyboard.up('KeyF')
+    await expect.poll(() => game.particles('spray')).toBeGreaterThan(40)
+    await expect.poll(async () => (await marks()).length).toBeGreaterThan(5)
+    /** The muddiest water along the middle of the stream, from the player to a few steps downstream. */
+    const muddiest = () => game.page.evaluate((from) => {
+      const api = window.__strumyk!
+      return Math.max(...Array.from({ length: 60 }, (_, n) => api.silt(from + n * 0.2, api.zAt(from + n * 0.2, 0)).here))
+    }, feet.x)
+    expect(await muddiest()).toBeGreaterThan(0.2)
+    // The air is clear of water long before the ground is dry.
+    await expect.poll(() => game.particles('spray')).toBe(0)
+    expect((await marks()).length).toBeGreaterThan(5)
+    for (let part = 0; part < 4; part++) await game.advance(30)
+    expect(await marks()).toHaveLength(0)
+    expect(await muddiest()).toBe(0)
   })
 })
 

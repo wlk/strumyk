@@ -1,17 +1,28 @@
 import type { EnvironmentState } from '../config/environment'
 import type { Choir, Voice } from '../config/fauna'
+import { clamp01, lerp } from '../core/math'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
+import type { Drop } from '../sim/spatter'
 import { Birds, type Listener } from './birds'
 import { noiseGrain, toneGrain, type Tone } from './grains'
 
-export type Knock = 'wood' | 'ground' | 'stone' | 'water'
+export type Knock = 'wood' | 'ground' | 'stone'
 
 /** Bubbles are written ahead of time, so an uneven picture does not make the stream stutter. */
 const LOOKAHEAD = 0.3
 const FADE_EVERY = 0.1
 const VARIANTS = 4
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
+/**
+ * A splash. Things between the sizes `small` and `big` (metres) sound from bright to hollow: the slap on the water
+ * (hertz and seconds), and the air that went under and closes (`gulp`, hertz). Of the drops that come down again
+ * at most `patter` are heard, each at its moment: a short rising note on the water, a tick on the bank.
+ */
+const SPLASH = {
+  small: 0.05, big: 0.25, slap: [1100, 520], long: [0.35, 0.6], gulp: [300, 110], hollow: 0.1, patter: 18,
+  plip: [2300, 900], fat: 0.008, tick: [2400, 4600],
+} as const
 
 interface Layer { readonly gain: GainNode; readonly filter: BiquadFilterNode }
 
@@ -183,13 +194,34 @@ export class Ambience {
     } else if (kind === 'stone') {
       this.tone(1700 + Math.random() * 700, 1500, 0.05, level * 0.12, 'triangle')
       this.burst('bandpass', 2600, 2, 0.05, level * 0.3)
-    } else if (kind === 'water') {
-      this.burst('lowpass', 900, 0.6, 0.45, level * 0.55, 0.012)
-      this.burst('highpass', 2200, 0.5, 0.32, level * 0.12, 0.03)
-      for (let i = 0; i < 4; i++) this.tone(260 + Math.random() * 500, 700 + Math.random() * 500, 0.08, level * 0.08, 'sine', 0.05 + i * 0.05)
     } else {
       this.burst('lowpass', 240, 0.8, 0.14, level * 0.6)
       this.burst('highpass', 2200, 0.4, 0.13, level * 0.08)
+    }
+  }
+
+  /** Something goes into the water, and what it threw up comes down again. `strength` 0..1, `size` of the thing in metres. */
+  splash(strength: number, size: number, distance: number, drops: readonly Drop[]): void {
+    const level = Math.min(1, strength) / (1 + distance * 0.13)
+    if (level < 0.01) return
+    const big = clamp01((size - SPLASH.small) / (SPLASH.big - SPLASH.small))
+    this.burst('lowpass', lerp(...SPLASH.slap, big), 0.6, lerp(...SPLASH.long, big), level * 0.6, 0.012)
+    this.burst('highpass', 2200, 0.5, 0.32 + 0.3 * strength, level * 0.14, 0.03)
+    for (let i = 0; i < 3 + 4 * strength; i++) this.tone(260 + Math.random() * 500, 700 + Math.random() * 500, 0.08, level * 0.08, 'sine', 0.05 + i * 0.05)
+    // The hollow behind the thing closes at the moment the jet leaves it.
+    const closes = Math.min(...drops.map(({ delay }) => (delay > SPLASH.hollow ? delay : Infinity)))
+    if (Number.isFinite(closes)) {
+      const gulp = lerp(...SPLASH.gulp, big) * (0.9 + Math.random() * 0.2)
+      this.tone(gulp, gulp * 0.62, 0.17, level * 0.34, 'sine', closes)
+    }
+    const every = Math.max(1, Math.ceil(drops.length / SPLASH.patter))
+    for (let n = Math.floor(Math.random() * every); n < drops.length; n += every) {
+      const { delay, flight, radius, inWater } = drops[n]!
+      const fat = clamp01(radius / SPLASH.fat)
+      if (inWater) {
+        const plip = lerp(...SPLASH.plip, fat) * (0.8 + Math.random() * 0.4)
+        this.tone(plip, plip * 1.35, 0.03 + 0.03 * fat, level * (0.02 + 0.05 * fat), 'sine', delay + flight)
+      } else this.burst('bandpass', lerp(SPLASH.tick[1], SPLASH.tick[0], fat), 1.4, 0.04, level * (0.05 + 0.1 * fat), 0.002, delay + flight)
     }
   }
 

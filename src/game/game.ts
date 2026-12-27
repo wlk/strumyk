@@ -448,7 +448,7 @@ export class Game {
     const eye = this.sim!.player.feet
     const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
-    else if (event.type === 'splash') ambience.knock('water', event.strength * 9, distance)
+    else if (event.type === 'splash') ambience.splash(event.strength, event.size, distance, event.drops)
     else if (event.type === 'step') ambience.step(event.surface, event.pace)
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)

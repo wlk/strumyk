@@ -72,6 +72,10 @@ export const createTestApi = (game: Game) => {
     iceAt: (x: number, z: number) => sim().ice.coverAt(x, z),
     kickTarget: () => sim().footwork.kickTarget(),
     marks: () => sim().marks.slots.filter((mark) => mark !== null),
+    /** Water that splashed onto dry ground and has not dried yet, and how many marks there have been in all. */
+    wetMarks: () => ({ marks: sim().wetMarks.all, landed: sim().wetMarks.landed }),
+    /** How muddy the water is at one place, 0..1, and whether it is muddy anywhere. */
+    silt: (x: number, z: number) => ({ here: sim().silt.at(x, z), murky: sim().silt.murky }),
     load: (id: number) => sim().forest.load(id),
     water: (x: number, distance: number) => {
       const field = sim().water.sim

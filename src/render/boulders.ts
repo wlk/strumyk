@@ -5,6 +5,7 @@ import type { BoulderPlacement } from '../world/layout'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 import { layerIndex } from './textures'
 import { isInSight, type Sight } from './sight'
+import { GLSL_SPILLED } from './wetMap'
 
 type RockShape = Extract<ItemShape, { kind: 'rock' }>
 
@@ -44,7 +45,8 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
     fragmentHead: /* glsl */ `
       varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad;
       uniform float uWet, uSnow; uniform sampler2DArray uAlbedo, uRelief;
-      ${GLSL_NOISE}`,
+      ${GLSL_NOISE}
+      ${GLSL_SPILLED}`,
     surface: /* glsl */ `
       vec3 w = pow(abs(normalize(vLocalN)), vec3(4.0)); w /= w.x + w.y + w.z;
       vec3 q = vLocal * 2.6 + vLook.z;
@@ -52,6 +54,9 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
       vec3 relief = texture(uRelief, vec3(q.yz, ROCK)).rgb * w.x + texture(uRelief, vec3(q.xz, ROCK)).rgb * w.y + texture(uRelief, vec3(q.xy, ROCK)).rgb * w.z;
       color *= mix(vec3(1.0), mix(vec3(1.12, 0.98, 0.8), vec3(0.8, 0.88, 0.9), fract(vLook.z * 3.7)), 0.8) * 0.85;
       float wet = max(uWet, vLook.y);
+      // Splashes show on fixed boulders, where they face the sky. A rock in the hand is not the ground below it.
+      float spill = vLoad < 0.0 ? spilledAt(vWorldPos.xz) : 0.0;
+      if (spill > 0.0) wet = max(wet, soakedBy(spill, vWorldPos.xz) * smoothstep(0.1, 0.6, gNormal.y));
       color *= mix(1.0, 0.58, wet);
       float moss = smoothstep(0.55, 0.75, normalize(vLocalN).y * 0.5 + 0.35 * vnoise(vLocal.xz * 14.0 + vLook.z * 9.0) + vLook.w * 0.35);
       color = mix(color, texture(uAlbedo, vec3(q.xz * 0.8, MOSS)).rgb * vec3(0.8, 0.95, 0.6), moss * 0.85);
