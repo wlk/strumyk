@@ -81,6 +81,9 @@ export type Told =
   | Omit<Extract<Telling, { readonly type: 'step' }>, 'leaves'>
   | Omit<LeavesEvent, 'depth'>
 
+/** Somebody who looks at the forest without being in it: a camera on its flight. Yaw 0 looks toward -z. */
+export interface Onlooker { readonly x: number; readonly z: number; readonly yaw: number }
+
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
 
@@ -111,6 +114,10 @@ const RECYCLE_SECONDS = 1
 const GATHER_SECONDS = 0.25
 /** Seconds the water gets after a jump to a place nobody has been to. */
 const ARRIVAL: WarmUp = { settleSeconds: 1, waterSeconds: 3 }
+/** A camera that turns up further away than this has jumped: its place is made at once, metres. */
+const CAMERA_JUMP = 40
+/** A camera flies more than twice as fast as anybody runs, so the forest ahead of it is made in more portions per step. */
+const PORTIONS_FOR_CAMERA = 3
 const RECYCLE_MARGIN = 2.5
 /** Animals have a sequence of their own: the forest does not change with them. */
 const WILDLIFE_SEED = 4711
@@ -202,6 +209,7 @@ export class Simulation {
   private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
   private readonly spray = createRandom(SPRAY_SEED)
+  private onlooker: Onlooker | null = null
 
   /** `shovelSpot` picks the hiding place of the shovel. A saved walk goes on where it stopped, also with the shovel. */
   constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0, walk: SavedWalk | null = null) {
@@ -516,8 +524,32 @@ export class Simulation {
     this.look()
   }
 
-  private moveAnimals(yaw: number): void {
-    const { x, z } = this.player.feet
+  /**
+   * A camera looks at the forest from somewhere else, or with null no longer. The part of the forest around it is alive
+   * then instead of the one around the player: things lie there, the water runs, and animals show themselves to it.
+   * The player stays where they are and finds nothing meanwhile. Only for somebody who walks alone: the others in a
+   * room count on this forest being alive where its player stands.
+   *
+   * Where the camera jumps, the forest is made at once, but no time passes for it there as it does after `teleport`:
+   * that would be seconds without the things that hold the water back, and a dam of an earlier walk would let its pond
+   * go. Whoever shows the picture waits a moment instead, while the steps go on as always.
+   */
+  watch(onlooker: Onlooker | null): void {
+    const before = this.alive
+    this.onlooker = onlooker
+    const x = this.alive
+    if (Math.abs(x - before) <= CAMERA_JUMP) return
+    this.surroundings.complete(x)
+    this.physics.gather(x)
+    this.water.focusOn(x)
+  }
+
+  /** Where along the stream the forest is alive. */
+  private get alive(): number { return this.onlooker?.x ?? this.player.feet.x }
+
+  private moveAnimals(ownYaw: number): void {
+    const { x, z } = this.onlooker ?? this.player.feet
+    const yaw = this.onlooker?.yaw ?? ownYaw
     const calls = this.wildlife.step(STEP, { x, z, yaw, range: sightThrough(this.env.fogDensity) }, this.env.ice > FROZEN)
     if (calls.length > 0) this.emit(...calls.map((call) => ({ type: 'call', ...call }) as const))
   }
@@ -533,8 +565,8 @@ export class Simulation {
 
   /** Prepare what the player walks toward. */
   private look(): void {
-    const { x } = this.player.feet
-    this.surroundings.follow(x)
+    const x = this.alive
+    this.surroundings.follow(x, this.onlooker ? PORTIONS_FOR_CAMERA : 1)
     this.untilGather -= STEP
     if (this.untilGather > 0) return
     this.untilGather = GATHER_SECONDS
@@ -650,7 +682,7 @@ export class Simulation {
       this.splash(item.id, contact.position, scale(velocity, contact.speed / Math.max(1e-6, length(velocity))), size, strength, pool)
     }
     this.submerged = wet
-    this.water.focusOn(this.player.feet.x)
+    this.water.focusOn(this.alive)
     this.water.update(this.physics.nearby, STEP, this.env.inflow)
     this.silt.update(STEP)
   }
@@ -714,7 +746,8 @@ export class Simulation {
     this.untilRecycle -= STEP
     if (this.untilRecycle > 0) return
     this.untilRecycle = RECYCLE_SECONDS
-    const walkers = [this.player.feet, ...this.companions.all.map(({ now }) => now.feet)]
+    // A camera sees as well as a walker: nothing turns up again in front of it.
+    const walkers = [this.player.feet, ...(this.onlooker ? [this.onlooker] : []), ...this.companions.all.map(({ now }) => now.feet)]
     this.returnShovel()
     for (const item of this.physics.nearby) {
       const spawn = this.layout.items[item.id]

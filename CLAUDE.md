@@ -84,6 +84,9 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
   walks of the players, so say so in the pull request.
 - **Axes and units.** +x runs downstream, y is up, z is across; metres, seconds, kilograms, radians. Yaw 0 looks toward
   −z. Place things by distance from the stream with `zAt(x, distance)` and `streamDistance(x, z)`, not with a raw z.
+- **Camera and player are two things.** During the flight over the forest (`game/flyover`) the camera is far from the
+  player, and `Simulation.watch` makes the forest alive where the camera is. Ask `Game.pose` and `Game.listener` where
+  eyes and ears are, not the feet of the player.
 - **Season and weather** become numbers in `config/environment.ts` (`EnvironmentState`), which move smoothly to their
   new values. Simulation and picture read those numbers instead of asking which season it is. Only music and birds
   choose by name.
@@ -223,6 +226,7 @@ change anything that more than one player can touch.
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
 | Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `Simulation.remember` and `resume`, `tests/savedWalk.test.ts` |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
+| Place worth a look from the air | a row in `TOUR` (`world/tour.ts`); `tests/flyover.test.ts` checks that the flight names it, looks at it and hits nothing |
 | Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers; if it is saved: told to late players after a reload, `tests/togetherSaved.test.ts` |
 | Something new that the body does | `ownPosture`, `WalkerPose` with its checks in `shared/poseMessage.ts`, `OwnPose`, `postureOf`, a scene in `tests/seenByOthers.test.ts` |
 | Look of the forest, or the ground near the footbridge | `npm run seasons`: the loading screen shows it |

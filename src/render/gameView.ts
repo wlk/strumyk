@@ -68,6 +68,8 @@ export interface Pose {
   readonly yaw: number
   readonly pitch: number
   readonly roll: number
+  /** The camera is not in the head of the player: it flies by itself. The body, which has no head, is not drawn then. */
+  readonly apart?: boolean
 }
 
 const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
@@ -119,6 +121,8 @@ export class GameView {
   private readonly post: PostPipeline
   private readonly reflection: Reflection
   private readonly hiddenInMirror: readonly THREE.Object3D[]
+  /** The camera flies by itself, away from the head of the player. */
+  private apart = false
   private readonly sharpness: Sharpness | null
   /** CSS pixels, and drawn pixels for each of them. */
   private size = { width: 0, height: 0, ratio: 0 }
@@ -252,7 +256,13 @@ export class GameView {
     this.ground.update(env)
     this.mushrooms.update(env)
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
-    this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
+    const apart = pose.apart === true
+    // Only when the camera leaves the head or comes back: somebody else may have hidden the body for a reason of their own.
+    if (apart !== this.apart) {
+      this.apart = apart
+      this.body.group.visible = !apart
+    }
+    if (!apart) this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.litter.update(dt, pose.eye, this.body.soles, this.others.boots, env)
     this.leafFall.update(dt, pose.eye, this.body.soles, this.others.boots, env)

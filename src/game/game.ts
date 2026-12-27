@@ -26,9 +26,10 @@ import { hints, NO_HINTS, type Situation } from '../ui/hints'
 import { Hud } from '../ui/hud'
 import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
+import { FlightCaption } from '../ui/flightCaption'
 import { Minimap } from '../ui/minimap'
 import { NameTags, type ShownName } from '../ui/nameTags'
-import { noticeFor, padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { FLIGHT_ALONE, FLIGHT_FAILED, noticeFor, padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { padHints } from '../ui/padTexts'
 import { useWithPad } from '../ui/panelFocus'
 import { ScreenLight } from '../ui/screenLight'
@@ -36,7 +37,9 @@ import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
+import { Veil } from '../ui/veil'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
+import { FlightShow, type FlightState } from './flyover/show'
 import { nameTags } from './nameTags'
 import { gazeOf } from './ownPosture'
 import { Rooms, type Door, type RoomState } from './rooms'
@@ -63,6 +66,11 @@ const SHORTEST_FRAME = 10
 const PATIENCE = 5000
 
 const WARM_UP_PICTURES = 3
+/**
+ * Keys that do not end the flight: those that are held together with others, and those of the browser and the device.
+ * Whoever watches three minutes of forest may want the full screen first, a picture of it, or the sound less loud.
+ */
+const NOT_FOR_THE_FLIGHT = /^(Shift|Control|Alt|AltGraph|Meta|Fn|OS|CapsLock|NumLock|ScrollLock|PrintScreen|Unidentified|F\d+|Audio\w+|Media\w+|Brightness\w+)$/
 /** The part of the settings that belongs to the room and not to the player. */
 const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow'] as const
 const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
@@ -93,6 +101,23 @@ export class Game {
   private readonly bag: BackpackPanel
   private readonly menu: Menu
   private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.choose(id, true))
+  private readonly caption = new FlightCaption()
+  private readonly veil = new Veil()
+  /** The flight over the forest that can be watched before the walk. */
+  private readonly flyover = new FlightShow({
+    curtain: this.veil, caption: this.caption, settle: (seconds) => this.settle(seconds),
+    onOver: () => {
+      if (this.started) return
+      // Whoever stood there when the walk was to begin has lost sight of the camera and is gone. It is still dark: they may be back.
+      this.sim?.welcome(this.current.season, this.input.yaw)
+      this.startScreen.open()
+    },
+    onFailed: (error) => {
+      console.error(error)
+      this.hud.notify(FLIGHT_FAILED)
+      this.startScreen.open()
+    },
+  })
   private readonly touch: TouchControls
   private readonly handheld = isHandheld()
   /** What the player uses at the moment. A tablet can have a keyboard and a controller as well: the last thing used counts. */
@@ -148,7 +173,7 @@ export class Game {
     this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.startScreen.root, this.menu.root)
+    ui.prepend(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.startScreen.root, this.caption.root, this.veil.root, this.menu.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
       // The mouse was captured only after a panel had opened.
@@ -159,6 +184,14 @@ export class Game {
     canvas.addEventListener('click', () => { if (this.playing) this.lockPointer() })
     // Browsers allow sound only after the first key or click. Touching counts when the finger leaves the screen.
     for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.current) }, { capture: true })
+    // Whatever the player does ends the flight. Keys that are held down do not: one of them may have begun it.
+    addEventListener('keydown', (event) => {
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && !NOT_FOR_THE_FLIGHT.test(event.key)) this.endFlight(event, !event.repeat)
+    }, { capture: true })
+    addEventListener('pointerdown', (event) => {
+      // A finger must not also become a click on what lies below when the flight is over.
+      if (this.endFlight(event, true)) event.preventDefault()
+    }, { capture: true })
     addEventListener('resize', () => this.resize())
     // Phones change the space for the page without telling the window, for example when their bars come and go.
     new ResizeObserver(() => this.resize()).observe(canvas)
@@ -197,6 +230,8 @@ export class Game {
   get mood(): string | null { return this.audio.mood }
   get sound(): Audio['levels'] { return this.audio.levels }
   get soundRunning(): boolean { return this.audio.running }
+  /** How far the flight over the forest has got and what it shows, or null while nobody flies. */
+  get flightState(): FlightState | null { return this.flyover.state }
   get framesPerSecond(): number {
     const sum = this.frameTimes.reduce((a, b) => a + b, 0)
     return sum > 0 ? this.frameTimes.length / sum : 0
@@ -226,6 +261,7 @@ export class Game {
   private usePad(): void {
     this.useDevice('pad')
     this.screenLight.keep()
+    void this.flyover.land()
     // Not every browser counts the buttons of a controller as somebody who may switch the sound on.
     const mayPlay = navigator.userActivation?.hasBeenActive ?? true
     if (this.started && mayPlay && !this.audio.running) this.audio.start(this.current)
@@ -313,6 +349,7 @@ export class Game {
   private readonly beginnings: Readonly<Record<StartId, (byHand: boolean) => void>> = {
     alone: (byHand) => (byHand ? this.play() : this.enter()),
     together: () => this.invite(),
+    demo: () => this.fly(),
   }
 
   /**
@@ -332,6 +369,46 @@ export class Game {
   private choose(id: StartId, byHand: boolean): void {
     this.startScreen.close()
     this.beginnings[id](byHand)
+  }
+
+  /**
+   * Shows the forest from the air before the walk begins: from the lake up to the spring, past the places worth a look.
+   * The player stays where the walk will begin, and the choices are back when the flight is over or was ended.
+   */
+  fly(): void {
+    const { sim, layout } = this
+    if (!sim || !layout || !this.view || this.started) return
+    // The simulation goes with the camera. Others in a room count on this forest being alive where its player stands.
+    if (this.rooms && this.rooms.state.status !== 'alone') {
+      this.hud.notify(FLIGHT_ALONE)
+      this.startScreen.open()
+      return
+    }
+    if (navigator.userActivation?.hasBeenActive) this.audio.start(this.current)
+    this.flyover.begin(sim, layout)
+  }
+
+  /**
+   * A key or a finger during the flight ends it and means nothing else: no step, no menu. That also holds for the dark
+   * moments before and after, when nothing can be seen. True if the flight took it.
+   */
+  private endFlight(event: Event, meant: boolean): boolean {
+    if (!this.flyover.on) return false
+    event.stopPropagation()
+    if (meant) void this.flyover.land()
+    return true
+  }
+
+  /** For tests: the flight goes on from so many seconds after its beginning. The forest there is made at once. */
+  skipFlight(seconds: number): void { this.flyover.skip(seconds) }
+
+  /**
+   * After a jump of the camera the next pictures take long: the forest there is made, and the graphics card gets it.
+   * Done when they are drawn, and not before the forest there has lived for so many seconds.
+   */
+  private async settle(seconds: number): Promise<void> {
+    const until = performance.now() + seconds * 1000
+    for (let i = 0; i < WARM_UP_PICTURES || performance.now() < until; i++) await new Promise(requestAnimationFrame)
   }
 
   /** Something in the list of saved walks was pressed. */
@@ -401,6 +478,8 @@ export class Game {
 
   /** Walk on, without anything that needs a click first. */
   private enter(): void {
+    // Whoever walks does not fly.
+    this.flyover.abandon()
     this.started = true
     this.startScreen.close()
     this.menu.close()
@@ -550,6 +629,9 @@ export class Game {
       this.advance()
     }
     view.render(this.pose(this.lag / STEP), this.lag / STEP, elapsed)
+    this.flyover.show()
+    // Three minutes without a key or a touch: the screen must not go dark meanwhile.
+    if (this.flyover.on) this.screenLight.keep()
     this.showNames(sim, view, this.lag / STEP)
     this.updateHud()
     this.audio.update()
@@ -575,6 +657,7 @@ export class Game {
     const { sim, view } = this
     if (!sim) return
     view?.beforeStep()
+    this.flyover.step()
     sim.step(this.input.intent(STEP), this.input.pitch)
     const events = sim.takeEvents()
     view?.handle(events)
@@ -583,6 +666,8 @@ export class Game {
   }
 
   private pose(alpha: number): Pose {
+    const camera = this.flyover.cameraAt(alpha)
+    if (camera) return { eye: new THREE.Vector3(camera.x, camera.y, camera.z), level: camera, yaw: camera.yaw, pitch: camera.pitch, roll: 0, apart: true }
     const { player, footwork } = this.sim!
     const kick = footwork.swingAt(alpha)
     const sway = this.sim!.swayAt(alpha)
@@ -625,9 +710,10 @@ export class Game {
     if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered, others.length === 0 ? NOBODY : others.map(({ now }) => ({ x: now.feet.x, z: now.feet.z, yaw: now.yaw })))
     const { ambience } = this.audio
     if (!ambience) return
+    const ears = this.listener
     ambience.update({
-      env: sim.environment, streamDistance: Math.abs(streamDistance(feet.x, feet.z)) - halfWidth(feet.x), streamSpeed: this.speedNear(feet.x),
-      choir: choirIn(this.current), listener: this.listener,
+      env: sim.environment, streamDistance: Math.abs(streamDistance(ears.x, ears.z)) - halfWidth(ears.x), streamSpeed: this.speedNear(ears.x),
+      choir: choirIn(this.current), listener: ears,
     })
   }
 
@@ -642,15 +728,19 @@ export class Game {
 
   private streamMiddle(x: number): number { return -streamDistance(x, 0) }
 
-  private get listener(): Listener { return { x: this.sim!.player.feet.x, z: this.sim!.player.feet.z, yaw: this.input.yaw } }
+  /** Where the ears are: in the head of the player, or with the camera on its flight. */
+  private get listener(): Listener {
+    const camera = this.flyover.cameraAt(1)
+    return camera ? { x: camera.x, z: camera.z, yaw: camera.yaw } : { x: this.sim!.player.feet.x, z: this.sim!.player.feet.z, yaw: this.input.yaw }
+  }
 
   private hear(event: GameEvent): void {
     if (event.type === 'notice') this.hud.notify(noticeFor(event.notice, this.device))
     else if (event.type === 'discovery') this.map.announce(event.landmark.name)
     const { ambience } = this.audio
     if (!ambience) return
-    const eye = this.sim!.player.feet
-    const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
+    const ears = this.listener
+    const distance = 'position' in event ? Math.hypot(event.position.x - ears.x, event.position.z - ears.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
     else if (event.type === 'splash') ambience.splash(event.strength, event.size, distance, event.drops)
     else if (event.type === 'step') ambience.step(event.surface, event.pace, event.leaves, distance)

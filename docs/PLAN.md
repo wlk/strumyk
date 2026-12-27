@@ -58,6 +58,19 @@ overgrown with ivy.
 - Ivy, ferns and grass of the ruins belong to `world/ruins` too (`ivy.ts`, `growth.ts`): they know the walls, their broken
   edges and their doors, and stay out of the way of people and of the view from the top.
 - The jackdaws on the tower are a function of the time since they were startled (`sim/jackdaws.ts`). The picture only reads it.
+- **The flight over the forest** shows it before the walk: from the lake up to the spring, so that every fall is seen from
+  below. `world/tour.ts` lists the places worth a look, in the order of the flight: where the camera passes, how high, how
+  fast, and where it looks. `game/flyover` makes the way from that list and from the layout, once, without the browser:
+  `floor.ts` keeps it above the ground and all that lies there, `trunks.ts` between all that stands there, and
+  `flight.ts` gives it its pace and turns the camera. The forest is the same on every load, and so is the flight.
+- Only the camera flies. The player stays where the walk begins, and nothing is found for the map. The simulation makes
+  the forest alive where the camera is instead of around the player (`Simulation.watch`): things lie there, the water
+  runs, animals show themselves to it. So the flight needs nothing of its own in water, physics or picture. It is only
+  for somebody who walks alone and has not begun: others in a room count on this forest being alive around its player.
+- Where the camera jumps, to the lake and back, the forest is made at once, but no time passes for it there by itself:
+  seconds of water without the things that hold it back would empty the pond behind a dam of an earlier walk. The
+  picture stays dark for a moment instead, while the steps go on as always (`game/flyover/show.ts`). The deer that
+  waited for the walk to begin lose sight of the camera and leave; they are asked back in the same dark.
 - Animals are background: they move, flee and are heard, but nothing in the forest changes because of them, and they have
   random numbers of their own. Who comes when is one table in `config/fauna.ts`. `sim/fauna` plans a whole visit at once
   (`plans.ts`, `walking.ts`, `flying.ts`, `climbing.ts`) as a list of legs, and `route.ts` moves the animal along them. A
@@ -325,6 +338,10 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | Dams leak because the table of blocked cells is full | Capacity test on the full world |
 | The only shovel floats away | It returns to its place |
 | Pieces of the world appear late or make the picture stutter | Pieces are made beyond the visible range, 2.5 ms per picture at most; a test runs along the stream and checks the ground ahead |
+| A camera that follows the stream is thrown about: the stream winds a few metres to each side every dozen metres | The way of the flight meets the stream only at its stops and is rounded between them. A search over all ways near it finds the one that keeps away from bark with the fewest turns, speed falls where the way bends, and a test limits the push on the camera, its turning and its tilt |
+| The flight leads through a trunk, a log, a wall or the ground | The floor of the way is the highest of ground, banks, logs and boulders within 5 m along it, evened out; a test measures the room to every trunk, log, boulder and wall of the forest for the whole flight |
+| A flight before the walk spoils what an earlier walk left: a dam lets its water go, things that float sink | The camera only moves the part of the forest that is alive, as walking there would. No time passes because it jumps: a test counts the steps of water and things |
+| The camera flies over a forest where nothing lies and no water runs | The live part of the simulation follows the camera, with three portions of new forest per step instead of one; a test flies at full speed and checks water and things ahead |
 | Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
