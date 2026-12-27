@@ -1,7 +1,8 @@
 import { QUALITIES, RANGES, SEASONS, WEATHERS, weathersOf, type Settings, type Switch, type Weather } from '../config/settings'
 import { VERSION } from '../config/version'
+import { ControllerPanel } from './controllerPanel'
 import { el, show } from './dom'
-import { DEVICES } from './messages'
+import { DEVICES, type SteamNote } from './messages'
 import { WalkList, type Shelf, type WalkCallbacks } from './walkList'
 import { RoomPanel, type RoomCallbacks } from './roomPanel'
 import type { RoomState } from '../game/rooms'
@@ -31,7 +32,14 @@ const TOUCH_CONTROLS: readonly (readonly [string, string])[] = [
   ['Dig', 'hold to keep digging, move the thumb to look around'], ['Kick', 'break ice, shake a tree, knock things away, throw up leaves'], ['Slots', 'tap to take from the backpack, tap again to put it back'],
 ]
 
-const controls = (device: 'keys-only' | 'touch-only', list: readonly (readonly [string, string])[]): HTMLElement =>
+const PAD_CONTROLS: readonly (readonly [string, string])[] = [
+  ['Left stick', 'walk, only a little: slowly'], ['LB or a click', 'run'], ['Right stick', 'look around'], ['A', 'jump, climb onto a trunk'], ['B', 'crouch, again: stand up'], ['X', 'pick up, shake a tree, hold: drag a branch'],
+  ['RT', 'tap to hit, hold to throw, with the shovel: dig, with empty hands: kick'], ['LT', 'put down, with the shovel: heap up soil'], ['RB', 'kick, to break ice or throw up leaves'],
+  ['Y', 'put into the backpack'], ['D-pad ← →', 'take from the backpack'], ['D-pad ↓', 'put down, also the shovel'], ['View', 'open the backpack'], ['Menu', 'this panel'],
+  ['Steam Controller', 'right pad: look around, left pad: D-pad, left grip: run, right grip: jump'],
+]
+
+const controls = (device: 'keys-only' | 'touch-only' | 'pad-only', list: readonly (readonly [string, string])[]): HTMLElement =>
   el('dl', { class: `controls ${device}` }, ...list.flatMap(([key, action]) => [el('dt', {}, key), el('dd', {}, action)]))
 
 export interface MenuCallbacks {
@@ -39,6 +47,8 @@ export interface MenuCallbacks {
   readonly onPlay: () => void
   readonly room: RoomCallbacks
   readonly walks: WalkCallbacks
+  /** The player wants to use a Steam Controller. */
+  readonly onSteam: () => void
 }
 
 /** Settings and the list of keys. It stays at the side, so changes can be seen while choosing. */
@@ -52,11 +62,13 @@ export class Menu {
   /** The check boxes, each with the volume it switches, if there is one. */
   private readonly switches = new Map<Switch, { readonly box: HTMLInputElement; readonly slider: HTMLInputElement | null }>()
   private readonly room: RoomPanel
+  private readonly controller: ControllerPanel
 
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
     this.play.addEventListener('click', () => callbacks.onPlay())
     this.room = new RoomPanel(callbacks.room)
     this.walks = new WalkList(callbacks.walks)
+    this.controller = new ControllerPanel(callbacks.onSteam)
     this.root = el('section', { class: 'menu', 'aria-label': 'Settings', hidden: '' },
       el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.',
         el('small', { 'data-testid': 'menu-devices' }, DEVICES), el('small', { 'data-testid': 'version' }, VERSION)),
@@ -65,7 +77,7 @@ export class Menu {
       ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
       this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'), this.toggle('mapOn', 'Map'),
       this.choice('Picture quality', 'quality', QUALITIES),
-      controls('keys-only', CONTROLS), controls('touch-only', TOUCH_CONTROLS),
+      this.controller.root, controls('keys-only', CONTROLS), controls('touch-only', TOUCH_CONTROLS), controls('pad-only', PAD_CONTROLS),
     )
     this.sync(settings)
   }
@@ -122,6 +134,9 @@ export class Menu {
 
   /** How the player walks: alone or in a room, and the address that brings others there. */
   syncRoom(state: RoomState, url: string | null): void { this.room.sync(state, url) }
+
+  /** Whether a Steam Controller is there, or whether the browser can use one at all. */
+  syncSteam(state: SteamNote): void { this.controller.sync(state) }
 
   private allow(button: HTMLButtonElement, possible: boolean, season: string): void {
     button.disabled = !possible

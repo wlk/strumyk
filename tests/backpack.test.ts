@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addSoil, BACKPACK, countOf, EMPTY_BACKPACK, stow, takeFrom, takeSoil, weightOf, without, type Stowable } from '../src/player/backpack'
+import { addSoil, BACKPACK, countOf, EMPTY_BACKPACK, nextSlot, stow, takeFrom, takeSoil, weightOf, without, type Stowable } from '../src/player/backpack'
 
 const rock = (id: number, mass = 3): Stowable => ({ id, kind: 'rock', mass })
 const stick = (id: number): Stowable => ({ id, kind: 'stick', mass: 0.3 })
@@ -63,5 +63,14 @@ describe('backpack', () => {
     expect(some.pack.soil).toBeCloseTo(0.02)
     expect(addSoil(EMPTY_BACKPACK, 99).pack.soil).toBe(BACKPACK.maxSoil)
     expect(takeSoil(some.pack, 0.5)).toMatchObject({ volume: 0.02, pack: { soil: 0 } })
+  })
+
+  it('leads from one slot in use to the next, and around the end', () => {
+    const pack = { ...EMPTY_BACKPACK, slots: EMPTY_BACKPACK.slots.map((_, n) => (n === 1 || n === 4 || n === 7 ? { kind: 'rock' as const, items: [rock(n)] } : null)) }
+    expect([nextSlot(pack, null, 1), nextSlot(pack, 1, 1), nextSlot(pack, 4, 1), nextSlot(pack, 7, 1)]).toEqual([1, 4, 7, 1])
+    expect([nextSlot(pack, null, -1), nextSlot(pack, 7, -1), nextSlot(pack, 4, -1), nextSlot(pack, 1, -1)]).toEqual([7, 4, 1, 7])
+    // The slot that the thing in the hand came from may be empty by now.
+    expect([nextSlot(pack, 2, 1), nextSlot(pack, 2, -1)]).toEqual([4, 1])
+    expect(nextSlot(EMPTY_BACKPACK, null, 1)).toBeNull()
   })
 })

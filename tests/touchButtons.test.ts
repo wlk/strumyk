@@ -62,7 +62,7 @@ describe('buttons on the screen', () => {
 describe('texts on a touch screen', () => {
   it('never name a key', () => {
     for (const now of ALL) expect(explanation(now)).not.toMatch(/\[/)
-    for (const notice of Object.keys(NOTICES) as (keyof typeof NOTICES)[]) expect(noticeFor(notice, true)).not.toMatch(/\[/)
+    for (const notice of Object.keys(NOTICES) as (keyof typeof NOTICES)[]) expect(noticeFor(notice, 'touch')).not.toMatch(/\[/)
     expect(TOUCH_WELCOME).not.toMatch(/\[|mouse|key/i)
   })
 
@@ -74,7 +74,7 @@ describe('texts on a touch screen', () => {
   })
 
   it('are the same as with the keyboard where no key is named', () => {
-    expect(noticeFor('roots', true)).toBe(NOTICES.roots)
-    expect(noticeFor('tooLong', false)).toBe(NOTICES.tooLong)
+    expect(noticeFor('roots', 'touch')).toBe(NOTICES.roots)
+    expect(noticeFor('tooLong', 'keys')).toBe(NOTICES.tooLong)
   })
 })

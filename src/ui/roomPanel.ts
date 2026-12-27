@@ -30,14 +30,14 @@ export class RoomPanel {
   private readonly enter = button('Enter', 'room-join')
   private readonly alone = el('div', { class: 'room-part' },
     el('p', {}, `Up to ${MOST_PLAYERS} can walk in the same forest. Open a room, and send its address to the others.`), this.start,
-    // Typing brings up the keyboard of a phone and moves the page: there, rooms are entered by their address.
+    // Typing brings up the keyboard of a phone and moves the page, and nobody types with a controller: there, rooms are entered by their address.
     el('form', { class: 'room-enter keys-only' }, el('span', {}, 'Or enter a room by its name:'), this.nameField, this.keyField, this.enter),
-    el('p', { class: 'touch-only' }, 'To enter a room, open its address, or scan its code with the camera.'),
+    el('p', { class: 'touch-only pad-only' }, 'To enter a room, open its address, or scan its code with the camera.'),
   )
   private readonly ownName = el('input', { type: 'text', 'data-testid': 'player-name', maxlength: String(NAME_LENGTH), autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your name' })
-  private readonly ownNameShown = el('output', { class: 'touch-only', 'data-testid': 'player-name-shown' })
+  private readonly ownNameShown = el('output', { class: 'touch-only pad-only', 'data-testid': 'player-name-shown' })
   private readonly another = button('Another name', 'player-name-new')
-  // Typing brings up the keyboard of a phone: there, names are made up until one fits.
+  // Typing brings up the keyboard of a phone, and nobody types with a controller: there, names are made up until one fits.
   private readonly naming = el('form', { class: 'room-naming' },
     el('span', {}, 'Your name. The others read it over your head, and it decides what you wear:'),
     el('span', { class: 'keys-only' }, this.ownName), this.ownNameShown, this.another,

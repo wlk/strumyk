@@ -7,6 +7,8 @@
 **Phones and tablets are supported:** open the same address in Safari, Chrome or Firefox and play with
 [touch controls](#on-a-phone-or-tablet). There is nothing to install.
 
+**So are controllers:** an Xbox controller works at once, a [Steam Controller](#steam-controller) after one click, in Chrome or Edge.
+
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of eleven real
@@ -106,6 +108,61 @@ The game works upright and lying; lying shows more of the forest. For the whole 
 
 Phones and tablets start with *Picture quality* low. If the picture is still too slow, the game draws fewer pixels by
 itself. Recent devices may manage *medium*. The sound stops when you switch to another app or tab.
+
+### With a controller
+
+Plug in an **Xbox controller**, or connect it by Bluetooth, and press any button. The help on the screen then names the
+buttons of the controller. The last thing you used counts: a key or a touch brings the other help back. Everything works
+from the controller alone, also the settings and the backpack; only typing a name needs a keyboard.
+
+Which controller works depends on the browser:
+
+| Browser | Xbox and similar controllers | Steam Controller (2015) |
+| --- | --- | --- |
+| Chrome, Edge on a computer | yes | yes, after [connecting it](#steam-controller) |
+| Firefox | yes | no |
+| Safari | yes | no |
+| Browsers on phones and tablets | yes | no |
+
+Firefox and Safari have no [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API), the only way for a web
+page to reach a Steam Controller. The button for connecting it is missing there, and the settings say why.
+
+| Xbox controller | Steam Controller | Action |
+| --- | --- | --- |
+| Left stick | stick | walk, only a little to walk slowly |
+| `LB`, or click the left stick | the same, or left grip | run: hold the button, or click once and keep the stick ahead |
+| Right stick | right pad | look around; the pad rolls on after a flick, like a ball |
+| `A` | `A`, or right grip | jump, or climb onto a trunk in front of you |
+| `B` | `B` | crouch, again to stand up |
+| `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
+| `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: kick |
+| `LT` | left trigger | put down; with the shovel: heap up soil |
+| `RB` | `RB` | kick, also with something in your hands |
+| `Y` | `Y` | put the thing in your hand into the backpack |
+| D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
+| D-pad `↓` | click the left pad | put down, also the shovel |
+| View | left of the Steam button | open or close the backpack |
+| Menu | right of the Steam button | settings |
+
+In the settings and in the backpack the D-pad or the left stick moves from button to button and changes sliders, `A` presses,
+`B` goes back, and the right stick or pad scrolls.
+
+#### Steam Controller
+
+This is the one of 2015, with its receiver or a cable. Browsers do not see it as a controller, so the game talks to it
+directly, in Chrome or Edge on a computer:
+
+1. Close Steam, or both of them use the controller at the same time.
+2. Open the settings (`Tab`) and press **Connect a Steam Controller**, below *Picture quality*. The mouse of the controller itself is
+   good enough for that. Choose *Steam Controller* in the list of the browser.
+3. If the settings ask for it, switch the controller on with its Steam button.
+
+The browser may remember this, and then the controller works at once on the next visit; otherwise connect it again. While the
+page has the focus the controller is no mouse and no keyboard. It is again as soon as you change to another window or tab, or
+close the page.
+
+Other controllers work if the browser knows where their buttons are; the help shows the names of an Xbox controller. The
+newer Steam Controller, and the one of 2015 over Bluetooth, are not read directly.
 
 ## What you can do
 
@@ -387,7 +444,7 @@ The same works for the hosted version, for example
 | `music` | 0 to 1, volume of the music | 0.5 |
 | `effectsOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
-| `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
+| `sensitivity` | 0.2 to 3, how fast mouse, finger or controller turn the view | 1 |
 | `mapOn` | `true` `false`, the round map in the corner | `true` |
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
@@ -513,6 +570,9 @@ laptops with two graphics cards, make sure the browser uses the fast one.
 
 **A phone gets hot or slow.** Keep *Picture quality* on low, and choose mist: it hides the far trees. The stream is
 really calculated, which is hard work for a small processor; on slow phones time passes more slowly instead of jumping.
+
+**The settings have no button for a Steam Controller.** The browser cannot use one, for example Firefox or Safari. Open the
+game in Chrome or Edge on a computer. [Xbox and similar controllers](#with-a-controller) work in the others too.
 
 **No sound on an iPhone.** The switch for silent mode also silences web pages.
 

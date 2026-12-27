@@ -70,7 +70,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .intro { margin: 2px 0 18px; color: var(--dim); }
 .intro small { display: block; }
 .status { margin: 10px 0 0; color: var(--dim); }
-.status.error, .room-status.error { color: #ffb59c; }
+.status.error, .room-status.error, .controller .error { color: #ffb59c; }
 .menu button, .bag button { font: inherit; color: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: transparent; padding: 5px 11px; }
 .menu button:hover, .bag button:hover { background: rgb(255 255 255 / 0.08); }
 .menu :focus-visible, .bag :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
@@ -123,12 +123,18 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 .room-naming output { color: var(--ink); font-weight: 600; }
 .room-naming button { justify-self: start; }
 .room-qr { display: block; width: min(220px, 100%); margin: 2px 0 10px; border-radius: 6px; image-rendering: pixelated; }
+.controller p { margin: 0 0 8px; color: var(--dim); }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 22px 0 0; font-size: 13.5px; color: var(--dim); }
 .controls dt { color: var(--ink); }
 .controls dd { margin: 0; }
 
+/* What only some devices need. An element may have several of these classes. */
+[data-device='keys'] :is(.touch-only, .pad-only):not(.keys-only), [data-device='touch'] :is(.keys-only, .pad-only):not(.touch-only), [data-device='pad'] :is(.keys-only, .touch-only):not(.pad-only) { display: none; }
+/* With a controller there is no pointer to aim with, and the focus is the only thing that shows where one is. */
+body:has([data-device='pad']) #view { cursor: none; }
+[data-device='pad'] :is(.menu, .bag) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
+
 /* Touch screens. Notches and rounded corners take their part of the edges. */
-[data-device='touch'] .keys-only, [data-device='keys'] .touch-only { display: none; }
 [data-device='touch'] {
   --thumb: clamp(50px, 15vmin, 68px);
   --left: calc(14px + env(safe-area-inset-left)); --right: calc(14px + env(safe-area-inset-right));

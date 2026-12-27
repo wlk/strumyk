@@ -28,7 +28,7 @@ const MOUSE = 0.0021
 const FINGER = 0.0055
 const MAX_PITCH = 1.45
 
-/** Keyboard and mouse, and what the controls on a touch screen ask for. Everything works from the keyboard alone and by touch alone. */
+/** Keyboard and mouse, and what the controls on a touch screen and a controller ask for. Everything works from the keyboard alone, by touch alone and with a controller alone. */
 export class Input {
   yaw = 0
   pitch = -0.08
@@ -87,7 +87,9 @@ export class Input {
   crouch(on: boolean): void { this.ducked = on }
   jump(): void { this.jumpQueued = this.enabled }
   /** The view was dragged with a finger, by pixels. */
-  drag(dx: number, dy: number): void { if (this.enabled) this.look(-dx * FINGER * this.sensitivity, -dy * FINGER * this.sensitivity) }
+  drag(dx: number, dy: number): void { this.turn(-dx * FINGER, -dy * FINGER) }
+  /** The view turns by this at normal look speed, radians. */
+  turn(dYaw: number, dPitch: number): void { if (this.enabled) this.look(dYaw * this.sensitivity, dPitch * this.sensitivity) }
 
   /** Something else on the page took the keyboard, or an extension used Escape to leave the text field. */
   private readonly focusLost = (): void => {

@@ -56,7 +56,8 @@ export class BackpackPanel {
       ? [el('li', {}, icon(held), el('span', {}, NAMES[held], el('small', {}, 'in your hand')), button('Put in backpack', 'stow', onStow))]
       : []
     const empty = rows.length + inHand.length === 0 ? [el('li', { class: 'empty' }, 'Nothing yet. ', el('span', { class: 'keys-only' }, 'Pick things up with E and put them away with R.'),
-      el('span', { class: 'touch-only' }, 'Pick things up and put them away with the buttons on the right.'))] : []
+      el('span', { class: 'touch-only' }, 'Pick things up and put them away with the buttons on the right.'),
+      el('span', { class: 'pad-only' }, 'Pick things up with X and put them away with Y.'))] : []
     const focused = this.list.contains(document.activeElement) ? document.activeElement?.getAttribute('data-testid') : null
     this.list.replaceChildren(...inHand, ...rows, ...empty)
     // Keyboard users stay on the same button, or on Close if it is gone.

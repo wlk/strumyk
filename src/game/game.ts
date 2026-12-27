@@ -9,7 +9,9 @@ import { add } from '../core/math'
 import { addressWith, invitationIn, type Invitation } from '../net/invitation'
 import { openWire } from '../net/room'
 import { STEP } from '../physics/physicsWorld'
+import { nextSlot } from '../player/backpack'
 import { kickedBody } from '../player/kickPose'
+import { PadControls, type PanelPress } from '../player/padControls'
 import { sightThrough } from '../sim/fauna/watcher'
 import { Input, type Action } from '../player/input'
 import { GameView, type Pose } from '../render/gameView'
@@ -17,7 +19,8 @@ import { presetOf } from '../render/quality'
 import type { Layout } from '../world/layout'
 import { halfWidth, streamDistance } from '../world/stream'
 import { BackpackPanel } from '../ui/backpackPanel'
-import { isHandheld } from '../ui/device'
+import { Controllers } from '../ui/controllers'
+import { isHandheld, type Device } from '../ui/device'
 import { Hotbar, type Belongings } from '../ui/hotbar'
 import { hints, NO_HINTS, type Situation } from '../ui/hints'
 import { Hud } from '../ui/hud'
@@ -25,7 +28,10 @@ import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { Minimap } from '../ui/minimap'
 import { NameTags, type ShownName } from '../ui/nameTags'
-import { noticeFor, ROOM_EVENTS, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { noticeFor, padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { padHints } from '../ui/padTexts'
+import { useWithPad } from '../ui/panelFocus'
+import { ScreenLight } from '../ui/screenLight'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
 import { nameTags } from './nameTags'
@@ -85,8 +91,13 @@ export class Game {
   private readonly menu: Menu
   private readonly touch: TouchControls
   private readonly handheld = isHandheld()
-  /** The player uses fingers at the moment. A tablet can have a keyboard as well: the last thing used counts. */
-  private touching = false
+  /** What the player uses at the moment. A tablet can have a keyboard and a controller as well: the last thing used counts. */
+  private device: Device = 'keys'
+  private readonly controllers: Controllers
+  private readonly pad: PadControls
+  private readonly screenLight = new ScreenLight()
+  /** The buttons of a controller were explained already. */
+  private padExplained = false
   /** The graphics card was taken away, which phones do to pages in the background. */
   private blind = false
   private view: GameView | null = null
@@ -99,7 +110,7 @@ export class Game {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, private current: Settings,
     private readonly storage: Storage | null, private readonly loading: Loading) {
-    this.input = new Input(canvas, (action) => this.act(action), (slot) => this.selectSlot(slot), () => this.useTouch(false))
+    this.input = new Input(canvas, (action) => this.act(action), (slot) => this.selectSlot(slot), () => this.useDevice('keys'))
     this.input.yaw = START.yaw
     this.menu = new Menu(current, {
       onChange: (patch) => this.change(patch), onPlay: () => this.play(),
@@ -111,6 +122,7 @@ export class Game {
         onChange: (id) => this.withWalks((keeper) => keeper.change(id)), onNew: () => this.withWalks((keeper) => keeper.beginNew()), onCopy: () => this.withWalks((keeper) => keeper.copy()),
         onRemove: (id) => this.withWalks((keeper) => keeper.remove(id)), onClear: () => this.withWalks((keeper) => keeper.clear()),
       },
+      onSteam: () => this.controllers.connectSteam(),
     })
     this.bag = new BackpackPanel({
       onTake: (slot) => this.sim?.gear.selectSlot(slot),
@@ -122,6 +134,13 @@ export class Game {
       onSteer: (steering) => this.input.steer(steering), onLook: (dx, dy) => this.input.drag(dx, dy),
       onJump: () => this.input.jump(), onCrouch: (on) => this.input.crouch(on), onAction: (action) => this.act(action),
     })
+    this.pad = new PadControls({
+      onUse: () => this.usePad(), onSteer: (steering) => this.input.steer(steering), onLook: (yaw, pitch) => this.input.turn(yaw, pitch),
+      onJump: () => this.input.jump(), onCrouch: (on) => this.input.crouch(on), onAction: (action) => this.act(action),
+      onSlot: (step) => this.stepSlot(step), onPanel: (press) => this.browse(press), onScroll: (pixels) => this.openPanel?.scrollBy(0, pixels),
+    })
+    this.controllers = new Controllers({ onSteam: (state) => this.menu.syncSteam(state), onUnknown: () => this.hud.notify(UNKNOWN_CONTROLLER, WELCOME_SECONDS) })
+    if (this.controllers.knowsSteam) this.menu.syncSteam('none')
     this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
@@ -139,7 +158,7 @@ export class Game {
     addEventListener('resize', () => this.resize())
     // Phones change the space for the page without telling the window, for example when their bars come and go.
     new ResizeObserver(() => this.resize()).observe(canvas)
-    addEventListener('pointerdown', ({ pointerType }) => { if (pointerType !== 'pen') this.useTouch(pointerType === 'touch') }, { capture: true })
+    addEventListener('pointerdown', ({ pointerType }) => { if (pointerType !== 'pen') this.useDevice(pointerType === 'touch' ? 'touch' : 'keys') }, { capture: true })
     document.addEventListener('visibilitychange', () => {
       this.muteInBackground()
       if (this.blind && !document.hidden) this.waitForSight()
@@ -150,7 +169,7 @@ export class Game {
     })
     // The renderer listens as well and has to go first.
     canvas.addEventListener('webglcontextrestored', () => setTimeout(() => this.regainSight()))
-    this.useTouch(this.handheld)
+    this.useDevice(this.handheld ? 'touch' : 'keys')
   }
   private hadLock = false
   private sim: Simulation | null = null
@@ -179,13 +198,42 @@ export class Game {
 
   private selectSlot(slot: number): void { if (this.playing) this.sim?.gear.selectSlot(slot) }
 
-  private useTouch(on: boolean): void {
-    if (on === this.touching && this.ui.dataset.device) return
-    this.touching = on
-    this.ui.dataset.device = on ? 'touch' : 'keys'
-    // Whatever a finger or a key was holding is let go.
+  /** The next thing from the backpack comes into the hand, or the one before. */
+  private stepSlot(step: 1 | -1): void {
+    if (!this.sim) return
+    const { backpack, selectedSlot } = this.sim.gear
+    const slot = nextSlot(backpack, selectedSlot, step)
+    if (slot !== null) this.selectSlot(slot)
+  }
+
+  private useDevice(device: Device): void {
+    if (device === this.device && this.ui.dataset.device) return
+    this.device = device
+    this.ui.dataset.device = device
+    // Whatever a finger, a key or a button was holding is let go.
     this.act('cancel')
-    this.input.useKeyboard(!on)
+    // With a controller the keys stay within reach, except on a phone, which would bring up its own keyboard.
+    this.input.useKeyboard(device === 'keys' || (device === 'pad' && !this.handheld))
+  }
+
+  /** Called for every picture while a controller is in use. */
+  private usePad(): void {
+    this.useDevice('pad')
+    this.screenLight.keep()
+    // Not every browser counts the buttons of a controller as somebody who may switch the sound on.
+    const mayPlay = navigator.userActivation?.hasBeenActive ?? true
+    if (this.started && mayPlay && !this.audio.running) this.audio.start(this.current)
+    if (this.padExplained || !this.playing) return
+    this.padExplained = true
+    this.hud.notify(padWelcome(!mayPlay && (this.current.musicOn || this.current.effectsOn)), WELCOME_SECONDS)
+  }
+
+  private get openPanel(): HTMLElement | null { return this.menu.isOpen ? this.menu.root : this.bag.isOpen ? this.bag.root : null }
+
+  private browse(press: PanelPress): void {
+    // The action for the settings closes whatever is open.
+    if (press === 'back') this.act('menu')
+    else if (this.openPanel) useWithPad(this.openPanel, press)
   }
 
   /** On a phone nobody expects a page to go on playing after switching to something else. */
@@ -238,7 +286,7 @@ export class Game {
     requestAnimationFrame(this.frame)
     this.loading.done()
     this.enter()
-    this.hud.notify(welcomeFor(start, this.touching), WELCOME_SECONDS)
+    this.hud.notify(welcomeFor(start, this.device), WELCOME_SECONDS)
     // Not earlier: a walk that could not be shown must not replace the saved one.
     this.keeper = new WalkKeeper({
       shelf, remember: () => sim.remember(this.input, this.rooms?.shared.farThings), onTrouble: (trouble) => this.hud.notify(WALK_TROUBLES[trouble], WELCOME_SECONDS),
@@ -351,7 +399,7 @@ export class Game {
 
   /** Without pointer lock the game still works: arrow keys turn, and dragging looks around. */
   private lockPointer(): void {
-    if (this.touching || document.pointerLockElement === this.canvas) return
+    if (this.device !== 'keys' || document.pointerLockElement === this.canvas) return
     // Missing on phones and tablets, even with a mouse.
     const canvas: { requestPointerLock?: () => Promise<void> | undefined } = this.canvas
     canvas.requestPointerLock?.()?.catch(() => undefined)
@@ -407,7 +455,10 @@ export class Game {
   }
 
   private act(action: Action): void {
-    if (action === 'cancel') this.touch.release()
+    if (action === 'cancel') {
+      this.touch.release()
+      this.pad.release()
+    }
     if (action === 'menu') {
       if (this.bag.isOpen) this.toggleBag(false)
       else if (this.playing) this.pause()
@@ -441,6 +492,7 @@ export class Game {
     const { sim, view } = this
     const elapsed = Math.min(0.25, (now - this.last) / 1000)
     this.last = now
+    this.pad.poll(this.controllers.read(elapsed), elapsed, this.playing ? 'forest' : this.openPanel ? 'panel' : 'nowhere')
     if (!sim || !view || this.rebuilding || this.blind) return
     this.frameTimes.push(elapsed)
     if (this.frameTimes.length > FPS_WINDOW) this.frameTimes.shift()
@@ -512,8 +564,9 @@ export class Game {
   private updateHud(): void {
     const sim = this.sim!
     const { playing, belongings, situation } = this
-    const help = this.touching ? { ...NO_HINTS, around: explanation(situation) } : hints(situation)
-    this.touch.update(playing && this.touching, touchButtons(situation))
+    const { device } = this
+    const help = device === 'touch' ? { ...NO_HINTS, around: explanation(situation) } : device === 'pad' ? padHints(hints(situation)) : hints(situation)
+    this.touch.update(playing && device === 'touch', touchButtons(situation))
     this.hud.update({
       ...(playing ? help : NO_HINTS), charge: sim.gear.charge, atLimit: sim.player.atLimit, canDig: playing && situation.canDig, active: playing,
     })
@@ -544,7 +597,7 @@ export class Game {
   private get listener(): Listener { return { x: this.sim!.player.feet.x, z: this.sim!.player.feet.z, yaw: this.input.yaw } }
 
   private hear(event: GameEvent): void {
-    if (event.type === 'notice') this.hud.notify(noticeFor(event.notice, this.touching))
+    if (event.type === 'notice') this.hud.notify(noticeFor(event.notice, this.device))
     else if (event.type === 'discovery') this.map.announce(event.landmark.name)
     const { ambience } = this.audio
     if (!ambience) return
