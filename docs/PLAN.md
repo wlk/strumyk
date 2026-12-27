@@ -225,7 +225,7 @@ Everything follows from what the player does at the moment, so a new action need
   quicker with the speed. People who walk backwards land on their toes.
 - **The body follows the way that it really goes**, not the wish of the player. A wall, a trunk or the edge of the forest turns
   them aside: `Player.motion` is what came out of that. Feet, lean, the bob of the head and the speed of what is thrown all use it.
-  Only the legs that shove a stone along push where the player wants to go (`Player.push`), also when it has stopped them.
+  Only the legs that shove a log along push where the player wants to go (`Player.push`), also when it has stopped them.
 - **Steps are counted in one place** (`steps.ts`), for the game and for the tests: feet, footfalls and bob belong together. Walking
   turns into running within about one step, and whoever slows down makes the step shorter instead of ending it in slow motion.
 - **A jump on the way is one long step.** The foot whose turn it is reaches ahead and lands first, the other one trails behind with
@@ -336,6 +336,7 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | The only shovel floats away | It returns to its place |
 | Pieces of the world appear late or make the picture stutter | Pieces are made beyond the visible range, 2.5 ms per picture at most; a test runs along the stream and checks the ground ahead |
 | Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
+| Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a hand's width and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick still moves them. Tests walk, sneak and run into every shape and size |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
