@@ -14,7 +14,7 @@ const SETTLED = 4
 const WATCHED = 56
 
 describe('the logs of the photos', () => {
-  it('the old wood in the shallow water of location 2 stays where the photo shows it: it has lain there for years and does not float', () => {
+  it('the old wood in the shallow water of location 2 stays where the photo shows it: the water there is too shallow to lift it', () => {
     const { sim, run } = session
     sim.teleport(VIEWPOINT.x, zAt(VIEWPOINT.x, VIEWPOINT.aside))
     const logs = IN_THE_STREAM.map((id): Item => sim.physics.items.get(id)!)

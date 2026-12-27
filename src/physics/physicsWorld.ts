@@ -106,8 +106,7 @@ const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => M
 
 /**
  * Colliders of a thing that weighs so much per cubic metre. A log weighs what its wood weighs: its capsules reach into each other
- * with their round ends, and weighed as they are, a short piece of a thick trunk was three times as heavy as its wood, hardly moved
- * when it was kicked, and sank in the stream. Thin wood keeps the tenth that its round ends add: hands and throws are made for it.
+ * with their round ends, and weighed whole, short thick firewood was three times too heavy, hardly moved when it was kicked, and sank.
  */
 const colliderDescs = (shape: ItemShape, size: number, density: number): readonly RAPIER.ColliderDesc[] => {
   if (shape.kind === 'rock') {
@@ -125,6 +124,7 @@ const colliderDescs = (shape: ItemShape, size: number, density: number): readonl
     const desc = RAPIER.ColliderDesc.capsule(length(axis) / 2, capsule.radius * size)
       .setTranslation(mid.x, mid.y, mid.z)
       .setRotation(quatFromUp(normalize(axis)))
+    // Thin wood keeps its round ends, a tenth more for most of it: hands, wrists and throws are made for that weight.
     return shape.kind === 'log' ? desc.setMass(density * woodVolume(capsule, size)) : desc.setDensity(density)
   })
 }

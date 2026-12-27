@@ -43,7 +43,7 @@ describe('logs that are kicked on level ground', () => {
     }
   })
 
-  it('a short piece of a thick trunk is lighter than a thin pole of three metres, and goes further', () => {
+  it('a short thick piece of firewood is lighter than a thin pole of three metres, and goes further', () => {
     const [piece, pole] = [kickedLog(7), kickedLog(POLE)]
     expect(pole.mass).toBeGreaterThan(piece.mass * 1.5)
     expect(piece.way).toBeGreaterThan(pole.way * 2)
