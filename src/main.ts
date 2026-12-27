@@ -30,7 +30,8 @@ const start = async (): Promise<void> => {
   const ui = document.querySelector<HTMLElement>('#ui')
   if (!canvas || !ui) throw new Error('The page is missing its canvas')
   const store = storage()
-  const game = new Game(canvas, ui, loadSettings(store, location.search, defaultsFor(isHandheld())), store)
+  const defaults = defaultsFor({ handheld: isHandheld(), development: import.meta.env.DEV })
+  const game = new Game(canvas, ui, loadSettings(store, location.search, defaults), store)
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) window.__strumyk = createTestApi(game)
   try {
     await loadRapier()

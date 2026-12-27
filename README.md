@@ -204,6 +204,7 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
 
 The loading screen and the top of the settings show which version is running: the date and time when it was built, in
 your time zone. With `npm run dev` they say *Development version*.
@@ -226,9 +227,9 @@ The same works for the hosted version, for example
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
 | `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
-| `musicOn` | `true` `false` | `true` |
+| `musicOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `music` | 0 to 1, volume of the music | 0.5 |
-| `effectsOn` | `true` `false` | `true` |
+| `effectsOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
 | `shovel` | 0 to 6, place where the shovel stands | random |
@@ -309,7 +310,7 @@ another app. The game builds the picture again; the walk goes on where it was.
 check `chrome://gpu`.
 
 **No sound.** Browsers allow sound only after the first key or click on the page. Then check in the settings that *Music*
-and *Sound effects* are ticked and not turned down.
+and *Sound effects* are ticked and not turned down. With `npm run dev` they are not ticked at first.
 
 **Some keys do nothing.** Browser extensions with their own shortcuts, such as Vimium, can take keys away from the page.
 The game keeps the focus in a hidden text field, which makes Vimium step aside. If an extension still interferes,

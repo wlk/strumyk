@@ -51,8 +51,13 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   sensitivity: 1,
 })
 
-/** Phones and tablets start with the low picture quality: most of them could not draw more smoothly. */
-export const defaultsFor = (handheld: boolean): Settings => (handheld ? Object.freeze({ ...DEFAULT_SETTINGS, quality: 'low' }) : DEFAULT_SETTINGS)
+/** Most phones and tablets could not draw more smoothly. */
+const ON_HANDHELD: Partial<Settings> = { quality: 'low' }
+/** Development versions run in the background and in tests, often several at once: they are heard only after a box is ticked. */
+const IN_DEVELOPMENT: Partial<Settings> = { musicOn: false, effectsOn: false }
+
+export const defaultsFor = ({ handheld, development }: { readonly handheld: boolean; readonly development: boolean }): Settings =>
+  Object.freeze({ ...DEFAULT_SETTINGS, ...(handheld ? ON_HANDHELD : {}), ...(development ? IN_DEVELOPMENT : {}) })
 
 export const RANGES = {
   intensity: [0, 1],
@@ -66,7 +71,8 @@ export const RANGES = {
 export const SWITCHES = ['effectsOn', 'musicOn'] as const satisfies readonly (keyof Settings)[]
 export type Switch = (typeof SWITCHES)[number]
 
-export const STORAGE_KEY = 'strumyk.settings.v1'
+/** Development has its own: what it stored while sound was still on by default would switch the sound on again. */
+export const STORAGE_KEY = import.meta.env.DEV ? 'strumyk.settings.development.v1' : 'strumyk.settings.v1'
 
 type Raw = Record<string, unknown>
 export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>
