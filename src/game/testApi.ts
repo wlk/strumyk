@@ -25,8 +25,11 @@ export const createTestApi = (game: Game) => {
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, mood: game.mood, sound: game.sound, soundRunning: game.soundRunning,
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
+        room: game.room, companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null })),
       }
     },
+    /** Rooms without the settings panel. Null where no relay is known. */
+    room: () => game.roomActions,
     /** For measuring: lets a script switch parts of the picture off. */
     view: () => game.gameView,
     particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,

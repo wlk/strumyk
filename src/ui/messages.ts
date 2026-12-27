@@ -1,4 +1,5 @@
 import type { Notice } from '../game/gear'
+import type { RoomEvent, RoomProblem } from '../game/rooms'
 import type { WalkTrouble } from '../game/walkKeeper'
 import type { WalkStart } from '../game/walkShelf'
 
@@ -24,6 +25,7 @@ export const welcomeFor = (start: WalkStart, touch: boolean): string => {
 export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
   failed: 'Your walk could not be saved: the browser has no room left for it. Delete a saved walk in the settings.',
   elsewhere: 'This walk went on in another tab or was deleted there. It is not saved here any more. Reload the page to see the latest.',
+  away: 'This walk is not saved: nobody in the room told what its forest is like. Reload the page to try again.',
   unreadable: 'That walk cannot be read any more.',
 }
 
@@ -52,3 +54,26 @@ const TOUCH_NOTICES: Partial<Readonly<Record<Notice, string>>> = {
 }
 
 export const noticeFor = (notice: Notice, touch: boolean): string => (touch ? TOUCH_NOTICES[notice] : undefined) ?? NOTICES[notice]
+
+/** What the player reads about the room they walk in. None of these names a key: they fit keyboard and touch alike. */
+export const ROOM_EVENTS: Readonly<Record<RoomEvent, string>> = {
+  started: 'The room is open. Its address is in the settings: send it to those who should come.',
+  entered: 'You walk with others now. The forest is as they left it.',
+  joined: 'Somebody has come into the room.',
+  left: 'Somebody has left the room.',
+  lost: 'The connection to the room was lost. You walk on alone.',
+  host: 'You are in this room longest now. Its password is yours to set.',
+}
+
+/** Why the player is not in the room they wanted. */
+export const ROOM_PROBLEMS: Readonly<Record<RoomProblem, string>> = {
+  full: 'This room is full: four walkers are in it already.',
+  password: 'This room needs a password. Ask for the whole address: the password is part of it.',
+  tries: 'Too many wrong passwords. The room takes no more for ten minutes.',
+  build: 'The others walk in another version of the game. Reload the page, and ask them to do the same.',
+  protocol: 'This version of the game does not fit the rooms any more. Reload the page.',
+  taken: 'No free name for a room was found. Please try again.',
+  unreachable: 'The rooms cannot be reached at the moment. You walk alone.',
+  lost: 'The connection to the room was lost. You walk on alone, and the forest stays as it is.',
+  silent: 'Nobody in the room answered. You walk alone.',
+}

@@ -20,10 +20,14 @@ export interface Aim {
   readonly busy: ReadonlySet<number>
 }
 
-const nearestInCone = (world: PhysicsWorld, { eye, view, busy }: Aim): AimTarget | null => {
+/** Neither these hands have it nor those of another player. */
+const isFree = (world: PhysicsWorld, { busy }: Aim, id: number): boolean => !busy.has(id) && !world.isTaken(id)
+
+const nearestInCone = (world: PhysicsWorld, aim: Aim): AimTarget | null => {
+  const { eye, view } = aim
   let best: { readonly score: number; readonly id: number; readonly point: Vec3 } | null = null
   for (const item of world.nearby) {
-    if (!item.body.isEnabled() || busy.has(item.id)) continue
+    if (!item.body.isEnabled() || !isFree(world, aim, item.id)) continue
     const p = item.body.translation()
     if (Math.abs(p.x - eye.x) > AROUND || Math.abs(p.z - eye.z) > AROUND) continue
     for (const float of item.floats) {
@@ -43,9 +47,9 @@ const nearestInCone = (world: PhysicsWorld, { eye, view, busy }: Aim): AimTarget
 
 /** The thing in the middle of the picture that the hands can get to: an item before a tree. */
 export const aimAt = (world: PhysicsWorld, aim: Aim): AimTarget | null => {
-  const { eye, view, busy } = aim
+  const { eye, view } = aim
   const hit = world.castRay(eye, view.direction, SIGHT)
-  if (hit?.owner.type === 'item' && !busy.has(hit.owner.id) && canReach(view, hit.point) && hasRoomFor(world, view, hit.point)) return { type: 'item', id: hit.owner.id, point: hit.point }
+  if (hit?.owner.type === 'item' && isFree(world, aim, hit.owner.id) && canReach(view, hit.point) && hasRoomFor(world, view, hit.point)) return { type: 'item', id: hit.owner.id, point: hit.point }
   const near = nearestInCone(world, aim)
   if (near) return near
   return hit?.owner.type === 'tree' && hit.distance < TREE_REACH ? { type: 'tree', id: hit.owner.id, point: hit.point } : null

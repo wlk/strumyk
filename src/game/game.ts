@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { Audio } from '../audio/audio'
 import type { Listener } from '../audio/birds'
 import { choirIn } from '../config/fauna'
+import { ROOMS_ADDRESS } from '../config/rooms'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
-import { add, scale, vec3 } from '../core/math'
+import { BUILD } from '../config/version'
+import { addressWith, invitationIn, type Invitation } from '../net/invitation'
+import { openWire } from '../net/room'
 import { STEP } from '../physics/physicsWorld'
-import { eyesAt, rightOf } from '../player/head'
 import { kickedBody } from '../player/kickPose'
 import { Input, type Action } from '../player/input'
 import { GameView, type Pose } from '../render/gameView'
@@ -20,9 +22,12 @@ import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { Minimap } from '../ui/minimap'
-import { noticeFor, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { noticeFor, ROOM_EVENTS, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
+import { gazeOf } from './ownPosture'
+import { Rooms, type Door, type RoomState } from './rooms'
+import type { Climate } from './shared/messages'
 import type { GameEvent, Simulation } from './simulation'
 import type { SavedWalk } from './savedWalk'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
@@ -45,6 +50,10 @@ const SHORTEST_FRAME = 10
 const PATIENCE = 5000
 
 const WARM_UP_PICTURES = 3
+/** The part of the settings that belongs to the room and not to the player. */
+const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow'] as const
+const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
+const NOBODY: readonly { readonly x: number; readonly z: number; readonly yaw: number }[] = []
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
@@ -55,6 +64,8 @@ export interface Beginning {
   /** The saved walk that goes on, or null for a new one. */
   readonly walk: SavedWalk | null
   readonly start: WalkStart
+  /** The room that the address of the page names, where the player has knocked already. */
+  readonly door: Door | null
 }
 
 /** Connects the simulation with picture, sound, controls and menus. */
@@ -87,6 +98,10 @@ export class Game {
     this.input.yaw = START.yaw
     this.menu = new Menu(current, {
       onChange: (patch) => this.change(patch), onPlay: () => this.play(),
+      room: {
+        onStart: () => void this.rooms?.start(), onJoin: (invitation) => this.visit(invitation),
+        onLeave: () => this.rooms?.leave(), onLock: (on) => this.rooms?.lock(on),
+      },
       walks: {
         onChange: (id) => this.withWalks((keeper) => keeper.change(id)), onNew: () => this.withWalks((keeper) => keeper.beginNew()), onCopy: () => this.withWalks((keeper) => keeper.copy()),
         onRemove: (id) => this.withWalks((keeper) => keeper.remove(id)), onClear: () => this.withWalks((keeper) => keeper.clear()),
@@ -134,10 +149,18 @@ export class Game {
   private hadLock = false
   private sim: Simulation | null = null
   private layout: Layout | null = null
+  /** Null where no relay is known: then everybody walks alone. */
+  private rooms: Rooms | null = null
+  /** Season and weather of the player's own choice, while a room has others. They are what is saved. */
+  private ownClimate: Climate | null = null
+  private shelf: WalkShelf | null = null
   private keeper: WalkKeeper | null = null
 
   get settings(): Settings { return this.current }
   get simulation(): Simulation | null { return this.sim }
+  get room(): RoomState | null { return this.rooms?.state ?? null }
+  /** For tests: the same as the buttons in the settings. */
+  get roomActions(): Pick<Rooms, 'start' | 'join' | 'leave' | 'lock'> | null { return this.rooms }
   get gameView(): GameView | null { return this.view }
   get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen }
   get mood(): string | null { return this.audio.mood }
@@ -184,15 +207,18 @@ export class Game {
   progress(text: string): void { this.loading.progress(text) }
   fail(message: string): void { this.loading.fail(message) }
 
-  async begin({ sim, layout, shelf, walk, start }: Beginning): Promise<void> {
+  /** With a `door` the walk begins in the room behind it, if that room lets the player in. */
+  async begin({ sim, layout, shelf, walk, start, door }: Beginning): Promise<void> {
     this.sim = sim
     this.layout = layout
     sim.configure(this.current)
     sim.settleEnvironment()
+    this.shelf = shelf
     if (walk) {
       this.input.yaw = walk.player.yaw
       this.input.pitch = walk.player.pitch
     }
+    if (ROOMS_ADDRESS !== '') await this.openRooms(sim, door)
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)
@@ -206,7 +232,11 @@ export class Game {
     this.enter()
     this.hud.notify(welcomeFor(start, this.touching), WELCOME_SECONDS)
     // Not earlier: a walk that could not be shown must not replace the saved one.
-    this.keeper = new WalkKeeper({ shelf, remember: () => sim.remember(this.input), onTrouble: (trouble) => this.hud.notify(WALK_TROUBLES[trouble], WELCOME_SECONDS) })
+    this.keeper = new WalkKeeper({
+      shelf, remember: () => sim.remember(this.input, this.rooms?.shared.farThings), onTrouble: (trouble) => this.hud.notify(WALK_TROUBLES[trouble], WELCOME_SECONDS),
+      // Another walk is another forest: the address must not lead back into the room of this one.
+      onLeave: () => this.rooms?.leave(),
+    })
   }
 
   /** Something in the list of saved walks was pressed. */
@@ -217,6 +247,53 @@ export class Game {
     if (trouble) this.menu.fail(WALK_TROUBLES[trouble])
     else this.menu.progress('')
     this.menu.showWalks(keeper)
+  }
+
+  private async openRooms(sim: Simulation, door: Door | null): Promise<void> {
+    this.rooms = new Rooms(sim, ROOMS_ADDRESS, BUILD, {
+      open: openWire, climate: () => climateOf(this.current), onClimate: (climate, atOnce) => this.followRoom(climate, atOnce),
+      onChange: (state) => this.showRoom(state), onEvent: (event) => this.hud.notify(ROOM_EVENTS[event]),
+      // From here on the walk is no longer that of the room: coming back there must not write over what was done alone.
+      onApart: () => this.shelf?.walkIn(null),
+    })
+    this.menu.syncRoom(this.rooms.state, null)
+    // An address that differs only behind the # does not load the page again by itself: the password of a room stands there.
+    addEventListener('hashchange', () => {
+      if (this.rooms?.state.status === 'alone' && invitationIn(location.search, location.hash)?.key) location.reload()
+    })
+    if (!door) return
+    this.loading.progress('Looking for the others…')
+    await this.rooms.join(door.invitation, door.socket)
+  }
+
+  /** Whoever enters another room starts anew there: the page is loaded again with the room in its address. */
+  private visit(invitation: Invitation): void {
+    const address = addressWith(location.href, invitation)
+    // After a failure the address still names the room: the same one again would load nothing.
+    if (address === location.href) location.reload()
+    else location.assign(address)
+  }
+
+  private showRoom(state: RoomState): void {
+    this.menu.syncRoom(state, this.rooms?.invitation(location.href) ?? null)
+    // The address of the page names the room, so that loading it again leads back there. After a failure it stays, for another try.
+    const address = state.status === 'together' ? addressWith(location.href, this.rooms?.asInvitation ?? null) : state.status === 'alone' && !state.problem ? addressWith(location.href, null) : location.href
+    if (address !== location.href) history.replaceState(history.state, '', address)
+    // Alone again, the weather of the room stays until the player chooses another one: it is theirs now.
+    if (state.status !== 'together') this.ownClimate = null
+    // The saved walk is that of the room while the player is in it. After a failure it stays so: loading the page again leads back there.
+    if (state.status === 'together') this.shelf?.walkIn(state.name)
+    else if (state.status === 'alone' && !state.problem) this.shelf?.walkIn(null)
+  }
+
+  /** The room has another season or weather: it is shown and heard, but the player's own choice is what stays saved. */
+  private followRoom(climate: Climate, atOnce: boolean): void {
+    this.ownClimate ??= climateOf(this.current)
+    this.current = updateSettings(this.current, climate)
+    this.menu.sync(this.current)
+    this.sim?.configure(this.current)
+    if (atOnce) this.sim?.settleEnvironment()
+    this.audio.apply(this.current)
   }
 
   /** The first pictures take long, because the graphics card gets its programs then. Nobody should be walking yet. */
@@ -276,7 +353,11 @@ export class Game {
     const next = updateSettings(this.current, patch)
     const newQuality = next.quality !== this.current.quality
     this.current = next
-    saveSettings(this.storage, next)
+    const ofRoom = CLIMATE.some((key) => key in patch)
+    // What the player chose themselves is theirs, also in a room.
+    if (ofRoom) this.ownClimate = null
+    saveSettings(this.storage, this.ownClimate ? { ...next, ...this.ownClimate } : next)
+    if (ofRoom) this.rooms?.shared.changeClimate(climateOf(next))
     this.menu.sync(next)
     this.map.switchOn(next.mapOn)
     this.sim?.configure(next)
@@ -373,18 +454,17 @@ export class Game {
     const events = sim.takeEvents()
     view?.handle(events)
     for (const event of events) this.hear(event)
+    this.rooms?.update(this.input.yaw, this.input.pitch, events)
   }
 
   private pose(alpha: number): Pose {
     const { player, footwork } = this.sim!
-    const eye = this.sim!.eyeAt(alpha)
     const kick = footwork.swingAt(alpha)
     const sway = this.sim!.swayAt(alpha)
     const { yaw, pitch } = this.input
     const kicking = kick && kickedBody(kick, player.feetAt(alpha), yaw)
-    const level = add(eye, add(scale(rightOf(yaw), sway.aside), vec3(0, sway.up, 0)))
-    const { x, y, z } = eyesAt(level, yaw, pitch)
-    return { eye: new THREE.Vector3(x, y, z), level, yaw, pitch, roll: sway.weight * ROLL + (kicking ? kicking.sign * kicking.onOther * KICK_ROLL : 0) }
+    const gaze = gazeOf(this.sim!, yaw, pitch, alpha)
+    return { ...gaze, eye: new THREE.Vector3(gaze.eye.x, gaze.eye.y, gaze.eye.z), roll: sway.weight * ROLL + (kicking ? kicking.sign * kicking.onOther * KICK_ROLL : 0) }
   }
 
   private get situation(): Situation {
@@ -415,7 +495,8 @@ export class Game {
     this.hotbar.update(belongings)
     this.bag.update(belongings)
     const { feet } = sim.player
-    if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered)
+    const others = sim.companions.all
+    if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered, others.length === 0 ? NOBODY : others.map(({ now }) => ({ x: now.feet.x, z: now.feet.z, yaw: now.yaw })))
     const { ambience } = this.audio
     if (!ambience) return
     ambience.update({
@@ -446,7 +527,7 @@ export class Game {
     const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
     else if (event.type === 'splash') ambience.splash(event.strength, event.size, distance, event.drops)
-    else if (event.type === 'step') ambience.step(event.surface, event.pace, event.leaves)
+    else if (event.type === 'step') ambience.step(event.surface, event.pace, event.leaves, distance)
     else if (event.type === 'leaves') ambience.leaves(event.depth, distance)
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)

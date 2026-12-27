@@ -21,7 +21,8 @@ interface Busy { readonly grip: HandPose; readonly thing: Thing; readonly reach:
 type Both = Readonly<Record<Side, Busy | null>>
 const NOTHING: Both = Object.freeze({ left: null, right: null })
 /** Trunks stay where they are. */
-const FIXED: BonePose = { position: vec3(0, 0, 0), rotation: quatFromYaw(0) }
+export const FIXED: BonePose = { position: vec3(0, 0, 0), rotation: quatFromYaw(0) }
+const onTrunk = (grips: Grips): Thing => ({ what: grips, at: FIXED, id: null })
 
 export interface Handling { readonly grips: Grips; readonly things: Things; readonly reaching: Reaching }
 /** Where a thing appears in the picture: hands follow it, never the other way round. */
@@ -36,7 +37,7 @@ const pulling = (item: Item, { pull, time, reaching }: NonNullable<Hands['work']
   const done = clamp01((time - ago) / Math.max(reaching, 1e-6))
   const at = drawn(item)
   // Whenever a hand has to take the wood in another way, that is something new for it.
-  return both(gripsOnWood(pull, at, view, twist), { what: pull, at }, done < 1 ? { hand: done, body: done } : null)
+  return both(gripsOnWood(pull, at, view, twist), { what: pull, at, id: item.id }, done < 1 ? { hand: done, body: done } : null)
 }
 
 /** Elbows point where they have to for what the arms do, unless the grip itself knows better. `share` 0..1: only from the moment on when the thing is lifted. */
@@ -53,7 +54,7 @@ const withElbows = (hands: Both, view: View, hold: Hold | null, share: number): 
 /** On the way to a thing, or with it. */
 const holding = (pickUp: PickUp, drawn: Drawn, ago: number): Both => {
   const [reach, at] = [reachAt(pickUp, ago), drawn(pickUp.item)]
-  return both(onThing(pickUp.grasp(liftedAt(pickUp, ago)), at), { what: pickUp.item, at }, reach.hand < 1 || reach.body > 0 ? reach : null)
+  return both(onThing(pickUp.grasp(liftedAt(pickUp, ago)), at), { what: pickUp.item, at, id: pickUp.item.id }, reach.hand < 1 || reach.body > 0 ? reach : null)
 }
 /** Hands move on a shovel while it moves in front of the body, and the left one comes while it is lifted. */
 const taking = (pickUp: PickUp, view: View, twist: number, drawn: Drawn, ago: number): Both => {
@@ -63,14 +64,14 @@ const taking = (pickUp: PickUp, view: View, twist: number, drawn: Drawn, ago: nu
   const { left, right } = gripShovel(at, view, twist, up)
   const hanging = elbowOf('right', HANGING_ELBOW, yawOf(view))
   return {
-    left: { grip: left, thing: { what: pickUp.item, at }, reach: lifted < 1 ? { hand: lifted, body: 0 } : null },
+    left: { grip: left, thing: { what: pickUp.item, at, id: pickUp.item.id }, reach: lifted < 1 ? { hand: lifted, body: 0 } : null },
     right: { ...held.right, grip: turnFist({ ...held.right.grip, elbow: hanging }, right, 'right', barOf(at, up), lifted) },
   }
 }
 
 const throwing = (launch: Launch, view: View, drawn: Drawn): Both => {
   const [at, lifted] = [drawn(launch.item), liftedDuring(launch)]
-  return withElbows(both(onThing(launch.grasp(lifted), at), { what: launch.item, at }, null), view, holdDuring(launch), lifted)
+  return withElbows(both(onThing(launch.grasp(lifted), at), { what: launch.item, at, id: launch.item.id }, null), view, holdDuring(launch), lifted)
 }
 
 /** What both hands do at the moment, `ago` seconds before the last step. */
@@ -84,10 +85,10 @@ export const handlingOf = (hands: Hands, view: View, drawn: Drawn, ago: number, 
   // A hand that brings something into the backpack finishes that first.
   const packing = SIDES.map((side) => (stowing[side] ? holding(stowing[side], drawn, ago) : NOTHING))
   const reached = shaking ? reachedTrunk(shaking, ago) : 0
-  const pushing = shaking ? both(shaking.grips, { what: shaking.grips, at: FIXED }, reached < 1 ? { hand: reached, body: reached } : null) : NOTHING
+  const pushing = shaking ? both(shaking.grips, onTrunk(shaking.grips), reached < 1 ? { hand: reached, body: reached } : null) : NOTHING
   // Only a hand that has nothing else to do is free to press on a trunk.
   const reaching = climb && pressingDuring(climb)
-  const pressing = climb && reaching !== null ? both(climb.grips, { what: climb.grips, at: FIXED }, reaching < 1 ? { hand: reaching, body: 0 } : null) : NOTHING
+  const pressing = climb && reaching !== null ? both(climb.grips, onTrunk(climb.grips), reaching < 1 ? { hand: reaching, body: 0 } : null) : NOTHING
   const [left, right] = SIDES.map((side) => packing[0]![side] ?? packing[1]![side] ?? main[side] ?? pushing[side] ?? pressing[side])
   return {
     grips: { left: left?.grip ?? null, right: right?.grip ?? null }, things: { left: left?.thing ?? null, right: right?.thing ?? null },

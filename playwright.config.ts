@@ -25,5 +25,9 @@ export default defineConfig({
     // Playwright cannot imitate a whole phone in Firefox, only its screen and the fingers.
     { name: 'android-firefox', testMatch: ON_PHONES, use: { browserName: 'firefox', viewport: { width: 412, height: 839 }, deviceScaleFactor: 2.625, hasTouch: true } },
   ],
-  webServer: { command: `npm run dev -- --port ${PORT}`, url: ADDRESS, reuseExistingServer: true, timeout: 30_000 },
+  webServer: [
+    { command: `npm run dev -- --port ${PORT}`, url: ADDRESS, reuseExistingServer: true, timeout: 30_000 },
+    // The relay for walking together, as it runs at Cloudflare. It needs `npm install --prefix server` once.
+    { command: 'npm run dev --prefix server', url: 'http://localhost:8787', reuseExistingServer: true, timeout: 60_000 },
+  ],
 })

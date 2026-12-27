@@ -5,8 +5,11 @@ import { signOf, type BonePose, type Side } from './skeleton'
 /** A hand on its way to a thing: how far it is, and how far the body is bent toward it, 0..1. Null for a hand that does something else. */
 export interface Reach { readonly hand: number; readonly body: number }
 export type Reaching = Readonly<Record<Side, Reach | null>>
-/** What a hand is on, or on its way to, and where that is: hands go with it. */
-export interface Thing { readonly what: object; readonly at: BonePose }
+/**
+ * What a hand is on, or on its way to, and where that is: hands go with it. `what` changes as soon as the hand does something
+ * else, also with the same thing. `id`: the loose thing that it is, or null for one that stays where it is.
+ */
+export interface Thing { readonly what: object | number; readonly at: BonePose; readonly id: number | null }
 export type Things = Readonly<Record<Side, Thing | null>>
 
 /** The hand travels for this part of the time. In the rest the fingers close. */

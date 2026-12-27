@@ -1,0 +1,176 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { length, sub, vec3, type Vec3 } from '../src/core/math'
+import { postureOf } from '../src/game/companionPosture'
+import { BEHIND } from '../src/game/companions'
+import { gazeOf } from '../src/game/ownPosture'
+import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
+import { Figure } from '../src/player/figure'
+import { poseOf } from '../src/player/pickUp'
+import type { MoveIntent } from '../src/player/player'
+import type { FigurePose } from '../src/player/skeleton'
+import type { ItemKind } from '../src/world/layout'
+import { drawnPlayer } from './drawnPlayer'
+import { TestRelay, walker } from './roomRelay'
+
+beforeAll(loadRapier)
+
+type Intent = Partial<MoveIntent>
+const STILL = vec3(0, 0, 0)
+/** Height of the chest above the feet, metres. */
+const CHEST = 1.1
+
+/** One player who does something, and another who looks at them: both draw the same body. */
+const twoWalkers = () => {
+  const relay = new TestRelay()
+  const [here, there] = [walker({}, 3), walker({}, 5)]
+  here.enter(relay, { build: 'test', key: null, create: true })
+  relay.deliver()
+  there.enter(relay)
+  relay.deliver()
+  const { sim } = here
+  const [draw, figure] = [drawnPlayer(sim), new Figure()]
+  let view = { yaw: 0, pitch: -0.3 }
+  let drawn: readonly FigurePose[] = []
+  let off: number[] = []
+  const step = (intent: Intent = {}): void => {
+    here.step({ yaw: view.yaw, ...intent }, view.pitch)
+    there.step()
+    relay.deliver()
+    drawn = [...drawn.slice(-BEHIND), draw(view.yaw, view.pitch)]
+    const companion = there.sim.companions.get(here.shared.player)
+    if (!companion) return
+    const seen = figure.update(postureOf(companion, there.sim.physics, poseOf, 1), STEP)
+    const then = drawn.at(-1 - BEHIND)
+    if (then) off.push(...[...seen].map(([bone, { position }]) => length(sub(position, then.get(bone)!.position))))
+  }
+  const go = (seconds: number, intent: Intent = {}): void => { for (let t = 0; t < seconds; t += STEP) step(intent) }
+  const look = (yaw: number, pitch: number): void => { view = { yaw, pitch } }
+  const lookAt = (point: Vec3): void => {
+    for (let n = 0; n < 4; n++) {
+      const way = sub(point, gazeOf(sim, view.yaw, view.pitch).eye)
+      look(Math.atan2(-way.x, -way.z), Math.atan2(way.y, Math.hypot(way.x, way.z)))
+    }
+  }
+  const nearest = (kind: ItemKind, lightest: number, heaviest: number): Item => {
+    const far = ({ body }: Item): number => length(sub(body.translation(), sim.player.feet))
+    return [...sim.physics.nearby].filter((item) => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled()).sort((a, b) => far(a) - far(b))[0]!
+  }
+  const goTo = (item: Item): void => {
+    const { x, z } = item.body.translation()
+    sim.player.teleport(x, z + 0.75)
+    go(1.2)
+    lookAt(item.body.translation())
+    go(0.2)
+  }
+  /** Metres between the joints that both draw while something happens: on average, and the share of them that is further away than 4 cm. */
+  const compare = (happens: () => void): { readonly mean: number; readonly far: number } => {
+    go(0.5)
+    off = []
+    happens()
+    go(0.3)
+    return { mean: off.reduce((sum, value) => sum + value, 0) / off.length, far: off.filter((value) => value > 0.04).length / off.length }
+  }
+  return { here, there, sim, step, go, look, lookAt, nearest, goTo, compare }
+}
+
+describe('what other players see of a player', () => {
+  let scene: ReturnType<typeof twoWalkers>
+  beforeAll(() => {
+    scene = twoWalkers()
+    scene.go(1)
+  }, 120_000)
+
+  const expectSame = (happens: () => void): void => {
+    const { mean, far } = scene.compare(happens)
+    expect(mean).toBeLessThan(0.012)
+    expect(far).toBeLessThan(0.04)
+  }
+
+  it('they walk, run, crouch and jump like the body that the player sees', () => {
+    expectSame(() => scene.go(1.5, { forward: 1 }))
+    expectSame(() => scene.go(1.2, { forward: 1, run: true }))
+    expectSame(() => { scene.go(0.8, { crouch: true }); scene.go(0.8, { crouch: true, forward: 1 }) })
+    expectSame(() => { scene.step({ jump: true }); scene.go(0.9) })
+  })
+
+  it('their hands take a rock where it lies, carry it, and follow through when they throw it', () => {
+    const { sim } = scene
+    const rock = scene.nearest('rock', 1, 5)
+    scene.goTo(rock)
+    expectSame(() => { sim.gear.use(); scene.go(1.3) })
+    expect(sim.hands.item).toBe(rock)
+    expectSame(() => scene.go(1, { forward: 1 }))
+    expectSame(() => {
+      scene.look(0, 0.1)
+      scene.go(0.3)
+      sim.gear.primaryStart()
+      scene.go(0.8)
+      sim.gear.primaryEnd(STILL)
+      scene.go(0.8)
+    })
+    expect(sim.hands.item).toBeNull()
+  })
+
+  it('a rock stays in the hand until the hand opens, and flies from there', () => {
+    const { sim, there, here } = scene
+    const rock = scene.nearest('rock', 0.5, 3)
+    scene.goTo(rock)
+    sim.gear.use()
+    scene.go(1.3)
+    scene.look(0, 0.1)
+    scene.go(0.3)
+    sim.gear.primaryStart()
+    scene.go(0.8)
+    sim.gear.primaryEnd(STILL)
+    const theirs = there.sim.physics.items.get(rock.id)!
+    const companion = there.sim.companions.get(here.shared.player)!
+    let flown = 0
+    for (let n = 0; n < 40; n++) {
+      scene.step()
+      const held = companion.now.held.find(({ id }) => id === rock.id)
+      // In the last step it goes a little ahead.
+      if (held) expect(length(sub(theirs.body.translation(), held.position))).toBeLessThan(0.1)
+      else flown = Math.max(flown, length(sub(theirs.body.translation(), companion.now.feet)))
+    }
+    expect(companion.now.held).toHaveLength(0)
+    expect(flown).toBeGreaterThan(2)
+  })
+
+  it('a stick goes into the backpack and comes out of it behind their back, and never lies about in between', () => {
+    const { sim, there } = scene
+    const stick = scene.nearest('stick', 0, 3)
+    scene.goTo(stick)
+    expectSame(() => { sim.gear.use(); scene.go(1.2) })
+    const theirs = there.sim.physics.items.get(stick.id)!
+    const strays = (happens: () => void): number => {
+      let furthest = 0
+      happens()
+      for (let n = 0; n < 70; n++) {
+        scene.step()
+        const { x, y, z } = sim.player.feet
+        if (theirs.body.isEnabled()) furthest = Math.max(furthest, length(sub(theirs.body.translation(), vec3(x, y + CHEST, z))))
+      }
+      return furthest
+    }
+    expect(strays(() => { sim.gear.stowHeld() })).toBeLessThan(1)
+    expect(theirs.body.isEnabled()).toBe(false)
+    scene.go(1, { forward: 1 })
+    expect(strays(() => sim.gear.selectSlot(0))).toBeLessThan(1)
+    expect(there.sim.physics.isCarried(stick.id)).toBe(true)
+    expectSame(() => { sim.gear.primaryStart(); scene.step(); sim.gear.primaryEnd(STILL); scene.go(0.7) })
+    sim.gear.putDown()
+    scene.go(0.5)
+  })
+
+  it('they kick, and pull a branch that stays in their hands', () => {
+    const { sim } = scene
+    expectSame(() => { sim.footwork.kick(); scene.go(0.9) })
+    const branch = scene.nearest('branch', 2, 40)
+    scene.goTo(branch)
+    const { mean } = scene.compare(() => { sim.gear.use(); scene.go(1); scene.go(1.5, { forward: -1 }) })
+    expect(sim.hands.state.mode).toBe('dragging')
+    // The branch itself is told 15 times a second, and moves on by itself in between.
+    expect(mean).toBeLessThan(0.03)
+    sim.gear.putDown()
+  })
+})

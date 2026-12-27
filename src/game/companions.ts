@@ -1,0 +1,128 @@
+import { add, type Vec3 } from '../core/math'
+import { STEP, type PhysicsWorld } from '../physics/physicsWorld'
+import { startClimb, type Climb } from '../player/ontoTrunk'
+import { swayed, swayOf, swingingAt, swingingBetween, swungOn, type Swinging } from '../player/sway'
+import { poseBetween, type Held, type WalkerPose } from './walkerPose'
+
+export type { WalkerPose } from './walkerPose'
+
+/**
+ * Others are shown this many steps in the past: there is always a later pose to move toward. All that they do is seen just
+ * as late, or a stone would fly off before the hand opens.
+ */
+export const BEHIND = 6
+/** Poses older than this are of no use, steps. */
+const KEPT = 60
+/** While the game stands still, in a hidden tab, time does not pass: no more than these are kept. */
+const MOST_KEPT = 60
+/** Steps since the beginning. The clock itself adds up small errors. */
+export const stepAt = (clock: number): number => Math.round(clock / STEP)
+
+/** `at`: the step in which it was so. */
+interface Sample { readonly at: number; readonly pose: WalkerPose }
+const speedOf = ({ motion }: WalkerPose): number => Math.hypot(motion.x, motion.z)
+
+/** One other player: the last poses that arrived, and where that puts them now. */
+export class Companion {
+  private samples: readonly Sample[]
+  private shown: readonly [now: WalkerPose, before: WalkerPose]
+  /** How their body swings with their steps, now and one step ago. */
+  private swinging: readonly [now: Swinging, before: Swinging]
+  /** Onto a trunk. What follows from the plan is worked out once. */
+  private climb: Climb | null = null
+
+  constructor(readonly id: number, pose: WalkerPose, clock: number) {
+    this.samples = [{ at: stepAt(clock), pose }]
+    this.shown = [pose, pose]
+    const swinging = swingingAt(speedOf(pose))
+    this.swinging = [swinging, swinging]
+  }
+
+  /** As they are in this step of the simulation. */
+  get now(): WalkerPose { return this.shown[0] }
+  /** The last pose that arrived, not smoothed: all players have the same one. */
+  get last(): WalkerPose { return this.samples.at(-1)!.pose }
+
+  /** Where their hands have a thing first, that they are not seen with yet. */
+  firstWith(id: number): Held | null {
+    for (const { pose } of this.samples) for (const held of pose.held) if (held.id === id) return held
+    return null
+  }
+
+  /** Between the last two steps, for the picture. */
+  poseAt(alpha: number): WalkerPose { return poseBetween(this.shown[1], this.shown[0], alpha) }
+
+  /** Their eyes with the head held level, in the world. `pose` is that of the same moment. */
+  levelIn({ feet, eyes, yaw, stride }: WalkerPose, alpha: number): Vec3 {
+    const [now, before] = this.swinging
+    return swayed(add(feet, eyes), yaw, swayOf(stride, swingingBetween(before, now, alpha)))
+  }
+
+  climbIn({ climb: plan }: WalkerPose): Climb | null {
+    if (!plan) return null
+    const isKnown = this.climb && [this.climb.from, this.climb.to].every(({ x, y, z }, n) => { const p = n === 0 ? plan.from : plan.to; return x === p.x && y === p.y && z === p.z })
+    this.climb = isKnown ? this.climb! : startClimb(plan)
+    return { ...this.climb, time: plan.time }
+  }
+
+  receive(pose: WalkerPose, clock: number): void {
+    const now = stepAt(clock)
+    this.samples = [...this.samples.filter(({ at }) => now - at < KEPT), { at: now, pose }].slice(-MOST_KEPT)
+  }
+
+  step(clock: number): void {
+    const time = stepAt(clock) - BEHIND
+    const later = this.samples.findIndex(({ at }) => at >= time)
+    const [a, b] = later < 0 ? [this.samples.at(-1)!, this.samples.at(-1)!] : [this.samples[Math.max(0, later - 1)]!, this.samples[later]!]
+    const pose = a === b ? b.pose : poseBetween(a.pose, b.pose, (time - a.at) / (b.at - a.at))
+    this.shown = [pose, this.shown[0]]
+    this.swinging = [swungOn(this.swinging[0], speedOf(pose), pose.grounded, STEP), this.swinging[0]]
+  }
+}
+
+/**
+ * The other players in the room, as this simulation knows them: they walk through it, carry things and startle birds,
+ * but everything they do is decided where they play.
+ */
+export class Companions {
+  private walkers: ReadonlyMap<number, Companion> = new Map()
+  /** The number of this player in the room. Lower numbers go first where two could do the same thing. */
+  self = 0
+
+  constructor(private readonly physics: PhysicsWorld) {}
+
+  get all(): readonly Companion[] { return [...this.walkers.values()] }
+  get(id: number): Companion | null { return this.walkers.get(id) ?? null }
+
+  receive(id: number, pose: WalkerPose, clock: number): void {
+    const known = this.walkers.get(id)
+    if (known) known.receive(pose, clock)
+    else this.walkers = new Map([...this.walkers, [id, new Companion(id, pose, clock)]])
+  }
+
+  /** They left. Returns who it was, with their last pose. */
+  remove(id: number): Companion | null {
+    const gone = this.walkers.get(id) ?? null
+    this.walkers = new Map([...this.walkers].filter(([other]) => other !== id))
+    return gone
+  }
+
+  step(clock: number): void {
+    for (const walker of this.walkers.values()) {
+      walker.step(clock)
+      for (const { id, position, rotation } of walker.now.held) {
+        const item = this.physics.items.get(id)
+        // Nobody moves what somebody else carries.
+        if (!item || this.physics.carrierOf(id) !== walker.id) continue
+        item.body.setNextKinematicTranslation(position)
+        item.body.setNextKinematicRotation(rotation)
+      }
+    }
+  }
+
+  /** Whether it is this player who looks after a place: nobody with a lower number is within `reach` metres of it along the stream. */
+  keeps(x: number, reach: number): boolean {
+    for (const { id, last } of this.walkers.values()) if (id < this.self && Math.abs(last.feet.x - x) < reach) return false
+    return true
+  }
+}

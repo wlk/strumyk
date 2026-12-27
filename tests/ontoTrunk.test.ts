@@ -125,7 +125,7 @@ describe('onto a trunk', () => {
   it('the hands stay on it until they have pushed the body up, and do not come back', () => {
     for (let top = 0.7; top < 1.35; top += 0.01) {
       const axis = { a: vec3(1, top - 0.18, -3), b: vec3(1, top - 0.18, 3), radius: 0.18 }
-      const begun = startClimb(vec3(0, 0, 0), vec3(1, top, 0), -Math.PI / 2, axis)
+      const begun = startClimb({ from: vec3(0, 0, 0), to: vec3(1, top, 0), yaw: -Math.PI / 2, wood: axis })
       const presses = Array.from({ length: 200 }, (_, n) => pressingDuring({ ...begun, time: (n / 200) * begun.seconds }) !== null)
       const letsGo = presses.indexOf(false)
       expect(letsGo / 200, `${top.toFixed(2)} m`).toBeGreaterThan(0.35)

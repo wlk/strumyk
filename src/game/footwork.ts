@@ -10,7 +10,7 @@ import { headDuring, kickedBody, type Swing } from '../player/kickPose'
 import { RESPONSE, SPEED, type Player } from '../player/player'
 import { SIDES, SOLE, type Side } from '../player/skeleton'
 import type { DrivenStep } from '../player/steps'
-import { FLOODED, imprint, type BootMarks } from '../sim/bootMarks'
+import { FLOODED, imprint, type BootMarks, type Footfall, type Imprint } from '../sim/bootMarks'
 import type { IceSheet } from '../sim/iceSheet'
 import { looseDepth } from '../sim/litter/looseDepth'
 import type { WaterSim } from '../sim/waterSim'
@@ -21,6 +21,10 @@ import type { Strike } from './gear'
 
 /** What boots, blows and falling things do to the ice. `strength` 0..1; `opened` says that water shows. */
 export interface IceEvent { readonly type: 'ice'; readonly position: Vec3; readonly strength: number; readonly opened: boolean }
+/** What this player did to ice and soft ground, for the others in the room to repeat. */
+export type FootDeed =
+  | { readonly type: 'ice'; readonly x: number; readonly z: number; readonly radius: number; readonly force: number }
+  | { readonly type: 'mark'; readonly footfall: Footfall; readonly print: Imprint }
 /** A boot sweeps through fallen leaves that are so deep, metres. */
 export interface LeavesEvent { readonly type: 'leaves'; readonly position: Vec3; readonly depth: number }
 export type FootworkEvent = IceEvent | LeavesEvent | { readonly type: 'swing' } | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
@@ -88,6 +92,7 @@ export class Footwork {
     private readonly emit: (event: FootworkEvent) => void,
     /** A kick that hit something other than ice. */
     private readonly hit: (strike: Strike) => void,
+    private readonly did: (deed: FootDeed) => void = () => {},
   ) {}
 
   /** The kick that is going on, between the last two steps. */
@@ -252,13 +257,16 @@ export class Footwork {
     const rise = (dx: number, dz: number): number => (ground.heightAt(x + dx, z + dz) - ground.heightAt(x - dx, z - dz)) / (2 * SLOPE)
     const snowCover = isSheltered(vec3(x, feet.y, z)) ? 0 : env.snowCover
     const print = imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness: env.wetness })
-    if (print) marks.add({ x, z, yaw, side }, print)
+    if (!print) return
+    marks.add({ x, z, yaw, side }, print)
+    this.did({ type: 'mark', footfall: { x, z, yaw, side }, print })
   }
 
-  /** Whatever comes down on the stream breaks its ice. Returns whether there was any. */
-  breakIce(x: number, z: number, radius: number, force: number): boolean {
+  /** Whatever comes down on the stream breaks its ice. Returns whether there was any. `own` is false for what another player broke. */
+  breakIce(x: number, z: number, radius: number, force: number, own = true): boolean {
     const { ice, water } = this.terrain
     const { met, opened } = ice.strike(x, z, radius, force)
+    if (own && met > 0) this.did({ type: 'ice', x, z, radius, force })
     if (met < SOLID) return false
     this.emit({ type: 'ice', position: vec3(x, water.surfaceAt(x, z) ?? this.player.feet.y, z), strength: Math.min(1, met * force * 0.6), opened: opened > 0 })
     return true
