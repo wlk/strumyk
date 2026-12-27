@@ -27,6 +27,9 @@ const ITEM = 0x0002
 const PLAYER = 0x0004
 /** Rocks big enough to stand on. */
 const STEPPABLE = 0x0008
+/** Feet stand on what is to be seen: on the steps of the tower, and not on the slope that carries the player there. */
+const BOOT = 0x0010
+const EVERYBODY = ITEM | STEPPABLE | PLAYER | BOOT
 const groups = (member: number, filter: number): number => ((member << 16) | filter) >>> 0
 
 export const FILTER = {
@@ -34,6 +37,7 @@ export const FILTER = {
   world: groups(ITEM | STEPPABLE, STATIC | ITEM | STEPPABLE),
   solid: groups(ITEM | STEPPABLE, STATIC),
   walk: groups(PLAYER, STATIC | STEPPABLE),
+  boots: groups(BOOT, STATIC | STEPPABLE),
   items: groups(0xffff, ITEM | STEPPABLE),
   none: 0,
 } as const
@@ -49,7 +53,7 @@ const TRUNK_BOUNCE = 0.52
 /** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
 const BENDING = 0.04
 /** What a part of a building stops when it is not there for everybody. */
-const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { player: PLAYER, things: ITEM | STEPPABLE }
+const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { player: PLAYER, things: ITEM | STEPPABLE | BOOT }
 /** Columns of cells per ground collider: only the pieces under a hole are built again. */
 export const TILE = 80
 /** Things further away than this along the stream are left alone, metres. */
@@ -79,6 +83,8 @@ export interface Impact {
 export interface Segment { readonly a: Vec3; readonly b: Vec3; readonly radius: number }
 export interface RayHit {
   readonly distance: number; readonly point: Vec3; readonly owner: Owner
+  /** Away from the surface. Zero for a ray that begins inside of something. */
+  readonly normal: Vec3
   /** The piece of trunk that was hit. */
   readonly segment: Segment | null
 }
@@ -141,7 +147,7 @@ export class PhysicsWorld {
     const desc = RAPIER.ColliderDesc.heightfield(nz, nx, heights, { x: nx * cell, y: 1, z: nz * cell })
       .setTranslation((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2)
       .setFriction(0.95)
-      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
+      .setCollisionGroups(groups(STATIC, EVERYBODY))
     this.owners.set(this.rapier.createCollider(desc).handle, GROUND)
   }
 
@@ -174,7 +180,7 @@ export class PhysicsWorld {
     const desc = RAPIER.ColliderDesc.heightfield(nz - 1, nx, heights, { x: nx * cell, y: 1, z: (nz - 1) * cell })
       .setTranslation(minX + (first + 0.5 + nx / 2) * cell, 0, minZ + (nz / 2) * cell)
       .setFriction(0.95)
-      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
+      .setCollisionGroups(groups(STATIC, EVERYBODY))
     const collider = this.rapier.createCollider(desc)
     this.owners.set(collider.handle, GROUND)
     return collider
@@ -196,7 +202,7 @@ export class PhysicsWorld {
   addBoulder({ variant, x, y, z, yaw, scale: size }: BoulderPlacement): void {
     const [desc] = colliderDescs(ITEM_SHAPES.rock[variant]!, size)
     desc!.setTranslation(x, y, z).setRotation(quatFromYaw(yaw)).setFriction(0.8).setRestitution(0.3)
-      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | PLAYER))
+      .setCollisionGroups(groups(STATIC, EVERYBODY))
     this.owners.set(this.rapier.createCollider(desc!).handle, { type: 'stone' })
   }
 
@@ -204,7 +210,7 @@ export class PhysicsWorld {
   addRuins(solids: readonly BuiltSolid[]): void {
     for (const { center, half, rotation, material, only } of solids) {
       const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z).setRotation(rotation)
-        .setFriction(0.8).setRestitution(material === 'planks' ? 0.3 : 0.15).setCollisionGroups(groups(STATIC, only ? STOPS[only] : ITEM | STEPPABLE | PLAYER))
+        .setFriction(0.8).setRestitution(material === 'planks' ? 0.3 : 0.15).setCollisionGroups(groups(STATIC, only ? STOPS[only] : EVERYBODY))
       this.owners.set(this.rapier.createCollider(desc).handle, { type: material })
     }
   }
@@ -239,7 +245,7 @@ export class PhysicsWorld {
       .setFriction(0.6)
       .setRestitution(TRUNK_BOUNCE)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max)
-      .setCollisionGroups(groups(STATIC, ITEM | STEPPABLE | (radius < BENDING ? 0 : PLAYER)))
+      .setCollisionGroups(groups(STATIC, radius < BENDING ? ITEM | STEPPABLE : EVERYBODY))
     const { handle } = this.rapier.createCollider(desc)
     this.owners.set(handle, owner)
     this.capsules.set(handle, { a, b, radius })
@@ -254,7 +260,7 @@ export class PhysicsWorld {
     )
     // The player steps onto these; smaller things are shoved aside.
     const heavy = halfThickness(shape) * spec.scale > STEP_ON[spec.kind]
-    const collision = heavy ? groups(STEPPABLE, STATIC | ITEM | STEPPABLE | PLAYER) : groups(ITEM, STATIC | ITEM | STEPPABLE)
+    const collision = heavy ? groups(STEPPABLE, STATIC | EVERYBODY) : groups(ITEM, STATIC | ITEM | STEPPABLE)
     const colliders = colliderDescs(shape, spec.scale).map((desc) =>
       this.rapier.createCollider(
         desc.setDensity(DENSITY[spec.kind]).setFriction(FRICTION[spec.kind]).setRestitution(BOUNCE[spec.kind])
@@ -322,9 +328,9 @@ export class PhysicsWorld {
   ownerOf(handle: number): Owner { return this.owners.get(handle) ?? GROUND }
 
   castRay(origin: Vec3, direction: Vec3, reach: number, filter: number = FILTER.world): RayHit | null {
-    const hit = this.rapier.castRay(new RAPIER.Ray(origin, direction), reach, true, undefined, filter)
+    const hit = this.rapier.castRayAndGetNormal(new RAPIER.Ray(origin, direction), reach, true, undefined, filter)
     return hit && {
-      distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
+      distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), normal: hit.normal, owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
     }
   }
 

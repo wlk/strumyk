@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { vec3 } from '../src/core/math'
 import { Figure, type Posture } from '../src/player/figure'
-import { NO_GRIPS } from '../src/player/grips'
 import { castSkyShade, clearSkyShade, columnsOf, shadeUniforms } from '../src/render/skyShade'
+import { HANDS_FREE } from './handScene'
 
 const at = (x: number, level: number, ground: number | null = 0): Posture => ({
   feet: vec3(x, 0, 0), level: vec3(x, level, 0), yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: ground !== null,
-  stride: { count: 0, progress: 0, length: 0.78 }, footing: () => ground, grips: NO_GRIPS, thrown: false, free: 2, kick: null,
+  stride: { count: 0, progress: 0, length: 0.78 }, footing: () => ground, ...HANDS_FREE,
 })
 const pose = (posture: Posture) => {
   const figure = new Figure()

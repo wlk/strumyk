@@ -50,6 +50,15 @@ describe('hitting with what is in the hand', () => {
     expect(gear.hands.item?.id).toBe(1)
   })
 
+  it('a second tap during a blow is not lost: one more blow follows, however often it was tapped', () => {
+    holding('stick')
+    run(0.6)
+    world.addCapsule(vec3(at.x + 1.3, 0, at.z), vec3(at.x + 1.3, 9, at.z), 0.2, { type: 'tree', id: 5 })
+    for (let i = 0; i < 3; i++) tap()
+    run(2)
+    expect(strikes()).toHaveLength(2)
+  })
+
   it('holding the key still throws', () => {
     holding('rock')
     gear.primaryStart()

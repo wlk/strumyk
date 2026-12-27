@@ -134,6 +134,32 @@ describe('a play session', () => {
     expect(shovel.body.translation().y).toBeGreaterThan(sim.ground.heightAt(shovel.body.translation().x, shovel.body.translation().z) - 0.1)
   })
 
+  it('somebody who crouches creeps on while the hands reach for a rock', () => {
+    const { id, body } = [...sim.physics.items.values()].filter((i) => i.kind === 'rock').sort((a, b) => a.mass - b.mass)[2]!
+    // Where no tree is in the way, neither behind the player nor ahead.
+    const x = Array.from({ length: 60 }, (_, i) => 52 + i * 0.5).find((at) => layout.trees.every((t) => Math.hypot(t.x - at, t.z - zAt(at, -4)) > 2.5))!
+    // The keys may come at any moment of the pick-up.
+    for (const late of [0, 0.15, 0.3, 0.45, 0.6]) {
+      sim.teleport(x, zAt(x, -4))
+      const { feet } = sim.player
+      body.setTranslation({ x: feet.x + 1.2, y: feet.y + 0.4, z: feet.z }, true)
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      run(1.5, { ...IDLE, crouch: true })
+      const [eye, at] = [sim.player.eye(1), body.translation()]
+      const intent = { ...IDLE, crouch: true, yaw: Math.atan2(eye.x - at.x, eye.z - at.z) }
+      const pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
+      run(0.1, intent, pitch)
+      sim.gear.use()
+      expect(sim.hands.item?.id).toBe(id)
+      run(late, intent, pitch)
+      const from = sim.player.feet
+      run(0.7, { ...intent, forward: -1 }, pitch)
+      expect(Math.hypot(sim.player.feet.x - from.x, sim.player.feet.z - from.z), `${late} s after the key`).toBeGreaterThan(0.3)
+      sim.gear.putDown()
+      run(0.5, IDLE)
+    }
+  })
+
   it('changes smoothly to winter', () => {
     sim.configure({ ...DEFAULT_SETTINGS, season: 'winter', weather: 'snow' })
     const before = sim.environment.snowCover

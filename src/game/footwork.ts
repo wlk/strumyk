@@ -1,15 +1,16 @@
 import type { EnvironmentState } from '../config/environment'
-import { add, scale, sub, vec3, type Vec3 } from '../core/math'
-import { FILTER, STEP, type PhysicsWorld } from '../physics/physicsWorld'
-import type { Swing } from '../player/figure'
+import { add, clamp, dot, lerp3, moveToward, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import { footingAround } from '../player/footing'
-import { Gait, turnBetween, type FootPose, type Stride } from '../player/gait'
+import { Gait, LAST_STEP, standingAt, type FootPose, type KickingLeg, type Lunge, type Stride } from '../player/gait'
 import type { View } from '../player/hands'
-import { aheadOf } from '../player/head'
+import { aheadOf, rightOf } from '../player/head'
 import { findKickTarget, Kick, KICK, type KickTarget } from '../player/kick'
-import type { Player } from '../player/player'
+import { headDuring, kickedBody, type Swing } from '../player/kickPose'
+import { RESPONSE, SPEED, type Player } from '../player/player'
 import { SIDES, SOLE, type Side } from '../player/skeleton'
-import { BOOT, FLOODED, imprint, type BootMarks } from '../sim/bootMarks'
+import type { DrivenStep } from '../player/steps'
+import { FLOODED, imprint, type BootMarks } from '../sim/bootMarks'
 import type { IceSheet } from '../sim/iceSheet'
 import type { WaterSim } from '../sim/waterSim'
 import { isSheltered } from '../world/daylight'
@@ -37,13 +38,27 @@ const LEVEL = 0.4
 const SLOPE = 0.12
 /** A foot that moved less than this still stands in its own print: metres and radians. */
 const SAME_PLACE = { metres: 0.03, radians: 0.1 } as const
-/** Where a kick goes when there is nothing to hit, seen from the feet. */
-const AIR = { ahead: 0.6, up: 0.4 } as const
+/** Where the middle of the sole goes in a kick when there is nothing to hit, seen from the feet. */
+const AIR = { ahead: 0.75, up: 0.3 } as const
+/** The toe cap hits a thing: seen from it, the middle of the sole is this far behind and below, but above the ground. Metres. */
+const TOE_CAP = { ahead: 0.125, up: 0.07, clear: 0.02 } as const
+/** It goes this far into the ice, metres. */
+const INTO_ICE = 0.04
+/** Until the boot lands it follows the view and the thing, but no faster than this, m/s. */
+const FOLLOWS = 6
+/** One leg cannot carry a body that is faster than this, m/s. Slower than `standing` they kick with the right leg. */
+const PACE = { kicking: 0.7, standing: 0.3 } as const
+/** The foot that carries the body of a walker may be so much less far ahead when a kick begins than it should, and so far behind when it is over, metres. */
+const CARRYING = { lessAhead: 0.1, behind: 0.36 } as const
+/** Nobody kicks across the other leg at what is further than this on its side, metres. */
+const CROSSED = 0.08
+const NOWHERE = vec3(0, 0, 0)
 const DOWN = vec3(0, -1, 0)
-/** Speed of the boot and the most that it can give to what it hits, m/s. */
+/** Speed of the boot, and the most that it can give to what it hits, m/s. The way leads up a little. */
 const PUSH = { speed: 7, most: 4, lift: 0.25 } as const
 const KICK_SPLASH = { strength: 0.22, size: 0.14 } as const
 
+const otherThan = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 const isSamePlace = (before: FootPose | undefined, now: FootPose): boolean => !!before
   && Math.hypot(now.at.x - before.at.x, now.at.z - before.at.z) < SAME_PLACE.metres && Math.abs(turnBetween(before.yaw, now.yaw)) < SAME_PLACE.radians
 
@@ -53,7 +68,12 @@ export class Footwork {
   private readonly gait = new Gait()
   /** Where each foot came down last. */
   private planted: Readonly<Partial<Record<Side, FootPose>>> = {}
-  private aim: Vec3 = vec3(0, 0, 0)
+  /** Where the kick goes, now and one step ago, how far that is above the ground, and what kind of a kick it is. */
+  private aim: readonly [now: Vec3, before: Vec3] = [NOWHERE, NOWHERE]
+  private over = 0
+  private manner: KickingLeg & Pick<Swing, 'walking' | 'from' | 'goesOn'> = { side: 'right', onto: null, walking: false, from: 'behind', goesOn: 1 }
+  /** Steps of a walk go on with the legs during a kick, and not with the way: this part of what was left of the step was done just now. Null while nobody kicks. */
+  private stepped: number | null = null
   private airborne = 0
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
 
@@ -64,53 +84,112 @@ export class Footwork {
     private readonly hit: (strike: Strike) => void,
   ) {}
 
-  /** The kick that is going on. */
-  get swing(): Swing | null { return this.leg.stretch > 0 ? { stretch: this.leg.stretch, at: this.aim } : null }
+  /** The kick that is going on, between the last two steps. */
+  swingAt(alpha = 1): Swing | null {
+    const { manner, over, aim: [now, before] } = this
+    const kick = this.leg.at(alpha)
+    return kick && { ...manner, ...kick, at: lerp3(before, now, alpha), over }
+  }
+  /** The head of somebody who kicks goes over the other leg, and along to what is further away. */
+  leanAt(alpha = 1): Vec3 {
+    const kick = this.swingAt(alpha)
+    return kick ? headDuring(kickedBody(kick, this.player.feetAt(alpha), this.yaw), this.yaw) : NOWHERE
+  }
+  /** The step of a leg that is busy with a kick, or was until just now. */
+  get drivenStep(): DrivenStep | null {
+    return this.leg.at() || this.stepped !== null ? { side: this.manner.side, share: this.stepped, pace: SPEED[this.player.pace] } : null
+  }
 
-  private get canKick(): boolean { return !this.player.isClimbing && !this.player.isCrouching }
+  /** How fast the body may go in this direction, m/s: during a kick it gets no further beyond the leg that carries it than this one reaches. */
+  speedLimit(way: Vec3): number {
+    const { leg, gait, manner: { side, onto }, player } = this
+    const kick = leg.at()
+    if (!kick) return Infinity
+    const other = otherThan(side)
+    const foot = onto && !gait.stands(other) ? onto : gait.foot(other).at
+    return clamp((dot(sub(foot, player.feet), way) + CARRYING.behind) / Math.max(STEP, KICK.seconds - kick.time), 0, PACE.kicking)
+  }
+
+  private get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching }
 
   /** Swing a leg at whatever is ahead. */
   kick(): void {
     if (!this.canKick || !this.leg.start()) return
-    this.aim = this.aimAt(this.kickTarget())
-    this.emit({ type: 'swing' })
+    const target = this.kickTarget()
+    const aim = this.aimAt(target)
+    this.aim = [aim, aim]
+    this.manner = { ...this.legFor(target), walking: this.player.speed >= PACE.standing, from: target?.type === 'ice' ? 'above' : 'behind', goesOn: 1 }
   }
 
-  /** Where the middle of the boot goes: on top of ice, and up to a thing with the toes. */
+  /**
+   * Whoever stands kicks with the right leg, or with the left one what is on that side. Whoever walks does it with the leg that is
+   * behind. The other one has to be so far ahead that the body gets no further than that beyond it until the kick is over: if it is
+   * not, one more quick step brings it there.
+   */
+  private legFor(target: KickTarget | null): KickingLeg {
+    const { player: { feet, motion, speed, isGrounded }, gait, yaw } = this
+    if (speed < PACE.standing) return { side: target && dot(sub(target.position, feet), rightOf(yaw)) < -CROSSED ? 'left' : 'right', onto: null }
+    const way = scale({ ...motion, y: 0 }, 1 / speed)
+    const ahead = (side: Side): number => dot(sub(gait.foot(side).at, feet), way)
+    const [front, behind]: readonly [Side, Side] = ahead('left') > ahead('right') ? ['left', 'right'] : ['right', 'left']
+    const half = (Math.min(speed, PACE.kicking) * KICK.seconds + Math.max(0, speed - PACE.kicking) / RESPONSE) / 2
+    const isThere = gait.stands(front) && ahead(front) > half - CARRYING.lessAhead
+    if (isThere || !isGrounded) return { side: behind, onto: null }
+    const steps = gait.stands(front) ? behind : front
+    return { side: steps === front ? behind : front, onto: standingAt(steps, add(feet, scale(way, half)), yaw) }
+  }
+
+  /** The leg goes on, before the hands follow the rest of the body. Whoever walks or turns meanwhile still hits what is ahead of them. */
+  swing(): void {
+    if (!this.canKick) this.leg.giveUp()
+    const kick = this.leg.at()
+    this.stepped = kick && kick.share === 1 ? Math.min(1, STEP / ((this.manner.onto && kick.time < LAST_STEP ? LAST_STEP : KICK.seconds) - kick.time)) : null
+    if (!kick) return
+    const [aim] = this.aim
+    this.aim = [kick.time < KICK.lands ? moveToward(aim, this.aimAt(this.kickTarget()), FOLLOWS * STEP) : aim, aim]
+    this.over = this.manner.from === 'above' ? INTO_ICE : Math.max(0, this.aim[0].y - this.terrain.ground.heightAt(this.aim[0].x, this.aim[0].z))
+    const moment = this.leg.step(STEP)
+    if (moment === 'swings') this.emit({ type: 'swing' })
+    if (moment === 'lands') this.land()
+  }
+
+  /** Where the middle of the sole goes: on top of ice, and up to a thing with the toes. */
   private aimAt(target: KickTarget | null): Vec3 {
-    const { feet } = this.player
-    const ahead = aheadOf(this.yaw)
-    if (!target) return add(feet, vec3(ahead.x * AIR.ahead, AIR.up, ahead.z * AIR.ahead))
-    return target.type === 'ice' ? target.position : sub(target.position, scale(ahead, BOOT.length / 2))
+    const [{ ground }, { feet }, ahead] = [this.terrain, this.player, aheadOf(this.yaw)]
+    if (target?.type === 'ice') return target.position
+    const { x, y, z } = target ? sub(target.position, scale(ahead, TOE_CAP.ahead)) : add(feet, scale(ahead, AIR.ahead))
+    return vec3(x, target ? Math.max(y - TOE_CAP.up, ground.heightAt(x, z) + TOE_CAP.clear) : Math.max(y, ground.heightAt(x, z)) + AIR.up, z)
   }
 
   /** What a kick would hit now. */
   kickTarget(): KickTarget | null {
     if (!this.canKick) return null
     const { physics, water, ice } = this.terrain
-    return findKickTarget(physics, { ...this.view, feet: this.player.feet }, (x, z) => (ice.coverAt(x, z) > SOLID ? water.surfaceAt(x, z) : null))
+    return findKickTarget(physics, { direction: this.view.direction, eye: this.player.eye(), feet: this.player.feet }, (x, z) => (ice.coverAt(x, z) > SOLID ? water.surfaceAt(x, z) : null))
   }
 
-  step(view: View, env: EnvironmentState, stride: Stride): void {
+  /** `lunge` puts one foot forward while the player bends down for something. */
+  step(view: View, env: EnvironmentState, stride: Stride, lunge: Lunge | null = null): void {
     const { ice, marks, water } = this.terrain
     this.view = view
     ice.update(env.ice, STEP)
     marks.update(env, (x, z) => water.depthAt(x, z), STEP)
-    if (this.leg.step(STEP)) this.land()
-    this.walk(env, stride)
+    this.walk(env, stride, lunge)
   }
 
   /** The same gait that moves the visible boots, so that the marks lie under them. */
-  private walk(env: EnvironmentState, stride: Stride): void {
+  private walk(env: EnvironmentState, stride: Stride, lunge: Lunge | null): void {
     const { player, gait } = this
-    const { feet, motion, isGrounded: grounded } = player
-    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: footingAround(this.terrain.physics, feet) }, STEP)
+    const { motion, isGrounded: grounded } = player
+    const feet = player.feetAt(1)
+    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: footingAround(this.terrain.physics, feet), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner }, STEP)
     if (!grounded) { this.airborne += STEP; return }
     const landed = this.airborne > JUMP
     this.airborne = 0
     for (const side of SIDES) {
       const foot = gait.foot(side)
-      if (!landed && (!gait.stands(side) || isSamePlace(this.planted[side], foot))) continue
+      // Whoever runs lands on one foot, and the other one goes on.
+      if (landed ? !gait.lands(side) : !gait.stands(side) || isSamePlace(this.planted[side], foot)) continue
       this.planted = { ...this.planted, [side]: foot }
       this.tread(foot, side, env, landed ? TREAD.landing : TREAD.walk)
     }
@@ -152,6 +231,7 @@ export class Footwork {
   private land(): void {
     const target = this.kickTarget()
     if (!target) return
+    this.manner = { ...this.manner, goesOn: target.type === 'thing' ? (this.pushed(target.owner)?.speed ?? 0) / PUSH.most : 0 }
     if (target.type === 'thing') this.kickThing(target.owner, target.position)
     else {
       const { x, z } = target.position
@@ -163,13 +243,19 @@ export class Footwork {
     }
   }
 
+  /** The thing that flies off, and how fast, m/s. Null for what does not move. */
+  private pushed(target: Strike['target']): { readonly item: Item; readonly speed: number } | null {
+    const item = target.type === 'item' ? this.terrain.physics.items.get(target.id) : undefined
+    return item?.body.isDynamic() ? { item, speed: Math.min(PUSH.most, (KICK.mass * PUSH.speed) / item.mass) } : null
+  }
+
   private kickThing(target: Strike['target'], position: Vec3): void {
     const { direction } = this.view
-    const item = target.type === 'item' ? this.terrain.physics.items.get(target.id) : undefined
-    if (item?.body.isDynamic()) {
+    const pushed = this.pushed(target)
+    if (pushed) {
       const flat = Math.max(1e-6, Math.hypot(direction.x, direction.z))
       const way = vec3(direction.x / flat, PUSH.lift, direction.z / flat)
-      item.body.applyImpulseAtPoint(scale(way, Math.min(KICK.mass * PUSH.speed, item.mass * PUSH.most)), position, true)
+      pushed.item.body.applyImpulseAtPoint(scale(way, pushed.speed * pushed.item.mass), position, true)
     }
     this.hit({ type: 'strike', target, position, tool: 'boot', mass: KICK.mass })
   }

@@ -1,13 +1,15 @@
-import { length, scale, sub, type Vec3 } from '../core/math'
+import { add, length, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
-import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
-import { Hands, STROKE_SECONDS, SWING_SECONDS, THROW, type AimTarget, type View } from '../player/hands'
+import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
+import { BLOW_LANDS } from '../player/blow'
+import { Hands, THROW, type AimTarget, type View } from '../player/hands'
+import { reachedTrunk } from '../player/shaking'
 import type { BranchHit } from '../world/branches'
 import type { Ground } from '../world/ground'
 import type { Sight } from '../world/sights'
 import type { Carried } from './savedWalk'
 
-export type Notice = StowProblem | Sight | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 export type GearEvent =
   | { readonly type: 'notice'; readonly notice: Notice }
   | { readonly type: 'soil'; readonly action: 'dig' | 'heap'; readonly position: Vec3; readonly volume: number }
@@ -19,12 +21,10 @@ export type GearEvent =
 /** A blow with the thing in the hand, or with a boot, that landed on something. */
 export interface Strike { readonly type: 'strike'; readonly target: Owner; readonly position: Vec3; readonly tool: 'rock' | 'stick' | 'boot'; readonly mass: number }
 
-const DIG_REACH = 2.8
+const DIG_REACH = 2.5
 /** Soil that leaves the bag with one stroke, cubic metres: about what one scoop brings in. */
 const LOAD = 0.017
 const LEAST = 0.0008
-/** The blade reaches the ground in the middle of the stroke. */
-const BITE = STROKE_SECONDS * 0.5
 const REFILL_SECONDS = 0.35
 /** Letting go of the key this soon is a blow, later it is a throw. */
 const TAP_SECONDS = 0.2
@@ -32,7 +32,10 @@ const SWING_REACH = { rock: 1.8, stick: 2.35 } as const
 /** Speed of the hand in a blow, and the most that it can give to what it hits, m/s. */
 const BLOW = { speed: 7, most: 5 } as const
 
+/** `left`: seconds until the blade is in the ground, or above it. */
 type Stroke = { readonly action: 'dig' | 'heap'; readonly spot: Vec3; readonly left: number }
+/** A stroke that was asked for too early, and the spot that the player looked at when they pressed the key. */
+type Order = { readonly action: Stroke['action']; readonly spot: Vec3 | null }
 
 /** What the player owns and does with it: hands, backpack and shovel. */
 export class Gear {
@@ -44,10 +47,14 @@ export class Gear {
   private digging = false
   /** Seconds until a blow lands. */
   private blow: number | null = null
+  /** A blow is to follow as soon as the thing is in the hand and the arm is back from the last one. */
+  private blowNext = false
   private stroke: Stroke | null = null
-  /** Soil is to be heaped up as soon as the running stroke ends. */
-  private heapNext = false
+  /** Comes as soon as the running stroke ends, or as soon as both hands are on the shovel. */
+  private next: Order | null = null
   private refill: { readonly slot: number; readonly at: number } | null = null
+  /** A tree that will be shaken as soon as the hands are on the trunk. */
+  private shaken: number | null = null
   /** Slot that the thing in the hand came from. */
   private slot: number | null = null
 
@@ -58,7 +65,7 @@ export class Gear {
     private readonly emit: (event: GearEvent) => void,
     /** Twigs and branches, which are no part of the physics. */
     private readonly branchAhead: (view: View, reach: number) => BranchHit | null = () => null,
-  ) { this.hands = new Hands(world) }
+  ) { this.hands = new Hands(world, ({ id }) => { this.pack = without(this.pack, id) }) }
 
   get backpack(): Backpack { return this.pack }
   get selectedSlot(): number | null { return this.slot }
@@ -69,6 +76,9 @@ export class Gear {
     return this.chargeStart === null ? 0 : Math.min(1, (this.clock - this.chargeStart) / THROW.chargeSeconds)
   }
 
+  /** Something else can be packed while the hands hold what they have. */
+  get canCollect(): boolean { return this.hands.canCollect }
+
   /** What to give back with `resume`. A branch that is dragged lies in the forest. */
   get carried(): Carried {
     const { state } = this.hands
@@ -78,7 +88,7 @@ export class Gear {
     }
   }
 
-  /** Go on with what was carried in an earlier walk. The things are in the world already. */
+  /** Go on with what was carried in an earlier walk. The things are in the world already. The hand gets its own out of the backpack. */
   resume({ pack: { slots, soil }, hand }: Carried): void {
     const packed = (ids: readonly number[]): Slot => {
       const items = ids.map((id) => this.known(id))
@@ -87,7 +97,9 @@ export class Gear {
     }
     this.pack = { slots: slots.map((ids) => ids && packed(ids)), soil }
     if (!hand) return
-    this.hands.take(this.known(hand.id).id)
+    const item = this.known(hand.id)
+    this.world.setStored(item, true)
+    this.hands.take(item.id)
     this.slot = hand.slot
   }
 
@@ -102,8 +114,10 @@ export class Gear {
   /** Ground in front of the blade, if the shovel can reach it. */
   digSpot(): Vec3 | null {
     if (!this.hasShovel) return null
-    const hit = this.world.castRay(this.view.eye, this.view.direction, DIG_REACH, FILTER.solid)
-    return hit?.owner.type === 'ground' ? hit.point : null
+    const { eye, direction } = this.view
+    // The eyes of somebody who bends down to the last spot are closer to the ground.
+    const hit = this.world.castRay(add(eye, this.hands.bendAt()), direction, DIG_REACH, FILTER.solid)
+    return hit?.owner.type === 'ground' && length(sub(hit.point, eye)) < DIG_REACH ? hit.point : null
   }
 
   /** The action key: pick up, collect, grab or shake, and let go of a branch. */
@@ -111,8 +125,9 @@ export class Gear {
     if (this.hands.state.mode === 'dragging') { this.putDown(); return }
     const target = this.aim()
     if (target?.type === 'tree') {
+      if (this.hands.shaking) return
       this.hands.startShake(target.point)
-      this.emit({ type: 'shakeTree', treeId: target.id })
+      this.shaken = target.id
     } else if (target?.type === 'item') this.grab(target.id, target.point)
   }
 
@@ -120,7 +135,10 @@ export class Gear {
     const item = this.world.items.get(id)
     if (!item) return
     if (this.hands.item) {
-      if (!this.collect(item)) return
+      const isLong = item.kind === 'branch' || item.kind === 'log'
+      if (!isLong && !this.canCollect) { this.emit({ type: 'notice', notice: 'bothHands' }); return }
+      if (!this.stow(item)) return
+      this.hands.collect(item)
     } else {
       this.hands.take(id, point)
       this.slot = null
@@ -129,14 +147,14 @@ export class Gear {
     this.emit({ type: 'grab', itemId: id })
   }
 
-  private collect(item: Item, preferred: number | null = null): boolean {
+  /** Finds room in the backpack. The hands bring the thing there. */
+  private stow(item: Item, preferred: number | null = null): boolean {
     const result = stow(this.pack, { id: item.id, kind: item.kind, mass: item.mass }, preferred)
     if (!result.stowed) {
       this.emit({ type: 'notice', notice: result.reason })
       return false
     }
     this.pack = result.pack
-    this.world.setStored(item, true)
     return true
   }
 
@@ -144,10 +162,10 @@ export class Gear {
   stowHeld(): boolean {
     const { item, state } = this.hands
     if (!item || state.mode !== 'holding') return false
-    if (!this.collect(item, this.slot)) return false
+    if (!this.stow(item, this.slot)) return false
     this.hands.putAway()
     this.slot = this.refill = null
-    this.cancel()
+    this.forget()
     return true
   }
 
@@ -165,7 +183,6 @@ export class Gear {
     const item = id === null ? undefined : this.world.items.get(id)
     if (!item) return
     this.pack = pack
-    this.world.setStored(item, false)
     this.hands.take(item.id)
     this.slot = index
   }
@@ -176,7 +193,6 @@ export class Gear {
     const item = id === null ? undefined : this.world.items.get(id)
     if (!item) return
     this.pack = pack
-    this.world.setStored(item, false)
     this.hands.setFree(item, this.view)
   }
 
@@ -204,9 +220,10 @@ export class Gear {
   }
 
   private beginSwing(): void {
-    if (this.hands.isSwinging) return
+    this.blowNext = !this.hands.isReady || this.hands.isSwinging
+    if (this.blowNext) return
     this.hands.startSwing()
-    this.blow = SWING_SECONDS / 2
+    this.blow = BLOW_LANDS
     this.emit({ type: 'swing' })
   }
 
@@ -233,8 +250,8 @@ export class Gear {
 
   /** Keys were lost, for example behind a menu: stop what a held key was doing. The hand keeps its thing. */
   cancel(): void {
-    this.digging = this.heapNext = false
-    this.chargeStart = this.blow = null
+    this.digging = this.blowNext = false
+    this.next = this.chargeStart = this.blow = null
   }
 
   /** Right button or G: heap soil with the shovel, otherwise put down. */
@@ -245,17 +262,33 @@ export class Gear {
 
   putDown(): void {
     this.slot = this.refill = null
-    this.cancel()
+    this.forget()
     this.hands.drop(this.view)
   }
 
-  private beginStroke(action: Stroke['action']): void {
-    if (this.hands.isStroking) {
-      this.heapNext ||= action === 'heap'
+  /** What the thing in the hand was meant for is over when the thing is gone. */
+  private forget(): void {
+    this.cancel()
+    this.stroke = null
+  }
+
+  /** The body has moved since somebody asked for a stroke, and the crosshair with it: it still goes to where they looked, but not behind their back. */
+  private spotFor(asked: Vec3 | null): Vec3 | null {
+    if (!asked) return this.digSpot()
+    const { eye, direction } = this.view
+    const way = sub(asked, eye)
+    if (length(way) > DIG_REACH || way.x * direction.x + way.z * direction.z < 0) return this.digSpot()
+    return vec3(asked.x, this.ground.heightAt(asked.x, asked.z), asked.z)
+  }
+
+  private beginStroke(action: Stroke['action'], asked: Vec3 | null = null): void {
+    if (!this.hands.canDig) {
+      // Digging goes on by itself as long as the key is held.
+      if (action === 'heap' || !this.hands.isStroking) this.next = { action, spot: this.digSpot() }
       return
     }
-    this.heapNext = false
-    const spot = this.digSpot()
+    this.next = null
+    const spot = this.spotFor(asked)
     if (!spot) return
     const problem = this.obstacle(spot.x, spot.z)
       ?? (action === 'heap' && !this.hasSoil ? 'noSoil' : null)
@@ -265,14 +298,16 @@ export class Gear {
       this.digging = false
       return
     }
-    this.hands.startStroke()
-    this.stroke = { action, spot, left: BITE }
+    this.stroke = { action, spot, left: this.hands.startStroke(action, spot) }
   }
 
   step(view: View, dt: number): void {
     this.clock += dt
     this.view = view
-    this.hands.step(view, dt)
+    this.hands.step(view, dt, this.charge)
+    // Something too far away was given up, wood was torn out of the hands, or a throw has begun.
+    if (!this.hands.item) { this.blowNext = false; this.next = this.stroke = null }
+    if (this.blowNext) this.beginSwing()
     if (this.blow !== null) {
       this.blow -= dt
       if (this.blow <= 0) {
@@ -284,12 +319,21 @@ export class Gear {
       const left = this.stroke.left - dt
       if (left <= 0) this.finishStroke(this.stroke)
       this.stroke = left <= 0 ? null : { ...this.stroke, left }
-    } else if (this.hasShovel && !this.hands.isStroking && (this.heapNext || this.digging)) this.beginStroke(this.heapNext ? 'heap' : 'dig')
-    if (this.refill && this.clock >= this.refill.at) {
+    } else if (this.hasShovel && this.hands.canDig && (this.next || this.digging)) this.beginStroke(this.next?.action ?? 'dig', this.next?.spot)
+    this.feelShaking()
+    if (this.refill && this.clock >= this.refill.at && !this.hands.isThrowing) {
       const { slot } = this.refill
       this.refill = null
       if (this.hands.state.mode === 'empty') this.takeOut(slot)
     }
+  }
+
+  /** The tree feels it when the hands are there, and not at all if they let go before. */
+  private feelShaking(): void {
+    const { shaking } = this.hands
+    if (this.shaken === null || (shaking && reachedTrunk(shaking) < 1)) return
+    if (shaking) this.emit({ type: 'shakeTree', treeId: this.shaken })
+    this.shaken = null
   }
 
   private finishStroke({ action, spot }: Stroke): void {

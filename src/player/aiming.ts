@@ -1,0 +1,52 @@
+import { dot, length, normalize, sub, type Vec3 } from '../core/math'
+import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
+import type { AimTarget, View } from './hands'
+import { canReach, hasRoomFor } from './stoop'
+
+/** How far the player sees what could be taken, and from where a trunk can be pushed, metres. */
+const SIGHT = 2.7
+const TREE_REACH = 1.45
+/** Small sticks are hard to hit exactly: accept items this close to the crosshair. */
+const AIM_CONE = Math.cos((11 * Math.PI) / 180)
+/** Nothing further away than this along x or z is looked at, metres. */
+const AROUND = 5
+
+export interface Aim {
+  /** From here the player looks, bent down or not. */
+  readonly eye: Vec3
+  /** The view of the same player standing upright: hands reach as far as the body bends from there. */
+  readonly view: View
+  /** Things that the hands are busy with. */
+  readonly busy: ReadonlySet<number>
+}
+
+const nearestInCone = (world: PhysicsWorld, { eye, view, busy }: Aim): AimTarget | null => {
+  let best: { readonly score: number; readonly id: number; readonly point: Vec3 } | null = null
+  for (const item of world.nearby) {
+    if (!item.body.isEnabled() || busy.has(item.id)) continue
+    const p = item.body.translation()
+    if (Math.abs(p.x - eye.x) > AROUND || Math.abs(p.z - eye.z) > AROUND) continue
+    for (const float of item.floats) {
+      const point = world.toWorld(item, float.local)
+      const offset = sub(point, eye)
+      const distance = length(offset)
+      const facing = dot(offset, view.direction) / Math.max(distance, 1e-6)
+      if (distance > SIGHT || facing < AIM_CONE || (best && facing <= best.score) || !canReach(view, point)) continue
+      best = { score: facing, id: item.id, point }
+    }
+  }
+  if (!best || !hasRoomFor(world, view, best.point)) return null
+  const offset = sub(best.point, eye)
+  const wall = world.castRay(eye, normalize(offset), Math.max(0.05, length(offset) - 0.15), FILTER.solid)
+  return wall ? null : { type: 'item', id: best.id, point: best.point }
+}
+
+/** The thing in the middle of the picture that the hands can get to: an item before a tree. */
+export const aimAt = (world: PhysicsWorld, aim: Aim): AimTarget | null => {
+  const { eye, view, busy } = aim
+  const hit = world.castRay(eye, view.direction, SIGHT)
+  if (hit?.owner.type === 'item' && !busy.has(hit.owner.id) && canReach(view, hit.point) && hasRoomFor(world, view, hit.point)) return { type: 'item', id: hit.owner.id, point: hit.point }
+  const near = nearestInCone(world, aim)
+  if (near) return near
+  return hit?.owner.type === 'tree' && hit.distance < TREE_REACH ? { type: 'tree', id: hit.owner.id, point: hit.point } : null
+}

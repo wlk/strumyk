@@ -3,14 +3,13 @@ import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import { placeIn, TOWER } from '../src/world/site'
 import { streamDistance, zAt } from '../src/world/stream'
-import { rotate, vec3 } from '../src/core/math'
+import { rotate, turnBetween, vec3 } from '../src/core/math'
 import { Figure } from '../src/player/figure'
 import { footingAround } from '../src/player/footing'
-import { turnBetween } from '../src/player/gait'
-import { NO_GRIPS } from '../src/player/grips'
 import { findKickTarget } from '../src/player/kick'
 import { SIDES, SOLE, type FigurePose, type Side } from '../src/player/skeleton'
 import { MARKS_KEPT, type BootMark } from '../src/sim/bootMarks'
+import { HANDS_FREE } from './handScene'
 import { ofType, startSession, type Session } from './session'
 
 let sim: Simulation
@@ -18,11 +17,8 @@ let run: Session['run']
 let iceNear: Session['iceNear']
 /** Looks from (x, z) toward the middle of the stream. */
 const yawToStream = (x: number, z: number): number => (streamDistance(x, z) > 0 ? 0 : Math.PI)
-/**
- * The marks follow a walk of their own, step by step with the physics, and the drawn boots one of theirs. Now and then only
- * one of the two shifts a foot at the end: up to 4 cm on about every fifth spot. Metres, for a boot of 30 cm.
- */
-const SAME_STEP = 0.05
+/** A foot that shifts less than this stays in its own mark: metres and radians, and a little more for the last step of the physics. */
+const SAME_STEP = { place: 0.032, yaw: 0.105 } as const
 const holes = () => sim.ice.damage.reduce((n, d) => n + (d > 0.55 ? 1 : 0), 0)
 
 /** Stand at the edge of frozen water that lies within reach of a boot. */
@@ -58,13 +54,14 @@ describe('in a frozen forest', () => {
     const before = holes()
     sim.footwork.kick()
     expect(iceNear(run(0.1, { yaw }))).toHaveLength(0)
-    expect(sim.footwork.swing!.stretch).toBeGreaterThan(0)
-    expect(Math.hypot(sim.footwork.swing!.at.x - sim.player.feet.x, sim.footwork.swing!.at.z - sim.player.feet.z)).toBeLessThan(1.1)
+    const { time, at, from, side } = sim.footwork.swingAt()!
+    expect([time > 0, from, side]).toEqual([true, 'above', 'right'])
+    expect(Math.hypot(at.x - sim.player.feet.x, at.z - sim.player.feet.z)).toBeLessThan(1.1)
     const [blow] = iceNear(run(0.4, { yaw }))
     expect(blow!.strength).toBeGreaterThan(0.3)
     for (let n = 0; n < 2; n++) { sim.footwork.kick(); run(0.7, { yaw }) }
     expect(holes()).toBeGreaterThan(before + 3)
-    expect(sim.footwork.swing).toBeNull()
+    expect(sim.footwork.swingAt()).toBeNull()
   })
 
   it('one kick at a time, none while crouching', () => {
@@ -94,8 +91,12 @@ describe('in a frozen forest', () => {
       return sim.footwork.kickTarget() === null
     })
     expect(spot).toBeDefined()
+    run(0.5, { yaw: Math.PI / 2 })
+    const marks = sim.marks.total
     sim.footwork.kick()
-    expect(iceNear(run(0.8, { yaw: Math.PI / 2 }))).toHaveLength(0)
+    expect(iceNear(run(1.2, { yaw: Math.PI / 2 }))).toHaveLength(0)
+    // Both feet stand where they stood before.
+    expect(sim.marks.total).toBe(marks)
   })
 
   it('kicks loose things away', () => {
@@ -113,6 +114,20 @@ describe('in a frozen forest', () => {
     const stand = { feet, eye: sim.player.eye(1), direction: { x: -1, y: -1, z: 0 } }
     expect(findKickTarget(sim.physics, stand, () => feet.y + 0.45)?.type).toBe('ice')
     expect(findKickTarget(sim.physics, stand, () => feet.y - 0.1)?.type).toBe('thing')
+  })
+
+  it('stamps on ice where the leg gets to, and looks further only if there is no such place', () => {
+    sim.player.teleport(60, zAt(60, -7))
+    const { feet } = sim.player
+    const looksFar = { feet, eye: sim.player.eye(1), direction: { x: -1, y: -0.3, z: 0 } }
+    const distanceTo = (up: number): number => {
+      const target = findKickTarget(sim.physics, looksFar, () => feet.y + up)
+      expect(target?.type).toBe('ice')
+      return Math.hypot(target!.position.x - feet.x, target!.position.z - feet.z)
+    }
+    expect(distanceTo(0)).toBeLessThan(0.8)
+    expect(distanceTo(-0.15)).toBeLessThan(0.55)
+    expect(distanceTo(-0.45)).toBeGreaterThan(0.9)
   })
 
   it('a jump on the bank leaves the ice beside it alone', () => {
@@ -232,8 +247,8 @@ describe('in a frozen forest', () => {
         const mark = last[side]!
         const { position, rotation } = pose.get(`${side}:foot`)!
         const toes = rotate(rotation, vec3(0, 0, -1))
-        expect(Math.hypot(position.x + toes.x * SOLE - mark.x, position.z + toes.z * SOLE - mark.z), side).toBeLessThan(SAME_STEP)
-        expect(Math.abs(turnBetween(Math.atan2(-toes.x, -toes.z), mark.yaw)), side).toBeLessThan(0.02)
+        expect(Math.hypot(position.x + toes.x * SOLE - mark.x, position.z + toes.z * SOLE - mark.z), side).toBeLessThan(SAME_STEP.place)
+        expect(Math.abs(turnBetween(Math.atan2(-toes.x, -toes.z), mark.yaw)), side).toBeLessThan(SAME_STEP.yaw)
         compared++
       }
     }
@@ -241,8 +256,8 @@ describe('in a frozen forest', () => {
       run(STEP, intent)
       const { player } = sim
       const pose = figure.update({
-        feet: player.feet, level: player.eye(1), yaw: intent.yaw, pitch: 0, motion: player.motion, grounded: player.isGrounded, stride: sim.stride,
-        footing: footingAround(sim.physics, player.feet), grips: NO_GRIPS, thrown: false, free: 2, kick: null,
+        feet: player.feetAt(1), level: player.eye(1), yaw: intent.yaw, pitch: 0, motion: player.motion, grounded: player.isGrounded, stride: sim.stride,
+        footing: footingAround(sim.physics, player.feetAt(1)), ...HANDS_FREE,
       }, STEP)
       for (; seen < sim.marks.total; seen++) { const mark = sim.marks.slots[seen % MARKS_KEPT]!; last[mark.side] = mark }
       // At the end of each part without a walk both feet stand still in their last marks.
@@ -260,6 +275,23 @@ describe('in a frozen forest', () => {
     run(1.2)
     const made = sim.marks.slots.slice(before, sim.marks.total)
     expect(made.map((m) => m?.side).sort()).toEqual(['left', 'right'])
+  })
+
+  it('a running jump ends on one foot, and the other one makes the next step', () => {
+    const x = 60
+    sim.player.teleport(x, zAt(x, -7))
+    const ahead = { yaw: -Math.PI / 2, forward: 1, run: true }
+    run(1, ahead)
+    run(STEP, { ...ahead, jump: true })
+    const before = sim.marks.total
+    for (let t = 0; t < 1 && !sim.player.isGrounded; t += STEP) run(STEP, ahead)
+    expect(sim.marks.total).toBe(before + 1)
+    const landing = sim.player.feet.x
+    run(0.6, ahead)
+    const [first, second] = [sim.marks.slots[before]!, sim.marks.slots[before + 1]!]
+    expect([first.side, second.side].toSorted()).toEqual(['left', 'right'])
+    expect(Math.abs(first.x - landing)).toBeLessThan(0.45)
+    expect(second.x - first.x).toBeGreaterThan(0.9)
   })
 
   it('things move with the current again where the ice is broken', () => {
