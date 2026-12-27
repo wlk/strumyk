@@ -44,7 +44,8 @@ describe('things that are kicked away', () => {
     for (const stone of [stoneOf(5), stoneOf(5, 'log')]) {
       const moments = kicked({ stone, turned: YAW })
       expect(Math.max(...moments.map(({ motion }) => dot(motion!.turning, forward))), stone.kind).toBeGreaterThan(4)
-      expect(Math.max(...moments.map(({ lying }) => lying!.at.y)) - moments[0]!.lying!.at.y, stone.kind).toBeGreaterThan(0.04)
+      // A log rolls like a wheel. Only what has corners is lifted by that.
+      if (stone.kind === 'rock') expect(Math.max(...moments.map(({ lying }) => lying!.at.y)) - moments[0]!.lying!.at.y).toBeGreaterThan(0.04)
     }
   })
 

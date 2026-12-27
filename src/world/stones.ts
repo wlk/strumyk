@@ -1,6 +1,6 @@
 import { lerp } from '../core/math'
 import { between, type Random } from '../core/random'
-import { BLOCKS, VARIANTS } from './kinds'
+import { BLOCKS, OLD_SHAPES, VARIANTS } from './kinds'
 import type { BoulderPlacement, TreePlacement } from './layout'
 import { extentOf } from './places'
 import { bedHeight, gorgeWeight, halfWidth, SOURCE_X, WEIR, WORLD, zAt } from './stream'
@@ -19,7 +19,7 @@ const placer = (random: Random): Place => (x, distance, scale, lift = 0) => {
   const reach = 0.075 * scale
   const lowest = Math.min(...[[reach, 0], [-reach, 0], [0, reach], [0, -reach]].map(([dx, dz]) => terrainHeight(x + dx!, z + dz!)))
   const y = lerp(terrainHeight(x, z), lowest, 0.8) + 0.022 * scale + lift
-  return { variant: Math.floor(random() * VARIANTS.rock), x, z, y, yaw: random() * 6.28, scale }
+  return { variant: Math.floor(random() * OLD_SHAPES.rock), x, z, y, yaw: random() * 6.28, scale }
 }
 
 const PER_METRE = { gorge: 1.14, elsewhere: 0.17 } as const

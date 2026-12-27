@@ -363,9 +363,12 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
 | Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
 | The ruins change the forest that people know | The forest grows as before; only trees in the way are taken out afterwards |
+| New things to find move all the old ones | Bark, fungi and moss have a seed of their own and come after everything else in the list |
+| Round stones and sawn logs let banks slide and change the falls | Boulders, and everything on slopes and in the stream, keep the shapes they always had (`OLD_SHAPES`); new shapes lie on level, dry ground |
 | A finger is lost, for example behind a panel or a phone call, and the player walks on | Losing the window, opening a panel and changing the device all end in `TouchControls.release()` |
 | Phones cannot filter 32-bit textures: shore and dug ground show the cells | `smoothTexel` does it in the shader where the graphics card does not |
 | Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
+| Every new surface takes graphics memory, and phones close pages that take too much | Phones and tablets load all surfaces at 768 pixels at most; `tests/quality.test.ts` adds them up |
 | Few but dense pixels on phones: *low* was a blur of 590 × 270 | Least number of pixels per quality, fewer again if that makes a slow phone faster |
 | Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
 | The deer at the beginning stands behind a trunk or down in the bed of the stream, and nobody notices it | All places around the middle of the view are compared: free sight, near, dry, not far below the eyes, also along the way it takes. The narrow view of an upright phone counts |

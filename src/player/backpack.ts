@@ -12,7 +12,7 @@ export interface Backpack {
 
 export const BACKPACK = {
   slots: 8,
-  stack: { rock: 4, stick: 8, shovel: 1 } as Readonly<Record<SlotKind, number>>,
+  stack: { rock: 4, stick: 8, shovel: 1, bark: 6, fungus: 6, moss: 4 } as Readonly<Record<SlotKind, number>>,
   /** Kilograms, soil not counted. */
   maxWeight: 40,
   /** About sixteen scoops. */

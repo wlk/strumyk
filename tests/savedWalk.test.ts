@@ -3,9 +3,10 @@ import type { SavedWalk } from '../src/game/savedWalk'
 import type { Simulation } from '../src/game/simulation'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { countOf } from '../src/player/backpack'
+import { OLD_SHAPES } from '../src/world/kinds'
 import { LANDMARKS } from '../src/world/landmarks'
 import { zAt } from '../src/world/stream'
-import { apart, at, buildDam, DAM, level, reload, run, start, thing, VIEW, type Point } from './savedWalks'
+import { apart, at, buildDam, DAM, layout, level, reload, run, start, thing, VIEW, type Point } from './savedWalks'
 
 describe('a walk that goes on after a reload', () => {
   let before: Simulation
@@ -20,7 +21,8 @@ describe('a walk that goes on after a reload', () => {
     before = start(2)
     run(before, 0.5)
     // Everything comes from the ravine, where the walk began, and is used 60 metres further down.
-    const small = [...before.physics.items.values()].filter(({ kind, mass }) => kind === 'rock' && mass < 5)
+    // Only angular stones: round ones roll away with the top of the pile when that is pushed.
+    const small = [...before.physics.items.values()].filter(({ id, kind, mass }) => kind === 'rock' && mass < 5 && layout.items[id]!.variant < OLD_SHAPES.rock)
     const sticks = [...before.physics.items.values()].filter(({ kind }) => kind === 'stick')
     ids.pile = small.slice(0, 3).map(({ id }) => id)
     ids.packed = small.slice(3, 5).map(({ id }) => id)

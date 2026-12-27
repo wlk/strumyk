@@ -7,8 +7,8 @@ test.describe('things on the ground', () => {
     await game.open(QUIET)
   })
 
-  for (const kind of ['rock', 'stick'] as const) {
-    test(`a ${kind} can be picked up and thrown`, async ({ game }) => {
+  for (const kind of ['rock', 'stick', 'bark', 'fungus', 'moss'] as const) {
+    test(`${kind} can be picked up and thrown`, async ({ game }) => {
       const id = await game.presentItem(kind)
       await expect(game.page.getByTestId('prompt')).toContainText(`Pick up the ${kind}`)
       await game.page.keyboard.press('KeyE')

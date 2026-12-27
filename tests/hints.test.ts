@@ -31,6 +31,11 @@ describe('hints', () => {
     expect(hints(situation({ held: 'rock', target: 'log', bothHands: true })).around).toBe('To drag the log, put the rock down first')
   })
 
+  it('only stones and sticks are hard enough to hit something with', () => {
+    expect(hints(situation({ held: 'stick' })).hand).toContain('[F] hit, hold to throw')
+    for (const held of ['bark', 'fungus', 'moss'] as const) expect(hints(situation({ held })).hand).toBe('[F] hold to throw   [G] put down   [R] backpack')
+  })
+
   it('shovel: dig and heap only where it works', () => {
     expect(hints(situation({ held: 'shovel' })).hand).toBe('[Q] put down   [R] backpack')
     expect(hints(situation({ held: 'shovel', canDig: true })).hand).toBe('[F] dig   [Q] put down   [R] backpack')

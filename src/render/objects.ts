@@ -3,19 +3,22 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Item } from '../physics/physicsWorld'
 import type { SnowCap } from '../sim/snowCaps'
 import { ITEM_SHAPES, SHOVEL, type ItemShape } from '../world/itemShapes'
+import { SAWN } from '../world/kinds'
 import type { FallenWood, ItemSpawn, WoodSkin } from '../world/layout'
 import { createRockMaterial, rockGeometry } from './boulders'
+import { barkGeometry, fungusGeometry, mossGeometry } from './findMeshes'
 import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
+import { mossOn, skinOf } from './skins'
 import { layerIndex, type Layer } from './textures'
 import { buildTubes } from './tubes'
 import { createWoodDepthMaterial, createWoodMaterial, PALE } from './woodMaterial'
 
 const DEADWOOD = layerIndex('deadwood')
-const BARK = [DEADWOOD, layerIndex('bark_smooth'), layerIndex('bark_furrowed')]
+const FURROWED = layerIndex('bark_furrowed')
 
-const SKINS: Readonly<Record<WoodSkin, Layer>> = { flaked: 'bark_smooth', smooth: 'bark_smooth', bare: 'deadwood', rotten: 'bark_furrowed', clay: 'sand', earth: 'soil', turf: 'moss' }
-const layerOf = ({ skin, moss }: FallenWood, thick: number): number => (skin ? layerIndex(SKINS[skin]) : moss > 0.55 && thick > 0.07 ? BARK[2]! : DEADWOOD)
+const SKINS: Readonly<Record<WoodSkin, Layer>> = { flaked: 'bark_flaked', smooth: 'bark_smooth', bare: 'deadwood', rotten: 'bark_furrowed', clay: 'clay', earth: 'soil', turf: 'moss' }
+const layerOf = ({ skin, moss }: FallenWood, thick: number): number => (skin ? layerIndex(SKINS[skin]) : moss > 0.55 && thick > 0.07 ? FURROWED : DEADWOOD)
 /** How wet it is in dry weather. Torn earth stays damp inside. */
 const DAMP = { wood: 0.25, earth: 0.95 } as const
 /** Lumps need more corners than a round trunk. */
@@ -108,7 +111,19 @@ export interface ItemMoment {
   readonly snowOn: (id: number) => SnowCap | null
 }
 
-/** Rocks, sticks, broken branches and logs that the player can use. */
+const [SAWN_FACE, BROKEN_FACE] = [layerIndex('cut_wood'), layerIndex('wood_weathered')]
+
+/** How something that is no rock looks. All of these share the material of wood. */
+const woodGeometry = (shape: ItemShape, { kind, variant }: ItemSpawn): THREE.BufferGeometry => {
+  if (shape.kind === 'rock') return kind === 'moss' ? mossGeometry(shape) : fungusGeometry(shape)
+  if (shape.kind === 'bark') return barkGeometry(shape)
+  const isLog = shape.kind === 'log'
+  return buildTubes(shape.limbs.map((nodes, n) => ({
+    nodes, sides: n === 0 ? (isLog ? 14 : 8) : 5, phase: variant + n * 0.7, ...(isLog && n === 0 && { ends: SAWN.has(variant) ? SAWN_FACE : BROKEN_FACE }),
+  })))
+}
+
+/** Everything that the player can pick up or pull along. */
 export class ItemRenderer {
   readonly group = new THREE.Group()
   /** Keyed by shape: things of one shape look alike and are drawn together. */
@@ -123,9 +138,9 @@ export class ItemRenderer {
     const [rock, wood, depth] = [createRockMaterial(), createWoodMaterial(), createWoodDepthMaterial()]
     this.group.add(this.shovel)
     const alike = Map.groupBy(spawns, ({ kind, variant }) => ITEM_SHAPES[kind][variant]!)
-    this.batches = new Map([...alike].map(([shape, { length: count, 0: first }]) => [shape, shape.kind === 'rock'
+    this.batches = new Map([...alike].map(([shape, { length: count, 0: first }]) => [shape, shape.kind === 'rock' && first!.kind === 'rock'
       ? ROCK_DETAIL.map((detail) => this.createVersion(rockGeometry(shape, detail), rock, count))
-      : [this.createVersion(buildTubes(shape.limbs.map((nodes, n) => ({ nodes, sides: n === 0 ? (shape.kind === 'log' ? 14 : 8) : 5, phase: first!.variant + n * 0.7 }))), wood, count, depth)]]))
+      : [this.createVersion(woodGeometry(shape, first!), wood, count, depth)]]))
   }
 
   private createVersion(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, depth?: THREE.Material): Version {
@@ -194,8 +209,9 @@ export class ItemRenderer {
       const { mesh, look, shake } = versions[sizes < FINE_UNTIL ? 0 : versions.length - 1]!
       const slot = mesh.count++
       mesh.setMatrixAt(slot, this.matrix.compose(position, rotation, size.setScalar(item.scale)))
-      const isRock = item.kind === 'rock'
-      look.setXYZW(slot, isRock ? 0 : BARK[item.id % 3]!, wet, isRock ? item.id * 0.37 : 0, item.id % 4 === 0 ? 0.6 : 0.05)
+      const { kind, id } = item
+      if (kind === 'rock') look.setXYZW(slot, 0, wet, id * 0.37, mossOn(kind, id))
+      else look.setXYZW(slot, skinOf(kind, id), wet, 0, mossOn(kind, id))
       const cap = snowOn(item.id)
       const side = cap && sky.copy(cap.up).normalize().applyQuaternion(rotation)
       shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(position))

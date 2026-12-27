@@ -31,18 +31,39 @@ export const palmPoints = (side: Side, hand: BonePose): readonly Vec3[] => (side
 /** Direction in which the palm looks. */
 export const facingOf = (side: Side, hand: BonePose): Vec3 => rotate(hand.rotation, vec3(-signOf(side), 0, 0))
 
-/** Rounds that lay a hand onto a surface, and how little is left at the end, metres. */
-const LAYING = { rounds: 6, enough: 0.0004 } as const
+/** Rounds that lay a hand onto a surface, how little is left at the end, and how much may be left after all of them, metres. */
+const LAYING = { rounds: 6, enough: 0.0004, settled: 0.003 } as const
+/** A palm that did not get there comes from so far outside, in such steps, metres. */
+const COMING = { from: 0.12, step: 0.005, halvings: 4 } as const
+
+/**
+ * Comes from outside, one small step after the other, until the palm touches the thing. On flat things the distance to the
+ * surface is only right in the middle of them: whoever trusts it elsewhere goes too far, and ends up on the other side.
+ */
+const comingOnto = (roomAt: (way: number) => number): number => {
+  let near = -COMING.from
+  while (near < COMING.from && roomAt(near + COMING.step) > 0) near += COMING.step
+  let far = near + COMING.step
+  for (let i = 0; i < COMING.halvings; i++) {
+    const middle = (near + far) / 2
+    if (roomAt(middle) > 0) near = middle
+    else far = middle
+  }
+  return near
+}
+
 /** Moves a hand along the direction of its palm until it lies on the thing, and not in it. */
 export const laidOn = (side: Side, hand: BonePose, surface: Surface): BonePose => {
   const facing = facingOf(side, hand)
-  let { position } = hand
+  const moved = (way: number): BonePose => ({ ...hand, position: add(hand.position, scale(facing, way)) })
+  const roomAt = (way: number): number => Math.min(...palmPoints(side, moved(way)).map(surface))
+  let way = 0
   for (let i = 0; i < LAYING.rounds; i++) {
-    const gap = Math.min(...palmPoints(side, { ...hand, position }).map(surface))
-    if (Math.abs(gap) < LAYING.enough) break
-    position = add(position, scale(facing, gap))
+    const gap = roomAt(way)
+    if (Math.abs(gap) < LAYING.enough) return moved(way)
+    way += gap
   }
-  return { ...hand, position }
+  return moved(Math.abs(roomAt(way)) < LAYING.settled ? way : comingOnto(roomAt))
 }
 
 /** A finger that finds nothing to lie on bends no further than this. Radians; the thumb goes from 0 to 1. */

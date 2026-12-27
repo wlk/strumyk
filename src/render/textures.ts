@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { LEAF_ATLAS } from '../config/leafAtlas'
 
 /** Order of the layers in the texture arrays. Names are files in public/textures. */
 export const LAYERS = [
   'litter_a', 'litter_b', 'soil', 'sand', 'moss', 'bark_furrowed', 'bark_mossy', 'bark_smooth', 'deadwood', 'rock',
+  'litter_c', 'clay', 'moss_cushion', 'bark_lichen', 'bark_flaked', 'wood_weathered', 'cut_wood', 'fungus',
 ] as const
 export type Layer = (typeof LAYERS)[number]
 export const layerIndex = (name: Layer): number => LAYERS.indexOf(name)
@@ -31,10 +33,15 @@ const pixels = (image: ImageBitmap, size: number): Uint8ClampedArray => {
   return context.getImageData(0, 0, size, size).data
 }
 
-const arrayTexture = (images: readonly ImageBitmap[], size: number, srgb: boolean, anisotropy: number): THREE.DataArrayTexture => {
-  const data = new Uint8Array(size * size * 4 * images.length)
-  images.forEach((image, layer) => data.set(pixels(image, size), layer * size * size * 4))
-  const texture = new THREE.DataArrayTexture(data, size, size, images.length)
+const arrayTexture = async (names: readonly string[], size: number, srgb: boolean, anisotropy: number): Promise<THREE.DataArrayTexture> => {
+  const data = new Uint8Array(size * size * 4 * names.length)
+  await Promise.all(names.map(async (name, layer) => {
+    const image = await loadImage(name)
+    data.set(pixels(image, size), layer * size * size * 4)
+    // Phones run out of memory if all large pictures stay open until the last one is there.
+    image.close()
+  }))
+  const texture = new THREE.DataArrayTexture(data, size, size, names.length)
   texture.format = THREE.RGBAFormat
   texture.type = THREE.UnsignedByteType
   texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
@@ -49,7 +56,7 @@ const arrayTexture = (images: readonly ImageBitmap[], size: number, srgb: boolea
 
 /** Which photo leaves go on twigs: hanging beech leaves, not the grey ones from the ground. */
 const SPRAY_LEAVES = [0, 1, 2, 4, 5] as const
-const CELL = 256
+const { cell: CELL, columns: COLUMNS } = LEAF_ATLAS
 
 /**
  * Twigs with leaves for the trees. Red holds the brightness of the photographed leaf and green a
@@ -65,7 +72,7 @@ const makeSprays = (leaves: ImageBitmap): THREE.Texture => {
     const tile = new OffscreenCanvas(CELL, CELL)
     const c = tile.getContext('2d', { willReadFrequently: true })!
     const cell = SPRAY_LEAVES[n % SPRAY_LEAVES.length]!
-    c.drawImage(leaves, (cell % 4) * CELL, Math.floor(cell / 4) * CELL, CELL, CELL, 0, 0, CELL, CELL)
+    c.drawImage(leaves, (cell % COLUMNS) * CELL, Math.floor(cell / COLUMNS) * CELL, CELL, CELL, 0, 0, CELL, CELL)
     const image = c.getImageData(0, 0, CELL, CELL)
     const d = image.data
     let mean = 0
@@ -117,9 +124,9 @@ const makeSprays = (leaves: ImageBitmap): THREE.Texture => {
 }
 
 export const loadTextures = async (size: number, anisotropy: number): Promise<GameTextures> => {
-  const [colors, reliefs, leaves] = await Promise.all([
-    Promise.all(LAYERS.map((name) => loadImage(name))),
-    Promise.all(LAYERS.map((name) => loadImage(`${name}_n`))),
+  const [albedo, relief, leaves] = await Promise.all([
+    arrayTexture(LAYERS, size, true, anisotropy),
+    arrayTexture(LAYERS.map((name) => `${name}_n`), size, false, anisotropy),
     loadImage('leaves'),
   ])
   const leafTexture = new THREE.Texture(leaves)
@@ -127,10 +134,5 @@ export const loadTextures = async (size: number, anisotropy: number): Promise<Ga
   leafTexture.anisotropy = 4
   leafTexture.flipY = false
   leafTexture.needsUpdate = true
-  return {
-    albedo: arrayTexture(colors, size, true, anisotropy),
-    relief: arrayTexture(reliefs, size, false, anisotropy),
-    leaves: leafTexture,
-    sprays: makeSprays(leaves),
-  }
+  return { albedo, relief, leaves: leafTexture, sprays: makeSprays(leaves) }
 }

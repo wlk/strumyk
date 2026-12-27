@@ -60,7 +60,7 @@ export class GamePage {
   }
 
   /** Put an item on open ground in front of the player and look at it. */
-  async presentItem(kind: 'rock' | 'stick' | 'branch'): Promise<number> {
+  async presentItem(kind: 'rock' | 'stick' | 'branch' | 'bark' | 'fungus' | 'moss'): Promise<number> {
     await this.openGround()
     return this.page.evaluate((wanted) => {
       const game = window.__strumyk!

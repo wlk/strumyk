@@ -1,13 +1,13 @@
-import type { ItemKind } from './kinds'
+import { OLD_SHAPES, type ItemKind } from './kinds'
 import type { BoulderPlacement, ItemSpawn, TreePlacement } from './layout'
-import { slopeAt, STEEPEST } from './looseItems'
+import { isCalm, slopeAt, STEEPEST } from './looseItems'
 import type { Occupies } from './spots'
 import { streamDistance, zAt } from './stream'
 import { terrainHeight, unshapedHeight } from './terrain'
 import { TreeIndex } from './woods'
 
 /** Room that loose things need around their middle, metres. */
-const SIZE: Readonly<Record<ItemKind, number>> = { rock: 0.15, stick: 0.35, branch: 0.6, log: 0.9, shovel: 0.6 }
+const SIZE: Readonly<Record<ItemKind, number>> = { rock: 0.15, stick: 0.35, branch: 0.6, log: 0.9, shovel: 0.6, bark: 0.3, fungus: 0.12, moss: 0.15 }
 /** Radius of a boulder per unit of scale, metres. */
 export const BOULDER_SIZE = 0.12
 /** Steps along the stream in which a free place is looked for, how many of them, and the room to the next trunk, metres. */
@@ -24,9 +24,9 @@ const wouldSlide = (item: ItemSpawn): boolean => slopeOf(item) > STEEPEST[item.k
 export const movedAside = (items: readonly ItemSpawn[], trees: readonly TreePlacement[], boulders: readonly BoulderPlacement[], isTaken: Occupies): readonly ItemSpawn[] => {
   const index = new TreeIndex(trees)
   const isFree = (item: ItemSpawn, among: readonly ItemSpawn[]): boolean => {
-    const { x, z, kind, id } = item
+    const { x, z, kind, id, variant } = item
     const size = SIZE[kind]
-    return !isTaken(x, z, size) && index.isFree(x, z, size + SEARCH.toTree) && slopeOf(item) <= STEEPEST[kind]
+    return !isTaken(x, z, size) && index.isFree(x, z, size + SEARCH.toTree) && slopeOf(item) <= STEEPEST[kind] && (variant < OLD_SHAPES[kind] || isCalm(x, z))
       && among.every((other) => other.id === id || Math.hypot(other.x - x, other.z - z) > size + SIZE[other.kind])
       && boulders.every((boulder) => Math.hypot(boulder.x - x, boulder.z - z) > size + boulder.scale * BOULDER_SIZE)
   }

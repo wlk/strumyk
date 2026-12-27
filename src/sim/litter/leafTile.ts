@@ -4,6 +4,7 @@ import type { WaterField } from '../../physics/buoyancy'
 import type { Ground } from '../../world/ground'
 import { DEEPEST } from '../../world/litter'
 import { ravineWeight } from '../../world/stream'
+import { kindOf } from '../leafKinds'
 import { DUG } from './looseDepth'
 
 /** How many leaves lie on a square metre where they are 10 cm deep, how far around the player, metres, and how large they are. */
@@ -42,10 +43,6 @@ const SIZE = [0.065, 0.115] as const
 const CURL = [-0.35, 0.75] as const
 /** The slope below a leaf is measured across this much ground, metres. */
 const SLOPE = 0.07
-
-/** Mostly brown beech leaves, some orange, a few grey undersides and oak. */
-const KINDS = [0.3, 0.52, 0.62, 0.76, 0.8, 0.85, 0.9] as const
-export const kindOf = (roll: number): number => KINDS.filter((until) => roll >= until).length
 
 /** More leaves than this never lie on one tile. */
 export const mostLeaves = ({ perMetre }: LeafPlan): number => Math.ceil(perMetre * (DEEPEST / 0.1) * TILE * TILE)

@@ -30,6 +30,7 @@ describe('buttons on the screen', () => {
 
   it('offer everything that the thing in the hand can do', () => {
     expect(shown({ held: 'rock' })).toMatchObject({ primary: 'Hit / throw', drop: 'Put down', stow: 'Put away' })
+    expect(shown({ held: 'bark' })).toMatchObject({ primary: 'Throw', drop: 'Put down', stow: 'Put away' })
     expect(shown({ held: 'shovel' })).toEqual({ jump: 'Jump', crouch: 'Crouch', drop: 'Put down', stow: 'Put away' })
     expect(shown({ held: 'shovel', canDig: true, hasSoil: true })).toMatchObject({ primary: 'Dig', secondary: 'Heap up' })
   })

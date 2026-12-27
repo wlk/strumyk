@@ -336,7 +336,7 @@ describe('the whole figure', () => {
 })
 
 describe('grips', () => {
-  const carry = (kind: 'rock' | 'stick' | 'shovel', size: number) => {
+  const carry = (kind: 'rock' | 'stick' | 'shovel' | 'bark' | 'fungus' | 'moss', size: number) => {
     const world = new PhysicsWorld()
     const item = world.addItem({ id: 1, kind, variant: 0, scale: size }, vec3(0, 1, -1), { x: 0, y: 0, z: 0, w: 1 })
     const hands = new Hands(world)
@@ -361,6 +361,14 @@ describe('grips', () => {
       expect(distance(grip.position, LEVEL)).toBeLessThan(0.95)
     }
     expect(big.grips.left!.position.x).toBeLessThan(big.grips.right!.position.x - 0.15)
+  })
+
+  it.each(['bark', 'fungus', 'moss'] as const)('%s takes one hand, which touches it', (kind) => {
+    const { item, at, grips } = carry(kind, 1)
+    expect(item.mass).toBeLessThan(1.5)
+    expect(grips.left).toBeNull()
+    expect(distance(grips.right!.position, at.position)).toBeLessThan(0.3)
+    expect(distance(grips.right!.position, LEVEL)).toBeLessThan(0.95)
   })
 
   it('a stick is enclosed by the right hand, close to the wood', () => {

@@ -11,7 +11,12 @@ import { layerIndex } from './textures'
 import { buildTubes, type Tube } from './tubes'
 import { createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 
-const BARK_LAYER = { furrowed: layerIndex('bark_furrowed'), mossy: layerIndex('bark_mossy'), smooth: layerIndex('bark_smooth') }
+/** Trees of one species differ: some oaks carry lichen, and it covers old mossy ones too. */
+const BARK_LAYERS = {
+  furrowed: [layerIndex('bark_furrowed'), layerIndex('bark_lichen')],
+  mossy: [layerIndex('bark_mossy'), layerIndex('bark_mossy'), layerIndex('bark_lichen')],
+  smooth: [layerIndex('bark_smooth')],
+}
 const BARK_MOSS = { furrowed: 0.3, mossy: 0.55, smooth: 0.22 }
 const NEAR_SIDES = [11, 6, 4, 3] as const
 const FAR_SIDES = [6, 4, 3, 2] as const
@@ -144,7 +149,7 @@ export class TreeRenderer {
         // Droplets are a subset of the near trees, so they have their own numbering.
         const at = part.mesh.count++
         part.mesh.setMatrixAt(at, this.matrices[id]!)
-        part.look.setXYZW(at, BARK_LAYER[species.bark], 0, species.height * tree.scale, species.understorey ? 2 + ((id * 0.61) % 1) : moss)
+        part.look.setXYZW(at, BARK_LAYERS[species.bark][id % BARK_LAYERS[species.bark].length]!, 0, species.height * tree.scale, species.understorey ? 2 + ((id * 0.61) % 1) : moss)
       }
       return [{ id, parts, slot }]
     })

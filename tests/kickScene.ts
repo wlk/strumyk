@@ -41,6 +41,8 @@ const openPlace = (): Vec3 => {
 }
 
 const FAR_AWAY = 6
+/** Until the kick the ground holds a thing where it was put: which ones would roll away changes with every change of the forest. 1/s. */
+const HELD = 30
 /** A kick that nothing stops takes so long. */
 export const SECONDS = kickTimes(1).seconds
 
@@ -66,6 +68,7 @@ export const kicked = ({ stone, turned = 0, after = 0.2, ahead = 0.6, aside = 0.
     const motion = stone ? { speed: stone.body.linvel(), turning: stone.body.angvel() } : null
     return { motion, time, feet: sim.player.feet, swing: sim.footwork.swingAt(), pose: draw(intent.yaw ?? YAW, PITCH), lying, events: sim.takeEvents(), pace: sim.player.speed }
   }
+  const usual = stone && { linear: stone.body.linearDamping(), angular: stone.body.angularDamping() }
   if (stone) {
     const { x, z } = add(spot, add(scale(aheadOf(YAW), ahead), scale(rightOf(YAW), aside)))
     stone.body.setTranslation({ x, y: sim.ground.heightAt(x, z) + 0.15, z }, true)
@@ -73,9 +76,15 @@ export const kicked = ({ stone, turned = 0, after = 0.2, ahead = 0.6, aside = 0.
     stone.body.setRotation(quatFromYaw(turned), true)
     stone.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     stone.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    stone.body.setLinearDamping(HELD)
+    stone.body.setAngularDamping(HELD)
     for (let time = 0; time < 1; time += STEP) step(time, {})
   }
   for (let time = 0; time < before; time += STEP) step(time, walk)
+  if (stone && usual) {
+    stone.body.setLinearDamping(usual.linear)
+    stone.body.setAngularDamping(usual.angular)
+  }
   sim.footwork.kick()
   const moments: Moment[] = []
   for (let time = STEP; time < SECONDS + after; time += STEP) moments.push(step(time, during(time)))
