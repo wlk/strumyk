@@ -1,4 +1,4 @@
-import { expect, test } from './game'
+import { expect, GamePage, test } from './game'
 import { fallingLeaves, intoLeaves, leavesAhead, leavesInMotion } from './leaves'
 
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0'
@@ -54,4 +54,34 @@ test('a tree that is shaken in autumn loses leaves', async ({ game }) => {
   }
   const usual = await fallenIn(async () => {})
   expect(await fallenIn(() => game.page.keyboard.press('KeyE'))).toBeGreaterThan(usual + 8)
+})
+
+test('in a room, the boots of the other push the leaves aside that this player sees', async ({ game, browser }) => {
+  test.setTimeout(120_000)
+  const { page } = game
+  await game.open(LOOK)
+  await game.menu()
+  await page.getByTestId('room-start').click()
+  const address = (await page.getByTestId('room-address').textContent())!
+  await page.getByTestId('play').click()
+  const context = await browser.newContext({ viewport: { width: 1000, height: 640 } })
+  const other = new GamePage(await context.newPage())
+  await other.page.goto(`${address}&test=1&quality=low`)
+  await other.started()
+  await expect.poll(async () => (await other.state()).room?.status).toBe('together')
+
+  // The second player stands still and sees the first one kick, and then walk away through the leaves.
+  await intoLeaves(other)
+  await intoLeaves(game)
+  await expect.poll(async () => (await other.state()).companions[0]?.x).toBeGreaterThan(90)
+  await expect.poll(() => leavesInMotion(other)).toBe(0)
+  await page.keyboard.press('KeyF')
+  await expect.poll(() => leavesInMotion(other), { intervals: [30] }).toBeGreaterThan(15)
+  await expect.poll(() => leavesInMotion(other)).toBe(0)
+  await page.keyboard.down('KeyW')
+  await expect.poll(() => leavesInMotion(other), { intervals: [30] }).toBeGreaterThan(8)
+  await page.keyboard.up('KeyW')
+  await expect.poll(() => leavesInMotion(other)).toBe(0)
+  expect(other.errors, 'console errors of the second player').toEqual([])
+  await context.close()
 })

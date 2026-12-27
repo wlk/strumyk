@@ -245,7 +245,7 @@ export class GameView {
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
-    this.litter.update(dt, pose.eye, this.body.soles, env)
+    this.litter.update(dt, pose.eye, this.body.soles, this.others.boots, env)
     this.leafFall.update(dt, pose.eye, this.body.soles, env)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.animals.update(sim.wildlife.animals, alpha, dt, pose.eye)

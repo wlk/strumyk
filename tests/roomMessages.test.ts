@@ -21,7 +21,7 @@ describe('what players tell each other', () => {
     const busy: WalkerPose = {
       ...pose, grounded: false, pace: 'run', thrown: true, soil: 0.125,
       held: { id: 9, position: { x: 12.75, y: 2.5, z: -3.25 }, rotation: { x: 0, y: 1, z: 0, w: 0 } }, drag: { id: 11, anchor: { x: 0.5, y: 0, z: -1.5 } },
-      kick: { stretch: 0.5, at: { x: 13, y: 1.5, z: -3.5 } }, shaking: { point: { x: 13, y: 2.5, z: -4 }, push: 0.03125 },
+      kick: { stretch: 0.5, at: { x: 13, y: 1.5, z: -3.5 }, sweeps: true }, shaking: { point: { x: 13, y: 2.5, z: -4 }, push: 0.03125 },
     }
     const messages: readonly Message[] = [
       { type: 'pose', pose }, { type: 'pose', pose: busy },
@@ -35,6 +35,7 @@ describe('what players tell each other', () => {
       { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
       { type: 'told', event: { type: 'soil', action: 'heap', position: { x: 1, y: 2, z: 3 }, volume: 0.015 } },
       { type: 'told', event: { type: 'step', surface: 'water', pace: 'quiet', position: { x: 1, y: 2, z: 3 } } },
+      { type: 'told', event: { type: 'leaves', position: { x: 1, y: 2, z: 3 } } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
       { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1 } },
       { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' }, { type: 'name', name: 'Zo\u00eb B.' }, { type: 'name', name: '\u738b\u4f1f' },
