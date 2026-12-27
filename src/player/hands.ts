@@ -9,7 +9,7 @@ import { beginDragging, dragOn, type Dragging } from './dragging'
 import type { Lunge } from './gait'
 import { graspOf } from './grasp'
 import { ONE_ARM, TWO_HANDED } from './grips'
-import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, spinOf, windUp, type InHand, type Launch } from './launch'
+import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, setDownFrom, spinOf, windUp, type InHand, type Launch } from './launch'
 import { stepBeside, stepFor } from './lunge'
 import { Packing, type Stowings } from './packing'
 import { ALMOST_UPRIGHT, bendAt, carryOn, fasten, fromGround, fromHand, fromPack, goalOf, hasBegun, isGivenUp, isHeld, liftedAt, placeOn, poseOf, type PickUp } from './pickUp'
@@ -429,7 +429,7 @@ export class Hands {
     this.letGo()
     if (!item) return null
     // What still lies on the ground stays there, and what is still in the backpack appears in front of the player.
-    if (mode === 'holding' && taken && isHeld(taken)) this.release(item, fallsFrom(this.world, item, view), ZERO, ZERO)
+    if (mode === 'holding' && taken && isHeld(taken)) this.setDown(item, view, fallsFrom(this.world, item, view))
     else if (mode === 'holding' && this.fresh === 'pack') this.setFree(item, view)
     return item.id
   }
@@ -480,6 +480,9 @@ export class Hands {
     this.world.setItemCollisions(item, true)
   }
 
+  /** The hands open without a throw: the thing falls from `at`, and goes a little toward the crosshair on its way. */
+  private setDown(item: Item, view: View, at: Vec3): void { this.release(item, at, setDownFrom(this.world, item, view, at), ZERO) }
+
   private release(item: Item, position: Vec3, velocity: Vec3, turning: Vec3): void {
     const { body } = item
     this.setLoose(item)
@@ -496,6 +499,6 @@ export class Hands {
     if (isOnItsWay && !pickUp?.from) return
     const front = item.kind === 'shovel' ? shovelCarried(view, 1, roomBelow(this.world, view)) : placeOf(item, view, holdOf(item, 'carried'), turnFor(item, view))
     this.world.setStored(item, false)
-    this.release(item, pickUp ? fallsFrom(this.world, item, view) : safeRelease(this.world, item, view, front.position), ZERO, ZERO)
+    this.setDown(item, view, pickUp ? fallsFrom(this.world, item, view) : safeRelease(this.world, item, view, front.position))
   }
 }
