@@ -7,10 +7,11 @@ import { rasterizeSolids } from '../src/sim/rasterize'
 import { ITEM_SHAPES } from '../src/world/itemShapes'
 import { LOG_SIZES, OLD_SHAPES, SAWN, VARIANTS, type ItemKind } from '../src/world/kinds'
 import { createLayout, type ItemSpawn } from '../src/world/layout'
-import { scatterItems } from '../src/world/looseItems'
+import { scatterItems, slopeAt } from '../src/world/looseItems'
 import { distanceToWalls } from '../src/world/site'
-import { slopeAt } from '../src/world/slope'
+import { createSpots } from '../src/world/spots'
 import { halfWidth, streamDistance, WORLD } from '../src/world/stream'
+import { terrainHeight } from '../src/world/terrain'
 import { crossings } from '../src/world/deadwood'
 import { plantTrees } from '../src/world/woods'
 
@@ -41,6 +42,14 @@ describe('finds', () => {
     }
   })
 
+  it('lie where they stay: on level ground, and not on top of other things', () => {
+    const others = layout.items.filter(({ kind }) => !isFind(kind))
+    for (const { kind, x, z } of layout.items.filter((item) => isFind(item.kind))) {
+      expect(slopeAt(terrainHeight, x, z), `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0.25)
+      expect(Math.min(...others.map((other) => Math.hypot(other.x - x, other.z - z))), `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(0.35)
+    }
+  })
+
   it('never stand in the walls of the tower', () => {
     for (const { x, z } of layout.items.filter(({ kind }) => isFind(kind))) expect(distanceToWalls(x, z)).toBeGreaterThan(0.4)
   })
@@ -54,7 +63,7 @@ describe('finds', () => {
     const isNew = ({ kind, variant }: ItemSpawn): boolean => variant >= OLD_SHAPES[kind]
     for (const kind of ['rock', 'stick', 'log'] as const) expect(others.filter((item) => item.kind === kind && isNew(item)).length, kind).toBeGreaterThan(5)
     for (const { x, z } of others.filter(isNew)) {
-      expect(slopeAt(x, z)).toBeLessThan(0.3)
+      expect(slopeAt(terrainHeight, x, z)).toBeLessThan(0.3)
       expect(Math.abs(streamDistance(x, z))).toBeGreaterThan(halfWidth(x))
     }
   })
@@ -65,9 +74,15 @@ describe('finds', () => {
     expect(LOG_SIZES[placed[6]!.variant]![1]).toBeGreaterThan(0.15)
   })
 
-  it('leave everything else where it was', () => {
+  it('keep out of the places of the photos, their ways and their open ground', () => {
+    const { isTaken } = createSpots()
+    for (const { kind, x, z } of layout.items.filter((item) => isFind(item.kind))) expect(isTaken(x, z, 0.4), `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(false)
+  })
+
+  it('leave everything else as it was', () => {
     const others = scatterItems(plantTrees(7, crossings()), createRandom(7 + 3))
-    expect(layout.items.slice(0, others.length)).toEqual(others)
+    const same = ({ id, kind, variant, scale }: ItemSpawn) => ({ id, kind, variant, scale })
+    expect(layout.items.slice(0, others.length).map(same)).toEqual(others.map(same))
     expect(layout.items.slice(others.length).every(({ kind }) => isFind(kind))).toBe(true)
     layout.items.forEach(({ id }, n) => expect(id).toBe(n))
   })

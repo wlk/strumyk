@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { cross, dot, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { fbm2 } from '../core/noise'
 import type { BranchNode } from '../world/treeSkeleton'
 
 export interface Tube {
@@ -16,6 +17,8 @@ export interface Tube {
   readonly look?: readonly [number, number, number, number]
   /** Texture layer of both ends, laid over them once from edge to edge: the rings of sawn wood. */
   readonly ends?: number
+  /** Lumps and dents, as a share of the radius. */
+  readonly rough?: number
 }
 
 /** How a corner tells the wood shader that it shows another texture layer than the rest: in the place of its flex. */
@@ -77,6 +80,53 @@ const addFace = ({ position, normal, uv, twig, look, index }: Growing, { node, o
   for (let s = 1; s <= sides; s++) index.push(...(isFar ? [center, center + s, center + s + 1] : [center, center + s + 1, center + s]))
 }
 
+/** Lumps per radius around, and per node along. */
+const LUMPS = { around: 1.5, along: 0.45 } as const
+/** Goes once around without a seam. */
+const lumpAt = (angle: number, i: number, phase: number): number => 2 * fbm2(Math.cos(angle) * LUMPS.around + phase * 3.1, Math.sin(angle) * LUMPS.around + i * LUMPS.along, 4)
+
+/** Light follows the lumps: the mean of the faces around each corner. Rings begin and end at the same place. */
+const bendNormals = (position: readonly number[], normal: number[], index: readonly number[], first: { readonly vertex: number; readonly index: number }, ring: number, rings: number): void => {
+  const at = (v: number): Vec3 => vec3(position[v * 3]!, position[v * 3 + 1]!, position[v * 3 + 2]!)
+  const sums = new Float64Array(ring * rings * 3)
+  const twin = (v: number): number => ((v - first.vertex) % ring === ring - 1 ? v - ring + 1 : v)
+  for (let i = first.index; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!]
+    const face = cross(sub(at(b), at(a)), sub(at(c), at(a)))
+    for (const v of [a, b, c]) {
+      const n = (twin(v) - first.vertex) * 3
+      sums[n] = sums[n]! + face.x
+      sums[n + 1] = sums[n + 1]! + face.y
+      sums[n + 2] = sums[n + 2]! + face.z
+    }
+  }
+  for (let v = first.vertex; v < first.vertex + ring * rings; v++) {
+    const n = (twin(v) - first.vertex) * 3
+    const { x, y, z } = normalize(vec3(sums[n]!, sums[n + 1]!, sums[n + 2]!))
+    normal[v * 3] = x
+    normal[v * 3 + 1] = y
+    normal[v * 3 + 2] = z
+  }
+}
+
+/** How much the texture of a clod also moves along its axis, or it would be drawn out on the sides. */
+const SLANT = 0.6
+/**
+ * Clods of earth are thicker than long, and round at both ends: bark goes around a trunk, but around a clod the texture would
+ * shrink to rays. It is laid across the whole clod instead. Null for everything that is longer.
+ */
+const acrossClod = ({ nodes, rough }: Tube): ((point: Vec3) => readonly [number, number]) | null => {
+  const way = sub(nodes.at(-1)!, nodes[0]!)
+  if (!rough || Math.hypot(way.x, way.y, way.z) > 2 * Math.max(...nodes.map(({ r }) => r))) return null
+  const axis = normalize(way)
+  const aside = normalize(cross(axis, Math.abs(axis.y) < 0.9 ? vec3(0, 1, 0) : vec3(0, 0, 1)))
+  const up = cross(axis, aside)
+  return (point) => {
+    const along = dot(point, axis) * SLANT
+    return [(dot(point, aside) + along) / TILE, (dot(point, up) + along) / TILE]
+  }
+}
+
 /** Build one geometry out of many tapered tubes. */
 export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
   const position: number[] = []
@@ -91,10 +141,12 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
     const nodes = tube.flare ? withFoot(thinned) : thinned
     const sides = tube.sides
     const ring = sides === 2 ? 2 : sides + 1
-    const repeats = Math.max(1, Math.round((2 * Math.PI * nodes[0]!.r) / TILE))
+    const repeats = Math.max(1, Math.round((2 * Math.PI * Math.max(...nodes.map(({ r }) => r))) / TILE))
     const [f0, f1] = tube.flex ?? [0, 0]
     const phase = tube.phase ?? 0
+    const across = acrossClod(tube)
     let along = phase * 1.7
+    const first = { vertex: position.length / 3, index: index.length }
     let side: Vec3 = vec3(1, 0, 0)
     nodes.forEach((node, i) => {
       const dir = normalize(sub(nodes[Math.min(i + 1, nodes.length - 1)]!, nodes[Math.max(i - 1, 0)]!))
@@ -112,10 +164,11 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         const out = vec3(side.x * c + up.x * n, side.y * c + up.y * n, side.z * c + up.z * n)
         const roots = tube.flare ? 1 + tube.flare * 1.25 * Math.exp(-Math.max(0, rise + 0.1) / 0.24) * (0.42 + 0.58 * Math.cos(angle * 5 + phase) ** 2) : 1
         const fluted = tube.flare ? 1 + 0.05 * Math.cos(angle * 3 + phase + rise * 0.3) + 0.025 * Math.cos(angle * 7 + rise) : 1
-        const r = node.r * roots * fluted
-        position.push(node.x + out.x * r, node.y + out.y * r, node.z + out.z * r)
+        const r = node.r * roots * fluted * (tube.rough ? 1 + tube.rough * lumpAt(angle, i, phase) : 1)
+        const at = vec3(node.x + out.x * r, node.y + out.y * r, node.z + out.z * r)
+        position.push(at.x, at.y, at.z)
         normal.push(out.x, out.y, out.z)
-        uv.push((s / sides) * repeats, along / TILE)
+        uv.push(...(across?.(at) ?? [(s / sides) * repeats, along / TILE]))
         twig.push(r, lerp(f0, f1, t), phase, Math.max(0, rise))
         if (tube.look) look.push(...tube.look)
       }
@@ -125,6 +178,7 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         index.push(prev + s, prev + s + 1, start + s, prev + s + 1, start + s + 1, start + s)
       }
     })
+    if (tube.rough) bendNormals(position, normal, index, first, ring, nodes.length)
     if (sides > 4) {
       const lastRing = position.length / 3 - ring
       // Close the far end, seen on broken wood.
@@ -143,7 +197,7 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         const rim = facing === 1 ? center - ring : center - 1 - (nodes.length * ring)
         position.push(node.x, node.y, node.z)
         normal.push(dir.x * facing, dir.y * facing, dir.z * facing)
-        uv.push(0.5, along / TILE)
+        uv.push(...(across?.(node) ?? [0.5, along / TILE]))
         twig.push(node.r, facing === 1 ? f1 : f0, phase, Math.max(0, node.y - tube.nodes[0]!.y))
         if (tube.look) look.push(...tube.look)
         for (let s = 0; s < ring - 1; s++) index.push(...(facing === 1 ? [center, rim + s, rim + s + 1] : [center, rim + s + 1, rim + s]))
@@ -157,7 +211,8 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
   geometry.setAttribute('aTwig', new THREE.Float32BufferAttribute(twig, 4))
   if (look.length > 0) {
     geometry.setAttribute('aLook', new THREE.Float32BufferAttribute(look, 4))
-    geometry.setAttribute('aShake', new THREE.Float32BufferAttribute(new Float32Array((position.length / 3) * 4), 4))
+    // A negative load: snow settles on them like on the ground, see the shader.
+    geometry.setAttribute('aShake', new THREE.Float32BufferAttribute(Float32Array.from({ length: (position.length / 3) * 4 }, (_, i) => (i % 4 === 3 ? -1 : 0)), 4))
   }
   geometry.setIndex(position.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1))
   return geometry

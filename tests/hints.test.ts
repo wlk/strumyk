@@ -7,7 +7,7 @@ const PUT_DOWN = /\[(G|Q)\] put down/
 describe('hints', () => {
   it('say what the empty hand can do', () => {
     expect(hints(situation({}))).toEqual({ around: '', hand: '' })
-    expect(hints(situation({ target: 'branch' })).around).toBe('[E] Drag the branch')
+    expect(hints(situation({ target: 'branch' })).around).toBe('[E] Hold to drag the branch')
     expect(hints(situation({ target: 'tree' })).around).toBe('[E] Shake the tree')
     expect(hints(situation({ climbable: true, target: 'tree' })).around).toBe('[Space] Climb onto the trunk')
   })
@@ -50,7 +50,7 @@ describe('hints', () => {
     expect(hints(situation({ icy: true, climbable: true })).around).toBe('[Space] Climb onto the trunk')
   })
 
-  it('a dragged branch can only be let go', () => {
-    expect(hints(situation({ held: 'branch', dragging: true, target: 'rock' }))).toEqual({ around: '', hand: '[E] let go of the branch' })
+  it('say how to let go of a dragged branch, and nothing else', () => {
+    expect(hints(situation({ held: 'branch', dragging: true, target: 'rock' }))).toEqual({ around: '', hand: 'Let go of [E] to leave the branch here' })
   })
 })

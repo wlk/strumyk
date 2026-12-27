@@ -7,6 +7,7 @@ import type { ItemKind } from '../src/world/kinds'
 import { litterDepth } from '../src/world/litter'
 import { zAt } from '../src/world/stream'
 import { startSession, type Session } from './session'
+import { LEVEL } from './streamScene'
 
 let sim: Simulation
 let run: Session['run']
@@ -43,6 +44,8 @@ const withThings = (weather: LitterWeather = sim.environment) => {
 const drop = (kind: ItemKind, height: number, speed = { x: 0, y: 0, z: 0 }, { x, z } = DEEP_AT): Item => {
   const item = [...sim.physics.nearby].find((one) => one.kind === kind && one.body.isEnabled())!
   item.body.setTranslation({ x, y: heightAt(x, z) + height, z }, true)
+  // Not as it happened to lie in the forest: how it comes to rest depends on that.
+  item.body.setRotation(LEVEL, true)
   item.body.setLinvel(speed, true)
   item.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
   return item

@@ -29,6 +29,7 @@ import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
 import { Reflection } from './reflection'
 import { RuinsView } from './ruins'
+import { createSpotDetails } from './spotDetails'
 import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
 import { Sky } from './sky'
@@ -92,6 +93,8 @@ export class GameView {
   /** The other players of the room. They are also seen in the water. */
   readonly others = new CompanionsView()
   private readonly ruins: RuinsView
+  /** Fungi and sawn ends at the places of the photos 3 to 11. */
+  private readonly spotDetails: THREE.Group
   private readonly animals: AnimalRenderer
   private readonly insects: InsectRenderer
   private readonly surface: WaterSurface
@@ -157,13 +160,14 @@ export class GameView {
     this.post = new PostPipeline(renderer, preset.samples, preset.occlusion)
     this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
+    this.spotDetails = createSpotDetails(layout.spots)
     this.scene.add(
-      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
+      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.spotDetails, this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
       this.items.group, this.body.group, this.others.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [
       this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
-      this.ruins.details, this.body.group, this.animals.group, this.insects.group,
+      this.ruins.details, this.spotDetails, this.body.group, this.animals.group, this.insects.group,
     ]
     this.camera.rotation.order = 'YXZ'
   }

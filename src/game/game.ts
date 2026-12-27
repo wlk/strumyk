@@ -424,6 +424,7 @@ export class Game {
     // Empty hands have nothing to hit with, but there are still the boots.
     if (action === 'kick' || (action === 'primaryStart' && gear.isEmptyHanded)) footwork.kick()
     else if (action === 'use') gear.use()
+    else if (action === 'useEnd') gear.useEnd()
     else if (action === 'primaryStart') gear.primaryStart()
     else if (action === 'primaryEnd') gear.primaryEnd(player.motion)
     else if (action === 'cancel') gear.cancel()

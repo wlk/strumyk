@@ -19,8 +19,8 @@ describe('buttons on the screen', () => {
 
   it('say what can be done with the thing ahead', () => {
     expect(shown({ target: 'rock' }).use).toBe('Pick up')
-    expect(shown({ target: 'branch' }).use).toBe('Drag')
-    expect(shown({ target: 'log' }).use).toBe('Drag')
+    expect(shown({ target: 'branch' }).use).toBe('Hold to drag')
+    expect(shown({ target: 'log' }).use).toBe('Hold to drag')
     expect(shown({ target: 'shovel' }).use).toBe('Take')
     expect(shown({ target: 'tree' }).use).toBe('Shake')
     expect(shown({ held: 'rock', target: 'stick' }).use).toBe('Collect')
@@ -40,8 +40,8 @@ describe('buttons on the screen', () => {
     expect(shown({ held: 'shovel', canDig: true, hasSoil: true, icy: true, kickable: true })).toMatchObject({ kick: 'Kick', primary: 'Dig', secondary: 'Heap up' })
   })
 
-  it('a dragged branch can only be let go', () => {
-    expect(shown({ held: 'branch', dragging: true, target: 'rock' })).toEqual({ use: 'Let go', jump: 'Jump', crouch: 'Crouch' })
+  it('while a branch is dragged, the button below the thumb stays the same', () => {
+    expect(shown({ held: 'branch', dragging: true, target: 'rock' })).toEqual({ use: 'Hold to drag', jump: 'Jump', crouch: 'Crouch' })
   })
 
   it('are there for every key that the hints for the keyboard name', () => {

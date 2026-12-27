@@ -16,6 +16,9 @@ varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying floa
 uniform float uTime, uWind, uPixel;
 `
 
+/** Added to the number of the layer: wood that lost its bark years ago, bleached by sun and rain. */
+export const PALE = 0.4
+
 /** Movement of a point on a tree; also used by leaves and droplets, so they stay attached. */
 export const SWAY = /* glsl */ `
 vec3 sway(vec3 at, float flex, float phase, vec4 shake, float height, vec3 root){
@@ -78,6 +81,9 @@ const SURFACE = /* glsl */ `
   // Thin twigs: dark, purple-brown and smooth, as in the photos.
   float thin = 1.0 - smoothstep(0.006, 0.03, vRadius);
   color = mix(color, vec3(0.105, 0.082, 0.07) * (0.7 + tex.g), thin);
+  // The fraction of the layer tells how much of the bark is gone.
+  float pale = clamp((vLook.x - layer) * ${(1 / 0.4).toFixed(1)}, 0.0, 1.0) * (1.0 - face);
+  color = mix(color, vec3(0.47, 0.41, 0.33) * (0.45 + 0.55 * relief.z + 0.35 * broad), pale * 0.9);
 
   // Bark relief from screen-space derivatives of the surface.
   if (vRadius > 0.02 && far < 30.0) {

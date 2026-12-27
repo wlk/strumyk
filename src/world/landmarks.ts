@@ -1,6 +1,6 @@
 import { zAt } from './stream'
 
-export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'shovel'
+export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'path' | 'brook' | 'shelter' | 'pile' | 'shovel'
 
 /** A place worth finding. The map shows it once the player has been there. */
 export interface Landmark {
@@ -17,6 +17,9 @@ type Row = readonly [id: string, name: string, kind: LandmarkKind, x: number, di
 
 /** From upstream to downstream. Distances are from the stream centre, + is the right bank. */
 const ROWS: readonly Row[] = [
+  ['sideBrook', 'Side brook', 'brook', -146.4, -2.2, 5],
+  ['slopePath', 'Path on the slope', 'path', -112, 7.9, 5],
+  ['paleTrunk', 'Pale trunk', 'trunk', -86, 1.4, 6],
   ['upperFalls', 'Upper falls', 'falls', -52, 0, 7],
   ['wedgedTrunk', 'Wedged trunk', 'trunk', -30.2, 0.2, 6],
   ['lowerFalls', 'Lower falls', 'falls', -17, 0, 6],
@@ -27,6 +30,11 @@ const ROWS: readonly Row[] = [
   ['oaks', 'Old oaks', 'tree', 71.4, 3.7, 7],
   ['driftwood', 'Driftwood', 'tangle', 101.6, 1.2, 6],
   ['pond', 'Pond', 'pond', 132, 0, 14],
+  ['shelter', 'Shelter of sticks', 'shelter', 155.5, 11.8, 6],
+  ['bentBough', 'Bent bough', 'trunk', 278.3, 12.8, 6],
+  ['poles', 'Old poles', 'pile', 326, 7.2, 6],
+  ['beechHollow', 'Beech hollow', 'tree', 562, -7.4, 6],
+  ['fallenGiant', 'Fallen giant', 'trunk', 590.5, 9.2, 7],
 ]
 
 export const LANDMARKS: readonly Landmark[] = ROWS.map(([id, name, kind, x, distance, reach]) => ({ id, name, kind, x, z: zAt(x, distance), reach }))

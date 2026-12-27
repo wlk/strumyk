@@ -17,7 +17,8 @@ const LETS_GO = 0.6
 const keysOf = ({ gear }: GearScene, random: Random): (() => void) => {
   let isHeld = false
   const slot = (): number => Math.floor(random() * 4)
-  const use = (): void => gear.use()
+  // Wood is dragged with the key held down, which has to be let go before it can be pressed again.
+  const use = (): void => { if (gear.hands.state.mode === 'dragging') gear.useEnd(); else gear.use() }
   const hold = (): void => { gear.primaryStart(); isHeld = true }
   const letGo = (): void => { gear.primaryEnd(STILL); isHeld = false }
   const keys = [
