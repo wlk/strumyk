@@ -281,6 +281,7 @@ npm test                # unit and simulation tests, no browser
 npm run test:watch      # the same, again after every change
 npm run test:coverage   # with coverage, fails below 80 % of lines
 npm run test:e2e        # plays the game in a real browser
+npm run test:built      # builds the game and starts it once in Chrome, Firefox and WebKit
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
@@ -304,14 +305,28 @@ npx playwright test e2e/phone.spec.ts --project=iphone-safari
 Imitated phones have the speed and the graphics card of your computer. To try a real one in the same network, run
 `npm run dev -- --host` and open the *Network* address that it prints.
 
+`test:built` builds the game, serves `dist/` on port 5181 and starts it once in Chrome, Firefox and WebKit, the engine of
+Safari. It only shows that the game would start as it is published; what the player can do is the business of `test:e2e`.
+It needs the same browsers from Playwright, and a free port: `PORT=5191 npm run test:built` chooses another one.
+
 ## Checks and hosting
 
-GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request: type check, production build, and all unit
-and simulation tests with the coverage limit. The browser tests are not part of it, because the runners have no graphics
-card; run `npm run test:e2e` yourself before a pull request.
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request:
 
-After every change of `main` that passes, the same workflow builds the game and `tools/publish_pages.sh` puts it on the
-branch `gh-pages`, which GitHub Pages serves. That branch holds build output only, never edit it by hand.
+- type check and production build;
+- all unit and simulation tests with the coverage limit;
+- the built game starts in Chrome, Firefox and WebKit (`npm run test:built`). The runners have no graphics card, so the
+  browsers draw with the processor, a few pictures a second. One picture of the forest from each engine can be
+  downloaded from the run as `built-game`;
+- rules that the compiler cannot see (`tools/check_rules.sh`): the layers of `src/`, seeded randomness, no markup
+  strings, named exports only. ShellCheck reads the scripts in `tools/`;
+- no picture carries photo metadata (`tools/check_metadata.sh`, needs [exiftool](https://exiftool.org/)).
+
+The other browser tests are not part of it, because they need a graphics card; run `npm run test:e2e` yourself before a
+pull request.
+
+After every change of `main` that passes all of this, the same workflow builds the game and `tools/publish_pages.sh`
+puts it on the branch `gh-pages`, which GitHub Pages serves. That branch holds build output only, never edit it by hand.
 
 ## Textures
 
@@ -322,8 +337,8 @@ The textures were cut from the photos and made seamless. To make them again, for
 npm run textures
 ```
 
-`tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata.
-`resources/` is ignored by git.
+`tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata;
+`tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
 
 ## Problems
 

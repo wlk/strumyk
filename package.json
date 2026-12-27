@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:built": "playwright test --config playwright.built.config.ts",
     "textures": "uv run tools/build_textures.py"
   },
   "dependencies": {
