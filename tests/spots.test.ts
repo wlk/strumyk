@@ -92,7 +92,8 @@ describe('the places of the photos 3 to 11', () => {
   })
 
   it('leave the things in the rest of the forest where they were', () => {
-    expect(layout.items).toHaveLength(1643)
+    const others = layout.items.filter(({ kind }) => !['bark', 'fungus', 'moss'].includes(kind))
+    expect(others).toHaveLength(1643)
     for (const [id, kind, x, z] of UNTOUCHED) {
       const item = layout.items[id]!
       expect(item, `number ${id}`).toMatchObject({ id, kind })

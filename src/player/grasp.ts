@@ -1,6 +1,6 @@
 import { add, cross, dot, lerp3, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
-import type { RockShape, WoodShape } from '../world/itemShapes'
+import { lumpOf, type RockShape, type WoodShape } from '../world/shapes'
 import { placeOn, roomOn } from './alongWood'
 import { around, NO_GRIPS, palmOn, thumbSide, type Grips } from './grips'
 import { mixHands, type HandPose } from './handPose'
@@ -148,10 +148,11 @@ const graspStick = (shape: WoodShape, item: Item, { lain, held, reach, hands, pa
   return inStages((t) => ({ ...NO_GRIPS, [side]: around(side, middle, ahead, rotate(quatFromAxis(ahead, roll * t), from), radius) }))
 }
 
-/** How the hands take a stone or a stick. */
+/** How the hands take a stone or a stick, or something that is held like one of them. */
 export const graspOf = (item: Item, taken: Taken): Grasp => {
   const { shape } = item
-  if (shape.kind === 'rock') return graspStone(shape, item, taken)
+  const lump = lumpOf(shape)
+  if (lump) return graspStone(lump, item, taken)
   if (shape.kind === 'shovel') return graspShovel(taken)
   return shape.kind === 'stick' ? graspStick(shape, item, taken) : () => NO_GRIPS
 }

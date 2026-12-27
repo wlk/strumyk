@@ -14,6 +14,10 @@ const THINGS: Readonly<Record<string, Lying>> = {
   'a heavy stone': { kind: 'rock', size: 1.8, variant: 2, at: vec3(0, 0.3, -0.85) },
   'a stick that points ahead': { kind: 'stick', size: 1, at: vec3(0, 0.1, -0.8), turn: quatFromYaw(1.5) },
   'a stick that lies across': { kind: 'stick', size: 1, variant: 1, at: vec3(0, 0.1, -0.8) },
+  'a slab of bark that lies across': { kind: 'bark', size: 1, at: vec3(0, 0.1, -0.8) },
+  'a slab of bark that points ahead': { kind: 'bark', size: 1.1, variant: 3, at: vec3(0.1, 0.1, -0.75), turn: quatFromYaw(1.5) },
+  'a fungus': { kind: 'fungus', size: 1, at: vec3(0, 0.1, -0.8) },
+  'a cushion of moss': { kind: 'moss', size: 1, at: vec3(0.1, 0.1, -0.75) },
 }
 
 /** Looks at every picture and remembers by how much the worst one goes beyond what people can do. */

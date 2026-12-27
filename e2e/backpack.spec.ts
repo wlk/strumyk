@@ -23,6 +23,17 @@ test('things go into the backpack and come back with the number keys', async ({ 
   await expect(getByTestId('slot-1')).toHaveAttribute('data-kind', 'rock')
 })
 
+test('bark, fungi and moss have a slot each, with a picture and a name', async ({ game }) => {
+  for (const [n, kind] of (['bark', 'fungus', 'moss'] as const).entries()) {
+    await game.presentItem(kind)
+    await game.page.keyboard.press('KeyE')
+    await game.page.keyboard.press('KeyR')
+    await expect(game.page.getByTestId(`slot-${n + 1}`)).toHaveAttribute('data-kind', kind)
+  }
+  await game.page.keyboard.press('KeyI')
+  for (const name of ['Bark', 'Fungus', 'Moss']) await expect(game.page.getByTestId('backpack')).toContainText(name)
+})
+
 test('I opens the backpack; things can be put down from there', async ({ game }) => {
   const id = await game.presentItem('rock')
   await game.page.keyboard.press('KeyE')

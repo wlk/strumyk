@@ -42,13 +42,13 @@ export const FILTER = {
   none: 0,
 } as const
 
-const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, log: 620, shovel: 1500 }
-const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.7, log: 0.8, shovel: 0.7 }
-const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, log: 0.1, shovel: 0.2 }
+const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, log: 620, shovel: 1500, bark: 480, fungus: 520, moss: 260 }
+const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.7, log: 0.8, shovel: 0.7, bark: 0.8, fungus: 0.8, moss: 1 }
+const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, log: 0.1, shovel: 0.2, bark: 0.15, fungus: 0.3, moss: 0.02 }
 /** How fast something that rolls on leaves comes to rest. */
-const ROLLING: Record<ItemKind, number> = { rock: 0.6, stick: 0.9, branch: 0.9, log: 2.4, shovel: 0.9 }
+const ROLLING: Record<ItemKind, number> = { rock: 0.6, stick: 0.9, branch: 0.9, log: 2.4, shovel: 0.9, bark: 1.2, fungus: 2.4, moss: 2.4 }
 /** Things thicker than this, measured from the middle, are stepped onto and not just kicked away, metres. */
-const STEP_ON: Record<ItemKind, number> = { rock: 0.1, stick: Infinity, branch: Infinity, log: 0.08, shovel: Infinity }
+const STEP_ON: Record<ItemKind, number> = { rock: 0.1, stick: Infinity, branch: Infinity, log: 0.08, shovel: Infinity, bark: Infinity, fungus: Infinity, moss: Infinity }
 const TRUNK_BOUNCE = 0.52
 /** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
 const BENDING = 0.04
@@ -114,11 +114,21 @@ const colliderDescs = (shape: ItemShape, size: number): readonly RAPIER.Collider
   })
 }
 
+/**
+ * A stone thinner than `below` times its width is flat. The water finds it at four points, `out` of the way from its middle to its rim.
+ * With one point in the middle it came down on its edge in the shallow stream, and the water never noticed.
+ */
+const FLAT = { below: 0.45, out: 0.65 } as const
+
+const lumpPoints = (r: Vec3): readonly FloatPoint[] => {
+  const volume = 4.19 * r.x * r.y * r.z * 0.8
+  if (r.y > FLAT.below * Math.min(r.x, r.z)) return [{ local: vec3(0, 0, 0), volume, radius: r.y }]
+  const [x, z] = [r.x * FLAT.out, r.z * FLAT.out]
+  return [vec3(x, 0, 0), vec3(-x, 0, 0), vec3(0, 0, z), vec3(0, 0, -z)].map((local) => ({ local, volume: volume / 4, radius: r.y }))
+}
+
 const floatPoints = (shape: ItemShape, size: number): readonly FloatPoint[] => {
-  if (shape.kind === 'rock') {
-    const r = scale(shape.radii, size)
-    return [{ local: vec3(0, 0, 0), volume: 4.19 * r.x * r.y * r.z * 0.8, radius: r.y }]
-  }
+  if (shape.kind === 'rock') return lumpPoints(scale(shape.radii, size))
   return shape.capsules.flatMap(({ a, b, radius }) => {
     const r = radius * size
     const volume = Math.PI * r * r * length(sub(b, a)) * size

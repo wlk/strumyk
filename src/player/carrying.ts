@@ -1,5 +1,6 @@
 import { add, clamp01, cross, dot, length, lerp, lerp3, normalize, quatBetween, quatFromAxis, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
+import { lumpOf } from '../world/shapes'
 import { leadingEnd, type Taken } from './grasp'
 import { ASKEW, type Grips } from './grips'
 import type { View } from './hands'
@@ -72,7 +73,12 @@ const NOT_TURNED: Quat = { x: 0, y: 0, z: 0, w: 1 }
 /** The backpack, seen from the middle between the shoulders: beside the back, below the right shoulder. */
 const PACK = vec3(0.3, -0.28, 0.24)
 
-const sizeOf = (item: Item): number => (item.shape.kind === 'rock' ? item.shape.radii.x * item.scale : 0.03)
+/** Half the thickness of a stick with a hand around it, metres. */
+const IN_FIST = 0.03
+const sizeOf = ({ shape, scale: size }: Item): number => {
+  const lump = lumpOf(shape)
+  return lump ? lump.radii.x * size : IN_FIST
+}
 
 const mixWrists = (a: Wrist, b: Wrist, t: number): Wrist => ({ turn: lerp(a.turn, b.turn, t), flex: lerp(a.flex, b.flex, t), aside: lerp(a.aside, b.aside, t) })
 export const mixHolds = (a: Hold, b: Hold, t: number): Hold => (t <= 0 ? a : t >= 1 ? b : {
@@ -81,7 +87,7 @@ export const mixHolds = (a: Hold, b: Hold, t: number): Hold => (t <= 0 ? a : t >
 })
 
 export const holdOf = (item: Item, how: Holding): Hold => {
-  if (item.kind !== 'rock') return STICK[how]
+  if (!lumpOf(item.shape)) return STICK[how]
   const hold = mixHolds(ONE_HAND[how], TWO_HANDS[how], smoothstep(MIDDLE.from, MIDDLE.to, item.mass))
   const size = sizeOf(item)
   return {
@@ -112,7 +118,7 @@ const withinArms = (way: Vec3, { arm, clear }: Hold): Vec3 => {
 export const placeOf = (item: Item, view: View, hold: Hold, turn: Quat): BonePose => {
   const yaw = quatFromYaw(yawOf(view))
   const { right, middle } = shouldersOf(view)
-  const shoulder = lerp3(right, middle, item.kind === 'rock' ? smoothstep(MIDDLE.from, MIDDLE.to, item.mass) : 0)
+  const shoulder = lerp3(right, middle, lumpOf(item.shape) ? smoothstep(MIDDLE.from, MIDDLE.to, item.mass) : 0)
   const way = withinArms(rotate(quatInverse(yaw), sub(seenFrom(view, hold), shoulder)), hold)
   return { position: add(shoulder, rotate(yaw, way)), rotation: quatMultiply(yaw, turn) }
 }
@@ -152,7 +158,7 @@ export const carriedBy = (item: Item, hands: readonly Side[]): Pick<Taken, 'fore
 /** How a thing is held, as seen by the player: the side that lay on top stays on top, with its snow and moss. */
 export const turnFor = (item: Item, view: View, lain: Quat = item.body.rotation(), side: Side = 'right'): Quat => {
   const seen = quatMultiply(quatInverse(quatFromYaw(yawOf(view))), lain)
-  if (item.shape.kind === 'rock') return seen
+  if (lumpOf(item.shape)) return seen
   // Whichever end is ahead stays ahead. A stick can only be rolled about its length.
   const along = quatBetween(vec3(1, 0, 0), STICK_IN_HAND[side].ahead)
   const grip = leadingEnd(seen, side) > 0 ? along : quatMultiply(along, HALF_TURN)

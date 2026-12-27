@@ -1,5 +1,6 @@
 import { add, clamp, clamp01, length, lerp, minimumJerk, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWorld'
+import { lumpOf } from '../world/shapes'
 import { heldAt, holdOf, mixHolds, placeOf, type Hold } from './carrying'
 import type { Grasp } from './grasp'
 import type { View } from './hands'
@@ -55,7 +56,10 @@ export interface Launch {
 /** How far the hands go back for a throw of this strength: the first part of the way is the quickest. */
 export const windUp = (charge: number): number => 1 - (1 - clamp01(charge)) ** 2
 
-const sizeOf = ({ shape, scale: size }: Item): number => (shape.kind === 'rock' ? Math.max(shape.radii.x, shape.radii.z) * size : 0.06)
+const sizeOf = ({ shape, scale: size }: Item): number => {
+  const lump = lumpOf(shape)
+  return lump ? Math.max(lump.radii.x, lump.radii.z) * size : 0.06
+}
 /** Keep the item on the player's side of any trunk between eye and hand. */
 export const safeRelease = (world: PhysicsWorld, item: Item, view: View, hand: Vec3): Vec3 => {
   const offset = sub(hand, view.eye)

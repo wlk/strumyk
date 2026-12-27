@@ -34,8 +34,13 @@ export const QUALITY: Record<Quality, QualityPreset> = {
   high: { pixelRatio: 1.5, samples: 4, textureSize: 1024, terrainCell: 0.1, nearTrees: 20, leavesPerMetre: 36, litter: { perMetre: 480, reach: 8, size: 1 }, leafFall: { most: 1200, share: 1 }, shadowSize: 2048, occlusion: true, particles: 1, furLayers: 14, reflectionSize: 192, ...DESK },
 }
 
+/** All surfaces at 1024 pixels fill 200 MB of graphics memory. Phones close pages that take so much, and small screens do not show the difference. */
+const HANDHELD_TEXTURES = 768
+
 const HANDHELD_PIXELS: Readonly<Record<Quality, number>> = { low: 600_000, medium: 900_000, high: 1_400_000 }
 
 /** Phones and tablets draw the same forest, but fit the number of pixels to the screen and to their speed. */
 export const presetOf = (quality: Quality, handheld: boolean): QualityPreset =>
-  handheld ? { ...QUALITY[quality], leastPixels: HANDHELD_PIXELS[quality], adaptive: true } : QUALITY[quality]
+  handheld
+    ? { ...QUALITY[quality], textureSize: Math.min(HANDHELD_TEXTURES, QUALITY[quality].textureSize), leastPixels: HANDHELD_PIXELS[quality], adaptive: true }
+    : QUALITY[quality]

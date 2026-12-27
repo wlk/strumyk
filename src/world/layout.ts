@@ -1,6 +1,7 @@
 import { createRandom } from '../core/random'
 import { BOULDER_SIZE, movedAside } from './aside'
 import { crossings, makeWood } from './deadwood'
+import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
 import { scatterItems } from './looseItems'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
@@ -101,10 +102,12 @@ export const createLayout = (seed = 7): Layout => {
   const { ruins, wood } = createRuins()
   const { spots, wood: spotWood, isTaken } = createSpots()
   const boulders = strewn.filter(({ x, z, scale }) => distanceToWalls(x, z) > BOULDER_ROOM && !isTaken(x, z, scale * BOULDER_SIZE))
+  const [left, fallen] = [makeRoom(trees, isTaken), makeWood(createRandom(seed + 2))]
+  const items = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
   return {
-    trees: makeRoom(trees, isTaken), boulders, ruins, spots,
-    wood: [...makeWood(createRandom(seed + 2)), ...wood, ...spotWood],
-    items: movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken),
+    trees: left, boulders, ruins, spots,
+    wood: [...fallen, ...wood, ...spotWood],
+    items: [...items, ...scatterFinds(fallen, left, items, isTaken, createRandom(seed + 4))],
     shovelSpots: placeShovelSpots(trees, strewn),
   }
 }

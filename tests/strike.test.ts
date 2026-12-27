@@ -20,7 +20,7 @@ const eye = () => vec3(at.x, ground.heightAt(at.x, at.z) + 1.64, at.z)
 const run = (seconds: number, direction = vec3(1, 0, 0)) => {
   for (let t = 0; t < seconds; t += STEP) { gear.step({ eye: eye(), direction }, STEP); world.step() }
 }
-const holding = (kind: 'rock' | 'stick', scale = 0.8) => {
+const holding = (kind: 'rock' | 'stick' | 'bark' | 'fungus' | 'moss', scale = 0.8) => {
   const item = world.addItem({ id: 1, kind, variant: 0, scale }, vec3(at.x + 0.5, eye().y - 0.5, at.z), LEVEL)
   gear.hands.take(1)
   run(0.2)
@@ -38,6 +38,18 @@ beforeEach(() => {
 })
 
 describe('hitting with what is in the hand', () => {
+  it.each(['bark', 'fungus', 'moss'] as const)('nobody hits anything with %s: a tap does nothing, and it can still be thrown', (kind) => {
+    holding(kind)
+    tap()
+    run(0.6)
+    expect(events.filter(({ type }) => type === 'swing' || type === 'strike')).toHaveLength(0)
+    expect(gear.hands.item?.id).toBe(1)
+    gear.primaryStart()
+    run(0.6)
+    gear.primaryEnd(vec3(0, 0, 0))
+    expect(gear.hands.item).toBeNull()
+  })
+
   it.each(['rock', 'stick'] as const)('a tap swings the %s at a trunk and keeps it in the hand', (kind) => {
     holding(kind)
     world.addCapsule(vec3(at.x + 1.3, 0, at.z), vec3(at.x + 1.3, 9, at.z), 0.2, { type: 'tree', id: 5 })

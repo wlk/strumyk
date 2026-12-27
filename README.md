@@ -23,7 +23,7 @@ dig, and build dams that really hold back the water.
 | The floodplain in the mist | A dam of rocks and soil |
 
 The hosted version needs the newest Chrome, Firefox or Safari, and on a computer a real graphics card. It downloads
-about 5 MB.
+about 9 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 
@@ -180,6 +180,10 @@ Until then you only walk slowly, and if you walk away you leave it there. Rocks 
 the key the arm is drawn back, and when you let go it swings forward and the hand opens. The longer you hold the key,
 the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree.
 
+**Look what lies around.** There are flat stones for a wall and round ones that roll, forked sticks and long straight
+ones, and firewood that somebody sawed and forgot. Beside fallen trunks and below old trees lie slabs of bark, tinder
+fungi and cushions of moss. These float, and are too soft to hit anything with, but they can be thrown and collected.
+
 **Splashes.** Whatever goes into the stream throws up water: a rock that falls into it more than one that is laid
 down, a big one more than a small one, and a flat throw sends most of it ahead. Where the drops and lumps come down
 on dry ground they leave wet marks, dark on leaves and earth, grey on snow. The marks dry from the rim: within a
@@ -216,10 +220,10 @@ with both hands full you lean against the trunk.
 if that is close to the place you look at. Keep the key down and walk: it comes along and slows you down, and it stays
 where you release the key. What is too heavy to be lifted holds you back: pull it by one end, or let go.
 
-**Collect.** While your hand is full, `E` lets the other one put the next rock or stick into the backpack. It has 8
-slots (4 rocks or 8 sticks each) and holds 40 kg. A heavy backpack makes you slower. After a throw, the next one from
-the same slot is in your hand. A rock above 15 kg keeps both hands: pack it or put it down before you take something
-else.
+**Collect.** While your hand is full, `E` lets the other one put the next thing into the backpack. It has 8 slots (each
+for 4 rocks, 8 sticks, 6 slabs of bark, 6 fungi or 4 cushions of moss) and holds 40 kg. A heavy backpack makes you
+slower. After a throw, the next one from the same slot is in your hand. A rock above 15 kg keeps both hands: pack it or
+put it down before you take something else.
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
 one in each new walk. You bend down for the first scoop; hold the key and the next ones follow twice a second. Digging
@@ -263,8 +267,8 @@ trees, the others on fallen trunks and stumps:
 | Late autumn | clouded funnels in arcs, oyster mushrooms, honey fungus, velvet shanks, the last fly agarics |
 | Winter | velvet shanks and oyster mushrooms on wood, now and then an elf cup; nothing on the ground |
 
-The grey hoofs of the tinder fungus sit on dead trunks all year round. Mushrooms cannot be picked. Snow buries those on the
-ground, and they are gone where somebody digs or heaps up soil.
+The grey hoofs of the tinder fungus sit on dead trunks all year round. Mushrooms cannot be picked, only tinder fungi that
+fell off and lie on the ground. Snow buries mushrooms on the ground, and they are gone where somebody digs or heaps up soil.
 
 The forest itself is always the same. What you change in it is [saved](#saved-walks).
 
@@ -471,13 +475,17 @@ variable `ROOMS_ADDRESS` both steps are left out, and the game is published with
 ## Textures
 
 The textures were cut from the photos and made seamless. To make them again, for example after adding photos, you need
-[uv](https://docs.astral.sh/uv/) and the photos in `resources/location_1` and `resources/location_2`:
+[uv](https://docs.astral.sh/uv/) and the photos in `resources/`, in one folder for each place (`location_1` and so on):
 
 ```sh
-npm run textures
+npm run textures                              # all of them
+uv run tools/build_textures.py moss leaves    # only these
 ```
 
-`tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata;
+If the photos lie elsewhere, for example beside a git worktree, put their folder into `STRUMYK_PHOTOS`.
+
+`tools/build_textures.py` names the photo and the region for each texture, `tools/leaf_cutouts.py` the outline of each
+leaf. The results contain no photo metadata;
 `tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
 
 ## Loading screen

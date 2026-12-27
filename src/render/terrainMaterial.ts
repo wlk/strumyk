@@ -14,6 +14,10 @@ const PRINT_DEPTH = { snow: 0.03, earth: 0.02 } as const
  */
 const SPILL = { shine: [0.12, 0.4], dark: 0.4, deep: 0.55, rough: 0.2 } as const
 
+/** Texture layers by the names that the shader knows them by. */
+const LAYER_NAMES = { LITTER_A: 'litter_a', LITTER_B: 'litter_b', LITTER_C: 'litter_c', SOIL: 'soil', CLAY: 'clay', SAND: 'sand', MOSS: 'moss', MOSS_CUSHION: 'moss_cushion' } as const
+const GLSL_LAYERS = Object.entries(LAYER_NAMES).map(([name, layer]) => `#define ${name} ${layerIndex(layer)}.0\n`).join('')
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec4 vMask;
 varying float vShade, vLevel;
@@ -27,6 +31,8 @@ ${GLSL_NOISE}
 ${GLSL_BOOT_MARKS}
 ${GLSL_UNDER_LEAVES}
 ${GLSL_SPILLED}
+// Clay in the damp cut is darker than on the dry photo.
+const vec3 CLAY_TINT = vec3(0.62, 0.58, 0.52);
 struct Ground { vec3 color; vec3 relief; };
 Ground groundLayer(vec2 uv, vec2 dx, vec2 dy, float layer){
   return Ground(textureGrad(uAlbedo, vec3(uv, layer), dx, dy).rgb, textureGrad(uRelief, vec3(uv, layer), dx, dy).rgb);
@@ -106,6 +112,13 @@ const SURFACE = /* glsl */ `
       Ground a = scatterLayer(uv, dx, dy, LITTER_A), b = scatterLayer(uv, dx, dy, LITTER_B);
       litter = Ground(mix(a.color, b.color, kind), mix(a.relief, b.relief, kind));
     }
+    // Below old oaks lies their pale, lobed litter, in patches as wide as a crown.
+    float oak = smoothstep(0.55, 0.63, vnoise(p.xz * 0.21 + 7.0) + ragged * 0.12);
+    if (oak > 0.01 && max(soil, moss) < 0.99) {
+      Ground c = scatterLayer(uv, dx, dy, LITTER_C);
+      float t = smoothstep(0.3, 0.7, oak + (c.relief.z - litter.relief.z) * 0.3);
+      litter = Ground(mix(litter.color, c.color, t), mix(litter.relief, c.relief, t));
+    }
     litter.color = pow(litter.color, vec3(1.3)) * 1.45 * uLitterTint * (0.8 + 0.42 * broad);
     // What deep leaves cover is old, dark and damp.
     litter.color *= mix(vec3(1.0), vec3(0.4, 0.34, 0.3), underLeaves(p.xz));
@@ -119,13 +132,24 @@ const SURFACE = /* glsl */ `
       if (side < 1.0) { Ground s = groundLayer(g / 1.3, dx * 1.2, dy * 1.2, SOIL); sc += s.color * (1.0 - side); sr += s.relief * (1.0 - side); }
       if (alongX > 0.0) { Ground s = groundLayer(p.zy / 1.1, px.zy / 1.1, py.zy / 1.1, SOIL); sc += s.color * alongX; sr += s.relief * alongX; }
       if (side > alongX) { Ground s = groundLayer(p.xy / 1.1, px.xy / 1.1, py.xy / 1.1, SOIL); sc += s.color * (side - alongX); sr += s.relief * (side - alongX); }
-      // Ochre sand layers show in the cut, as at location 1.
-      sc = mix(sc, sc * vec3(1.55, 1.25, 0.85), side * smoothstep(0.45, 0.7, vnoise(vec2(p.x * 0.8 + p.z, p.y * 5.0))) * 0.7);
+      // Ochre clay shows in layers of the cut, as at location 1.
+      float ochre = side * smoothstep(0.45, 0.7, vnoise(vec2(p.x * 0.8 + p.z, p.y * 5.0))) * 0.75;
+      if (ochre > 0.01) {
+        vec3 cc = vec3(0.0), cr = vec3(0.0);
+        float turned = alongX / side;
+        if (turned > 0.0) { Ground s = groundLayer(p.zy / 1.1, px.zy / 1.1, py.zy / 1.1, CLAY); cc += s.color * turned; cr += s.relief * turned; }
+        if (turned < 1.0) { Ground s = groundLayer(p.xy / 1.1, px.xy / 1.1, py.xy / 1.1, CLAY); cc += s.color * (1.0 - turned); cr += s.relief * (1.0 - turned); }
+        sc = mix(sc, cc * CLAY_TINT, ochre); sr = mix(sr, cr, ochre);
+      }
       float t = smoothstep(0.35, 0.65, soil + (sr.z - relief.z) * 0.35);
       color = mix(color, sc, t); relief = mix(relief, sr, t); porous = mix(porous, 0.6, t);
     }
     if (moss > 0.01) {
-      Ground m = groundLayer(g / 0.9, dx * 1.7, dy * 1.7, MOSS);
+      // Low moss and thick cushions take turns.
+      float cushion = smoothstep(0.44, 0.56, vnoise(p.xz * 0.8 + 31.0) + ragged * 0.25);
+      Ground m = Ground(vec3(0.0), vec3(0.0));
+      if (cushion < 1.0) { Ground s = groundLayer(g / 0.9, dx * 1.7, dy * 1.7, MOSS); m.color += s.color * (1.0 - cushion); m.relief += s.relief * (1.0 - cushion); }
+      if (cushion > 0.0) { Ground s = groundLayer(g / 0.9, dx * 1.7, dy * 1.7, MOSS_CUSHION); m.color += s.color * cushion; m.relief += s.relief * cushion; }
       float t = smoothstep(0.45, 0.7, moss + (m.relief.z - relief.z) * 0.3);
       color = mix(color, m.color * vec3(0.72, 0.68, 0.5), t); relief = mix(relief, m.relief, t); rough = mix(rough, 1.0, t);
     }
@@ -217,7 +241,7 @@ export const createTerrainMaterial = (): THREE.MeshStandardMaterial =>
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;
       if (dot(tilt, tilt) > 0.0) transformedNormal = (viewMatrix * vec4(normalize(vec3(objectNormal.xz / objectNormal.y - tilt, 1.0).xzy), 0.0)).xyz;`,
     fragmentHead: FRAGMENT_HEAD
-      .replace('struct Ground', `#define SNOW_DEPTH ${PRINT_DEPTH.snow}\n#define EARTH_DEPTH ${PRINT_DEPTH.earth}\n#define SPILL_SOAKED ${SOAK.soaked}\n#define SPILL_RAGGED ${SOAK.ragged}\n#define SPILL_GRAIN ${SOAK.grain.toFixed(1)}\n#define SPILL_SHINE ${SPILL.shine[0]}, ${SPILL.shine[1]}\n#define SPILL_DARK ${SPILL.dark}\n#define SPILL_DEEP ${SPILL.deep}\n#define SPILL_ROUGH ${SPILL.rough}\n#define LITTER_A ${layerIndex('litter_a')}.0\n#define LITTER_B ${layerIndex('litter_b')}.0\n#define SOIL ${layerIndex('soil')}.0\n#define SAND ${layerIndex('sand')}.0\n#define MOSS ${layerIndex('moss')}.0\nstruct Ground`),
+      .replace('struct Ground', `#define SNOW_DEPTH ${PRINT_DEPTH.snow}\n#define EARTH_DEPTH ${PRINT_DEPTH.earth}\n#define SPILL_SOAKED ${SOAK.soaked}\n#define SPILL_RAGGED ${SOAK.ragged}\n#define SPILL_GRAIN ${SOAK.grain.toFixed(1)}\n#define SPILL_SHINE ${SPILL.shine[0]}, ${SPILL.shine[1]}\n#define SPILL_DARK ${SPILL.dark}\n#define SPILL_DEEP ${SPILL.deep}\n#define SPILL_ROUGH ${SPILL.rough}\n${GLSL_LAYERS}struct Ground`),
     surface: SURFACE,
   })
 

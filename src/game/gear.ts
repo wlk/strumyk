@@ -6,6 +6,7 @@ import { Hands, THROW, type AimTarget, type View } from '../player/hands'
 import { reachedTrunk } from '../player/shaking'
 import type { BranchHit } from '../world/branches'
 import type { Ground } from '../world/ground'
+import { isHard } from '../world/kinds'
 import type { Sight } from '../world/sights'
 import type { Carried } from './savedWalk'
 
@@ -232,6 +233,7 @@ export class Gear {
   }
 
   private beginSwing(): void {
+    if (!this.hands.item || !isHard(this.hands.item.kind)) return
     this.blowNext = !this.hands.isReady || this.hands.isSwinging
     if (this.blowNext) return
     this.hands.startSwing()
@@ -242,7 +244,7 @@ export class Gear {
   /** What the thing in the hand comes down on. */
   private land(): void {
     const { item } = this.hands
-    if (item?.kind !== 'rock' && item?.kind !== 'stick') return
+    if (!item || !isHard(item.kind)) return
     const reach = SWING_REACH[item.kind]
     const { eye, direction } = this.view
     const hit = this.world.castRay(eye, direction, reach)
