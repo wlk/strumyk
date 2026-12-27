@@ -24,6 +24,8 @@ export class GamePage {
 
   async started(): Promise<void> {
     await this.page.waitForFunction(() => window.__strumyk?.ready && window.__strumyk.state().playing, undefined, { timeout: 30_000 })
+    // The walk begins under the last picture of the loading screen, which takes a moment to fade.
+    await expect(this.page.getByTestId('loading')).toBeHidden()
   }
 
   async menu(): Promise<void> {

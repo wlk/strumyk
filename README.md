@@ -468,6 +468,18 @@ If the photos lie elsewhere, for example beside a git worktree, put their folder
 leaf. The results contain no photo metadata;
 `tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
 
+## Loading screen
+
+While the game loads, the seasons pass over the footbridge, beginning with the season of the walk. The pictures in
+`public/seasons/` were taken in the game itself. After a change of how the forest looks, take them again. You need
+[uv](https://docs.astral.sh/uv/), Google Chrome and a graphics card, and the game has to run (`npm run dev`):
+
+```sh
+npm run seasons
+```
+
+If the game runs on another port, put it in front: `PORT=5190 npm run seasons`.
+
 ## Problems
 
 **"Found another Vite dev process for this project".** The game is already running; the message says where. Open that
@@ -507,7 +519,8 @@ Deleting that entry restores the defaults. The walks are beside it, under `strum
 
 ```
 src/
-  main.ts       start-up
+  opening.ts    loading screen, before anything else
+  main.ts       start-up of the game
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
@@ -522,8 +535,8 @@ src/
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 server/         the relay for rooms: a Cloudflare Worker with one Durable Object per room, a package of its own
-tools/          texture builder (Python), publishing script
-public/         textures and icons, copied into the build as they are
+tools/          builders of the textures and of the loading pictures (Python), publishing script
+public/         textures, loading pictures and icons, copied into the build as they are
 docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file
 ```
 

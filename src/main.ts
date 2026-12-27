@@ -1,4 +1,3 @@
-import './ui/style.css'
 import { ROOMS_ADDRESS } from './config/rooms'
 import { madeUpName } from './config/playerName'
 import { defaultsFor, keepSettings, loadSettings, type Settings } from './config/settings'
@@ -13,15 +12,8 @@ import { invitationIn } from './net/invitation'
 import { openWire } from './net/room'
 import { loadRapier } from './physics/physicsWorld'
 import { isHandheld } from './ui/device'
+import type { Loading } from './ui/loading'
 import { createLayout, type Layout } from './world/layout'
-
-const storage = (): Storage | null => {
-  try {
-    return window.localStorage
-  } catch {
-    return null // blocked in some private windows: play without saved settings and walks
-  }
-}
 
 /** Let the browser draw the loading text before the next block of work. */
 const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30))
@@ -66,13 +58,12 @@ const namedSettings = (store: Storage | null, defaults: Settings): Settings => {
   return loadSettings(store, location.search, { ...defaults, name })
 }
 
-const start = async (): Promise<void> => {
+/** Called by opening.ts, which shows the loading screen before this file has arrived. */
+export const start = async (ui: HTMLElement, store: Storage | null, loading: Loading): Promise<void> => {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')
-  const ui = document.querySelector<HTMLElement>('#ui')
-  if (!canvas || !ui) throw new Error('The page is missing its canvas')
-  const store = storage()
+  if (!canvas) throw new Error('The page is missing its canvas')
   const defaults = defaultsFor({ handheld: isHandheld(), development: import.meta.env.DEV })
-  const game = new Game(canvas, ui, namedSettings(store, defaults), store)
+  const game = new Game(canvas, ui, namedSettings(store, defaults), store, loading)
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) window.__strumyk = createTestApi(game)
   // Asked first of all, so that the answer is there when the forest is to be built.
   const invitation = ROOMS_ADDRESS === '' ? null : invitationIn(location.search, location.hash)
@@ -94,5 +85,3 @@ const start = async (): Promise<void> => {
     game.fail(`The forest could not be loaded. Your browser needs WebGL 2. (${detail})`)
   }
 }
-
-void start()

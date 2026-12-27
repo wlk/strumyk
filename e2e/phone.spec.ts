@@ -422,9 +422,14 @@ test('says while loading and in the settings that phones are supported', async (
   let load = (): void => undefined
   const wait = new Promise<void>((resolve) => { load = resolve })
   await page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
+  const asked: string[] = []
+  page.on('request', (request) => { if (request.url().includes('/seasons/')) asked.push(request.url()) })
   await page.goto(`/?test=1${LOOK}`)
   await expect(page.getByTestId('loading-devices')).toContainText('phones and tablets')
   await expect(page.getByTestId('loading-devices')).toBeInViewport({ ratio: 1 })
+  // Held upright, a phone gets pictures of its own, and does not load the wide ones as well.
+  await expect.poll(() => asked.filter((address) => address.endsWith('-tall.avif')).length).toBe(5)
+  expect(asked.filter((address) => address.endsWith('-wide.avif'))).toEqual([])
   load()
   await game.started()
   await page.getByTestId('touch-menu').tap()
