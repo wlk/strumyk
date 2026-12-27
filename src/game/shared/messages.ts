@@ -81,7 +81,7 @@ const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, he
   ...spot(feet), fine(Math.atan2(Math.sin(yaw), Math.cos(yaw))), fine(clamp(pitch, -LOOK, LOOK)), mm(clamp(eyes, EYES[0], EYES[1])), ...speed(motion), bit(grounded),
   stride.count % STRIDES, mm(clamp(stride.progress, 0, 1)), mm(clamp(stride.length, STRIDE[0], STRIDE[1])), PACES.indexOf(pace), bit(thrown), fine(clamp(soil, 0, BACKPACK.maxSoil)),
   held ? [held.id, ...spot(held.position), ...turn(held.rotation)] : 0, drag ? [drag.id, ...point(drag.anchor)] : 0,
-  kick ? [mm(clamp(kick.stretch, 0, 1)), ...spot(kick.at)] : 0, shaking ? [...spot(shaking.point), fine(clamp(shaking.push, -1, 1))] : 0,
+  kick ? [mm(clamp(kick.stretch, 0, 1)), ...spot(kick.at), bit(kick.sweeps)] : 0, shaking ? [...spot(shaking.point), fine(clamp(shaking.push, -1, 1))] : 0,
 ]
 
 const encodeDeed = (deed: Deed): readonly unknown[] => {
@@ -96,6 +96,7 @@ const encodeTold = (event: Told): readonly unknown[] => {
   if (event.type === 'impact') return ['impact', SURFACES.indexOf(event.surface), ...at, mm(event.strength)]
   if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...speed(event.velocity, PLUNGE)]
   if (event.type === 'soil') return ['soil', ACTIONS.indexOf(event.action), ...at, fine(event.volume)]
+  if (event.type === 'leaves') return ['leaves', ...at]
   return ['step', STEP_SURFACES.indexOf(event.surface), PACES.indexOf(event.pace), ...at]
 }
 
@@ -181,7 +182,7 @@ const parsePose = (row: Row): WalkerPose => {
   const parts = {
     held: held && { id: held.whole(0, MOST.id), position: held.place(), rotation: held.turn() },
     drag: drag && { id: drag.whole(0, MOST.id), anchor: drag.three(20) },
-    kick: kick && { stretch: kick.number(0, 1), at: kick.place() },
+    kick: kick && { stretch: kick.number(0, 1), at: kick.place(), sweeps: kick.flag() },
     shaking: shaking && { point: shaking.place(), push: shaking.number(-1, 1) },
   }
   if ([held, drag, kick, shaking].some((inner) => inner && !inner.ok)) row.ok = false
@@ -205,7 +206,7 @@ const parseDeed = (row: Row): Deed => {
 }
 
 const parseTold = (row: Row): Told => {
-  const type = row.named(['impact', 'splash', 'soil', 'step'] as const)
+  const type = row.named(['impact', 'splash', 'soil', 'step', 'leaves'] as const)
   if (type === 'impact') return { type, surface: row.oneOf(SURFACES), position: row.place(), strength: row.number(0, 100) }
   if (type === 'splash') {
     const itemId = row.whole(-1, MOST.id)
@@ -213,6 +214,7 @@ const parseTold = (row: Row): Told => {
     return { type, itemId: itemId < 0 ? null : itemId, position: row.place(), strength: row.number(0, 1), size: row.number(SMALLEST, 1), velocity: row.three(PLUNGE) }
   }
   if (type === 'soil') return { type, action: row.oneOf(ACTIONS), position: row.place(), volume: row.number(0, 1) }
+  if (type === 'leaves') return { type, position: row.place() }
   return { type, surface: row.oneOf(STEP_SURFACES), pace: row.oneOf(PACES), position: row.place() }
 }
 

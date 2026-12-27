@@ -69,15 +69,16 @@ export type GameEvent =
 /** What this player did to the forest that the others in the room cannot see for themselves. */
 export type Deed = FootDeed | { readonly type: 'shake'; readonly treeId: number; readonly strength: number; readonly x: number; readonly z: number }
 /** What a player tells the others of what happened where they are. */
-export type Telling = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' }>
+export type Telling = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' | 'leaves' }>
 /**
  * The same as it is told. A splash comes without its drops: they are thrown up again by everybody who hears of it. A step
- * comes without the depth of the leaves: everybody has the same leaves and looks for themselves.
+ * and a kick into leaves come without how deep these are: everybody has the same leaves and looks for themselves.
  */
 export type Told =
-  | Exclude<Telling, { readonly type: 'splash' | 'step' }>
+  | Exclude<Telling, { readonly type: 'splash' | 'step' | 'leaves' }>
   | Omit<Extract<Telling, { readonly type: 'splash' }>, 'drops'>
   | Omit<Extract<Telling, { readonly type: 'step' }>, 'leaves'>
+  | Omit<LeavesEvent, 'depth'>
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -453,6 +454,11 @@ export class Simulation {
       const step = { ...event, leaves: this.leavesUnder(event.surface, event.position) }
       this.emit(step)
       return step
+    }
+    if (event.type === 'leaves') {
+      const swept = { ...event, depth: this.leavesUnder('leaves', event.position) }
+      this.emit(swept)
+      return swept
     }
     if (event.type === 'soil') {
       this.marks.erase(x, z, DIG.radius)

@@ -20,8 +20,8 @@ export interface WalkerPose {
   readonly held: { readonly id: number; readonly position: Vec3; readonly rotation: Quat } | null
   /** The branch they pull, and where the hands are on it, in its own space. */
   readonly drag: { readonly id: number; readonly anchor: Vec3 } | null
-  /** Without the floor below a boot that sweeps through leaves: that is only known where they play. */
-  readonly kick: Omit<Swing, 'floor'> | null
+  /** As in `Swing`. Whoever sees a boot that `sweeps` through leaves looks for the floor below it in their own forest. */
+  readonly kick: (Omit<Swing, 'floor'> & { readonly sweeps: boolean }) | null
   /** The trunk they shake, and how far the hands push it, metres. */
   readonly shaking: { readonly point: Vec3; readonly push: number } | null
   /** Something has just left their hands with force. */
@@ -53,7 +53,7 @@ const between = (a: WalkerPose, b: WalkerPose, t: number): WalkerPose => {
       ? { id: b.held.id, position: lerp3(a.held.position, b.held.position, t), rotation: quatMix(a.held.rotation, b.held.rotation, t) }
       : nearer.held,
     drag: b.drag,
-    kick: a.kick && b.kick ? { stretch: lerp(a.kick.stretch, b.kick.stretch, t), at: lerp3(a.kick.at, b.kick.at, t) } : nearer.kick,
+    kick: a.kick && b.kick ? { stretch: lerp(a.kick.stretch, b.kick.stretch, t), at: lerp3(a.kick.at, b.kick.at, t), sweeps: nearer.kick!.sweeps } : nearer.kick,
     shaking: a.shaking && b.shaking ? { point: b.shaking.point, push: lerp(a.shaking.push, b.shaking.push, t) } : nearer.shaking,
     thrown: b.thrown, soil: b.soil,
   }

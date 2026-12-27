@@ -8,6 +8,8 @@ import { footingAround } from '../player/footing'
 import type { HandState } from '../player/hands'
 import { eyesAt } from '../player/head'
 import type { BonePose } from '../player/skeleton'
+import { solesOf } from '../player/soles'
+import type { Booted } from '../sim/litter/othersInLeaves'
 import { PlayerBody } from './playerBody'
 import { gripsOf } from './playerView'
 
@@ -15,12 +17,15 @@ import { gripsOf } from './playerView'
 const ROOM_AHEAD = 0.75
 const EMPTY: HandState = { mode: 'empty' }
 
-interface Walker { readonly figure: Figure; readonly body: PlayerBody }
+interface Walker extends Booted { readonly figure: Figure; readonly body: PlayerBody; soles: Booted['soles'] }
 
 /** The other players of a room, as they walk through this player's picture. */
 export class CompanionsView {
   readonly group = new THREE.Group()
   private walkers: ReadonlyMap<number, Walker> = new Map()
+
+  /** Everybody with both boots as they are drawn. */
+  get boots(): ReadonlyMap<number, Booted> { return this.walkers }
 
   /** `drawn` tells where a thing appears in this picture. */
   update(sim: Simulation, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
@@ -39,7 +44,7 @@ export class CompanionsView {
   }
 
   private add(): Walker {
-    const walker = { figure: new Figure(), body: new PlayerBody(false) }
+    const walker: Walker = { figure: new Figure(), body: new PlayerBody(false), soles: [] }
     this.group.add(walker.body.group)
     return walker
   }
@@ -49,15 +54,18 @@ export class CompanionsView {
     body.dispose()
   }
 
-  private pose({ physics }: Simulation, companion: Companion, { figure, body }: Walker, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
+  private pose({ physics, ground }: Simulation, companion: Companion, walker: Walker, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
     const { feet, yaw, pitch, eyes, motion, grounded, stride, held, drag, kick, shaking, thrown } = companion.poseAt(alpha)
     const level = vec3(feet.x, feet.y + eyes, feet.z)
     const item = physics.items.get(held?.id ?? drag?.id ?? -1) ?? null
     const state: HandState = !item ? EMPTY : held ? { mode: 'holding', itemId: item.id } : { mode: 'dragging', itemId: item.id, anchor: drag!.anchor }
-    body.update(figure.update({
-      feet, level, yaw, pitch, motion, grounded, stride, footing: footingAround(physics, feet), kick: kick && { ...kick, floor: null }, thrown, free: ROOM_AHEAD,
+    const posture = walker.figure.update({
+      feet, level, yaw, pitch, motion, grounded, stride, footing: footingAround(physics, feet), thrown, free: ROOM_AHEAD,
+      kick: kick && { stretch: kick.stretch, at: kick.at, floor: kick.sweeps ? (x, z) => ground.nearHeight(x, z) : null },
       grips: gripsOf(item?.body.isEnabled() ? item : null, state, shaking, eyesAt(level, yaw, pitch), yaw, drawn),
-    }, dt), shadow)
+    }, dt)
+    walker.body.update(posture, shadow)
+    walker.soles = solesOf(posture)
   }
 
   dispose(): void {

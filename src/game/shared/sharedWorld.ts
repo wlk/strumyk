@@ -50,7 +50,7 @@ export interface SharedHooks {
   readonly now?: () => number
 }
 
-const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step'
+const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step' || event.type === 'leaves'
 
 /**
  * Keeps one forest for all players of a room, although each of them simulates their own. What a player does is told
@@ -216,11 +216,12 @@ export class SharedWorld {
     const { player, hands, footwork, time } = this.sim
     const { feet } = player
     const { state, item } = hands
+    const { swing } = footwork
     return {
       feet, yaw, pitch, eyes: player.eye(1).y - feet.y, motion: player.motion, grounded: player.isGrounded, stride: this.sim.stride, pace: player.pace,
       held: state.mode === 'holding' && item ? { id: item.id, position: item.body.translation(), rotation: item.body.rotation() } : null,
       drag: state.mode === 'dragging' ? { id: state.itemId, anchor: state.anchor } : null,
-      kick: footwork.swing, shaking: hands.shaking, thrown: time < this.thrownUntil, soil: this.sim.gear.backpack.soil,
+      kick: swing && { stretch: swing.stretch, at: swing.at, sweeps: swing.floor !== null }, shaking: hands.shaking, thrown: time < this.thrownUntil, soil: this.sim.gear.backpack.soil,
     }
   }
 

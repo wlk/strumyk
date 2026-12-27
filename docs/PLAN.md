@@ -107,8 +107,10 @@ overgrown with ivy.
   message costs more than others (`WORK.splash`), and of each player only a few a second get their drops (`SPRAY`):
   one takes about a millisecond, and 500 at once from one player held everything up for two seconds. The others only
   move the water and are heard. Only water that flew is counted.
-- Fallen leaves are not shared: they belong to the view, and only the player's own boots go through them. A step is told without
-  their depth, and everybody who hears of it looks how deep they lie there (`Simulation.hear`).
+- Fallen leaves are not sent: they belong to the view, and everybody has their own. The boots of the others go through them as
+  they are drawn (`sim/litter/othersInLeaves.ts`), so they fly alike but not leaf for leaf, and only within reach. A pose says
+  whether a kick sweeps; the ground below that boot is looked up where it is seen. Steps and kicks are told without the depth of
+  the leaves, and everybody who hears of one looks how deep they lie there (`Simulation.hear`).
 - Deeds are told before events. A rock breaks the ice and then the water comes out: heard the other way round, the
   splash finds the ice whole and throws up nothing.
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them. What one player may
@@ -215,6 +217,6 @@ overgrown with ivy.
   tracks in snow, fallen leaves, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
   one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room,
-  a saved walk as the forest of a room, the saved walk of a visitor.
+  a saved walk as the forest of a room, the saved walk of a visitor, steps and kicks of the other in fallen leaves.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.
