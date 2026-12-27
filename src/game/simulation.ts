@@ -212,6 +212,7 @@ export class Simulation {
       walk?.things.filter((thing) => thing !== shovel), walk ? new Set(carriedIds(walk)) : undefined)
     this.trees = new TreeIndex(layout.trees)
     this.companions = new Companions(this.physics)
+    this.companions.ownName = settings.name
     if (shovel) this.physics.addItem(this.shovel, shovel.position, shovel.rotation, true)
     this.arrive(walk?.player.x ?? START.x, warmUp, walk)
     this.shovelSpot = Math.abs(Math.floor(walk?.shovelSpot ?? shovelSpot)) % layout.shovelSpots.length
@@ -393,6 +394,7 @@ export class Simulation {
   /** When the jackdaws flew up, by the clock of this walk, or null while they sit on the tower. */
   get birdsUp(): number | null { return this.flushedAt }
   configure(settings: Settings): void {
+    this.companions.ownName = settings.name
     this.target = targetEnvironment(settings)
     this.wildlife.configure(settings)
     this.insects = insectsIn(settings)

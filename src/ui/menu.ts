@@ -116,6 +116,7 @@ export class Menu {
       box.checked = settings[flag]
       if (slider) slider.disabled = !settings[flag]
     }
+    this.room.syncName(settings.name)
   }
 
   /** How the player walks: alone or in a room, and the address that brings others there. */

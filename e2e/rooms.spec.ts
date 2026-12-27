@@ -75,6 +75,92 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   await context.close()
 })
 
+test('walkers have names: each reads that of the other over their head, and wears something else', async ({ game, browser }) => {
+  test.setTimeout(120_000)
+  const { page } = game
+  await game.open(`${LOOK}&name=Anna`)
+  await game.menu()
+  await expect(page.getByTestId('player-name')).toHaveValue('Anna')
+  await page.getByTestId('room-start').click()
+  await expect(page.getByTestId('room-current')).toContainText('you are alone in it')
+  const address = (await page.getByTestId('room-address').textContent())!
+
+  const context = await browser.newContext({ viewport: { width: 1000, height: 640 } })
+  const other = new GamePage(await context.newPage())
+  await other.page.goto(`${address}&test=1&quality=low&name=Bob`)
+  await other.started()
+  await expect.poll(async () => (await other.state()).room?.status).toBe('together')
+  await page.getByTestId('play').click()
+  await expect.poll(async () => (await other.state()).companions[0]?.name).toBe('Anna')
+  await expect.poll(async () => (await game.state()).companions[0]?.name).toBe('Bob')
+
+  // Each wears what the other sees them in, and not the same.
+  const [mine, theirs] = [await game.state(), await other.state()]
+  expect(theirs.companions[0]!.look).toEqual(mine.look)
+  expect(mine.companions[0]!.look).toEqual(theirs.look)
+  expect(mine.look.jacket).not.toEqual(theirs.look.jacket)
+
+  // The second player looks the first one in the face: the name stands over their head, in the upper half of the picture.
+  const faceOf = (who: { feet: { x: number; y: number; z: number } }) => [who.feet.x, who.feet.y + 1.7, who.feet.z] as const
+  const lookAtFirst = () => other.page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y!, z!); g.advance(0.1) }, faceOf(mine))
+  await lookAtFirst()
+  const tag = other.page.getByTestId('name-tag')
+  await expect(tag).toHaveText('Anna')
+  await expect(tag).toBeVisible()
+  const box = (await tag.boundingBox())!
+  expect(Math.abs(box.x + box.width / 2 - 500)).toBeLessThan(80)
+  expect(box.y).toBeGreaterThan(0)
+  expect(box.y + box.height).toBeLessThan(320)
+  await other.page.screenshot({ path: 'test-results/rooms-name-tag.png' })
+  // Nobody reads their own name over their own head: the first one sees that of the second, and no other.
+  await page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y!, z!); g.advance(0.1) }, faceOf(theirs))
+  await expect(page.getByTestId('name-tag')).toHaveCount(1)
+  await expect(page.getByTestId('name-tag')).toHaveText('Bob')
+
+  // With the back to them there is no name in the picture.
+  await other.page.evaluate(() => { const g = window.__strumyk!; g.look(g.state().yaw + Math.PI, 0); g.advance(0.1) })
+  await expect(tag).toBeHidden()
+  await lookAtFirst()
+  await expect(tag).toBeVisible()
+
+  // A new name is typed in the settings, and what is no name is not taken.
+  await game.menu()
+  await page.getByTestId('player-name').fill('Anna Maria')
+  await page.getByTestId('player-name').press('Enter')
+  await expect(tag).toHaveText('Anna Maria')
+  await page.getByTestId('player-name').fill('<b>Anna</b>')
+  await page.getByTestId('player-name').press('Enter')
+  await expect(page.getByTestId('room-status')).toContainText('A name has letters or digits')
+  await expect(page.getByTestId('player-name')).toHaveValue('Anna Maria')
+  await expect(tag).toHaveText('Anna Maria')
+
+  // Or made up: two words, and the other reads them at once.
+  await page.getByTestId('player-name-new').click()
+  await expect(page.getByTestId('player-name')).toHaveValue(/^[A-Z][a-z]+ [A-Z][a-z]+$/)
+  const madeUp = await page.getByTestId('player-name').inputValue()
+  expect(madeUp).not.toBe('Anna Maria')
+  await expect(tag).toHaveText(madeUp)
+  expect((await other.state()).companions[0]!.look).toEqual((await game.state()).look)
+
+  // Whoever leaves takes their name out of the picture.
+  await page.getByTestId('room-leave').click()
+  await expect(other.page.getByTestId('name-tag')).toHaveCount(0)
+  expect(other.errors, 'console errors of the second player').toEqual([])
+  await context.close()
+})
+
+test('everybody has a name from the first start, and keeps it', async ({ game }) => {
+  await game.open(LOOK)
+  const { name } = (await game.state()).settings
+  expect(name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/)
+  await game.page.reload()
+  await game.started()
+  expect((await game.state()).settings.name).toBe(name)
+  // What the address asks for was not kept along with the name.
+  const kept = await game.page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('strumyk.settings')).map(([, value]) => JSON.parse(value) as Record<string, unknown>))
+  expect(kept).toEqual([{ name }])
+})
+
 test('a saved walk is the forest of its room, and a visitor keeps the walk they had', async ({ game, browser }) => {
   test.setTimeout(180_000)
   const { page } = game

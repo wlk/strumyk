@@ -257,6 +257,13 @@ room for up to four. It gets a name of three words, such as `fast-spring-duck`. 
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
 - Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. They are arrows on the map.
+- **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
+  such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
+  spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.
+  Names fade with the distance and in mist, and are not read through a hill.
+- **Your name decides what you wear:** one of eight jackets and five pairs of trousers, the same on every computer.
+  Two walkers in one room never wear the same jacket: one of them takes the next one, and may change it again when
+  somebody comes or goes. You see your own on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.
@@ -282,7 +289,8 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 
 Everybody in a room needs the same version of the game; after an update, reload the page. Rooms are passed on by a
 small relay at Cloudflare. It sees the addresses of your computers on the internet, as every web server does, and
-stores only the name and the password of a room. What you do in the forest goes through it and is not kept.
+stores only the name and the password of a room. What you do in the forest goes through it, with your name, and is not
+kept.
 
 ## Settings
 
@@ -325,6 +333,7 @@ The same works for the hosted version, for example
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
 | `mapOn` | `true` `false`, the round map in the corner | `true` |
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
+| `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 

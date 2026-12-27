@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { Vec3 } from '../core/math'
+import { lookOf, type Look } from '../player/look'
 import { BODY, BONES, fingerBone, FINGERS, HAND, PHALANGES, signOf, SIDES, type Bone, type FigurePose } from '../player/skeleton'
-import { createClothMaterial } from './bodyMaterial'
+import { createClothes, type Clothes } from './bodyMaterial'
 import { bodyParts, shadowParts, type Part } from './bodyShape'
 import { castSkyShade, clearSkyShade } from './skyShade'
 
@@ -74,6 +75,8 @@ export class PlayerBody {
   private readonly bones = BONES.map(() => new THREE.Bone())
   private readonly meshes: readonly THREE.SkinnedMesh[]
   private readonly materials: readonly THREE.Material[]
+  private readonly clothes: Clothes
+  private look: Look = lookOf('')
   private readonly turn = new THREE.Quaternion()
   private readonly place = new THREE.Vector3()
   private readonly size = new THREE.Vector3(1, 1, 1)
@@ -85,7 +88,8 @@ export class PlayerBody {
     // The bones are placed in the world one by one: there is no chain of parents to follow.
     for (const bone of this.bones) bone.matrixAutoUpdate = bone.matrixWorldAutoUpdate = false
     const skeleton = new THREE.Skeleton(this.bones, inverses)
-    const cloth = createClothMaterial()
+    this.clothes = createClothes(this.look)
+    const cloth = this.clothes.material
     const [body, rest] = shapesOfBody()
     this.materials = [cloth, own ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : cloth]
     this.meshes = [body, rest].map((geometry, n) => {
@@ -109,6 +113,13 @@ export class PlayerBody {
     if (!this.own) return
     if (this.group.visible) castSkyShade(pose)
     else clearSkyShade()
+  }
+
+  /** Jacket and trousers get the colours of this walker. */
+  wear(look: Look): void {
+    if (look === this.look) return
+    this.look = look
+    this.clothes.wear(look)
   }
 
   placeOf(bone: Bone): THREE.Vector3 { return new THREE.Vector3().setFromMatrixPosition(this.bones[BONES.indexOf(bone)]!.matrixWorld) }

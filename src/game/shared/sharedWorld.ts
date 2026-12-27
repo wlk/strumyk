@@ -2,6 +2,7 @@ import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import type { WalkerPose } from '../companions'
 import type { GameEvent, Simulation, Telling, Told } from '../simulation'
+import { isPlayerName } from '../../config/playerName'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
 import { encode, MOST, parseAll, together, type Climate, type Message } from './messages'
@@ -85,6 +86,8 @@ export class SharedWorld {
   private answers: readonly { readonly to: number; readonly parts: readonly string[] }[] = []
   /** What the others are told next, all in one frame. */
   private outbox: readonly string[] = []
+  /** The name of this player as the others know it. */
+  private toldName = ''
 
   constructor(private readonly sim: Simulation, private readonly hooks: SharedHooks) { this.things = new SharedThings(sim, 0) }
 
@@ -112,6 +115,8 @@ export class SharedWorld {
     this.me = this.sim.companions.self = you
     this.things.renumber(you)
     this.others = players.filter((id) => id !== you)
+    // Said in every room anew: those of the last one are not here.
+    this.tellName()
     if (this.others.length > 0) this.ask([])
     else this.hooks.onArrived?.(true)
   }
@@ -131,6 +136,15 @@ export class SharedWorld {
     if (player === this.me || this.others.includes(player)) return
     this.unknow(player)
     this.others = [...this.others, player]
+    // Whoever comes is told the names of all who are there, by each of them.
+    const name = this.sim.companions.ownName
+    if (isPlayerName(name)) this.link?.toOne(player, encode({ type: 'name', name }))
+  }
+
+  /** Tell the others what this player is called now. A name is in no hurry, but it does not wait for the forest to arrive: the others see this walker before that. */
+  private tellName(): void {
+    const name = this.toldName = this.sim.companions.ownName
+    if (this.others.length > 0 && isPlayerName(name)) this.link?.toOthers(encode({ type: 'name', name }))
   }
 
   left(player: number): void {
@@ -147,6 +161,7 @@ export class SharedWorld {
   /** Whoever comes with this number next is somebody else. */
   private unknow(player: number): void {
     this.seen.delete(player)
+    this.sim.companions.name(player, '')
     this.credit.delete(player)
     this.spray.delete(player)
     this.answered = this.answered.filter((id) => id !== player)
@@ -234,6 +249,7 @@ export class SharedWorld {
   update(yaw: number, pitch: number, events: readonly GameEvent[]): boolean {
     this.steps++
     this.things.step()
+    if (this.sim.companions.ownName !== this.toldName) this.tellName()
     if (this.waiting) return false
     const ops = this.things.ownOps()
     for (const op of ops) {
@@ -310,6 +326,7 @@ export class SharedWorld {
     // Only what all have to hear in one order comes back to the one who sent it.
     if (from === this.me && message.type !== 'op' && message.type !== 'climate') return
     if (message.type === 'pose') return this.sim.companions.receive(from, message.pose, this.sim.time)
+    if (message.type === 'name') return this.sim.companions.name(from, message.name)
     if (message.type === 'state') return this.collect(from, message)
     if (message.type === 'told') return this.repeat(from, message.event)
     if (!this.waiting) return this.act(from, message)
