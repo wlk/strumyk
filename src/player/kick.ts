@@ -1,11 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, lerp, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, length, lerp, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { BODY, SOLE } from './skeleton'
 
 export const KICK = {
-  /** The leg swings forward, the boot lands, goes back, and stands again: seconds since the key was pressed. */
-  swings: 0.12, lands: 0.3, leaves: 0.37, seconds: 0.68,
+  /** The leg swings forward, the boot lands, and the rest of the body comes to a stop: seconds since the key was pressed. */
+  swings: 0.12, lands: 0.3, settles: 0.37,
   /** How far from the middle of the body the boot can land, metres. */
   nearest: 0.35, reach: 0.95,
   /** Height of the swinging boot, and how far below the feet it still reaches. */
@@ -19,6 +19,23 @@ export const KICK = {
  * little bent, and how far the whole body goes along to what is further away: metres.
  */
 export const LEG_REACH = { hip: { ahead: 0.068, aside: 0.005, up: 0.925 }, longest: 0.785, along: 0.26 } as const
+
+/**
+ * The end of a kick: the leg is as far ahead as it gets, the boot goes back, and stands again, seconds since the key was pressed.
+ * A boot that is stopped goes back soon. One that pushes something along goes on for as long as in a film of somebody who does that.
+ */
+const STOPPED = { highest: 0.37, leaves: 0.37, seconds: 0.68 } as const
+const THROUGH = { highest: 0.5, leaves: 0.54, seconds: 0.88 } as const
+/** Boots that keep less of their speed than this are stopped, and those that keep more swing all the way through. */
+const STOPS = [0.17, 0.33] as const
+/** How far a leg swings on, 0..1, whose boot keeps this much of its speed: 0 if it is stopped, 1 if it meets nothing. */
+export const throughOf = (goesOn: number): number => smoothstep(...STOPS, goesOn)
+export interface KickTimes { readonly highest: number; readonly leaves: number; readonly seconds: number }
+export const kickTimes = (goesOn: number): KickTimes => {
+  const through = throughOf(goesOn)
+  const between = (moment: keyof KickTimes): number => lerp(STOPPED[moment], THROUGH[moment], through)
+  return { highest: between('highest'), leaves: between('leaves'), seconds: between('seconds') }
+}
 
 const SEARCH_STEP = 0.1
 /** Loose things are caught by a boot of this size that passes just above the ground. */
@@ -57,12 +74,12 @@ export class Kick {
   /** The leg is needed for something else. */
   giveUp(): void { this.state &&= { ...this.state, givenUp: true } }
 
-  /** Tells when the leg begins to swing forward, and when the boot lands. */
-  step(dt: number): 'swings' | 'lands' | null {
+  /** Tells when the leg begins to swing forward, and when the boot lands. The kick is over after so many `seconds`. */
+  step(dt: number, seconds: number): 'swings' | 'lands' | null {
     const { state } = this
     if (!state) return null
     const [time, share] = [state.time + dt, state.givenUp ? state.share - dt / GIVING_UP : 1]
-    this.state = time < KICK.seconds && share > 0 ? { time, share, before: { time: state.time, share: state.share }, givenUp: state.givenUp } : null
+    this.state = time < seconds && share > 0 ? { time, share, before: { time: state.time, share: state.share }, givenUp: state.givenUp } : null
     const passes = (moment: number): boolean => !state.givenUp && state.time < moment && time >= moment
     return passes(KICK.swings) ? 'swings' : passes(KICK.lands) ? 'lands' : null
   }

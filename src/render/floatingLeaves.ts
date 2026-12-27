@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { LeafPose } from '../sim/drift'
-import { GLSL_LEAF_UV } from './leafAtlas'
+import { GLSL_LEAF } from './leafShader'
 import { patchMaterial } from './shaderKit'
 
 /** Leaves on the water. Positions come from the simulation. */
@@ -18,7 +18,7 @@ export class FloatingLeaves {
     geometry.setAttribute('aCell', new THREE.InstancedBufferAttribute(Float32Array.from(poses, (p) => p.variant), 1))
     const material = patchMaterial(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 }), 'floating-leaf', {
       uniforms: { uLeaves: { value: texture } },
-      vertexHead: `attribute float aCell; varying vec2 vLeafUv;\n${GLSL_LEAF_UV}`,
+      vertexHead: `attribute float aCell; varying vec2 vLeafUv;\n${GLSL_LEAF}`,
       vertexLocal: 'transformed.y += 0.12 * position.x * position.x + 0.05 * position.z * position.z;',
       vertexWorld: 'vLeafUv = leafUv(aCell, uv);',
       fragmentHead: 'uniform sampler2D uLeaves; varying vec2 vLeafUv;',

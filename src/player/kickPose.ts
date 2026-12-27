@@ -1,7 +1,7 @@
 import { add, clamp, clamp01, dot, length, lerp, lerp3, minimumJerk, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import type { FootPose } from './gait'
 import { aheadOf, rightOf } from './head'
-import { KICK, LEG_REACH } from './kick'
+import { KICK, kickTimes, LEG_REACH, throughOf } from './kick'
 import { BODY, SHIN, signOf, SOLE, THIGH, type Side } from './skeleton'
 
 /** A kick, for those who draw it. */
@@ -54,6 +54,10 @@ const THIGH_LEFT = 0.7
 const LANDING_TILT = -0.15
 /** A leg is never quite straight. Radians. */
 const STRAIGHT = 0.15
+/** Where the leg ends that pushes something along: the thigh that far ahead, and the toes that far up. Radians, from the film. */
+const HIGHEST = { thigh: 1.1, tilt: -0.3 } as const
+/** A leg that nothing pushes any more rolls to a stop in this time, seconds. */
+const COASTS = 0.07
 /** On its way back the boot is lifted first, over the edge of the bank: this much above the ground, metres, after this part of the way. */
 const BACK = { lift: 0.16, ahead: 0.25 } as const
 /** A boot seen from the ankle, its room above the ground, and how far above that it already begins to rise, metres: nobody lets it bounce. */
@@ -113,15 +117,26 @@ const forward = (legs: Legs, rest: Leg, goal: Leg, swing: Swing): Leg => {
     ankle: lerp(lerp(rest.ankle, drawn.ankle, back), goal.ankle, smoothstep(bends, lands, time)), aside,
   }
 }
-/** The leg slows down after the boot has landed. `goesOn` is the speed that it is left with, compared with the one before, `share` the part of the time that this takes. `thigh`: where that came from. */
-const beyond = (goal: Leg, thigh: number, { goesOn, from, walking }: Swing, share: number): Leg => {
+/** From one angle to another in so many seconds, or sooner: it begins with this speed and comes to rest without turning back. */
+const slowed = (from: number, to: number, speed: number, time: number, seconds: number): number => {
+  const way = to - from
+  const lasts = way * speed > 0 ? Math.min(seconds, (2 * way) / speed) : seconds
+  const s = clamp01(time / Math.max(1e-6, lasts))
+  return from + way * s * s * (3 - 2 * s) + (way * speed > 0 ? speed * lasts * s * (1 - s) ** 2 : 0)
+}
+/**
+ * After the boot has landed the leg goes on with what is left of its speed. If nothing stops it, the hip pushes on until the leg is
+ * nearly straight and well up in the air. `thigh`: where that came from.
+ */
+const beyond = (goal: Leg, thigh: number, { goesOn, from, walking, time }: Swing): Leg => {
   // A stamp that meets no ice any more goes on like a kick.
-  const [{ lands, leaves }, { knee, turns, bends }] = [KICK, drawnFor(from === 'above' ? 'behind' : from, walking)]
-  const on = goesOn * ((leaves - lands) / 2) * share * (2 - share)
-  return {
-    ...goal, thigh: goal.thigh + ((THIGH_LEFT * (goal.thigh - thigh)) / (lands - turns)) * on,
-    knee: Math.max(STRAIGHT, goal.knee + ((2 * (goal.knee - knee)) / (lands - bends)) * on),
-  }
+  const [{ lands }, { highest }, through, { knee, turns, bends }] = [KICK, kickTimes(goesOn), throughOf(goesOn), drawnFor(from === 'above' ? 'behind' : from, walking)]
+  const [since, lasts] = [time - lands, highest - lands]
+  const speed = { thigh: (goesOn * THIGH_LEFT * (goal.thigh - thigh)) / (lands - turns), knee: (goesOn * 2 * (goal.knee - knee)) / (lands - bends) }
+  const coasted = { thigh: goal.thigh + (speed.thigh * COASTS) / 2, knee: Math.max(STRAIGHT, goal.knee + (speed.knee * COASTS) / 2) }
+  const end = { thigh: lerp(coasted.thigh, Math.max(coasted.thigh, HIGHEST.thigh), through), knee: lerp(coasted.knee, STRAIGHT, through) }
+  const leg = { thigh: slowed(goal.thigh, end.thigh, speed.thigh, since, lasts), knee: slowed(goal.knee, end.knee, speed.knee, since, lasts) }
+  return { ...goal, ...leg, ankle: lerp(goal.ankle, HIGHEST.tilt + leg.thigh - leg.knee, through * smoothstep(0, lasts, since)) }
 }
 /** Back to where the foot stood, on a curve that begins upward. */
 const backward = (legs: Legs, rest: Leg, end: Leg, share: number): Leg => {
@@ -131,12 +146,12 @@ const backward = (legs: Legs, rest: Leg, end: Leg, share: number): Leg => {
 }
 
 /** How far the boot would go into the ground, which leads from where it stood to where it lands, and on behind the body as steep as it is there. */
-const sunk = (ankle: Vec3, tilt: number, foot: FootPose, { at, over, time }: Swing, yaw: number): number => {
+const sunk = (ankle: Vec3, tilt: number, foot: FootPose, { at, over, time, goesOn }: Swing, yaw: number): number => {
   const ahead = aheadOf(yaw)
   const [gone, way] = [dot(sub(ankle, foot.at), ahead), Math.max(0.1, dot(sub(at, foot.at), ahead) - SOLE)]
   const ground = gone < 0 ? foot.at.y + gone * Math.tan(foot.slope) : lerp(foot.at.y, at.y - over, Math.min(1, gone / way))
   const lowest = ankle.y - BODY.ankle * Math.cos(tilt) - Math.max(BOOT.toes * Math.sin(tilt), -BOOT.heel * Math.sin(tilt))
-  const [deep, warned] = [ground + BOOT.clear - lowest, BOOT.warned * Math.sin(Math.PI * clamp01(time / KICK.seconds))]
+  const [deep, warned] = [ground + BOOT.clear - lowest, BOOT.warned * Math.sin(Math.PI * clamp01(time / kickTimes(goesOn).seconds))]
   return deep >= warned ? deep : deep <= -warned ? 0 : (deep + warned) ** 2 / (4 * warned)
 }
 
@@ -145,14 +160,14 @@ export interface KickedFoot { readonly ankle: Vec3; readonly yaw: number; readon
 /** The foot of the leg that kicks. `foot` is where it would be without the kick, `hip` the joint above it, `yaw` the direction of the kick. */
 export const kickedFoot = (foot: FootPose & { readonly ankle: Vec3 }, hip: Vec3, swing: Swing, yaw: number): KickedFoot => {
   const { time, at } = swing
-  const { swings, lands, leaves, seconds } = KICK
+  const [{ swings, lands }, { leaves, seconds }] = [KICK, kickTimes(swing.goesOn)]
   const legs = legsFrom(hip, yaw)
   const flat = foot.tilt - foot.slope
   const [rest, goal] = [legs.to(foot.ankle, flat), legs.to(above(at, yaw), LANDING_TILT, LEG_REACH.longest)]
   const walked = isSwungThrough(swing) ? legs.toward(foot.ankle, flat) : null
   const share = swing.share * (walked ? smoothstep(WALKED.from, WALKED.until, time) : 1)
   const back = minimumJerk((time - leaves) / (seconds - leaves))
-  const end = beyond(goal, walked?.thigh ?? DRAWN.behind.thigh, swing, clamp01((time - lands) / (leaves - lands)))
+  const end = beyond(goal, walked?.thigh ?? DRAWN.behind.thigh, swing)
   const leg = time < lands ? forward(legs, walked ?? rest, goal, swing) : back > 0 ? backward(legs, rest, end, back) : end
   const [ankle, tilt] = [legs.ankle(leg), tiltOf(leg)]
   return {
@@ -165,7 +180,7 @@ export const kickedFoot = (foot: FootPose & { readonly ankle: Vec3 }, hip: Vec3,
 export interface Kicking {
   /** +1 for the right leg, -1 for the left one. */
   readonly sign: number
-  /** How far the leg is behind (-) or ahead (+): arms and hips turn against it, and the back leans away. -1..1. */
+  /** How far the leg is behind (-) or ahead (+): arms and hips turn against it, and the back leans away. 1 is where the boot lands. */
   readonly leg: number
   /** How much of the weight is on the other leg, 0..1. */
   readonly onOther: number
@@ -175,8 +190,10 @@ export interface Kicking {
 export const NOT_KICKING: Kicking = Object.freeze({ sign: 1, leg: 0, onOther: 0, along: NOWHERE })
 /** How far the leg is ahead when it is drawn back or lifted. */
 const LEG = { behind: -0.3, along: -0.3, above: 0.3 } as const
+/** And so much further where a leg ends that swings through. */
+const FURTHER = 0.35
 /** The body still goes on a little when the boot lands: so much of its way is behind it then. */
-const GONE = minimumJerk(KICK.lands / KICK.leaves)
+const GONE = minimumJerk(KICK.lands / KICK.settles)
 /** What the leg does not reach from here. */
 const missing = (at: Vec3, feet: Vec3, yaw: number, sign: number): Vec3 => {
   const { hip, longest, along } = LEG_REACH
@@ -186,13 +203,13 @@ const missing = (at: Vec3, feet: Vec3, yaw: number, sign: number): Vec3 => {
   return scale(way, clamp(far - longest, 0, along) / Math.max(1e-6, far))
 }
 /** `feet` is the point between the feet, `yaw` the direction of the kick. */
-export const kickedBody = ({ side, time, at, from, share }: Swing, feet: Vec3, yaw: number): Kicking => {
-  const { lands, leaves, seconds } = KICK
+export const kickedBody = ({ side, time, at, from, share, goesOn }: Swing, feet: Vec3, yaw: number): Kicking => {
+  const [{ lands, settles }, { highest, leaves, seconds }] = [KICK, kickTimes(goesOn)]
   const back = (1 - minimumJerk((time - leaves) / (seconds - leaves))) * share
   const [sign, drawn, { turns }] = [signOf(side), LEG[from], DRAWN[from]]
   return {
-    sign, leg: (time < turns ? drawn * minimumJerk(time / turns) : lerp(drawn, 1, smoothstep(turns, lands, time))) * back,
-    onOther: minimumJerk(time / lands) * back, along: scale(missing(at, feet, yaw, sign), (minimumJerk(time / leaves) / GONE) * back),
+    sign, leg: (time < turns ? drawn * minimumJerk(time / turns) : lerp(drawn, 1, smoothstep(turns, lands, time)) + FURTHER * throughOf(goesOn) * smoothstep(lands, highest, time)) * back,
+    onOther: minimumJerk(time / lands) * back, along: scale(missing(at, feet, yaw, sign), (minimumJerk(time / settles) / GONE) * back),
   }
 }
 

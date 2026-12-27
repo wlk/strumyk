@@ -87,6 +87,10 @@ overgrown with ivy.
   and things push it, it flies, comes to rest on the others or floats away. The boots are those of the picture, so leaves
   move once per picture, like the drifting ones on the water, and belong to the view. The rest of the simulation knows only
   how deep they lie (`looseDepth`), for the sound and for the kick.
+- `sim/leafFall` brings new leaves down from the trees around the player. How many let go follows the season
+  (`EnvironmentState.leafFall`), the leaves that a tree still has, gusts and rain. Every leaf swings, tumbles or circles
+  (`manners.ts`), lands on what is really there, and the boots of all players throw it up like the others. Like those it
+  belongs to the view, so in a room everybody sees leaves of their own.
 - A splash is worked out by the simulation, drop by drop (`sim/spatter.ts`): where each one leaves the water, how it
   flies and where it comes down. The picture draws exactly these drops, so a wet mark appears where a drop was seen to
   land. The splash event carries them. Only the fine spray around them belongs to the picture alone.
@@ -239,9 +243,16 @@ Everything follows from what the player does at the moment, so a new action need
 - **A kick is a whip** (`kickPose.ts`). The thigh goes ahead and slows down before the boot lands, so the shin comes last and is
   the fastest. On ice the knee goes up and the boot stamps down in a straight line. Through leaves it sweeps close to the ground
   and swings up behind them. The back leans away, the other arm swings ahead, and the whole body goes along to what is further
-  away. The toe cap stops at the surface of the thing, and goes on only as fast as the thing flies off.
+  away.
+- **A kick at a loose thing is a push** (`kickedThing.ts`), as in a film of somebody who kicks a piece of wood through leaves. The
+  toe cap meets the surface of the thing and stays on it for a tenth of a second. The thing gets half of the push at once and the
+  rest meanwhile, and the toes lift its near edge, so it rolls over instead of sliding. What it gets follows from its mass, from
+  where it is hit and from the mass of a leg.
+- **The leg goes on as far as the thing lets it** (`goesOn`, `kickTimes`). With a thing of up to about 8 kg it swings through until
+  it is nearly straight and well up in the air, waits there for a moment and comes back in a third of a second. A heavy stone or a
+  trunk stops it, and it is back sooner. A long log that is hit near its end gives way like a lighter one.
 - **Whoever kicks stands on one leg.** Somebody who walks makes one last quick step, pushes off with the foot that is behind the
-  body then, and swings it through. Until it is back they get no further than the other leg allows, whatever keys are pressed.
+  body then, and swings it through. Until it is back they get no further than the other leg reaches, whatever keys are pressed.
   Steps are only heard when a foot comes down.
 - **Hands touch what they hold.** `touch.ts` lays the palm on the real surface of a stone, of bark or of a shaft and closes each
   finger until it is there. Shapes of the fingers are worked out when they are needed for the first time and kept. A grip belongs
@@ -279,9 +290,10 @@ Everything follows from what the player does at the moment, so a new action need
   the trunk, soil comes out when the blade is in the ground.
 
 The angles of hip, knee, ankle, shoulder and elbow, the times of a throw, the order of thigh and shin in a kick and the way hands
-open before they grasp come from published studies. The limits of wrist, forearm, knee and ankle, the shares of the body weight,
-the times of a kick, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry
-the head and how quickly somebody changes from walking to running are estimates.
+open before they grasp come from published studies. How long a boot stays on a thing, how high the leg goes behind it and how long
+that takes were read from the pictures of a film. The limits of wrist, forearm, knee and ankle, the shares of the body weight,
+the time until a boot lands and the mass behind it, how heavy wood is best pulled, how the body moves over a trunk and through a
+jump, how softly the knees carry the head and how quickly somebody changes from walking to running are estimates.
 
 ## Risks that shaped the design
 
@@ -304,6 +316,9 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
 | One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
 | Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
+| Falling leaves are too far away to be noticed | Trees nearby lose more than those at the edge of the 26 m; the air is full of them already when the player arrives |
+| Leaves that came down vanish, or fill the forest | They lie until their room is needed; the one that lies longest and furthest away goes first, and their colour turns into that of the others |
+| A fallen leaf hangs in the air when boots sweep away what is below it | It looks for its bed about ten times a second, and falls again |
 | Sticks get lost in deep leaves | Whatever lies there has pressed the leaves around it flat, over a wider strip where they are deeper |
 | Wet marks are smaller than the cells of the ground, and hundreds dry at once | A map of 2 cm cells around the player holds for each cell the reading of `dried` at which it is dry. Drying is one number for the shaders; the oldest of 2048 marks goes first |
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
@@ -365,6 +380,7 @@ the head and how quickly somebody changes from walking to running are estimates.
 | A broken save locks the player out for good | Everything is checked when it is read, and a walk that cannot go on is put aside |
 | A walk is saved while a hand is still on its way: a thing would be in two places, or in none | What counts as carried is not among the things that lie around, wherever it is at the moment; what is just being thrown falls from there |
 | An old tab writes its walk over the one that went on in another tab | A page saves only if nobody else has saved or deleted the walk since it did; numbers of walks are never used again |
+| Firefox ends the page of a closed tab in the middle of a step: the physics cannot be read any more, and the storage takes nothing | The walk is saved at `beforeunload`, before that happens; what fails later leaves the saved walk as it is |
 | Two players take the same rock | The relay puts both requests in one order; the second is undone before a second has passed |
 | Things lie in different places for different players | One player at a time says where a thing is; a thing at rest is sent once more with its exact place |
 | A knock or a splash is heard twice, or not at all | Only the player who leads a thing reports what it hits |
@@ -400,8 +416,8 @@ the head and how quickly somebody changes from walking to running are estimates.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging,
-  landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs,
+  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, falling and fallen leaves, backpack,
+  digging, landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs,
   mushrooms (where they grow, their season, their shapes).
 - The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
   branches and steps, hands in the picture, grips on every shape, wrists within human limits, weight above the feet, boots on slopes

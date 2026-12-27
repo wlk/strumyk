@@ -4,6 +4,8 @@ import type { Sole } from '../../player/soles'
 /** Half the length and half the width of what goes through the leaves, metres: an oval, seen from above. */
 export interface Print { readonly long: number; readonly wide: number }
 export const BOOT_SOLE: Print = { long: 0.15, wide: 0.055 }
+/** A boot that went further than this in one picture did not walk there, metres. */
+export const JUMP = 0.9
 /** Leaves hang together, so a boot also moves those beside it, the more the faster it is: metres, and more for each m/s. */
 const AROUND = { least: 0.05, perSpeed: 0.025, most: 0.15 } as const
 /** Slower than this a boot only presses: m/s along the ground, and down. */

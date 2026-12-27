@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { Fingers } from './fingers'
-import { expect, test, type GamePage } from './game'
+import { expect, GamePage, test } from './game'
 import { besideIce, iceAt } from './ice'
 import { intoLeaves, leavesInMotion } from './leaves'
 
@@ -456,5 +456,19 @@ test('saved walks are changed with a finger, and the list fits on small screens'
   await page.getByTestId('walks').tap()
   await Promise.all([page.waitForEvent('load'), page.getByTestId('walk-1-change').tap()])
   await game.started()
+  expect(Math.abs((await game.state()).feet.x - x)).toBeLessThan(0.5)
+})
+
+// Firefox closes a page in the middle of a step, and neither the physics nor the storage can be used from then on.
+test('the walk goes on where it was when its tab was closed', async ({ game }) => {
+  const first = new GamePage(await game.page.context().newPage())
+  await first.open(LOOK)
+  await first.openGround()
+  const { x } = (await first.state()).feet
+  expect(x).toBeGreaterThan(20)
+  await Promise.all([first.page.waitForEvent('close'), first.page.close({ runBeforeUnload: true })])
+  // The picture that was cut off cannot read the physics either. That happens after the walk was saved.
+  expect(first.errors.filter((text) => !text.includes('recursive use of an object'))).toEqual([])
+  await game.open(LOOK)
   expect(Math.abs((await game.state()).feet.x - x)).toBeLessThan(0.5)
 })

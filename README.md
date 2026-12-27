@@ -164,6 +164,11 @@ dry.
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
 
+**Watch the leaves fall.** In autumn they come down all the time, more in gusts of wind and in rain: some swing from side
+to side, some turn over and over, some circle down. They come to rest on those that lie there, on rocks and trunks, or drift
+away on the stream. In late autumn the trees lose their last ones; in the other seasons one falls only now and then. Shake a
+tree in autumn, and more come down.
+
 **Walk through fallen leaves.** They lie all over the forest, up to 15 centimetres deep in hollows and at the foot of banks.
 Your boots sink in, push them aside with every step and leave a trail behind you. Kick them, and a whole armful flies up and
 tumbles down again, or floats away if it lands in the stream. Wet leaves stick together and fly less far. Under snow they
@@ -189,10 +194,11 @@ water is muddy there, and the stream takes the cloud along until it has settled.
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
 follows.
 
-**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a heavy rock hardly moves, a
-tree shakes, ice breaks, and leaves whirl up. `X`, or **Kick** on a touch screen, does the same when your hands are full.
-The leg swings back first, or up to stamp on ice, so the boot lands about a third of a second later. One leg has to carry
-you meanwhile: if you walk, you make one more quick step and go slowly until the other foot is back on the ground.
+**Kick.** With empty hands `F` kicks what is in front of you: a stick flies off, a rock or a short log is pushed along
+and rolls over, a heavy rock stops your boot and hardly moves, a tree shakes, ice breaks, and leaves whirl up. `X`, or
+**Kick** on a touch screen, does the same when your hands are full. The leg swings back first, or up to stamp on ice, so
+the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
+step and go slowly until the other foot is back on the ground.
 
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
@@ -538,7 +544,7 @@ src/
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
-  sim/          water, dams, ice, boot marks, wet and snowy trees, fallen and drifting leaves
+  sim/          water, dams, ice, boot marks, wet and snowy trees, falling, fallen and drifting leaves
   physics/      Rapier world, floating and drag
   player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
   game/         ties everything together: simulation, tools, saved walks, main loop; shared/: one forest for several players

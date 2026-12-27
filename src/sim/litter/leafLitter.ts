@@ -5,7 +5,7 @@ import type { Area } from '../../world/ground'
 import { LeafFlights, loseLeaf, type Forest } from './leafFlights'
 import { fillTile, heightPerLeaf, layLeaf, LEAF, LeafTile, mostLeaves, TILE, yawOf, type LeafPlan, type LitterPlace } from './leafTile'
 import { DUG, SNOWED_IN } from './looseDepth'
-import { BOOT_SOLE, Sweep, type Print } from './sweep'
+import { BOOT_SOLE, JUMP, Sweep, type Print } from './sweep'
 
 export type { LeafPlan, LitterPlace } from './leafTile'
 export type LitterWeather = Pick<EnvironmentState, 'wetness' | 'wind' | 'snowCover' | 'fallenLeaves'>
@@ -14,8 +14,6 @@ export interface LooseLeaf { readonly x: number; readonly y: number; readonly z:
 
 /** Longest part of a picture that is reckoned at once, seconds. */
 const LONGEST = 1 / 60
-/** A boot that went further than this in one picture did not walk there, metres. */
-const JUMP = 0.9
 /**
  * The boot and the shin above it push leaves up to this height, metres. A leaf this much below the sole is not touched, and
  * a boot this far above the pile touches none.

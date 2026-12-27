@@ -6,7 +6,7 @@ import { kindOf } from '../sim/leafKinds'
 import { stayingShare } from '../world/litter'
 import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
-import { GLSL_LEAF_UV } from './leafAtlas'
+import { GLSL_LEAF } from './leafShader'
 import { layOnGround } from './onGround'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_SPILLED } from './wetMap'
@@ -43,10 +43,10 @@ export const createLeafMaterial = (texture: THREE.Texture, reach: number, { key,
   material.alphaToCoverage = true
   patchMaterial(material, key, {
     uniforms: { uLeaves: { value: texture }, uReach: { value: reach } },
-    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${GLSL_LEAF_UV}\n${vertexHead}`,
+    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${GLSL_LEAF}\n${vertexHead}`,
     vertexLocal: /* glsl */ `
       float curl = aLeaf.y, light = 1.0;
-      transformed.y += curl * (position.x * position.x * 1.6 + position.z * position.z * 0.55) + 0.05 * sin(position.z * 5.0 + aLeaf.w * 6.0);
+      transformed.y += leafBend(position.xz, curl, aLeaf.w);
       transformed *= 1.0 - smoothstep(aLeaf.w * 0.75, aLeaf.w * 0.75 + 0.2, uSnow);
       ${vertexLocal}`,
     vertexWorld: /* glsl */ `
