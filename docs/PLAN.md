@@ -83,6 +83,13 @@ overgrown with ivy.
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
 - `iceCover` says where water freezes, `IceSheet` how broken the ice is there. Everything that breaks ice goes through
   `Footwork.breakIce`. The shader draws the pieces from the same damage and the same limits (`LOOSE`).
+- Ice has a strength, counted in kicks: it grows late with the frost, differs in patches of about a metre
+  (`iceVariety`, seeded, the same for every player) and is less toward open water. A blow harms the ice by its share of
+  that strength, a weight by the square of the share, and what is below `HOLDS` does nothing at all. So thick ice
+  carries a walker for ever and still cracks under a kick, and thin ice gives way under a boot all at once.
+- Ice has no collider. `Player` is told its height where it holds (`Carrying`) and stands on that: with more ice needed
+  to step onto it than to stay on it, and only out of water that is shallow enough to step out of. Things do not lie
+  on the ice: whatever falls on it with some weight goes through.
 - `BootMarks` records how deep a boot went into snow, earth and leaves. The ground shader shows each of them only where
   that material really is, so a mark on the edge of a snow patch is right on both sides. `Footwork` runs a `Gait` like
   the one that moves the visible boots, so every mark lies under a boot.
@@ -332,6 +339,13 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
 | Silt would have to be moved in every cell of a stream of 1.1 km | Only the cells between the first and last muddy one of each column are looked at, 15 times a second, and none while the water is clear |
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
+| Ice that breaks under every step is only a picture of ice | It has a strength per place; below a share of it (`HOLDS`) a load does nothing. Walker, jump, kick, tool and falling thing differ only in how much they weigh on it |
+| A walker crosses thin ice unharmed, because every boot comes down on a new place | A weight harms by the square of its share: where ice is much too thin, one step is enough. A blow stays linear, so the thickest ice takes several kicks and not one more than five |
+| Nobody can tell thin ice from thick ice | The picture reads the same patches (`IceSheet.patchAt`, one small map for the whole stream): thin ice is darker and keeps no snow. Under a boot, ice that holds sounds dull, and ice that will not hold for long cracks at every step |
+| The body is lifted onto ice from the bed of a deep pool, or by a jump from below | It steps up no more than `ONTO_ICE`; in the air it only lands on ice that it comes down on from above. Deeper water breaks the ice around the legs |
+| The legs that are drawn reach through the ice for the bed, the own ones and those of others | The bodies in the picture ask `Footwork.footingAround` like the steps do; of another player the height of the feet tells whether they are on the ice |
+| Ice flickers between carrying and not at the rim of a hole | Stepping onto it needs more ice than staying on it (`CARRIES`) |
+| Steps on ice that holds flood the other players with deeds | A boot on ice that holds changes nothing and tells nothing; only harm is repeated, with the kind of load |
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
 | Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
@@ -431,7 +445,7 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, falling and fallen leaves, backpack,
+  broken ice and how much it takes from place to place, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, falling and fallen leaves, backpack,
   digging, landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs,
   mushrooms (where they grow, their season, their shapes).
 - The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
@@ -439,7 +453,7 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
   and stairs and against trees and trunks, jumping, climbing, crouching, kicking, picking up, throwing, dragging, shaking, digging,
   several numbers of pictures per second, and random players for everything at once.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree, walking on ice that carries and on ice that gives way.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
   tracks in snow, fallen leaves, ruins, map, animals, mushrooms, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on

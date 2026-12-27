@@ -36,7 +36,7 @@ import { NO_SIGHTS, seeSights, type Sight } from '../world/sights'
 import { distanceToWalls } from '../world/site'
 import { WORLD, zAt } from '../world/stream'
 import { SPECIES } from '../world/treeSkeleton'
-import { IceSheet } from '../sim/iceSheet'
+import { IceSheet, THROUGH } from '../sim/iceSheet'
 import { branchOnRay, CROWN } from '../world/branches'
 import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
@@ -47,7 +47,7 @@ import type { Carried, LyingThing, SavedWalk } from './savedWalk'
 import { Surroundings } from './surroundings'
 
 export type Surface = 'wood' | 'ground' | 'stone'
-export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone'
+export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice'
 export type GameEvent =
   | Exclude<GearEvent, { readonly type: 'shakeTree' }>
   | IceEvent
@@ -95,11 +95,12 @@ const IMPACT_SHAKE = 14
 /** A blow in the terms of an impact: change of speed for a light and a heavy tool, m/s. */
 const BLOW = { light: 3, perKilogram: 1.4, most: 8, shake: 0.35, shakePerKilogram: 0.16 } as const
 const QUIET_IMPACT = 0.5
-/** Ice under a blow with something in the hand, per m/s, and under things that fall on it. */
+/**
+ * Ice under a blow with something in the hand, per m/s, and under things that fall on it, per strength of their splash.
+ * Nothing lies on the ice: whatever falls on it with some weight has to make its hole, also in the thickest.
+ */
 const ICE_BLOW = { radius: 0.25, force: 0.22 } as const
-const ICE_FALL = { radius: 0.18, force: 4 } as const
-/** Enough for any ice. */
-const THROUGH = 3
+const ICE_FALL = { radius: 0.18, force: 10 } as const
 /** The feet sink in a little before they count as dry. */
 const WET_FEET = 0.12
 /** Light at which snow still lies on the way inside. */
@@ -225,7 +226,8 @@ export class Simulation {
     if (!shovel) this.hideShovel(this.shovelSpot)
     this.forest = new Forest(layout.trees)
     for (let i = 0; i < 60; i++) this.forest.update(0.5, { ...this.env, settling: true })
-    this.player = new Player(this.physics, START.x, zAt(START.x, START.distance), (x, z) => this.ground.heightAt(x, z))
+    // The ice is known later than the player: nobody asks for it before the first step.
+    this.player = new Player(this.physics, START.x, zAt(START.x, START.distance), (x, z) => this.ground.heightAt(x, z), (x, z, onIt) => this.footwork.carrying(x, z, onIt))
     this.gear = new Gear(this.physics, this.ground, (x, z) => this.obstacleAt(x, z), (event) => this.hearGear(event),
       ({ eye, direction }, reach) => branchOnRay(this.trees.between(eye.x - CROWN, eye.x + CROWN), eye, direction, reach))
     this.legs = new Legs(this.physics)
@@ -445,7 +447,7 @@ export class Simulation {
 
   /** Do what another player did where they are: the same ice breaks, the same tree drops its snow. */
   repeat(deed: Deed): void {
-    if (deed.type === 'ice') this.footwork.breakIce(deed.x, deed.z, deed.radius, deed.force, false)
+    if (deed.type === 'ice') this.footwork.breakIce(deed.x, deed.z, deed.radius, deed.force, false, deed.load)
     else if (deed.type === 'mark') this.marks.add(deed.footfall, deed.print)
     else this.shake(deed.treeId, deed.strength, deed.x, deed.z)
   }
@@ -490,8 +492,8 @@ export class Simulation {
     this.env = approachEnvironment(this.env, this.target, STEP)
     this.companions.step(this.clock)
     const { feet } = this.player
-    // On a trunk above the stream the feet stay dry.
-    const waterDepth = Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
+    // On a trunk above the stream the feet stay dry, and on ice that carries.
+    const waterDepth = this.player.standsOnIce ? 0 : Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
     this.player.step(intent, STEP, {
       waterDepth, most: this.footwork.speedLimit(wayOf(intent)),
       load: this.legLoad * this.hands.slowdown(wayOf(intent), SPEED[this.player.pace]) * (1 - PACK_LOAD * weightOf(this.gear.backpack) / BACKPACK.maxWeight),
@@ -671,7 +673,8 @@ export class Simulation {
   }
 
   private surfaceUnder(waterDepth: number): StepSurface {
-    const { standsOn, feet } = this.player
+    const { standsOn, standsOnIce, feet } = this.player
+    if (standsOnIce) return 'ice'
     if (standsOn === 'wood' || standsOn === 'planks') return 'wood'
     if (waterDepth > 0.02) return 'water'
     if (this.env.snowCover > 0.4 && daylightAt(feet) > SNOWY) return 'snow'

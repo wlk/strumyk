@@ -21,7 +21,7 @@ export const createTestApi = (game: Game) => {
       const s = sim()
       const { feet } = s.player
       return {
-        feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
+        feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, onIce: s.player.standsOnIce, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, mood: game.mood, sound: game.sound, soundRunning: game.soundRunning,
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
@@ -87,6 +87,8 @@ export const createTestApi = (game: Game) => {
     heap: (x: number, distance: number, volume: number) => sim().ground.heap(x, zAt(x, distance), volume),
     /** Ice at world x, z: 0 open water, 1 closed. */
     iceAt: (x: number, z: number) => sim().ice.coverAt(x, z),
+    /** How much the ice takes there, in kicks: 0 where there is none. */
+    iceStrengthAt: (x: number, z: number) => sim().ice.strengthAt(x, z),
     kickTarget: () => sim().footwork.kickTarget(),
     marks: () => sim().marks.slots.filter((mark) => mark !== null),
     /** Water that splashed onto dry ground and has not dried yet, and how many marks there have been in all. */

@@ -1,6 +1,7 @@
 import type { EnvironmentState } from '../config/environment'
 import { add, clamp, dot, lerp3, moveToward, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, STEP, type PhysicsWorld } from '../physics/physicsWorld'
+import type { Footing } from '../player/foothold'
 import { footingAround } from '../player/footing'
 import { Gait, LAST_STEP, standingAt, type FootPose, type KickingLeg, type Lunge, type Stride } from '../player/gait'
 import type { View } from '../player/hands'
@@ -8,11 +9,11 @@ import { aheadOf, rightOf } from '../player/head'
 import { findKickTarget, Kick, KICK, kickTimes, type KickTarget } from '../player/kick'
 import { begin, goOn, pushOf, type Push } from '../player/kickedThing'
 import { headDuring, kickedBody, type Swing } from '../player/kickPose'
-import { RESPONSE, SPEED, type Player } from '../player/player'
+import { ONTO_ICE, RESPONSE, SPEED, type Carrying, type Player } from '../player/player'
 import { SIDES, SOLE, type Side } from '../player/skeleton'
 import type { DrivenStep } from '../player/steps'
 import { FLOODED, imprint, type BootMarks, type Footfall, type Imprint } from '../sim/bootMarks'
-import type { IceSheet } from '../sim/iceSheet'
+import { CARRIES, THROUGH, WEIGHT, type IceLoad, type IceSheet } from '../sim/iceSheet'
 import { looseDepth } from '../sim/litter/looseDepth'
 import type { WaterSim } from '../sim/waterSim'
 import { isSheltered } from '../world/daylight'
@@ -20,11 +21,11 @@ import type { Ground } from '../world/ground'
 import { terrainMasks } from '../world/terrain'
 import type { Strike } from './gear'
 
-/** What boots, blows and falling things do to the ice. `strength` 0..1; `opened` says that water shows. */
+/** What boots, blows and falling things do to the ice. `strength` 0..1: how hard it was hit and how much of it cracked; `opened` says that water shows. */
 export interface IceEvent { readonly type: 'ice'; readonly position: Vec3; readonly strength: number; readonly opened: boolean }
 /** What this player did to ice and soft ground, for the others in the room to repeat. */
 export type FootDeed =
-  | { readonly type: 'ice'; readonly x: number; readonly z: number; readonly radius: number; readonly force: number }
+  | { readonly type: 'ice'; readonly x: number; readonly z: number; readonly radius: number; readonly force: number; readonly load: IceLoad }
   | { readonly type: 'mark'; readonly footfall: Footfall; readonly print: Imprint }
 /** A boot sweeps through fallen leaves that are so deep, metres. */
 export interface LeavesEvent { readonly type: 'leaves'; readonly position: Vec3; readonly depth: number }
@@ -32,8 +33,15 @@ export type FootworkEvent = IceEvent | LeavesEvent | { readonly type: 'swing' } 
 
 export interface Terrain { readonly physics: PhysicsWorld; readonly ground: Ground; readonly water: WaterSim; readonly ice: IceSheet; readonly marks: BootMarks }
 
-/** The weight of the player on one boot, walking and after a jump. */
-const TREAD = { radius: 0.3, walk: 1.5, landing: 2.4 } as const
+/** The ice feels a boot this far around it, metres. */
+const TREAD = 0.3
+/**
+ * How loud ice is: so much for every kick of force that meets it, and so much more when all of it cracks.
+ * Under a weight there is no knock, and what gives way is thin: it is quieter.
+ */
+const CRACKING = { blow: 0.25, harm: 0.8, weight: 0.35 } as const
+/** A leg that goes through the ice: how hard and how big the splash is, metres. */
+const PLUNGE = { strength: 0.3, size: 0.16 } as const
 /** Seconds in the air that make a jump. */
 const JUMP = 0.25
 /** Ice that is worth a kick, a sound and a hint. */
@@ -234,7 +242,7 @@ export class Footwork {
     const { player, gait } = this
     const { motion, isGrounded: grounded } = player
     const feet = player.feetAt(1)
-    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: footingAround(this.terrain.physics, feet), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner }, STEP)
+    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: this.footingAround(feet, player.standsOnIce), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner }, STEP)
     if (!grounded) { this.airborne += STEP; return }
     const landed = this.airborne > JUMP
     this.airborne = 0
@@ -243,24 +251,62 @@ export class Footwork {
       // Whoever runs lands on one foot, and the other one goes on.
       if (landed ? !gait.lands(side) : !gait.stands(side) || isSamePlace(this.planted[side], foot)) continue
       this.planted = { ...this.planted, [side]: foot }
-      this.tread(foot, side, env, landed ? TREAD.landing : TREAD.walk)
+      this.tread(foot, side, env, landed ? WEIGHT.landing : WEIGHT.step)
     }
   }
 
+  /** Ice that carries a walker: its height at a place, or null. The body of the player stands on the same. */
+  readonly carrying: Carrying = (x, z, onIt) => {
+    const { ice, water } = this.terrain
+    return ice.coverAt(x, z) > (onIt ? CARRIES.still : CARRIES.onto) ? water.surfaceAt(x, z) : null
+  }
+
+  /**
+   * What a boot can stand on around feet that are here: the ground, things, and ice that carries. Where it is broken the
+   * leg goes down to the bed. The bodies that are drawn ask the same, or their legs reach through the ice.
+   * `onIt`: whether these feet are on the ice already. Of another player only the height of the feet tells.
+   */
+  footingAround(feet: Vec3, onIt: boolean = this.isOnIce(feet)): Footing {
+    const solid = footingAround(this.terrain.physics, feet)
+    if (!this.terrain.ice.isFrozen) return solid
+    return (x, z) => {
+      const [below, ice] = [solid(x, z), this.carrying(x, z, onIt)]
+      return ice !== null && ice > (below ?? -Infinity) && ice - feet.y < ONTO_ICE ? ice : below
+    }
+  }
+
+  private isOnIce({ x, y, z }: Vec3): boolean {
+    const top = this.carrying(x, z, true)
+    return top !== null && y >= top
+  }
+
   private get yaw(): number { return Math.atan2(-this.view.direction.x, -this.view.direction.z) }
+
+  /** A boot comes down on ice that carries the walker. Where it gives way the leg goes through, and water comes out. */
+  private treadOnIce(x: number, z: number, weight: number): void {
+    const { ice, water } = this.terrain
+    if (ice.coverAt(x, z) <= CARRIES.still) return
+    this.breakIce(x, z, TREAD, weight, true, 'weight')
+    if (ice.coverAt(x, z) > CARRIES.still) return
+    water.disturb(x, z, TREAD * 0.5, 0.012)
+    this.emit({ type: 'splash', itemId: null, position: vec3(x, water.surfaceAt(x, z) ?? this.player.feet.y, z), ...PLUNGE })
+  }
 
   /** A foot comes down. */
   private tread({ at, yaw }: FootPose, side: Side, env: EnvironmentState, weight: number): void {
     const { physics, ground, water, marks } = this.terrain
     const { feet } = this.player
     const { x, z } = add(at, scale(aheadOf(yaw), SOLE))
+    if (this.player.standsOnIce) return this.treadOnIce(x, z, weight)
     if (Math.abs(ground.heightAt(x, z) - feet.y) > LEVEL) return
     // Trunks, stones and branches take no marks, and keep the foot off the ice.
     const below = physics.castRay(vec3(x, feet.y + LEVEL, z), DOWN, 2 * LEVEL, FILTER.walk)
     if (below?.owner.type !== 'ground') return
     const depth = water.depthAt(x, z)
     if (depth > FLOODED) {
-      this.breakIce(x, z, TREAD.radius, weight)
+      // Legs that stand in the water up to the knees push the ice apart. A boot that comes down on it from shallow water or from the bank steps on it, and it may hold.
+      const wading = (water.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y > ONTO_ICE
+      this.breakIce(x, z, TREAD, wading ? THROUGH : weight, true, 'weight')
       return
     }
     const { sand, soil } = terrainMasks(x, z)
@@ -273,13 +319,22 @@ export class Footwork {
     this.did({ type: 'mark', footfall: { x, z, yaw, side }, print })
   }
 
-  /** Whatever comes down on the stream breaks its ice. Returns whether there was any. `own` is false for what another player broke. */
-  breakIce(x: number, z: number, radius: number, force: number, own = true): boolean {
+  /**
+   * Whatever comes down on the stream meets its ice, and breaks it if it is hard enough for the ice that is there.
+   * Returns whether there was any. `own` is false for what another player broke. A weight on ice that holds
+   * is only heard as a step; a blow knocks on it even then.
+   */
+  breakIce(x: number, z: number, radius: number, force: number, own = true, load: IceLoad = 'blow'): boolean {
     const { ice, water } = this.terrain
-    const { met, opened } = ice.strike(x, z, radius, force)
-    if (own && met > 0) this.did({ type: 'ice', x, z, radius, force })
+    const { met, opened, harm } = ice.strike(x, z, radius, force, load)
+    const heard = harm > 0 || load === 'blow'
+    // A boot on ice that holds changes nothing: the others have nothing to repeat.
+    if (own && met > 0 && heard) this.did({ type: 'ice', x, z, radius, force, load })
     if (met < SOLID) return false
-    this.emit({ type: 'ice', position: vec3(x, water.surfaceAt(x, z) ?? this.player.feet.y, z), strength: Math.min(1, met * force * 0.6), opened: opened > 0 })
+    if (heard) {
+      const strength = load === 'weight' ? met * harm * CRACKING.weight : Math.min(1, met * (Math.min(1, force) * CRACKING.blow + harm * CRACKING.harm))
+      this.emit({ type: 'ice', position: vec3(x, water.surfaceAt(x, z) ?? this.player.feet.y, z), strength, opened: opened > 0 })
+    }
     return true
   }
 
