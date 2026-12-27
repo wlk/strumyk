@@ -22,6 +22,7 @@ import { Boulders } from './boulders'
 import { riseAbove, THIN } from './mist'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
+import { CompanionsView } from './companionsView'
 import { LeafFallView } from './leafFallView'
 import { LitterView } from './litterView'
 import { PlayerView } from './playerView'
@@ -90,6 +91,10 @@ export class GameView {
   readonly leafFall: LeafFallView
   private readonly items: ItemRenderer
   readonly body = new PlayerView()
+  private readonly spot = new THREE.Vector3()
+  private mist = 0
+  /** The other players of the room. They are also seen in the water. */
+  private readonly others = new CompanionsView()
   private readonly ruins: RuinsView
   private readonly animals: AnimalRenderer
   private readonly insects: InsectRenderer
@@ -159,7 +164,7 @@ export class GameView {
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
       this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
-      this.items.group, this.body.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
+      this.items.group, this.body.group, this.others.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [
       this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
@@ -180,11 +185,14 @@ export class GameView {
   }
 
   /** Where a joint of the player is in the picture, -1..1, or null behind the camera. */
-  onScreen(bone: Bone): { readonly x: number; readonly y: number } | null {
-    const place = this.body.placeOf(bone)
-    const ahead = place.clone().applyMatrix4(this.camera.matrixWorldInverse).z < 0
-    place.project(this.camera)
-    return ahead ? { x: place.x, y: place.y } : null
+  onScreen(bone: Bone): { readonly x: number; readonly y: number } | null { return this.inPicture(this.body.placeOf(bone)) }
+
+  /** Where a place of the forest is in the picture: -1..1 from the left and from the bottom, beyond that outside of it. Null behind the camera. */
+  inPicture({ x, y, z }: Vec3): { readonly x: number; readonly y: number } | null {
+    const place = this.spot.set(x, y, z).applyMatrix4(this.camera.matrixWorldInverse)
+    if (place.z >= 0) return null
+    place.applyMatrix4(this.camera.projectionMatrix)
+    return { x: place.x, y: place.y }
   }
 
   resize(width: number, height: number): void {
@@ -217,6 +225,7 @@ export class GameView {
   render(pose: Pose, alpha: number, dt: number): void {
     const { sim, camera, scene } = this
     const env = this.seenFrom(pose.eye)
+    this.mist = env.fogDensity
     this.frame++
     if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     this.renderer.info.reset()
@@ -235,6 +244,7 @@ export class GameView {
     this.ground.update(env)
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
+    this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.litter.update(dt, pose.eye, this.body.soles, env)
     this.leafFall.update(dt, pose.eye, this.body.soles, env)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
@@ -256,6 +266,9 @@ export class GameView {
     if (arrived || this.frame % 2 === 0) this.litter.leaveOut(() => this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, arrived))
     this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.eyes, time: shared.uTime.value })
   }
+
+  /** How thick the mist was in the last picture. What is written over the picture fades where the picture does. */
+  get fogDensity(): number { return this.mist }
 
   /** The mist lies low: from high up one looks over a part of it. */
   private seenFrom(eye: THREE.Vector3): EnvironmentState {
@@ -323,6 +336,7 @@ export class GameView {
     })
     this.animals.dispose()
     this.body.dispose()
+    this.others.dispose()
     this.terrain.dispose()
     this.ground.dispose()
     this.litter.dispose()

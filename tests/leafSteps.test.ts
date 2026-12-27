@@ -172,6 +172,17 @@ describe('in the fallen leaves of late autumn', () => {
     expect(firstStepAt(220, zAt(220, 6)).leaves).toBeLessThan(DEEP / 3)
   })
 
+  it('steps of another player rustle as deep as the leaves lie there', () => {
+    const position = { ...DEEP_AT, y: sim.ground.heightAt(DEEP_AT.x, DEEP_AT.z) }
+    sim.teleport(DEEP_AT.x, DEEP_AT.z)
+    run(0.2, { yaw: ALONG })
+    sim.hear({ type: 'step', surface: 'leaves', pace: 'walk', position })
+    sim.hear({ type: 'step', surface: 'wood', pace: 'walk', position })
+    const [inLeaves, onWood] = ofType(sim.takeEvents(), 'step')
+    expect(inLeaves!.leaves).toBeCloseTo(litterDepth(position.x, position.z), 3)
+    expect(onWood!.leaves).toBe(0)
+  })
+
   it('there is nothing to kick in the tower, in the stream or in the meadow', () => {
     for (const [x, z] of [[TOWER.x, TOWER.z], [220, zAt(220, 6)], [66, zAt(66, 0)]] as const) {
       sim.teleport(x, z)

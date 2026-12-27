@@ -21,6 +21,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
 /* The texts use three spaces between keys and line breaks: keep both. */
 .hud p { margin: 0; white-space: pre; }
+/* Names over the heads of the others. They belong to the forest: everything else on the page lies above them. */
+.name-tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+/* The dark ground is for snow and bright sky, where light letters are lost. */
+.name-tag { position: absolute; transform: translate(-50%, -100%); max-width: 16em; padding: 0 6px; border-radius: 6px; background: rgb(20 18 16 / 0.38); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; font-size: clamp(13px, 1.7vh, 18px); font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / 0.85), 0 0 2px rgb(0 0 0 / 0.85); }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgb(255 255 255 / 0.8); box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
 /* Help and bar at the bottom. The bar grows with the window, so it stays readable on large screens. */
 .below { --slot: clamp(44px, min(6.6vmin, 8.2vw), 92px); position: absolute; left: 0; right: 0; bottom: calc(var(--slot) * 0.45); display: grid; justify-items: center; gap: 8px; font-size: calc(var(--slot) * 0.28); }
@@ -66,7 +70,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .intro { margin: 2px 0 18px; color: var(--dim); }
 .intro small { display: block; }
 .status { margin: 10px 0 0; color: var(--dim); }
-.status.error { color: #ffb59c; }
+.status.error, .room-status.error { color: #ffb59c; }
 .menu button, .bag button { font: inherit; color: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: transparent; padding: 5px 11px; }
 .menu button:hover, .bag button:hover { background: rgb(255 255 255 / 0.08); }
 .menu :focus-visible, .bag :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
@@ -96,6 +100,19 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 .slider input:disabled { opacity: 0.35; }
 .switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .switch input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.room p { margin: 0 0 8px; color: var(--dim); }
+.room .room-title { color: var(--ink); font-weight: 600; }
+.room .options { margin-bottom: 8px; }
+.room-address { display: block; margin: 0 0 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+.room-enter { display: grid; gap: 6px; margin-top: 12px; color: var(--dim); }
+/* 16 pixels and more: smaller letters make phones zoom into the field. */
+.room-enter input { font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.room-enter button { justify-self: start; }
+.room-naming { display: grid; gap: 6px; margin-bottom: 12px; color: var(--dim); }
+.room-naming input { font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.room-naming output { color: var(--ink); font-weight: 600; }
+.room-naming button { justify-self: start; }
+.room-qr { display: block; width: min(220px, 100%); margin: 2px 0 10px; border-radius: 6px; image-rendering: pixelated; }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 22px 0 0; font-size: 13.5px; color: var(--dim); }
 .controls dt { color: var(--ink); }
 .controls dd { margin: 0; }

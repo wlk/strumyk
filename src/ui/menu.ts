@@ -3,6 +3,8 @@ import { VERSION } from '../config/version'
 import { el, show } from './dom'
 import { DEVICES } from './messages'
 import { WalkList, type Shelf, type WalkCallbacks } from './walkList'
+import { RoomPanel, type RoomCallbacks } from './roomPanel'
+import type { RoomState } from '../game/rooms'
 
 const NAMES: Readonly<Record<string, string>> = {
   spring: 'Spring', summer: 'Summer', autumn: 'Autumn', lateAutumn: 'Late autumn', winter: 'Winter',
@@ -34,6 +36,7 @@ const controls = (device: 'keys-only' | 'touch-only', list: readonly (readonly [
 export interface MenuCallbacks {
   readonly onChange: (patch: Partial<Settings>) => void
   readonly onPlay: () => void
+  readonly room: RoomCallbacks
   readonly walks: WalkCallbacks
 }
 
@@ -47,14 +50,16 @@ export class Menu {
   private readonly sliders = new Map<RangeKey, HTMLInputElement>()
   /** The check boxes, each with the volume it switches, if there is one. */
   private readonly switches = new Map<Switch, { readonly box: HTMLInputElement; readonly slider: HTMLInputElement | null }>()
+  private readonly room: RoomPanel
 
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
     this.play.addEventListener('click', () => callbacks.onPlay())
+    this.room = new RoomPanel(callbacks.room)
     this.walks = new WalkList(callbacks.walks)
     this.root = el('section', { class: 'menu', 'aria-label': 'Settings', hidden: '' },
       el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.',
         el('small', { 'data-testid': 'menu-devices' }, DEVICES), el('small', { 'data-testid': 'version' }, VERSION)),
-      this.play, this.status, this.walks.root,
+      this.play, this.status, this.walks.root, this.room.root,
       this.choice('Season', 'season', SEASONS), this.choice('Weather', 'weather', WEATHERS),
       ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
       this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'), this.toggle('mapOn', 'Map'),
@@ -111,7 +116,11 @@ export class Menu {
       box.checked = settings[flag]
       if (slider) slider.disabled = !settings[flag]
     }
+    this.room.syncName(settings.name)
   }
+
+  /** How the player walks: alone or in a room, and the address that brings others there. */
+  syncRoom(state: RoomState, url: string | null): void { this.room.sync(state, url) }
 
   private allow(button: HTMLButtonElement, possible: boolean, season: string): void {
     button.disabled = !possible
