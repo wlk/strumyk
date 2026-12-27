@@ -1,73 +1,43 @@
-import { lerp, lerp3, quatMix, type Quat, type Vec3 } from '../core/math'
-import type { PhysicsWorld } from '../physics/physicsWorld'
-import type { Swing } from '../player/figure'
-import { turnBetween, type Stride } from '../player/gait'
+import { add, type Vec3 } from '../core/math'
+import { STEP, type PhysicsWorld } from '../physics/physicsWorld'
 import { looksOf, lookOf, type Look } from '../player/look'
-import type { Pace } from '../player/player'
+import { startClimb, type Climb } from '../player/ontoTrunk'
+import { swayed, swayOf, swingingAt, swingingBetween, swungOn, type Swinging } from '../player/sway'
+import { poseBetween, type Held, type WalkerPose } from './walkerPose'
 
-/** Another player as they are seen at one moment. */
-export interface WalkerPose {
-  readonly feet: Vec3
-  readonly yaw: number
-  readonly pitch: number
-  /** Height of the eyes above the feet with the head held level: less while crouching. */
-  readonly eyes: number
-  /** Metres per second. */
-  readonly motion: Vec3
-  readonly grounded: boolean
-  readonly stride: Stride
-  readonly pace: Pace
-  /** What they carry, and where it is. */
-  readonly held: { readonly id: number; readonly position: Vec3; readonly rotation: Quat } | null
-  /** The branch they pull, and where the hands are on it, in its own space. */
-  readonly drag: { readonly id: number; readonly anchor: Vec3 } | null
-  /** As in `Swing`. Whoever sees a boot that `sweeps` through leaves looks for the floor below it in their own forest. */
-  readonly kick: (Omit<Swing, 'floor'> & { readonly sweeps: boolean }) | null
-  /** The trunk they shake, and how far the hands push it, metres. */
-  readonly shaking: { readonly point: Vec3; readonly push: number } | null
-  /** Something has just left their hands with force. */
-  readonly thrown: boolean
-  /** Loose soil in their backpack, cubic metres. */
-  readonly soil: number
-}
+export type { WalkerPose } from './walkerPose'
 
-/** Others are shown this far in the past, seconds: there is always a later pose to move toward. */
-const BEHIND = 0.1
-/** Poses older than this are of no use, seconds. */
-const KEPT = 1
-/** While the game stands still, in a hidden tab, time does not pass: no more than these are kept. */
-const MOST_KEPT = 30
-/** Further apart than this, two poses are a jump to another place and not a walk, metres. */
-const JUMP = 6
+/**
+ * Others are shown this many steps in the past: there is always a later pose to move toward. All that they do is seen just
+ * as late, or a stone would fly off before the hand opens.
+ */
+export const BEHIND = 6
+/** Poses older than this are of no use, steps. */
+const KEPT = 60
+/** Steps since the beginning. The clock itself adds up small errors. */
+export const stepAt = (clock: number): number => Math.round(clock / STEP)
 
+/** `at`: the step in which it was so. */
 interface Sample { readonly at: number; readonly pose: WalkerPose }
-
-const between = (a: WalkerPose, b: WalkerPose, t: number): WalkerPose => {
-  if (Math.hypot(b.feet.x - a.feet.x, b.feet.z - a.feet.z) > JUMP) return b
-  const steps = lerp(a.stride.count + a.stride.progress, b.stride.count + b.stride.progress, t)
-  const nearer = t < 0.5 ? a : b
-  return {
-    feet: lerp3(a.feet, b.feet, t), yaw: a.yaw + turnBetween(a.yaw, b.yaw) * t, pitch: lerp(a.pitch, b.pitch, t), eyes: lerp(a.eyes, b.eyes, t),
-    motion: lerp3(a.motion, b.motion, t), grounded: nearer.grounded, pace: b.pace,
-    stride: { count: Math.floor(steps), progress: steps - Math.floor(steps), length: b.stride.length },
-    held: a.held && b.held && a.held.id === b.held.id
-      ? { id: b.held.id, position: lerp3(a.held.position, b.held.position, t), rotation: quatMix(a.held.rotation, b.held.rotation, t) }
-      : nearer.held,
-    drag: b.drag,
-    kick: a.kick && b.kick ? { stretch: lerp(a.kick.stretch, b.kick.stretch, t), at: lerp3(a.kick.at, b.kick.at, t), sweeps: nearer.kick!.sweeps } : nearer.kick,
-    shaking: a.shaking && b.shaking ? { point: b.shaking.point, push: lerp(a.shaking.push, b.shaking.push, t) } : nearer.shaking,
-    thrown: b.thrown, soil: b.soil,
-  }
-}
+const speedOf = ({ motion }: WalkerPose): number => Math.hypot(motion.x, motion.z)
 
 /** One other player: the last poses that arrived, and where that puts them now. */
 export class Companion {
   private samples: readonly Sample[]
   private shown: readonly [now: WalkerPose, before: WalkerPose]
+  /** The step in which it was as it is shown now. */
+  private showing: number
+  /** How their body swings with their steps, now and one step ago. */
+  private swinging: readonly [now: Swinging, before: Swinging]
+  /** Onto a trunk. What follows from the plan is worked out once. */
+  private climb: Climb | null = null
 
   constructor(readonly id: number, pose: WalkerPose, clock: number) {
-    this.samples = [{ at: clock, pose }]
+    this.samples = [{ at: stepAt(clock), pose }]
     this.shown = [pose, pose]
+    this.showing = stepAt(clock) - BEHIND
+    const swinging = swingingAt(speedOf(pose))
+    this.swinging = [swinging, swinging]
   }
 
   /** As they are in this step of the simulation. */
@@ -75,19 +45,44 @@ export class Companion {
   /** The last pose that arrived, not smoothed: all players have the same one. */
   get last(): WalkerPose { return this.samples.at(-1)!.pose }
 
+  /** Where their hands have a thing first, that they are not seen with yet. They may have held it before, somewhere else. */
+  firstWith(id: number): Held | null {
+    for (const { at, pose } of this.samples) {
+      const held = at >= this.showing && pose.held.find((thing) => thing.id === id)
+      if (held) return held
+    }
+    return null
+  }
+
   /** Between the last two steps, for the picture. */
-  poseAt(alpha: number): WalkerPose { return between(this.shown[1], this.shown[0], alpha) }
+  poseAt(alpha: number): WalkerPose { return poseBetween(this.shown[1], this.shown[0], alpha) }
+
+  /** Their eyes with the head held level, in the world. `pose` is that of the same moment. */
+  levelIn({ feet, eyes, yaw, stride }: WalkerPose, alpha: number): Vec3 {
+    const [now, before] = this.swinging
+    return swayed(add(feet, eyes), yaw, swayOf(stride, swingingBetween(before, now, alpha)))
+  }
+
+  climbIn({ climb: plan }: WalkerPose): Climb | null {
+    if (!plan) return null
+    const isKnown = this.climb && [this.climb.from, this.climb.to].every(({ x, y, z }, n) => { const p = n === 0 ? plan.from : plan.to; return x === p.x && y === p.y && z === p.z })
+    this.climb = isKnown ? this.climb! : startClimb(plan)
+    return { ...this.climb, time: plan.time }
+  }
 
   receive(pose: WalkerPose, clock: number): void {
-    this.samples = [...this.samples.filter(({ at }) => clock - at < KEPT), { at: clock, pose }].slice(-MOST_KEPT)
+    const now = stepAt(clock)
+    // What arrives last happened last, also if the network passed on several at once. In a hidden tab no time passes, and one is enough.
+    this.samples = [...this.samples.filter(({ at }) => at < now && now - at < KEPT), { at: now, pose }]
   }
 
   step(clock: number): void {
-    const time = clock - BEHIND
+    const time = this.showing = stepAt(clock) - BEHIND
     const later = this.samples.findIndex(({ at }) => at >= time)
     const [a, b] = later < 0 ? [this.samples.at(-1)!, this.samples.at(-1)!] : [this.samples[Math.max(0, later - 1)]!, this.samples[later]!]
-    const pose = a === b ? b.pose : between(a.pose, b.pose, (time - a.at) / (b.at - a.at))
+    const pose = a === b ? b.pose : poseBetween(a.pose, b.pose, (time - a.at) / (b.at - a.at))
     this.shown = [pose, this.shown[0]]
+    this.swinging = [swungOn(this.swinging[0], speedOf(pose), pose.grounded, STEP), this.swinging[0]]
   }
 }
 
@@ -163,11 +158,13 @@ export class Companions {
   step(clock: number): void {
     for (const walker of this.walkers.values()) {
       walker.step(clock)
-      const { held } = walker.now
-      const item = held && this.physics.items.get(held.id)
-      if (!item || !this.physics.isCarried(item.id)) continue
-      item.body.setNextKinematicTranslation(held.position)
-      item.body.setNextKinematicRotation(held.rotation)
+      for (const { id, position, rotation } of walker.now.held) {
+        const item = this.physics.items.get(id)
+        // Nobody moves what somebody else carries.
+        if (!item || this.physics.carrierOf(id) !== walker.id) continue
+        item.body.setNextKinematicTranslation(position)
+        item.body.setNextKinematicRotation(rotation)
+      }
     }
   }
 

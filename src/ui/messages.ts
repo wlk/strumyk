@@ -32,6 +32,7 @@ export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
 /** What the player reads when something is found or cannot be done. */
 export const NOTICES: Readonly<Record<Notice, string>> = {
   tooLong: 'You need both hands for a branch. Put down what you hold first: [G], or [Q] with the shovel.',
+  bothHands: 'You need both hands for this rock. Put it down first: [G], or into the backpack: [R].',
   tooHeavy: 'Too heavy. The backpack cannot take more weight.',
   full: 'No free slot left in the backpack.',
   roots: 'Only roots here. Dig further away from the tree.',
@@ -49,6 +50,7 @@ export const NOTICES: Readonly<Record<Notice, string>> = {
 /** For players without keys. All other texts fit both. */
 const TOUCH_NOTICES: Partial<Readonly<Record<Notice, string>>> = {
   tooLong: 'You need both hands for a branch. Put down what you hold first.',
+  bothHands: 'You need both hands for this rock. Put it down or into the backpack first.',
 }
 
 export const noticeFor = (notice: Notice, touch: boolean): string => (touch ? TOUCH_NOTICES[notice] : undefined) ?? NOTICES[notice]

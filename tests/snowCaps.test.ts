@@ -68,7 +68,7 @@ describe('snow in the world', () => {
       caps.update(world.items.values(), submerged, env, STEP, () => roof)
     }
   }
-  const put = (kind: 'rock' | 'stick', rotation = LEVEL): Item => world.addItem({ id: 1, kind, variant: 0, scale: 1 }, vec3(0, 0.3, 0), rotation)
+  const put = (kind: 'rock' | 'stick', rotation = LEVEL, scale = 1): Item => world.addItem({ id: 1, kind, variant: 0, scale }, vec3(0, 0.3, 0), rotation)
 
   beforeEach(() => {
     world = new PhysicsWorld()
@@ -102,14 +102,14 @@ describe('snow in the world', () => {
   })
 
   it('a rock that went into the backpack in the middle of a blow is not tilted when it comes out', () => {
-    const rock = put('rock')
+    const rock = put('rock', LEVEL, 0.6)
     run(4)
     const { up } = caps.of(1)!
     const hands = new Hands(world)
     hands.take(1)
-    run(0.5, new Map(), hands)
+    run(1.5, new Map(), hands)
     hands.startSwing()
-    run(0.15, new Map(), hands)
+    run(0.18, new Map(), hands)
     expect(rotate(rock.body.rotation(), up).y).toBeLessThan(0.95)
     hands.putAway()
     world.setStored(rock, false)
@@ -124,8 +124,11 @@ describe('snow in the world', () => {
     const { up } = caps.of(1)!
     const hands = new Hands(world)
     hands.take(1)
-    run(1, new Map(), hands)
-    expect(rotate(stick.body.rotation(), up).y).toBeGreaterThan(0.75)
+    run(1.5, new Map(), hands)
+    // The higher one end points, the less it can be: it is as good as it gets for a stick in this direction.
+    const best = Math.sqrt(1 - rotate(stick.body.rotation(), vec3(1, 0, 0)).y ** 2)
+    expect(best).toBeGreaterThan(0.4)
+    expect(rotate(stick.body.rotation(), up).y).toBeGreaterThan(best * 0.9)
   })
 
   it('things that float from the start have none, although they never come to rest', () => {

@@ -1,21 +1,12 @@
 import * as THREE from 'three'
-import { vec3 } from '../core/math'
+import { postureOf } from '../game/companionPosture'
 import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
-import type { Item } from '../physics/physicsWorld'
 import { Figure } from '../player/figure'
-import { footingAround } from '../player/footing'
-import type { HandState } from '../player/hands'
-import { eyesAt } from '../player/head'
-import type { BonePose } from '../player/skeleton'
+import type { Drawn } from '../player/handling'
 import { solesOf } from '../player/soles'
 import type { Booted } from '../sim/litter/othersInLeaves'
 import { PlayerBody } from './playerBody'
-import { gripsOf } from './playerView'
-
-/** Free way ahead of the chest of somebody else: nobody looks whether they stand in front of a trunk, metres. */
-const ROOM_AHEAD = 0.75
-const EMPTY: HandState = { mode: 'empty' }
 
 interface Walker extends Booted { readonly figure: Figure; readonly body: PlayerBody; soles: Booted['soles'] }
 
@@ -28,11 +19,18 @@ export class CompanionsView {
   get boots(): ReadonlyMap<number, Booted> { return this.walkers }
 
   /** `drawn` tells where a thing appears in this picture. */
-  update(sim: Simulation, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
-    const here = sim.companions.all
+  update({ companions, physics }: Simulation, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+    const here = companions.all
     if (here.length === 0 && this.walkers.size === 0) return
     this.keep(here)
-    for (const companion of here) this.pose(sim, companion, this.walkers.get(companion.id)!, drawn, alpha, dt, shadow)
+    for (const companion of here) {
+      const walker = this.walkers.get(companion.id)!
+      const { figure, body } = walker
+      const pose = figure.update(postureOf(companion, physics, drawn, alpha), dt)
+      body.wear(companions.lookOf(companion.id))
+      body.update(pose, shadow)
+      walker.soles = solesOf(pose)
+    }
   }
 
   /** A body for everybody who is there, and none for those who left. */
@@ -52,22 +50,6 @@ export class CompanionsView {
   private remove({ body }: Walker): void {
     this.group.remove(body.group)
     body.dispose()
-  }
-
-  private pose(sim: Simulation, companion: Companion, walker: Walker, drawn: (item: Item) => BonePose, alpha: number, dt: number, shadow: boolean): void {
-    const { feet, yaw, pitch, eyes, motion, grounded, stride, held, drag, kick, shaking, thrown } = companion.poseAt(alpha)
-    walker.body.wear(sim.companions.lookOf(companion.id))
-    const { physics, ground } = sim
-    const level = vec3(feet.x, feet.y + eyes, feet.z)
-    const item = physics.items.get(held?.id ?? drag?.id ?? -1) ?? null
-    const state: HandState = !item ? EMPTY : held ? { mode: 'holding', itemId: item.id } : { mode: 'dragging', itemId: item.id, anchor: drag!.anchor }
-    const posture = walker.figure.update({
-      feet, level, yaw, pitch, motion, grounded, stride, footing: footingAround(physics, feet), thrown, free: ROOM_AHEAD,
-      kick: kick && { stretch: kick.stretch, at: kick.at, floor: kick.sweeps ? (x, z) => ground.nearHeight(x, z) : null },
-      grips: gripsOf(item?.body.isEnabled() ? item : null, state, shaking, eyesAt(level, yaw, pitch), yaw, drawn),
-    }, dt)
-    walker.body.update(posture, shadow)
-    walker.soles = solesOf(posture)
   }
 
   dispose(): void {
