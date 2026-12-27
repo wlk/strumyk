@@ -32,6 +32,8 @@ import { noticeFor, padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, 
 import { padHints } from '../ui/padTexts'
 import { useWithPad } from '../ui/panelFocus'
 import { ScreenLight } from '../ui/screenLight'
+import { firstStep, startChoices, type StartId } from '../ui/startChoices'
+import { StartScreen } from '../ui/startScreen'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
 import { nameTags } from './nameTags'
@@ -89,6 +91,7 @@ export class Game {
   private readonly names = new NameTags()
   private readonly bag: BackpackPanel
   private readonly menu: Menu
+  private readonly startScreen = new StartScreen(startChoices(), (id) => this.choose(id, true))
   private readonly touch: TouchControls
   private readonly handheld = isHandheld()
   /** What the player uses at the moment. A tablet can have a keyboard and a controller as well: the last thing used counts. */
@@ -144,7 +147,7 @@ export class Game {
     this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root)
+    ui.prepend(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.startScreen.root, this.menu.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
       // The mouse was captured only after a panel had opened.
@@ -180,6 +183,8 @@ export class Game {
   private ownClimate: Climate | null = null
   private shelf: WalkShelf | null = null
   private keeper: WalkKeeper | null = null
+  /** How the walk began, until the player has read it: with the first step into the forest. */
+  private unwelcomed: WalkStart | null = null
 
   get settings(): Settings { return this.current }
   get simulation(): Simulation | null { return this.sim }
@@ -228,7 +233,9 @@ export class Game {
     this.hud.notify(padWelcome(!mayPlay && (this.current.musicOn || this.current.effectsOn)), WELCOME_SECONDS)
   }
 
-  private get openPanel(): HTMLElement | null { return this.menu.isOpen ? this.menu.root : this.bag.isOpen ? this.bag.root : null }
+  private get openPanel(): HTMLElement | null {
+    return this.menu.isOpen ? this.menu.root : this.bag.isOpen ? this.bag.root : this.startScreen.isOpen ? this.startScreen.root : null
+  }
 
   private browse(press: PanelPress): void {
     // The action for the settings closes whatever is open.
@@ -285,14 +292,28 @@ export class Game {
     this.last = performance.now()
     requestAnimationFrame(this.frame)
     this.loading.done()
-    this.enter()
-    this.hud.notify(welcomeFor(start, this.device), WELCOME_SECONDS)
+    this.unwelcomed = start
     // Not earlier: a walk that could not be shown must not replace the saved one.
     this.keeper = new WalkKeeper({
       shelf, remember: () => sim.remember(this.input, this.rooms?.shared.farThings), onTrouble: (trouble) => this.hud.notify(WALK_TROUBLES[trouble], WELCOME_SECONDS),
       // Another walk is another forest: the address must not lead back into the room of this one.
       onLeave: () => this.rooms?.leave(),
     })
+    const step = firstStep(this.startScreen.choices, location.search, door !== null)
+    if (step === 'ask') this.startScreen.open()
+    else if (step === 'invited') this.enter()
+    else this.choose(step, false)
+  }
+
+  /** What each way to begin does. `byHand`: with a click, a tap or a key, which is what browsers want to see before they give the mouse away. */
+  private readonly beginnings: Readonly<Record<StartId, (byHand: boolean) => void>> = {
+    alone: (byHand) => (byHand ? this.play() : this.enter()),
+  }
+
+  /** The player has chosen how to begin, or the address has. */
+  private choose(id: StartId, byHand: boolean): void {
+    this.startScreen.close()
+    this.beginnings[id](byHand)
   }
 
   /** Something in the list of saved walks was pressed. */
@@ -363,10 +384,19 @@ export class Game {
   /** Walk on, without anything that needs a click first. */
   private enter(): void {
     this.started = true
+    this.startScreen.close()
     this.menu.close()
     this.input.sensitivity = this.current.sensitivity
     this.input.listen(true)
     if (navigator.userActivation?.hasBeenActive) this.audio.start(this.current)
+    this.greet()
+  }
+
+  /** The keys, and how the walk began. Once, with the first step into the forest: nobody reads this while still choosing how to begin. */
+  private greet(): void {
+    if (this.unwelcomed === null) return
+    this.hud.notify(welcomeFor(this.unwelcomed, this.device), WELCOME_SECONDS)
+    this.unwelcomed = null
   }
 
   play(): void {

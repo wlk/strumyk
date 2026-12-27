@@ -449,6 +449,7 @@ The same works for the hosted version, for example
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
+| `walk` | `alone` begins the walk at once, without the question how to begin | asked, where there is more than one way |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
 ## Tests

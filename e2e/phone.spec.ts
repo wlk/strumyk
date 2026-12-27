@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { Fingers } from './fingers'
-import { expect, GamePage, test } from './game'
+import { expect, GamePage, test, TEST_PAGE } from './game'
 import { besideIce, iceAt } from './ice'
 import { intoLeaves, leavesInMotion } from './leaves'
 
@@ -36,7 +36,7 @@ const takeShovel = async (game: GamePage): Promise<void> => {
 
 test('starts ready for fingers', async ({ game }) => {
   const { page } = game
-  await page.goto('/?test=1')
+  await page.goto(TEST_PAGE)
   await game.started()
   expect((await game.state()).settings.quality).toBe('low')
   await expect(page.getByTestId('touch')).toBeVisible()
@@ -424,7 +424,7 @@ test('says while loading and in the settings that phones are supported', async (
   await page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
   const asked: string[] = []
   page.on('request', (request) => { if (request.url().includes('/seasons/')) asked.push(request.url()) })
-  await page.goto(`/?test=1${LOOK}`)
+  await page.goto(`${TEST_PAGE}${LOOK}`)
   await expect(page.getByTestId('loading-devices')).toContainText('phones and tablets')
   await expect(page.getByTestId('loading-devices')).toBeInViewport({ ratio: 1 })
   // Held upright, a phone gets pictures of its own, and does not load the wide ones as well.
