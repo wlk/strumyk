@@ -32,6 +32,17 @@ const perSecond = (env: EnvironmentState, seconds = 60): number => {
   return (fall.fallen - before) / seconds
 }
 
+const bootAt = (x: number) => [{ x, y: 0.01, z: 0, yaw: Math.PI / 2 }]
+/** Sixty leaves in a row along x that have come to rest, without any tree. */
+const row = (env: EnvironmentState): LeafFall => {
+  const fall = wood({}, 500, [])
+  fall.update(PICTURE, HERE, env)
+  for (let n = 0; n < 60; n++) fall.leaves.letGo(n * 0.1 - 3, 0.05, 0)
+  watch(fall, 2, env)
+  expect(fall.leaves.lying).toBe(60)
+  return fall
+}
+
 describe('leaves that let go', () => {
   it('are many in autumn, fewer when the trees are nearly bare, and hardly any in the other seasons', () => {
     const [spring, summer, autumn, late, winter] = (['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const).map((name) => perSecond(season(name)))
@@ -66,19 +77,30 @@ describe('leaves that let go', () => {
 
   it('are not swept up by a player who was put somewhere else', () => {
     const env = season('autumn', { wind: 0 })
-    const boot = (x: number) => [{ x, y: 0.01, z: 0, yaw: Math.PI / 2 }]
-    /** How many of 60 leaves in a row fly up when a boot goes from one place to another in one picture. */
+    /** How many fly up when a boot goes from one place to another in one picture. */
     const swept = (from: number, to: number): number => {
-      const fall = wood({}, 500, [])
-      fall.update(PICTURE, HERE, env, boot(from))
-      for (let n = 0; n < 60; n++) fall.leaves.letGo(n * 0.1 - 3, 0.05, 0)
-      for (let t = 0; t < 2; t += PICTURE) fall.update(PICTURE, HERE, env, boot(from))
-      expect(fall.leaves.lying).toBe(60)
-      fall.update(PICTURE, HERE, env, boot(to))
+      const fall = row(env)
+      for (const x of [from, to]) fall.update(PICTURE, HERE, env, bootAt(x))
       return fall.leaves.inAir
     }
     expect(swept(-0.5, -0.42)).toBeGreaterThan(0)
     expect(swept(-5, 5)).toBe(0)
+  })
+
+  it('are thrown up by the boots of the others in a room as well', () => {
+    const env = season('autumn', { wind: 0 })
+    const fall = row(env)
+    for (const x of [-0.5, -0.42]) fall.update(PICTURE, HERE, env, [], new Map([[2, { soles: bootAt(x) }]]))
+    expect(fall.leaves.inAir).toBeGreaterThan(0)
+  })
+
+  it('stay where they are when somebody else comes with the number of a player who left', () => {
+    const env = season('autumn', { wind: 0 })
+    const fall = row(env)
+    fall.update(PICTURE, HERE, env, [], new Map([[2, { soles: bootAt(-0.5) }]]))
+    fall.update(PICTURE, HERE, env)
+    fall.update(PICTURE, HERE, env, [], new Map([[2, { soles: bootAt(-0.42) }]]))
+    expect(fall.leaves.inAir).toBe(0)
   })
 
   it('make rings on the water only where the player can see them come down', () => {

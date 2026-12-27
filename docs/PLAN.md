@@ -65,8 +65,8 @@ overgrown with ivy.
   how deep they lie (`looseDepth`), for the sound and for the kick.
 - `sim/leafFall` brings new leaves down from the trees around the player. How many let go follows the season
   (`EnvironmentState.leafFall`), the leaves that a tree still has, gusts and rain. Every leaf swings, tumbles or circles
-  (`manners.ts`), lands on what is really there, and boots throw it up like the others. Like those it belongs to the view, so
-  in a room everybody sees leaves of their own.
+  (`manners.ts`), lands on what is really there, and the boots of all players throw it up like the others. Like those it
+  belongs to the view, so in a room everybody sees leaves of their own.
 - A splash is worked out by the simulation, drop by drop (`sim/spatter.ts`): where each one leaves the water, how it
   flies and where it comes down. The picture draws exactly these drops, so a wet mark appears where a drop was seen to
   land. The splash event carries them. Only the fine spray around them belongs to the picture alone.

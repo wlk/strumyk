@@ -7,6 +7,7 @@ import type { TreePlacement } from '../../world/layout'
 import { speciesIndex, SPECIES } from '../../world/treeSkeleton'
 import { TREE_SHAPES, treeRotation } from '../../world/treeShapes'
 import type { TreeIndex } from '../../world/woods'
+import type { Booted } from '../litter/othersInLeaves'
 import { JUMP } from '../litter/sweep'
 import { FallingLeaves, type Air, type Below, type LeafLook } from './fallingLeaves'
 
@@ -59,6 +60,9 @@ interface Near { readonly tree: TreePlacement; readonly twigs: number }
 interface Shaken { readonly tree: TreePlacement; readonly left: number }
 interface Place { readonly x: number; readonly z: number }
 
+/** Nobody else is in the forest. */
+const ALONE: ReadonlyMap<number, Booted> = new Map()
+
 /** The leaves that come down from the trees around the player: which ones let go, and when. */
 export class LeafFall {
   readonly leaves: FallingLeaves
@@ -75,22 +79,34 @@ export class LeafFall {
   /** Leaves that are due but not whole ones yet. */
   private due = 0
   private shaken: readonly Shaken[] = []
+  /** Where the boots were in the last picture: the player's own, and those of the others by their number in the room. */
   private soles: readonly Sole[] = []
+  private readonly others = new Map<number, readonly Sole[]>()
 
   constructor(private readonly trees: TreeIndex, below: Below, private readonly plan: LeafFallPlan, onWater: (x: number, z: number) => void = () => {}) {
     this.leaves = new FallingLeaves(plan.most, below, this.random, (x, z) => { if (!this.isArriving) onWater(x, z) })
   }
 
-  /** Call once per picture. `soles` are the boots as they are drawn, always in the same order. */
-  update(dt: number, eye: Place, weather: LeafFallWeather, soles: readonly Sole[] = []): void {
+  /** Call once per picture. `soles` are the own boots as they are drawn, always in the same order, `walkers` the other players of the room. */
+  update(dt: number, eye: Place, weather: LeafFallWeather, soles: readonly Sole[] = [], walkers = ALONE): void {
     this.follow(eye, weather)
     this.pass(Math.min(dt, LONGEST), eye, weather)
-    soles.forEach((sole, n) => {
-      const before = this.soles[n]
-      const hasWalked = before && Math.hypot(sole.x - before.x, sole.y - before.y, sole.z - before.z) < JUMP
-      if (hasWalked && dt > 0) this.leaves.stir(before, sole, dt, weather.wetness)
-    })
+    if (dt <= 0) return
+    // The number of somebody who left goes to the next one who comes, and they have not walked here from there.
+    for (const id of this.others.keys()) if (!walkers.has(id)) this.others.delete(id)
+    for (const [id, walker] of walkers) {
+      this.tread(this.others.get(id), walker.soles, dt, weather)
+      this.others.set(id, walker.soles)
+    }
+    this.tread(this.soles, soles, dt, weather)
     this.soles = soles
+  }
+
+  private tread(before: readonly Sole[] | undefined, soles: readonly Sole[], dt: number, { wetness }: LeafFallWeather): void {
+    for (let n = 0; n < soles.length; n++) {
+      const from = before?.[n], to = soles[n]!
+      if (from && Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) < JUMP) this.leaves.stir(from, to, dt, wetness)
+    }
   }
 
   private follow(eye: Place, weather: LeafFallWeather): void {

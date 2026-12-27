@@ -6,6 +6,7 @@ import { FILTER, type Owner } from '../physics/physicsWorld'
 import type { Sole } from '../player/soles'
 import type { Below } from '../sim/leafFall/fallingLeaves'
 import { LeafFall, type LeafFallPlan } from '../sim/leafFall/leafFall'
+import type { Booted } from '../sim/litter/othersInLeaves'
 import { shelterHeight } from '../world/ruins'
 import { GLSL_LEAF } from './leafShader'
 import { leafGeometry } from './looseLeaves'
@@ -104,9 +105,10 @@ export class LeafFallView {
     this.mesh.receiveShadow = true
   }
 
-  update(dt: number, eye: THREE.Vector3, soles: readonly Sole[], env: EnvironmentState): void {
+  /** `soles` are the own boots, `walkers` the other players of the room. */
+  update(dt: number, eye: THREE.Vector3, soles: readonly Sole[], walkers: ReadonlyMap<number, Booted>, env: EnvironmentState): void {
     const { fall, mesh, buffers } = this
-    fall.update(dt, eye, env, soles)
+    fall.update(dt, eye, env, soles, walkers)
     const { count } = fall.leaves
     mesh.visible = count > 0
     mesh.geometry.instanceCount = count
