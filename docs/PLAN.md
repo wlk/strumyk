@@ -77,7 +77,12 @@ overgrown with ivy.
 - The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
   Large folds are part of the shape. Creases, seams and grain are drawn in `bodyMaterial.ts`, and how much light reaches a
   gap is worked out once from the same shapes.
-- The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
+- The first pictures are drawn behind the loading screen, because the graphics card builds its programs then.
+- The loading screen is not drawn by the game. Growing the forest blocks the page for up to three seconds at a time, so
+  nothing that needs JavaScript can move then. The seasons are ready pictures from one place, and the browser gets their
+  whole year at once as animations of opacity and size, which it plays without the page (`ui/loading.ts`).
+- `opening.ts` is the small start of the page: it shows the loading screen, and only then asks for the game with its
+  physics engine, several megabytes. It must not import anything that brings in three.js, Rapier or `game/`.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
 - A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,

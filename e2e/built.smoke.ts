@@ -23,6 +23,9 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
     return page.evaluate(() => Boolean(window.__strumyk?.ready && window.__strumyk.state().playing))
   }, { message: 'the walk begins', timeout: START }).toBe(true)
 
+  // Otherwise the picture below would show the loading screen, and pass with an empty canvas behind it.
+  await expect(page.getByTestId('loading')).toBeHidden({ timeout: START })
+
   const begun = await page.evaluate(() => window.__strumyk!.state())
   expect(begun.draw!.triangles).toBeGreaterThan(100_000)
   await page.evaluate(() => window.__strumyk!.advance(1))
