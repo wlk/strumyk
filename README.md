@@ -246,6 +246,20 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 - Birds sing all around you: cuckoo and chaffinch in spring, the oriole in summer, the robin in autumn. In winter and in
   the rain the forest is nearly silent.
 
+**Look for mushrooms.** There are not many, and which ones you find depends on the season. Those on the ground stand near
+trees, the others on fallen trunks and stumps:
+
+| Season | What comes up |
+| --- | --- |
+| Spring | morels, scarlet elf cups on dead wood |
+| Summer | chanterelles, the first penny buns |
+| Autumn | fly agarics, penny buns, tufts of honey fungus, the last chanterelles; more than at any other time |
+| Late autumn | clouded funnels in arcs, oyster mushrooms, honey fungus, velvet shanks, the last fly agarics |
+| Winter | velvet shanks and oyster mushrooms on wood, now and then an elf cup; nothing on the ground |
+
+The grey hoofs of the tinder fungus sit on dead trunks all year round. Mushrooms cannot be picked. Snow buries those on the
+ground, and they are gone where somebody digs or heaps up soil.
+
 The forest itself is always the same. What you change in it is [saved](#saved-walks).
 
 ## Saved walks

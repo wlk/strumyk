@@ -16,6 +16,8 @@ export type { CutFace } from './timber'
 
 /** What the places of the photos 3 to 11 have besides wood and trees. */
 export interface Spots {
+  /** Their pieces of `Layout.wood`: what grows on them is known from the photos. */
+  readonly wood: readonly FallenWood[]
   readonly brackets: readonly Bracket[]
   readonly cuts: readonly CutFace[]
   /** The door and the inside of the shelter of sticks. */
@@ -31,7 +33,7 @@ export const createSpots = (seed = 311): { readonly spots: Spots; readonly wood:
   const { door, middle } = clearing.shelter
   return {
     wood, isTaken: roomFor(wood),
-    spots: { brackets: scenes.flatMap(({ brackets }) => brackets), cuts: scenes.flatMap(({ cuts }) => cuts), shelter: { door, middle } },
+    spots: { wood, brackets: scenes.flatMap(({ brackets }) => brackets), cuts: scenes.flatMap(({ cuts }) => cuts), shelter: { door, middle } },
   }
 }
 

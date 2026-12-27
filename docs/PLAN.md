@@ -67,6 +67,13 @@ overgrown with ivy.
 - `sim/fauna/individual.ts` gives every animal its own build, coat, posture and pace. The picture only applies them.
 - Bodies are described by rings and joints (`render/animals/shells.ts`) and built once while the game loads. Fur is the
   same body drawn in several layers; how many is part of the picture quality.
+- Mushrooms are scenery: they hold no water back, nobody picks them, and nothing about them is saved or sent. `world/mushrooms`
+  lists every place where one can come up, with a rank. The season only says how many of each kind are up
+  (`EnvironmentState.mushrooms`, table in `config/mushrooms.ts`), so they grow and shrink while the season changes, and everybody
+  in a room sees the same ones. They are no part of the layout: changing them ends no saved walk. The places from photos keep
+  the bracket fungi that `world/spots/brackets.ts` gives them, and no mushrooms are added there.
+- Each mushroom has a shape of its own, worked out from its seed (`render/mushrooms/models.ts`, measures of real ones). The hoofs of
+  the tinder fungus follow the photos of a fallen beech.
 - Songs are lists of notes (`audio/birdsong.ts`), written so that they can be tested without a browser. `audio/concert.ts`
   decides who sings when.
 - `Gear` owns hands, backpack and shovel. A thing is in exactly one place: the world, the hand or the backpack.
@@ -345,6 +352,9 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Animals walk through trunks, rocks or the tower | Ways are searched step by step in `Habitat`, tests follow whole visits |
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
+| Mushrooms stand in trunks, under boulders, in the water or below the leaves | Every place is checked against all that lies or stands there; stems reach into the ground, and the caps are lifted with the depth of the leaves |
+| The forest looks like a mushroom farm | Families are counted per 100 metres and per 10 metres in a test, for every season |
+| Shaping mushrooms makes the picture stutter | One at a time, and joined in portions: less than 1 ms each. One draw call per 16 metres |
 | Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
 | A pond behind a dam takes four minutes to fill again after loading | Its height above the ordinary stream is saved, one number per column of the grid |
 | Piles and dams slip a little with every load | After the first contacts things are laid back exactly as they were, asleep; dams count as clogged |
@@ -388,7 +398,8 @@ the head and how quickly somebody changes from walking to running are estimates.
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
   broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging,
-  landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs.
+  landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs,
+  mushrooms (where they grow, their season, their shapes).
 - The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
   branches and steps, hands in the picture, grips on every shape, wrists within human limits, weight above the feet, boots on slopes
   and stairs and against trees and trunks, jumping, climbing, crouching, kicking, picking up, throwing, dragging, shaking, digging,
@@ -396,7 +407,7 @@ the head and how quickly somebody changes from walking to running are estimates.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, fallen leaves, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
+  tracks in snow, fallen leaves, ruins, map, animals, mushrooms, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
   one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room,
   a saved walk as the forest of a room, the saved walk of a visitor, steps and kicks of the other in fallen leaves.
