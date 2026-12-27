@@ -70,6 +70,13 @@ overgrown with ivy.
 - `sim/fauna/individual.ts` gives every animal its own build, coat, posture and pace. The picture only applies them.
 - Bodies are described by rings and joints (`render/animals/shells.ts`) and built once while the game loads. Fur is the
   same body drawn in several layers; how many is part of the picture quality.
+- Four-legged animals are carried by their feet, not by a played cycle (`render/animals/stride.ts`, `gait.ts`, `limb.ts`).
+  The stride keeps every foot where it stands on the ground while the body moves on, and lifts it when its turn comes: one
+  after the other in a walk, two across the body in a trot, hind feet then front feet in a leap. How long a stride is
+  follows from speed and leg length by one law for all of them (Alexander 1984), with one number per kind. Then hips and
+  shoulders are held above the feet, and every leg is bent until its foot is there. It reads only how far the body moved
+  since the last picture (`trail.ts`), so it belongs to the picture and nothing of it is simulated, saved or sent. Visits are rare by
+  the table in `config/fauna.ts`: all kinds together about one every two minutes.
 - Mushrooms are scenery: they hold no water back, nobody picks them, and nothing about them is saved or sent. `world/mushrooms`
   lists every place where one can come up, with a rank. The season only says how many of each kind are up
   (`EnvironmentState.mushrooms`, table in `config/mushrooms.ts`), so they grow and shrink while the season changes, and everybody
@@ -394,6 +401,9 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
 | The deer at the beginning stands behind a trunk or down in the bed of the stream, and nobody notices it | All places around the middle of the view are compared: free sight, near, dry, not far below the eyes, also along the way it takes. The narrow view of an upright phone counts |
 | Animals walk through trunks, rocks or the tower | Ways are searched step by step in `Habitat`, tests follow whole visits |
+| Animals slide over the ground like toys on wheels, and their legs swing like sticks | Feet are planted in the world and legs are bent to reach them; a test measures every sole of every kind in every gait |
+| A new gait starts in the middle of a step, and legs jump | Ways of going are mixed over a moment, a foot in the air finishes its step, and who stops puts its feet in order one at a time |
+| Animals everywhere make the forest a zoo | One visit every two minutes or so for all kinds together; a test adds the table up for every season |
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Mushrooms stand in trunks, under boulders, in the water or below the leaves | Every place is checked against all that lies or stands there; stems reach into the ground, and the caps are lifted with the depth of the leaves |
@@ -443,7 +453,7 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
   broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, falling and fallen leaves, backpack,
-  digging, landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs,
+  digging, landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals and how they put their feet, songs,
   mushrooms (where they grow, their season, their shapes).
 - The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
   branches and steps, hands in the picture, grips on every shape, wrists within human limits, weight above the feet, boots on slopes
