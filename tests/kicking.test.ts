@@ -4,7 +4,7 @@ import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { KICK } from '../src/player/kick'
 import { headDuring, kickedBody, kickedFoot, type Swing } from '../src/player/kickPose'
-import { BODY, SIDES, signOf, type Bone, type FigurePose } from '../src/player/skeleton'
+import { BODY, SIDES, signOf, SOLE, type Bone, type FigurePose } from '../src/player/skeleton'
 import { HANDS_FREE } from './handScene'
 import { centreOf, place } from './weight'
 
@@ -44,12 +44,13 @@ const at = (pictures: readonly Picture[], time: number): Picture => pictures.red
 const angleBetween = (a: Vec3, b: Vec3): number => Math.atan2(length(cross(a, b)), dot(a, b))
 const along = (pose: FigurePose, from: Bone, to: Bone): Vec3 => sub(place(pose, to), place(pose, from))
 const kneeOf = (pose: FigurePose, side = 'right' as Swing['side']): number => angleBetween(along(pose, `${side}:thigh`, `${side}:shin`), along(pose, `${side}:shin`, `${side}:foot`))
-/** The middle of the sole, below and ahead of the ankle. */
+/** The middle of the sole, below and ahead of the ankle of a foot with this pitch. */
+const soleBelow = (ankle: Vec3, pitch: number): Vec3 =>
+  add(ankle, vec3(0, -Math.cos(pitch) * BODY.ankle + Math.sin(pitch) * SOLE, -Math.sin(pitch) * BODY.ankle - Math.cos(pitch) * SOLE))
 const soleOf = (pose: FigurePose, side: Swing['side']): Vec3 => {
   const [ankle, toes] = [place(pose, `${side}:foot`), place(pose, `${side}:toes`)]
   const front = sub(toes, ankle)
-  const pitch = Math.atan2(front.y, -front.z) + Math.atan2(BODY.ankle - 0.03, 0.115)
-  return add(ankle, vec3(0, -Math.cos(pitch) * BODY.ankle + Math.sin(pitch) * 0.056, -Math.sin(pitch) * BODY.ankle - Math.cos(pitch) * 0.056))
+  return soleBelow(ankle, Math.atan2(front.y, -front.z) + Math.atan2(BODY.ankle - 0.03, 0.115))
 }
 /** Speed of something in every picture but the first. */
 interface Moment { readonly time: number; readonly speed: number }
@@ -76,6 +77,20 @@ describe('a kick', () => {
     expect(low.length).toBeGreaterThan(3)
     for (const { y } of low) expect(y).toBeLessThan(0.08)
     expect(Math.max(...soles.map(({ y }) => y))).toBeGreaterThan(0.22)
+  })
+
+  it('of a walker goes through leaves just as low, from behind the body on, and up at the end', () => {
+    const ankle = vec3(0.095, 0.17, 0.33)
+    const behind = { at: sub(ankle, vec3(0, BODY.ankle, 0)), yaw: 0, tilt: -0.5, slope: 0, lifted: 0, ankle }
+    const soles = Array.from({ length: Math.round(KICK.leaves / STEP) }, (_, n) => {
+      const foot = kickedFoot(behind, vec3(0.095, 0.93, 0), { ...LEAVES, walking: true, time: n * STEP }, 0)
+      return soleBelow(foot.ankle, foot.tilt)
+    })
+    const low = soles.filter(({ z }) => z < 0.1 && z > -0.4)
+    expect(low.length).toBeGreaterThan(3)
+    for (const { y, z } of low) expect(y, `at ${z.toFixed(2)}`).toBeLessThan(0.1)
+    for (const { y, z } of soles) expect(y, `at ${z.toFixed(2)}`).toBeGreaterThan(0)
+    expect(Math.max(...soles.map(({ y }) => y))).toBeGreaterThan(0.2)
   })
 
   it('on ice begins with a lifted knee, and the boot comes from above', () => {

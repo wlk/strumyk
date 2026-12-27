@@ -6,7 +6,7 @@ import { streamDistance, zAt } from '../src/world/stream'
 import { rotate, turnBetween, vec3 } from '../src/core/math'
 import { Figure } from '../src/player/figure'
 import { footingAround } from '../src/player/footing'
-import { findKickTarget } from '../src/player/kick'
+import { findKickTarget, KICK } from '../src/player/kick'
 import { SIDES, SOLE, type FigurePose, type Side } from '../src/player/skeleton'
 import { MARKS_KEPT, type BootMark } from '../src/sim/bootMarks'
 import { HANDS_FREE } from './handScene'
@@ -62,6 +62,17 @@ describe('in a frozen forest', () => {
     for (let n = 0; n < 2; n++) { sim.footwork.kick(); run(0.7, { yaw }) }
     expect(holes()).toBeGreaterThan(before + 3)
     expect(sim.footwork.swingAt()).toBeNull()
+  })
+
+  it('a stamp whose ice is gone when its owner turns away ends above the ground that is there', () => {
+    const { yaw } = standAtIce()
+    sim.footwork.kick()
+    run(0.1, { yaw })
+    run(0.15, { yaw: yaw + Math.PI })
+    const { at, over, from, time } = sim.footwork.swingAt()!
+    expect([from, time < KICK.lands]).toEqual(['above', true])
+    expect(over).toBeCloseTo(at.y - sim.ground.heightAt(at.x, at.z), 5)
+    run(0.8, { yaw })
   })
 
   it('one kick at a time, none while crouching', () => {

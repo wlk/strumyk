@@ -162,12 +162,18 @@ export class Footwork {
     const kick = this.leg.at()
     this.stepped = kick && kick.share === 1 ? Math.min(1, STEP / ((this.manner.onto && kick.time < LAST_STEP ? LAST_STEP : KICK.seconds) - kick.time)) : null
     if (!kick) return
-    const [aim] = this.aim
-    this.aim = [kick.time < KICK.lands ? moveToward(aim, this.aimAt(this.kickTarget()), FOLLOWS * STEP) : aim, aim]
-    this.over = this.manner.from === 'above' ? INTO_ICE : Math.max(0, this.aim[0].y - this.terrain.ground.heightAt(this.aim[0].x, this.aim[0].z))
+    this.aim = [this.aim[0], this.aim[0]]
+    if (kick.time < KICK.lands) this.follow(this.kickTarget())
     const moment = this.leg.step(STEP)
     if (moment === 'swings') this.whirl()
     if (moment === 'lands') this.land()
+  }
+
+  /** Until it lands the boot goes where the target is by now. A stamp only ends in the ice as long as there is some: its owner may have turned away. */
+  private follow(target: KickTarget | null): void {
+    const at = moveToward(this.aim[1], this.aimAt(target), FOLLOWS * STEP)
+    this.aim = [at, this.aim[1]]
+    this.over = target?.type === 'ice' ? INTO_ICE : Math.max(0, at.y - this.terrain.ground.heightAt(at.x, at.z))
   }
 
   /** The boot is on its way: it can be heard, and so can the leaves that it goes through. */
