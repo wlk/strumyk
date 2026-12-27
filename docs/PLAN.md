@@ -125,6 +125,18 @@ overgrown with ivy.
 - A walk stays that of its room after a lost connection, so that loading the page again leads back into it. With the
   first thing the player takes, puts down, digs or heaps up alone it is their own (`Rooms.onApart`): the room would
   write over it otherwise.
+- **Names and looks.** A name is a setting, so it stays with the browser and not with a walk or a room. It is the only
+  free text that one player shows to another: `cleanName` (`config/playerName.ts`) lets through letters and digits of
+  any writing, each with two marks at most, and a few signs, 20 in all. Nothing that could be markup, invisible or turn
+  the writing round. Only exactly such a name is believed from others (`isPlayerName`), and it reaches the page as text
+  alone (`ui/nameTags.ts`). Names need not differ: two Annas are two Annas.
+- What a walker wears follows from their name (`player/look.ts`), and nothing of it is sent. In a room, the lowest
+  number keeps the jacket of their name and whoever has the same takes the next free one, so with eight jackets four
+  walkers are always told apart, and every computer comes to the same result. A jacket can change when somebody comes or
+  goes. The name is told when a room is entered, to each newcomer by all who are there, and whenever it changes.
+- Names over heads are page elements above the picture (`game/nameTags.ts` says which, `ui/nameTags.ts` shows them):
+  sharp at every resolution, and nothing to keep on the graphics card. They fade with distance and where the mist ends,
+  and the ground hides them. Trees and boulders do not: a name behind a trunk is still read.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
@@ -192,6 +204,11 @@ overgrown with ivy.
 | Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
 | Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost |
 | Things that do not exist fill the book | Only the loose things of the forest and the shovel can be in it |
+| A name is text from a stranger: markup, signs that hide or turn the writing, a name as long as the screen | One rule for what a name is, applied to what is typed, stored, in the address and heard from others; shown as text, in one line, cut off with dots |
+| Somebody changes their name without end, and all change jackets | A name costs four times a step (`shared/hearing.ts`); looks are worked out again only when a name or the room changes |
+| Two walkers look alike | Jackets are given out by number inside a room, from what everybody knows anyway; no message could disagree with it |
+| Somebody takes the name of another, and with a lower number their jacket too | Accepted: names need not differ, and whoever is in a room was let in. The settings show the own name, and a password keeps strangers out |
+| A walker who is not listened to any more still holds a jacket for the others | Accepted: on the computer that shut them out their jacket is free again, so one jacket can differ between computers until they leave |
 | An answer about the forest that never ends | Each player is told once; the newcomer waits 5 seconds for the next piece and 90 for all of it, then asks somebody else |
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
 | The relay costs money | One frame per player 15 times a second, with everything in it; rooms sleep when nobody sends; no forest is stored |

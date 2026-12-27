@@ -1,3 +1,4 @@
+import { isPlayerName } from '../../config/playerName'
 import { RANGES, SEASONS, WEATHERS, type Season, type Weather } from '../../config/settings'
 import { clamp, type Quat, type Vec3 } from '../../core/math'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
@@ -40,6 +41,8 @@ export type Message =
   | { readonly type: 'ask'; readonly of: number }
   /** The answer, in pieces that fit into a frame. */
   | { readonly type: 'state'; readonly part: number; readonly of: number; readonly text: string }
+  /** What a player calls themselves: told to whoever comes, and again when it changes. */
+  | { readonly type: 'name'; readonly name: string }
 
 /** Most things in one message, cells in one edit of the ground, and pieces of an answer. A message has to fit into a frame of the relay. */
 export const MOST = { things: 300, cells: 2000, parts: 400, id: 1_000_000, count: 1e12, together: 64 } as const
@@ -110,6 +113,7 @@ export const encode = (message: Message): string => {
     case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate)])
     case 'ask': return JSON.stringify(['a', message.of])
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
+    case 'name': return JSON.stringify(['n', message.name])
   }
 }
 
@@ -147,6 +151,14 @@ export class Row {
   text(longest: number): string {
     const value = this.next()
     if (typeof value === 'string' && value.length <= longest) return value
+    this.ok = false
+    return ''
+  }
+
+  /** What a player calls themselves, exactly as it is shown: it ends up on the screens of the others. */
+  name(): string {
+    const value = this.next()
+    if (isPlayerName(value)) return value
     this.ok = false
     return ''
   }
@@ -245,6 +257,7 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
     case 'w': return { type: 'climate', climate: parseClimate(row) }
     case 'a': return { type: 'ask', of: row.whole(0, 9) }
     case 's': return { type: 'state', part: row.whole(0, MOST.parts), of: row.whole(1, MOST.parts), text: row.text(60_000) }
+    case 'n': return { type: 'name', name: row.name() }
     default: return null
   }
 }

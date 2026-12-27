@@ -1,4 +1,5 @@
 import { clamp } from '../core/math'
+import { cleanName } from './playerName'
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
 export const WEATHERS = ['clear', 'overcast', 'fog', 'rain', 'snow'] as const
@@ -36,6 +37,8 @@ export interface Settings {
   readonly sensitivity: number
   /** The round map in the corner, with the compass. */
   readonly mapOn: boolean
+  /** What the player is called. Others read it above their head, and it decides what they wear. Empty before the first start. */
+  readonly name: string
 }
 
 /** Late autumn in fog is what the photos show. */
@@ -52,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   musicOn: true,
   sensitivity: 1,
   mapOn: true,
+  name: '',
 })
 
 /** Most phones and tablets could not draw more smoothly. */
@@ -106,6 +110,7 @@ export const parseSettings = (input: unknown, fallback: Settings = DEFAULT_SETTI
     musicOn: booleanOf(raw.musicOn, fallback.musicOn),
     sensitivity: numberIn(raw.sensitivity, RANGES.sensitivity, fallback.sensitivity),
     mapOn: booleanOf(raw.mapOn, fallback.mapOn),
+    name: cleanName(raw.name) ?? fallback.name,
   }
 }
 
@@ -125,15 +130,29 @@ const fromText = (key: string, text: string): unknown => {
 const fromQuery = (search: string): Raw =>
   Object.fromEntries([...new URLSearchParams(search)].map(([key, value]) => [key, fromText(key, value)]))
 
-/** Stored settings first, then URL parameters on top. Bad data never throws. */
-export const loadSettings = (storage: SettingsStorage | null, search: string, defaults: Settings = DEFAULT_SETTINGS): Settings => {
-  let stored: unknown = null
+const stored = (storage: SettingsStorage | null): unknown => {
   try {
-    stored = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null')
+    return JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null')
   } catch (error) {
     console.warn('Saved settings could not be read, using defaults.', error)
+    return null
   }
-  return parseSettings(fromQuery(search), parseSettings(stored, defaults))
+}
+
+/** Stored settings first, then URL parameters on top. Bad data never throws. */
+export const loadSettings = (storage: SettingsStorage | null, search: string, defaults: Settings = DEFAULT_SETTINGS): Settings =>
+  parseSettings(fromQuery(search), parseSettings(stored(storage), defaults))
+
+/** Keeps a part of the settings and leaves the rest as it is stored: what the player never chose goes on following the defaults. */
+export const keepSettings = (storage: SettingsStorage | null, part: Partial<Settings>): boolean => {
+  try {
+    const before = stored(storage)
+    storage?.setItem(STORAGE_KEY, JSON.stringify({ ...(isRecord(before) ? before : {}), ...part }))
+    return storage !== null
+  } catch (error) {
+    console.warn('Settings could not be saved.', error)
+    return false
+  }
 }
 
 export const saveSettings = (storage: SettingsStorage | null, settings: Settings): boolean => {

@@ -98,6 +98,8 @@ change anything that more than one player can touch.
 - **Never trust another player.** Every value of a message is checked in `shared/messages.ts` before it reaches the
   simulation: finite, within its range, of its length. Add the check together with the field, and give a new kind of
   message its price in `shared/hearing.ts`: that is what keeps one player from stalling the others.
+- **Names are text from strangers.** A name passes `cleanName` (`config/playerName.ts`) wherever it comes from, and
+  reaches the page only as text. What a walker wears follows from name and number (`player/look.ts`) and is never sent.
 - **What the simulation reports to the others** goes out as events (`Told`) or deeds (`Deed`), and comes in through
   `Simulation.hear` and `Simulation.repeat`. These must not report again, or it echoes for ever.
 - **A late player is told how the forest differs from an untouched one**, so nobody may hear that on top of a saved

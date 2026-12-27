@@ -25,7 +25,8 @@ export const createTestApi = (game: Game) => {
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, mood: game.mood, sound: game.sound, soundRunning: game.soundRunning,
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
-        room: game.room, companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held?.id ?? null })),
+        room: game.room, look: s.companions.ownLook,
+        companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
       }
     },
     /** Rooms without the settings panel. Null where no relay is known. */

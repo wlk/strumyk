@@ -12,5 +12,12 @@ export const createRandom = (seed: number): Random => {
   }
 }
 
+/** A seed from a text: the same text gives the same sequence everywhere (FNV-1a). */
+export const seedOf = (text: string): number => {
+  let seed = 0x811c9dc5
+  for (let n = 0; n < text.length; n++) seed = Math.imul(seed ^ text.charCodeAt(n), 0x01000193)
+  return seed >>> 0
+}
+
 export const between = (random: Random, lo: number, hi: number): number => lo + (hi - lo) * random()
 export const pick = <T>(random: Random, items: readonly T[]): T => items[Math.floor(random() * items.length)]!
