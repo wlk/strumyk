@@ -231,6 +231,9 @@ settings; places are still found and have their signs when it comes back.
 stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
 most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
 good look around from the top: one sees the stream and the pond over the mist. The jackdaws up there do not expect visitors.
+Nobody falls from the tower: where a floor ends, at the open side of the stairs and on the low walls at the top your feet
+stop at the edge, also in a run or a jump. A step down of less than a metre is still a step. Only the fallen tree is as
+it was: whoever loses the balance on it lands in the leaves. What you throw or kick flies over every edge.
 
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one: you put your
 hands on the bark, one foot up and the other one after it. On top you keep your balance along the trunk and your feet stay
@@ -276,6 +279,9 @@ and rolls over, a heavy rock stops your boot and hardly moves, a tree shakes, ic
 **Kick** on a touch screen, does the same when your hands are full. The leg swings back first, or up to stamp on ice, so
 the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
 step and go slowly until the other foot is back on the ground.
+
+Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
+aside, and you step over or onto the others. To move a rock, kick it or pick it up.
 
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
@@ -326,7 +332,10 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
   goes on feeding and wanders off; walk up to it, and it is gone.
-- A squirrel comes by every one or two minutes. Roe deer are less common, and wild boar hardly ever show up.
+- Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
+  times an hour, roe deer less often, and wild boar hardly ever.
+- They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,
+  and a deer in flight gathers and stretches its body with every leap.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
   bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.

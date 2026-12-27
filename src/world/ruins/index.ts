@@ -60,6 +60,11 @@ const fromLine = (root: Place, tip: Place, x: number, z: number): number => {
   return Math.hypot(a - root[0] - da * t, b - root[1] - db * t)
 }
 const TRAIL_ROOM = 0.1
+/** The trunk of the fallen tree is no thicker than this, metres from its middle. */
+const ON_TRUNK = 0.3
+
+/** Whether a place lies on the fallen tree, seen from above. Whoever balances there is not in the tower. */
+export const isOnFallenTree = (x: number, z: number): boolean => fromLine(FALLEN_TREE.root, FALLEN_TREE.tip, x, z) < ON_TRUNK
 
 /** Whether a tree of the forest can stay where it is. */
 export const isClearOfRuins = ({ x, z, species, scale }: Pick<TreePlacement, 'x' | 'z' | 'species' | 'scale'>): boolean => {
