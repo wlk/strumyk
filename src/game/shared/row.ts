@@ -1,3 +1,4 @@
+import { isPlayerName } from '../../config/playerName'
 import { clamp, type Quat, type Vec3 } from '../../core/math'
 import { WORLD } from '../../world/stream'
 
@@ -57,6 +58,14 @@ export class Row {
   text(longest: number): string {
     const value = this.next()
     if (typeof value === 'string' && value.length <= longest) return value
+    this.ok = false
+    return ''
+  }
+
+  /** What a player calls themselves, exactly as it is shown: it ends up on the screens of the others. */
+  name(): string {
+    const value = this.next()
+    if (isPlayerName(value)) return value
     this.ok = false
     return ''
   }

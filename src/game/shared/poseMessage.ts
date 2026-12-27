@@ -1,4 +1,4 @@
-import { clamp, length, normalize, sub, type Quat } from '../../core/math'
+import { clamp, length, normalize, sub, type Quat, type Vec3 } from '../../core/math'
 import { BACKPACK } from '../../player/backpack'
 import type { Lunge } from '../../player/gait'
 import type { FingerBends, HandPose, Triple } from '../../player/handPose'
@@ -13,6 +13,8 @@ export const PACES = ['quiet', 'walk', 'run'] as const satisfies readonly Pace[]
 export const SIDES = ['left', 'right'] as const satisfies readonly Side[]
 const KICKS = ['behind', 'along', 'above'] as const satisfies readonly Swing['from'][]
 
+/** Faster than anybody runs, also in a current, m/s. How far a body leans and swings follows from its speed: at the speed of a stone it would be torn apart. */
+const RUSH = 10
 /** What a walker can be: how far up and down they look, radians, where their eyes are, seen from the feet, and how long their steps, metres. */
 const LOOK = 1.6
 const EYES = { aside: 2.5, up: [0, 2.4] } as const
@@ -31,6 +33,8 @@ const HAND = { from: 12, bent: [-1, 3] } as const
 /** Longer than a kick or a climb takes, seconds, and how high a boot lands above the ground, metres. */
 const LONGEST = { kick: 1, climb: 4 } as const
 const OVER = 3
+/** No boot that kicks is further from the feet than this, metres, also if they run on. The ground is looked at every few centimetres on its way. */
+const KICKS_WITHIN = 4
 /** Trunks that somebody climbs: how high, how far away, and how thick they are, and the shortest piece of one, metres. */
 const TRUNK = { high: [0.01, 2.5], far: 2.5, radius: [0.005, 3], piece: 0.01 } as const
 
@@ -55,6 +59,8 @@ const writeHand = ({ on, what, grip: { position, rotation, fingers, elbow }, rea
 const writeKick = ({ side, onto, walking, time, at, over, from, goesOn, share: whole }: Swing): readonly unknown[] => [
   SIDES.indexOf(side), orNone(onto, spot), bit(walking), mm(clamp(time, 0, LONGEST.kick)), ...spot(at), mm(clamp(over, 0, OVER)), KICKS.indexOf(from), share(goesOn), share(whole),
 ]
+/** Whether somebody who stands here can kick like that. */
+const isKick = ({ at, onto }: Swing, feet: Vec3): boolean => [at, onto ?? at].every(({ x, z }) => Math.hypot(x - feet.x, z - feet.z) <= KICKS_WITHIN)
 /** Whether somebody can climb like that. Whatever follows from the plan needs a trunk that is higher than the feet, and that has a direction. */
 const isClimb = ({ from, to, wood }: ClimbPlan): boolean => {
   const height = to.y - from.y
@@ -67,9 +73,10 @@ const writeClimb = (climb: NonNullable<WalkerPose['climb']>): readonly unknown[]
 
 export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, body, lunge, climb, kick, hands, held, soil }: WalkerPose): readonly unknown[] => [
   ...spot(feet), angle(yaw), fine(clamp(pitch, -LOOK, LOOK)),
-  mm(clamp(eyes.x, -EYES.aside, EYES.aside)), mm(within(eyes.y, EYES.up)), mm(clamp(eyes.z, -EYES.aside, EYES.aside)), ...three(motion), bit(grounded),
+  mm(clamp(eyes.x, -EYES.aside, EYES.aside)), mm(within(eyes.y, EYES.up)), mm(clamp(eyes.z, -EYES.aside, EYES.aside)),
+  mm(clamp(motion.x, -RUSH, RUSH)), mm(clamp(motion.y, -FASTEST, FASTEST)), mm(clamp(motion.z, -RUSH, RUSH)), bit(grounded),
   stride.count % STRIDES, share(stride.progress), mm(within(stride.length, STRIDE)), PACES.indexOf(pace), fine(clamp(soil, 0, BACKPACK.maxSoil)),
-  writeBody(body), orNone(lunge, writeLunge), climb ? writeClimb(climb) : 0, orNone(kick, writeKick),
+  writeBody(body), orNone(lunge, writeLunge), climb ? writeClimb(climb) : 0, kick && isKick(kick, feet) ? writeKick(kick) : 0,
   orNone(hands.left, writeHand), orNone(hands.right, writeHand), held.length === 0 ? 0 : held.slice(0, MOST_HELD).map(writeHeld),
 ]
 
@@ -106,10 +113,15 @@ const readClimb = (row: Row): NonNullable<WalkerPose['climb']> => {
   return climb
 }
 
-export const parsePose = (row: Row): WalkerPose => ({
-  feet: row.place(), yaw: row.number(-4, 4), pitch: row.number(-LOOK, LOOK),
-  eyes: { x: row.number(-EYES.aside, EYES.aside), y: row.number(...EYES.up), z: row.number(-EYES.aside, EYES.aside) }, motion: row.three(FASTEST), grounded: row.flag(),
-  stride: { count: row.whole(0, STRIDES), progress: row.number(0, 1), length: row.number(...STRIDE) }, pace: row.oneOf(PACES), soil: row.number(0, BACKPACK.maxSoil),
-  body: row.maybe(readBody) ?? STRAIGHT, lunge: row.maybe(readLunge), climb: row.maybe(readClimb), kick: row.maybe(readKick),
-  hands: { left: row.maybe(readHand), right: row.maybe(readHand) }, held: row.list(MOST_HELD, readHeld),
-})
+export const parsePose = (row: Row): WalkerPose => {
+  const pose: WalkerPose = {
+    feet: row.place(), yaw: row.number(-4, 4), pitch: row.number(-LOOK, LOOK),
+    eyes: { x: row.number(-EYES.aside, EYES.aside), y: row.number(...EYES.up), z: row.number(-EYES.aside, EYES.aside) },
+    motion: { x: row.number(-RUSH, RUSH), y: row.number(-FASTEST, FASTEST), z: row.number(-RUSH, RUSH) }, grounded: row.flag(),
+    stride: { count: row.whole(0, STRIDES), progress: row.number(0, 1), length: row.number(...STRIDE) }, pace: row.oneOf(PACES), soil: row.number(0, BACKPACK.maxSoil),
+    body: row.maybe(readBody) ?? STRAIGHT, lunge: row.maybe(readLunge), climb: row.maybe(readClimb), kick: row.maybe(readKick),
+    hands: { left: row.maybe(readHand), right: row.maybe(readHand) }, held: row.list(MOST_HELD, readHeld),
+  }
+  if (pose.kick && !isKick(pose.kick, pose.feet)) row.ok = false
+  return pose
+}

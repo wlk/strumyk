@@ -45,9 +45,10 @@ describe('what players tell each other', () => {
       { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
       { type: 'told', event: { type: 'soil', action: 'heap', position: { x: 1, y: 2, z: 3 }, volume: 0.015 } },
       { type: 'told', event: { type: 'step', surface: 'water', pace: 'quiet', position: { x: 1, y: 2, z: 3 } } },
+      { type: 'told', event: { type: 'leaves', position: { x: 1, y: 2, z: 3 } } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
       { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1 } },
-      { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' },
+      { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' }, { type: 'name', name: 'Zo\u00eb B.' }, { type: 'name', name: '\u738b\u4f1f' },
     ]
     for (const message of messages) expect(there(message), message.type).toEqual(message)
   })
@@ -82,9 +83,16 @@ describe('what players tell each other', () => {
     for (const climb of [{ ...busy.climb!, to: { ...to, y: from.y } }, { ...busy.climb!, to: { ...to, x: from.x + 9 } }, { ...busy.climb!, wood: { ...wood!, b: wood!.a } }]) {
       expect((there({ type: 'pose', pose: { ...busy, climb }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose).toEqual({ ...busy, climb: null })
     }
+    // Whoever is somewhere else all of a sudden does not kick there and stand here, and nobody is told to run faster than anybody could.
+    for (const kick of [{ ...busy.kick!, at: { x: 40, y: 1.5, z: -3.5 } }, { ...busy.kick!, onto: { x: 12, y: 1.25, z: 9 } }]) {
+      expect((there({ type: 'pose', pose: { ...busy, kick }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose).toEqual({ ...busy, kick: null })
+    }
+    const { motion } = (there({ type: 'pose', pose: { ...busy, motion: { x: 80, y: -20, z: -80 } }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose
+    expect(Math.hypot(motion.x, motion.z)).toBeLessThan(15)
+    expect(motion.y).toBe(-20)
   })
 
-  it('a hand or a climb that makes no sense is no message', () => {
+  it('a hand, a climb or a kick that makes no sense is no message', () => {
     const broken = (n: number, change: (row: unknown[]) => void): Message | null => {
       const values = JSON.parse(encode({ type: 'pose', pose: busy, ago: 1 })) as unknown[]
       change(values[n] as unknown[])
@@ -100,6 +108,9 @@ describe('what players tell each other', () => {
     // Onto a trunk that lies below the feet, or that is nothing but a point.
     expect(broken(20, (climb) => { climb[4] = 1 })).toBeNull()
     expect(broken(20, (climb) => { climb[8] = [13, 1.75, -6, 13, 1.75, -6, 0.25] })).toBeNull()
+    // A boot far away from the feet: the ground is looked at every few centimetres along its way.
+    expect(broken(21, (kick) => { (kick[1] as number[])[0] = 112 })).toBeNull()
+    expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
   })
 
   it('turns of more than a whole circle arrive as the same direction', () => {
@@ -115,6 +126,10 @@ describe('what players tell each other', () => {
       '["i",[7,0,1,2,3]]', '["i",7]', '["i",[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]', '["e","step",0,0,null,0,0]',
     ]
     for (const text of nonsense) expect(parse(text), text).toBeNull()
+    // A name is shown on the screens of the others: it is believed only exactly as a player could have chosen it.
+    const names = ['["n"]', '["n",7]', '["n",""]', '["n"," Anna"]', '["n","Anna  B"]', '["n","<b>Anna</b>"]', '["n","Anna\\u202eB"]', '["n","Anna\\u034f"]', '["n","\\u3164"]', `["n","${'a'.repeat(21)}"]`, '["n",["Anna"]]']
+    for (const text of names) expect(parse(text), text).toBeNull()
+    expect(parse('["n","Anna"]')).toEqual({ type: 'name', name: 'Anna' })
     // A splash of a thing without a size: the depth of the water is counted in sizes of the thing.
     const splash = { type: 'splash', itemId: 3, position: { x: 1, y: 2, z: 3 }, strength: 0.5, velocity: { x: 0, y: -4, z: 0 } } as const
     expect(there({ type: 'told', event: { ...splash, size: 0.05 } })).not.toBeNull()
@@ -132,6 +147,7 @@ describe('what players tell each other', () => {
     expect(parse(bad((values) => { values[1] = 1e9 }))).toBeNull()
     expect(parse(bad((values) => { values[1] = 'NaN' }))).toBeNull()
     expect(parse(bad((values) => { values[25] = 2 }))).toBeNull()
+    expect(parse(bad((values) => { values[9] = 80 }))).toBeNull()
     for (let n = 18; n <= 24; n++) {
       expect(parse(bad((values) => { values[n] = [1, 2] })), `value ${n}`).toBeNull()
       expect(parse(bad((values) => { values[n] = 'rock' })), `value ${n}`).toBeNull()

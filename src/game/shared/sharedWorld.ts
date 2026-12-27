@@ -1,3 +1,4 @@
+import { isPlayerName } from '../../config/playerName'
 import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
@@ -19,8 +20,8 @@ const GROUND_EVERY = 6
 const ANSWER = { atOnce: 20, every: 8 } as const
 /** Whoever arrives stands this far from the one who was asked, metres. */
 const BESIDE = 1.4
-/** Most that waits to be seen: what comes on top of it lets the oldest happen at once. */
-const MOST_UNSEEN = 300
+/** Most work that waits to be seen, as `workOf` counts it: what comes on top of it lets the oldest happen at once. */
+const MOST_UNSEEN = 1000
 /** Most that is kept to be done on top of an answer. A forest that takes longer to tell than this is asked of somebody else. */
 const MOST_LATER = 5000
 
@@ -53,7 +54,7 @@ export interface SharedHooks {
   readonly now?: () => number
 }
 
-const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step'
+const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step' || event.type === 'leaves'
 
 /**
  * Keeps one forest for all players of a room, although each of them simulates their own. What a player does is told
@@ -88,11 +89,14 @@ export class SharedWorld {
   private answers: readonly { readonly to: number; readonly parts: readonly string[] }[] = []
   /** What the others are told next, all in one frame. */
   private outbox: readonly string[] = []
+  /** The name of this player as the others know it. */
+  private toldName = ''
   /** The last own pose, one step ago. */
   private before: WalkerPose | null = null
   private beforeWasTold = false
-  /** What others did, until they are seen doing it, and the step in which it was heard. Changed in place: it can be thousands. */
-  private readonly unseen: { readonly at: number; readonly happen: () => void }[] = []
+  /** What others did, until they are seen doing it, and the step in which it was heard. Changed in place: it can be hundreds. */
+  private readonly unseen: { readonly at: number; readonly work: number; readonly happen: () => void }[] = []
+  private unseenWork = 0
 
   constructor(private readonly sim: Simulation, private readonly hooks: SharedHooks) {
     this.things = new SharedThings(sim, 0)
@@ -124,6 +128,8 @@ export class SharedWorld {
     this.sim.companions.expected = true
     this.things.renumber(you)
     this.others = players.filter((id) => id !== you)
+    // Said in every room anew: those of the last one are not here.
+    this.tellName()
     if (this.others.length > 0) this.ask([])
     else this.hooks.onArrived?.(true)
   }
@@ -145,6 +151,15 @@ export class SharedWorld {
     if (player === this.me || this.others.includes(player)) return
     this.unknow(player)
     this.others = [...this.others, player]
+    // Whoever comes is told the names of all who are there, by each of them.
+    const name = this.sim.companions.ownName
+    if (isPlayerName(name)) this.link?.toOne(player, encode({ type: 'name', name }))
+  }
+
+  /** Tell the others what this player is called now. A name is in no hurry, but it does not wait for the forest to arrive: the others see this walker before that. */
+  private tellName(): void {
+    const name = this.toldName = this.sim.companions.ownName
+    if (this.others.length > 0 && isPlayerName(name)) this.link?.toOthers(encode({ type: 'name', name }))
   }
 
   left(player: number): void {
@@ -162,6 +177,7 @@ export class SharedWorld {
   /** Whoever comes with this number next is somebody else. */
   private unknow(player: number): void {
     this.seen.delete(player)
+    this.sim.companions.name(player, '')
     this.credit.delete(player)
     this.spray.delete(player)
     this.answered = this.answered.filter((id) => id !== player)
@@ -220,14 +236,23 @@ export class SharedWorld {
   }
 
   /** Others are seen a moment in the past, and so is all that they do. */
-  private whenSeen(happen: () => void): void {
-    this.unseen.push({ at: stepAt(this.sim.time), happen })
-    // In a hidden tab no time passes, but the others go on.
-    while (this.unseen.length > MOST_UNSEEN) this.unseen.shift()!.happen()
+  private whenSeen(message: Message, happen: () => void): void {
+    const work = workOf(message)
+    this.unseen.push({ at: stepAt(this.sim.time), work, happen })
+    this.unseenWork += work
+    // In a hidden tab no time passes, but the others go on. Whoever comes back must not have to wait for all that they did.
+    while (this.unseenWork > MOST_UNSEEN && this.unseen.length > 0) this.happenNext()
+  }
+
+  private happenNext(): void {
+    const { work, happen } = this.unseen.shift()!
+    // Small errors must not add up for hours.
+    this.unseenWork = this.unseen.length > 0 ? this.unseenWork - work : 0
+    happen()
   }
 
   /** What was heard until then happens now, in the order in which it was heard. */
-  private catchUp(step = Infinity): void { while (this.unseen.length > 0 && this.unseen[0]!.at <= step) this.unseen.shift()!.happen() }
+  private catchUp(step = Infinity): void { while (this.unseen.length > 0 && this.unseen[0]!.at <= step) this.happenNext() }
 
   /** Told with the next frame, 15 times a second: nothing here is in such a hurry that it needs one of its own. */
   private tell(message: Message): void { this.outbox = [...this.outbox, encode(message)] }
@@ -242,6 +267,7 @@ export class SharedWorld {
     this.steps++
     this.catchUp(stepAt(this.sim.time) + 1 - BEHIND)
     this.things.step()
+    if (this.sim.companions.ownName !== this.toldName) this.tellName()
     if (this.waiting) return false
     const ops = this.things.ownOps()
     for (const op of ops) this.order(op)
@@ -324,8 +350,9 @@ export class SharedWorld {
     // Only what all have to hear in one order comes back to the one who sent it.
     if (from === this.me && message.type !== 'op' && message.type !== 'climate') return
     if (message.type === 'pose') return this.sim.companions.receive(from, message.pose, this.sim.time - message.ago * STEP)
+    if (message.type === 'name') return this.sim.companions.name(from, message.name)
     if (message.type === 'state') return this.collect(from, message)
-    if (message.type === 'told') return this.waiting ? undefined : this.whenSeen(() => this.repeat(from, message.event))
+    if (message.type === 'told') return this.waiting ? undefined : this.whenSeen(message, () => this.repeat(from, message.event))
     if (!this.waiting) return this.actWhenSeen(from, message)
     // What came before the own question is part of the answer; what comes after it is done on top.
     if (this.waiting.asked) this.keep(from, message)
@@ -335,7 +362,7 @@ export class SharedWorld {
   private actWhenSeen(from: number, message: Change): void {
     if (from === this.me || message.type === 'climate') return this.act(from, message)
     if (message.type === 'op') this.things.apply(from, message.op)
-    this.whenSeen(() => { if (message.type === 'op') this.things.settle(message.op.id); else this.act(from, message) })
+    this.whenSeen(message, () => { if (message.type === 'op') this.things.settle(message.op.id); else this.act(from, message) })
   }
 
   private repeat(from: number, event: Told): void {
@@ -378,9 +405,7 @@ export class SharedWorld {
     if (message.count <= (this.seen.get(from) ?? 0)) return
     this.seen.set(from, message.count)
     if (message.type === 'deed') return this.sim.repeat(message.deed)
-    // How much of the ground has to be built again is only known afterwards.
-    const stretches = this.sim.ground.applyEdits(message.edits)
-    if (this.others.includes(from)) this.afford(from, stretches * WORK.stretch)
+    this.sim.ground.applyEdits(message.edits)
   }
 
   /** Tell somebody who arrived what the forest is like at this moment. */

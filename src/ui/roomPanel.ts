@@ -1,3 +1,4 @@
+import { cleanName, madeUpName, NAME_LENGTH } from '../config/playerName'
 import type { RoomState } from '../game/rooms'
 import type { Invitation } from '../net/invitation'
 import { MOST_PLAYERS } from '../net/wire'
@@ -11,6 +12,8 @@ export interface RoomCallbacks {
   readonly onJoin: (invitation: Invitation) => void
   readonly onLeave: () => void
   readonly onLock: (on: boolean) => void
+  /** The player wants to be called this. It is a name already. */
+  readonly onName: (name: string) => void
 }
 
 const COPIED_SECONDS = 4
@@ -31,6 +34,17 @@ export class RoomPanel {
     el('form', { class: 'room-enter keys-only' }, el('span', {}, 'Or enter a room by its name:'), this.nameField, this.keyField, this.enter),
     el('p', { class: 'touch-only' }, 'To enter a room, open its address, or scan its code with the camera.'),
   )
+  private readonly ownName = el('input', { type: 'text', 'data-testid': 'player-name', maxlength: String(NAME_LENGTH), autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Your name' })
+  private readonly ownNameShown = el('output', { class: 'touch-only', 'data-testid': 'player-name-shown' })
+  private readonly another = button('Another name', 'player-name-new')
+  // Typing brings up the keyboard of a phone: there, names are made up until one fits.
+  private readonly naming = el('form', { class: 'room-naming' },
+    el('span', {}, 'Your name. The others read it over your head, and it decides what you wear:'),
+    el('span', { class: 'keys-only' }, this.ownName), this.ownNameShown, this.another,
+  )
+  private name = ''
+  /** The status says that what was typed is no name. */
+  private nameRefused = false
   private readonly cancel = button('Cancel', 'room-cancel')
   private readonly entering = el('div', { class: 'room-part' }, el('p', {}, 'Looking for the room…'), this.cancel)
   private readonly title = el('p', { class: 'room-title', 'data-testid': 'room-current' })
@@ -45,7 +59,7 @@ export class RoomPanel {
     this.title, this.address, el('div', { class: 'options' }, this.copy, this.showCode), this.code, this.password, el('div', { class: 'options' }, this.lock, this.leave),
   )
   private readonly status = el('p', { class: 'room-status', role: 'status', 'data-testid': 'room-status', hidden: '' })
-  readonly root = el('fieldset', { class: 'room', 'data-testid': 'room', hidden: '' }, el('legend', {}, 'Walk together'), this.alone, this.entering, this.together, this.status)
+  readonly root = el('fieldset', { class: 'room', 'data-testid': 'room', hidden: '' }, el('legend', {}, 'Walk together'), this.naming, this.alone, this.entering, this.together, this.status)
   private state: RoomState | null = null
   private url: string | null = null
   private copied: ReturnType<typeof setTimeout> | null = null
@@ -63,6 +77,32 @@ export class RoomPanel {
       this.join()
     })
     this.enter.setAttribute('type', 'submit')
+    onTap(this.another, () => callbacks.onName(madeUpName()))
+    this.ownName.addEventListener('change', () => this.rename())
+    this.naming.addEventListener('submit', (event) => {
+      event.preventDefault()
+      this.rename()
+    })
+  }
+
+  private rename(): void {
+    const name = cleanName(this.ownName.value)
+    if (name && name !== this.name) return this.callbacks.onName(name)
+    this.ownName.value = this.name
+    if (name) return
+    this.nameRefused = true
+    this.say(`A name has letters or digits, ${NAME_LENGTH} at most. Yours stays ${this.name}.`, true)
+  }
+
+  /** The name of the player as it is now. What is being typed is left alone until it is done. */
+  syncName(name: string): void {
+    const renamed = name !== this.name
+    this.name = name
+    this.ownNameShown.textContent = name
+    if (renamed || document.activeElement !== this.ownName) this.ownName.value = name
+    if (!renamed || !this.nameRefused) return
+    this.nameRefused = false
+    this.say('')
   }
 
   private say(text: string, isError = false): void {

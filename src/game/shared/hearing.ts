@@ -1,4 +1,5 @@
 import { refilled } from '../../core/allowance'
+import { stretchesOf } from '../../world/ground'
 import type { Message } from './messages'
 
 /**
@@ -9,6 +10,10 @@ export const HEARING = { perSecond: 1000, seconds: 15 } as const
 /** What a frame costs that makes no sense, one stretch of ground that has to be built again, and a splash with all its drops and marks. */
 export const WORK = { nonsense: 100, stretch: 6, splash: 30 } as const
 
+/**
+ * What a message costs, all of it. It has to be known when the message is heard: most of what others do happens a moment
+ * later, and many of them at once would be let in before the first one is paid for.
+ */
 const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { readonly type: T }>) => number } = {
   pose: () => 1,
   told: ({ event }) => (event.type === 'splash' ? WORK.splash : 1),
@@ -18,8 +23,10 @@ const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { r
   // The whole forest changes its look.
   climate: () => 8,
   things: ({ things }) => 1 + things.length / 8,
-  ground: ({ edits }) => 4 + edits.cells.length / 40,
+  ground: ({ edits }) => 4 + edits.cells.length / 40 + stretchesOf(edits) * WORK.stretch,
   state: () => 1,
+  // Everybody may have to change their jacket.
+  name: () => 4,
 }
 
 export const workOf = (message: Message): number => (WORK_OF[message.type] as (message: Message) => number)(message)

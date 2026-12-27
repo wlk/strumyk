@@ -225,6 +225,8 @@ shovel.
 **Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
 flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 
+- When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
+  goes on feeding and wanders off; walk up to it, and it is gone.
 - A squirrel comes by every one or two minutes. Roe deer are less common, and wild boar hardly ever show up.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
@@ -272,9 +274,18 @@ room for up to four. It gets a name of three words, such as `fast-spring-duck`. 
 (*Copy the address*), or let them scan it from your screen (*Show a code to scan*). Whoever opens the address walks in
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
-- Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. They are arrows on the map.
-- The others have a face, and turn their head to where they look. Hat and scarf have different colours, so you know who is who.
-  Of yourself you see what you always see: arms, legs and your shadow.
+- Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. Near you their boots push fallen leaves
+  aside and kick them up, as yours do. They are arrows on the map.
+- The others have a head and a face, and turn them to where they look. Of yourself you see what you always see: arms, legs
+  and your shadow.
+- **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
+  such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
+  spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.
+  Names fade with the distance and in mist, and are not read through a hill.
+- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and seven
+  faces, the same on every computer. Two walkers in one room never wear the same jacket or the same hat: one of them takes
+  the next one, and may change it again when somebody comes or goes. The face stays. You see your jacket on your sleeves,
+  also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.
@@ -295,12 +306,13 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 - A room itself keeps nothing of the forest: only its name and its password, for 30 days after the last walker left.
   The forest is in the saved walks of those who were there. Whoever opens the address first brings theirs.
 - What the others carry at the moment your walk is saved lies where it grew when you go on alone.
-- Animals are everybody's own: the deer you see is not the deer the others see. So are fallen leaves: what the others throw
-  or drag moves yours, but their boots do not.
+- Animals are everybody's own: the deer you see is not the deer the others see. Fallen leaves do not come down in the same
+  places for everybody, and where others walked far away from you, or before you came, there is no trail in them.
 
 Everybody in a room needs the same version of the game; after an update, reload the page. Rooms are passed on by a
 small relay at Cloudflare. It sees the addresses of your computers on the internet, as every web server does, and
-stores only the name and the password of a room. What you do in the forest goes through it and is not kept.
+stores only the name and the password of a room. What you do in the forest goes through it, with your name, and is not
+kept.
 
 ## Settings
 
@@ -343,6 +355,7 @@ The same works for the hosted version, for example
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
 | `mapOn` | `true` `false`, the round map in the corner | `true` |
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
+| `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 

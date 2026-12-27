@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import type { Face } from '../player/face'
+import type { Look } from '../player/look'
 import { EYE } from '../player/skeleton'
-import { GLSL_CLOTH } from './bodyMaterial'
+import { GLSL_CLOTH, type Clothes } from './bodyMaterial'
 import { CLOTH } from './bodyShape'
 import { LID } from './eyeShape'
 import { patchMaterial } from './shaderKit'
@@ -114,12 +114,14 @@ Cloth hair(){
   return Cloth(uHair * mix(1.0, 0.55 + 0.9 * strands, max(close, 0.4)), 0.52, strands * 0.0007 * close);
 }`
 
-/** What others see of a walker above the collar. */
-export const createFaceMaterial = ({ skin, hair, eyes, hat, scarf }: Face): THREE.MeshStandardMaterial => {
-  const tint = (value: Face['skin']) => ({ value: new THREE.Vector3(...value) })
-  return patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'face', {
+/** What others see of a walker above the collar: face, hair, hat and scarf. As with the clothes, everybody has a material of their own. */
+export const createFace = (look: Look): Clothes => {
+  const [skin, hair, eyes, hat, scarf] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  const wear = ({ face, wool }: Look): void => { skin.set(...face.skin); hair.set(...face.hair); eyes.set(...face.eyes); hat.set(...wool.hat); scarf.set(...wool.scarf) }
+  wear(look)
+  const material = patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'face', {
     unshaded: true,
-    uniforms: { uSkin: tint(skin), uHair: tint(hair), uEyes: tint(eyes), uHat: tint(hat), uScarf: tint(scarf) },
+    uniforms: { uSkin: { value: skin }, uHair: { value: hair }, uEyes: { value: eyes }, uHat: { value: hat }, uScarf: { value: scarf } },
     vertexHead: 'attribute float aCloth, aOpen; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = vec4(0.0);',
     fragmentHead: `${GLSL_CLOTH}${TOOLS}${SKIN}${EYES}${WOOL}${HAIR}`,
@@ -144,4 +146,5 @@ export const createFaceMaterial = ({ skin, hair, eyes, hat, scarf }: Face): THRE
       sAlbedo *= wool || abs(vCloth - ${CLOTH.hair}.0) < 0.5 ? mix(1.0, 0.7, uWet) : 1.0;
       sRough *= isEye ? 1.0 : mix(1.0, 0.72, uWet);`,
   })
+  return { material, wear }
 }

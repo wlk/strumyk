@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import type { Vec3 } from '../core/math'
-import type { Face } from '../player/face'
+import { lookOf, type Look } from '../player/look'
 import { BODY, BONES, EYE, fingerBone, FINGERS, HAND, PHALANGES, signOf, SIDES, TOES, type Bone, type FigurePose } from '../player/skeleton'
-import { createClothMaterial } from './bodyMaterial'
+import { createClothes } from './bodyMaterial'
 import { backpack, bodyParts, type Part } from './bodyShape'
-import { createFaceMaterial } from './faceMaterial'
+import { createFace } from './faceMaterial'
 import { crudeHead, headParts } from './headShape'
 import { castSkyShade, clearSkyShade } from './skyShade'
 
@@ -81,15 +81,21 @@ const SHAPES = {
 interface Layer { readonly geometry: THREE.BufferGeometry; readonly material: THREE.Material; readonly castsShadow: boolean }
 /** Something that throws a shadow, but is not seen itself. */
 const unseen = (): THREE.Material => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
-/** What a body is made of. The camera sits in the head of the own one: it would only be in the way. */
-const layersOf = (face: Face | null): readonly Layer[] => {
-  const cloth = createClothMaterial()
+/** What a body is made of, and a way to give all of it the colours of a look. */
+interface Outfit { readonly layers: readonly Layer[]; readonly wear: (look: Look) => void }
+/** The camera sits in the head of the own body: it would only be in the way. */
+const outfitOf = (own: boolean, look: Look): Outfit => {
+  const { material: cloth, wear } = createClothes(look)
   const body: Layer = { geometry: SHAPES.body(), material: cloth, castsShadow: true }
-  if (!face) return [body, { geometry: SHAPES.ownShadow(), material: unseen(), castsShadow: true }]
-  return [
-    body, { geometry: SHAPES.pack(), material: cloth, castsShadow: true },
-    { geometry: SHAPES.head(), material: createFaceMaterial(face), castsShadow: false }, { geometry: SHAPES.headShadow(), material: unseen(), castsShadow: true },
-  ]
+  if (own) return { layers: [body, { geometry: SHAPES.ownShadow(), material: unseen(), castsShadow: true }], wear }
+  const face = createFace(look)
+  return {
+    layers: [
+      body, { geometry: SHAPES.pack(), material: cloth, castsShadow: true },
+      { geometry: SHAPES.head(), material: face.material, castsShadow: false }, { geometry: SHAPES.headShadow(), material: unseen(), castsShadow: true },
+    ],
+    wear: (next) => { wear(next); face.wear(next) },
+  }
 }
 
 /** Nothing of a body is further away from its waist than this, metres. */
@@ -103,15 +109,16 @@ export class PlayerBody {
   readonly group = new THREE.Group()
   private readonly bones = BONES.map(() => new THREE.Bone())
   private readonly meshes: readonly THREE.SkinnedMesh[]
-  private readonly layers: readonly Layer[]
+  private readonly outfit: Outfit
+  private look: Look = lookOf('')
   /** Where the body is: the meshes themselves never move, only their bones. */
   private readonly around = new THREE.Sphere(new THREE.Vector3(), REACH)
   private readonly turn = new THREE.Quaternion()
   private readonly place = new THREE.Vector3()
   private readonly size = new THREE.Vector3(1, 1, 1)
 
-  /** Without a `face` it is the body that the camera sits in. */
-  constructor(private readonly face: Face | null = null) {
+  /** `own` is the body that the camera sits in. */
+  constructor(private readonly own = true) {
     const places = jointPlaces()
     const inverses = BONES.map((bone) => { const { x, y, z } = places.get(bone)!; return new THREE.Matrix4().makeTranslation(-x, -y, -z) })
     // The bones are placed in the world one by one: there is no chain of parents to follow.
@@ -120,8 +127,8 @@ export class PlayerBody {
       bone.matrixWorld.makeScale(0, 0, 0)
     }
     const skeleton = new THREE.Skeleton(this.bones, inverses)
-    this.layers = layersOf(face)
-    this.meshes = this.layers.map(({ geometry, material }) => {
+    this.outfit = outfitOf(own, this.look)
+    this.meshes = this.outfit.layers.map(({ geometry, material }) => {
       const mesh = new THREE.SkinnedMesh(geometry, material)
       mesh.bind(skeleton, new THREE.Matrix4())
       // Without a ball of its own three.js would look at every corner to find one.
@@ -142,21 +149,28 @@ export class PlayerBody {
     const { x, y, z } = pose.get('chest')!.position
     this.around.center.set(x, y, z)
     this.meshes.forEach((mesh, i) => {
-      mesh.castShadow = shadow && this.layers[i]!.castsShadow
+      mesh.castShadow = shadow && this.outfit.layers[i]!.castsShadow
       // Others are often behind the player: then neither the picture nor the mirror image has to draw them.
-      mesh.frustumCulled = this.face !== null
+      mesh.frustumCulled = !this.own
     })
     // Only one body can darken the ground under an open sky: the one that is always in the picture.
-    if (this.face) return
+    if (!this.own) return
     if (this.group.visible) castSkyShade(pose)
     else clearSkyShade()
+  }
+
+  /** Clothes and face get the colours of this look. */
+  wear(look: Look): void {
+    if (look === this.look) return
+    this.look = look
+    this.outfit.wear(look)
   }
 
   placeOf(bone: Bone): THREE.Vector3 { return new THREE.Vector3().setFromMatrixPosition(this.bones[BONES.indexOf(bone)]!.matrixWorld) }
 
   dispose(): void {
-    if (!this.face) clearSkyShade()
+    if (this.own) clearSkyShade()
     this.meshes[0]!.skeleton.dispose()
-    for (const material of new Set(this.layers.map((layer) => layer.material))) material.dispose()
+    for (const material of new Set(this.outfit.layers.map((layer) => layer.material))) material.dispose()
   }
 }

@@ -173,6 +173,11 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
       sim.configure(own)
       shared.changeClimate(climateOf(own))
     },
+    /** The player gives themselves another name in the settings. */
+    rename: (name: string): void => {
+      own = { ...own, name }
+      sim.configure(own)
+    },
     step: (intent: Partial<MoveIntent> = {}, pitch = -0.6): void => {
       const full = { ...IDLE, ...intent }
       sim.step(full, pitch)

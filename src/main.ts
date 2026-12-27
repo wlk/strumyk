@@ -1,6 +1,7 @@
 import './ui/style.css'
 import { ROOMS_ADDRESS } from './config/rooms'
-import { defaultsFor, loadSettings, type Settings } from './config/settings'
+import { madeUpName } from './config/playerName'
+import { defaultsFor, keepSettings, loadSettings, type Settings } from './config/settings'
 import { BUILD } from './config/version'
 import { Game, type Beginning } from './game/game'
 import { knockAt } from './game/rooms'
@@ -53,13 +54,25 @@ const beginWalk = (layout: Layout, settings: Settings, store: Storage | null, vi
   }
 }
 
+/**
+ * The settings of this walk. Everybody has a name from the first start, so that walkers can be told apart without
+ * anybody having to choose one. It is kept at once, and alone: what the address asks for is not kept before the
+ * player changes something.
+ */
+const namedSettings = (store: Storage | null, defaults: Settings): Settings => {
+  const kept = loadSettings(store, '', defaults)
+  const name = kept.name === '' ? madeUpName() : kept.name
+  if (kept.name === '') keepSettings(store, { name })
+  return loadSettings(store, location.search, { ...defaults, name })
+}
+
 const start = async (): Promise<void> => {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')
   const ui = document.querySelector<HTMLElement>('#ui')
   if (!canvas || !ui) throw new Error('The page is missing its canvas')
   const store = storage()
   const defaults = defaultsFor({ handheld: isHandheld(), development: import.meta.env.DEV })
-  const game = new Game(canvas, ui, loadSettings(store, location.search, defaults), store)
+  const game = new Game(canvas, ui, namedSettings(store, defaults), store)
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) window.__strumyk = createTestApi(game)
   // Asked first of all, so that the answer is there when the forest is to be built.
   const invitation = ROOMS_ADDRESS === '' ? null : invitationIn(location.search, location.hash)

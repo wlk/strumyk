@@ -31,6 +31,8 @@ export class AnimalRenderer {
   private readonly basis = new THREE.Matrix4()
   private readonly axes = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
   private readonly wanted = new THREE.Quaternion()
+  private readonly back = new THREE.Quaternion()
+  private readonly toEye = new THREE.Vector3()
 
   /** All bodies are built at once while the game loads: building one takes longer than a picture may. */
   constructor(private readonly layers: number) {
@@ -90,8 +92,14 @@ export class AnimalRenderer {
     mesh.castShadow = away < SHADOW_UNTIL
     const { pose, isQuick } = MODELS[look]
     puppet.rest()
-    pose(puppet, { action: animal.action, speed: animal.speed, travelled: animal.travelled / scale, time: shown.time, seed: self.seed, carriage: self.carriage })
+    pose(puppet, { action: animal.action, speed: animal.speed, travelled: animal.travelled / scale, time: shown.time, seed: self.seed, carriage: self.carriage, toward: this.toward(mesh, eye) })
     puppet.settle(dt, isQuick)
+  }
+
+  /** Radians from the direction of the body to the player, to the left. */
+  private toward({ position, quaternion }: THREE.Object3D, eye: THREE.Vector3): number {
+    const { x, z } = this.toEye.subVectors(eye, position).applyQuaternion(this.back.copy(quaternion).invert())
+    return Math.atan2(-z, x)
   }
 
   /** Writes the rotation of the body into `wanted`: forward along +x, feet away from `up`. */
