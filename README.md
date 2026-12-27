@@ -92,7 +92,7 @@ counts: a key hides them, a touch brings them back.
 | **Pick up**, **Take**, **Drag**, **Shake**, **Collect**, **Let go** | what you can do with the thing in the middle of the picture |
 | **Hit / throw** | tap to hit, hold and let go to throw |
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
-| **Kick** | when ice, a tree or a loose thing is in reach of your boots, also with something in your hands |
+| **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
 | **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
@@ -148,6 +148,11 @@ keep your balance along the trunk and your feet stay dry.
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
 
+**Walk through fallen leaves.** They lie all over the forest, up to 15 centimetres deep in hollows and at the foot of banks.
+Your boots sink in, push them aside with every step and leave a trail behind you. Kick them, and a whole armful flies up and
+tumbles down again, or floats away if it lands in the stream. Wet leaves stick together and fly less far. Under snow they
+lie still.
+
 **Pick up and throw.** Rocks and sticks can be thrown. The longer you hold the key, the harder the throw; heavy rocks
 fly less far. They bounce off trees, and a good hit shakes the tree.
 
@@ -160,8 +165,8 @@ water is muddy there, and the stream takes the cloud along until it has settled.
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away.
 
-**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a tree shakes, and ice breaks.
-`X`, or **Kick** on a touch screen, does the same when your hands are full.
+**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a tree shakes, ice breaks,
+and leaves whirl up. `X`, or **Kick** on a touch screen, does the same when your hands are full.
 
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
@@ -171,7 +176,8 @@ shovel break it as well. Light things drift where the ice is gone, and in the fr
 
 - Snow takes every print, exactly where your boots stand. New snow fills it again, and it melts with the snow.
 - Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
-- Leaves and moss are only pressed flat, and spring back within a minute.
+- Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
+  and springs back within a minute.
 - Rocks, trunks and the bed under water keep nothing.
 
 **Shake trees.** Stand close to a trunk and press `E`. A wet tree drops water, a snowy one drops snow. It needs new
@@ -219,7 +225,8 @@ There is nothing to do for it: the walk is saved every 20 seconds, when you open
 next time you open the game it goes on where you stopped.
 
 What is kept: where you stand and look, the backpack and the thing in your hand, the shovel, everything you moved, dug out or
-heaped up, the water behind your dams, and the places on the map. Tracks, broken ice and wet or snowy trees are not kept.
+heaped up, the water behind your dams, and the places on the map. Tracks, leaves that you walked through,
+broken ice and wet or snowy trees are not kept.
 
 *Saved walks* in the settings (`Tab`, or the button in the upper left corner) has a list of up to ten walks:
 
@@ -270,7 +277,8 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 - A room itself keeps nothing of the forest: only its name and its password, for 30 days after the last walker left.
   The forest is in the saved walks of those who were there. Whoever opens the address first brings theirs.
 - What the others carry at the moment your walk is saved lies where it grew when you go on alone.
-- Animals are everybody's own: the deer you see is not the deer the others see.
+- Animals are everybody's own: the deer you see is not the deer the others see. So are fallen leaves: what the others throw
+  or drag moves yours, but their boots do not.
 
 Everybody in a room needs the same version of the game; after an update, reload the page. Rooms are passed on by a
 small relay at Cloudflare. It sees the addresses of your computers on the internet, as every web server does, and
@@ -453,7 +461,7 @@ src/
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
-  sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
+  sim/          water, dams, ice, boot marks, wet and snowy trees, fallen and drifting leaves
   physics/      Rapier world, floating and drag
   player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
   game/         ties everything together: simulation, tools, saved walks, main loop; shared/: one forest for several players

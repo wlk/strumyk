@@ -8,6 +8,7 @@ import { footingAround } from '../player/footing'
 import { gripsOn, gripsOnTree, gripsWhilePulling, NO_GRIPS, type Grips } from '../player/grips'
 import { aheadOf } from '../player/head'
 import type { Bone, BonePose } from '../player/skeleton'
+import { solesOf, type Sole } from '../player/soles'
 import type { Pose } from './gameView'
 import { PlayerBody } from './playerBody'
 
@@ -21,6 +22,8 @@ export class PlayerView {
   private readonly figure = new Figure()
   private readonly body = new PlayerBody()
   private held: Item | null = null
+  /** Both boots as they are drawn. */
+  soles: readonly Sole[] = []
 
   get group(): THREE.Group { return this.body.group }
   placeOf(bone: Bone): THREE.Vector3 { return this.body.placeOf(bone) }
@@ -31,11 +34,13 @@ export class PlayerView {
     const feet = player.feetAt(alpha)
     const free = physics.castRay(vec3(level.x, level.y - HANDS.below, level.z), aheadOf(yaw), HANDS.ahead, FILTER.solid)
     const { hands } = sim
-    this.body.update(this.figure.update({
+    const figure = this.figure.update({
       feet, level, yaw, pitch, motion: player.motion, grounded: player.isGrounded, stride: sim.stride,
       footing: footingAround(physics, feet), kick: sim.footwork.swing, grips: gripsOf(hands.item, hands.state, hands.shaking, eye, yaw, drawn), thrown: this.hasThrown(sim),
       free: free?.distance ?? HANDS.ahead,
-    }, dt), shadow)
+    }, dt)
+    this.body.update(figure, shadow)
+    this.soles = solesOf(figure)
     this.held = sim.hands.state.mode === 'holding' ? sim.hands.item : null
   }
 

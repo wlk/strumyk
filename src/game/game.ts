@@ -481,7 +481,7 @@ export class Game {
       held: gear.hands.item?.kind ?? null, dragging: gear.hands.state.mode === 'dragging',
       target: target?.type === 'item' ? physics.items.get(target.id)?.kind ?? null : target ? 'tree' : null,
       climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil, icy: kick?.type === 'ice',
-      kickable: kick?.type === 'ice' || kick?.owner.type === 'tree' || kick?.owner.type === 'item',
+      kickable: kick ? kick.type === 'ice' || kick.owner.type === 'tree' || kick.owner.type === 'item' : footwork.leavesAhead() > 0,
     }
   }
 
@@ -533,7 +533,8 @@ export class Game {
     const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
     else if (event.type === 'splash') ambience.splash(event.strength, event.size, distance, event.drops)
-    else if (event.type === 'step') ambience.step(event.surface, event.pace, distance)
+    else if (event.type === 'step') ambience.step(event.surface, event.pace, event.leaves, distance)
+    else if (event.type === 'leaves') ambience.leaves(event.depth, distance)
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)
     else if (event.type === 'grab') ambience.rustle()

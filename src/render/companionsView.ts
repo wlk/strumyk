@@ -55,7 +55,7 @@ export class CompanionsView {
     const item = physics.items.get(held?.id ?? drag?.id ?? -1) ?? null
     const state: HandState = !item ? EMPTY : held ? { mode: 'holding', itemId: item.id } : { mode: 'dragging', itemId: item.id, anchor: drag!.anchor }
     body.update(figure.update({
-      feet, level, yaw, pitch, motion, grounded, stride, footing: footingAround(physics, feet), kick, thrown, free: ROOM_AHEAD,
+      feet, level, yaw, pitch, motion, grounded, stride, footing: footingAround(physics, feet), kick: kick && { ...kick, floor: null }, thrown, free: ROOM_AHEAD,
       grips: gripsOf(item?.body.isEnabled() ? item : null, state, shaking, eyesAt(level, yaw, pitch), yaw, drawn),
     }, dt), shadow)
   }

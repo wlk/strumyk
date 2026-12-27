@@ -54,6 +54,10 @@ overgrown with ivy.
 - `BootMarks` records how deep a boot went into snow, earth and leaves. The ground shader shows each of them only where
   that material really is, so a mark on the edge of a snow patch is right on both sides. `Footwork` runs a `Gait` like
   the one that moves the visible boots, so every mark lies under a boot.
+- `world/litter.ts` says how deep fallen leaves lie at every place. `sim/litter` keeps each leaf around the player: boots
+  and things push it, it flies, comes to rest on the others or floats away. The boots are those of the picture, so leaves
+  move once per picture, like the drifting ones on the water, and belong to the view. The rest of the simulation knows only
+  how deep they lie (`looseDepth`), for the sound and for the kick.
 - A splash is worked out by the simulation, drop by drop (`sim/spatter.ts`): where each one leaves the water, how it
   flies and where it comes down. The picture draws exactly these drops, so a wet mark appears where a drop was seen to
   land. The splash event carries them. Only the fine spray around them belongs to the picture alone.
@@ -103,6 +107,8 @@ overgrown with ivy.
   message costs more than others (`WORK.splash`), and of each player only a few a second get their drops (`SPRAY`):
   one takes about a millisecond, and 500 at once from one player held everything up for two seconds. The others only
   move the water and are heard. Only water that flew is counted.
+- Fallen leaves are not shared: they belong to the view, and only the player's own boots go through them. A step is told without
+  their depth, and everybody who hears of it looks how deep they lie there (`Simulation.hear`).
 - Deeds are told before events. A rock breaks the ice and then the water comes out: heard the other way round, the
   splash finds the ice whole and throws up nothing.
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them. What one player may
@@ -141,6 +147,10 @@ overgrown with ivy.
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
+| Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
+| One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
+| Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
+| Sticks get lost in deep leaves | Whatever lies there has pressed the leaves around it flat, over a wider strip where they are deeper |
 | Wet marks are smaller than the cells of the ground, and hundreds dry at once | A map of 2 cm cells around the player holds for each cell the reading of `dried` at which it is dry. Drying is one number for the shaders; the oldest of 2048 marks goes first |
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
 | Silt would have to be moved in every cell of a stream of 1.1 km | Only the cells between the first and last muddy one of each column are looked at, 15 times a second, and none while the water is clear |
@@ -197,12 +207,12 @@ overgrown with ivy.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
+  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
   animals and their ways, insects, bodies of animals, songs.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
+  tracks in snow, fallen leaves, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
   one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room,
   a saved walk as the forest of a room, the saved walk of a visitor.

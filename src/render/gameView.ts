@@ -23,6 +23,7 @@ import { riseAbove, THIN } from './mist'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
 import { CompanionsView } from './companionsView'
+import { LitterView } from './litterView'
 import { PlayerView } from './playerView'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
@@ -83,6 +84,7 @@ export class GameView {
   private readonly boulders: Boulders
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
+  readonly litter: LitterView
   private readonly items: ItemRenderer
   readonly body = new PlayerView()
   /** The other players of the room. They are also seen in the water. */
@@ -134,7 +136,8 @@ export class GameView {
     this.terrain = new Terrain(sim.trees, preset.terrainCell)
     this.boulders = new Boulders(layout.boulders)
     this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
-    this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre)
+    this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre, preset.litter.reach)
+    this.litter = new LitterView(textures.leaves, sim, preset.litter)
     this.rows = [...this.terrain.rows, ...this.ground.rows]
     this.items = new ItemRenderer(layout.items)
     this.animals = new AnimalRenderer(preset.furLayers)
@@ -153,11 +156,11 @@ export class GameView {
     this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
-      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group,
+      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
       this.items.group, this.body.group, this.others.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [
-      this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.items.group,
+      this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
       this.ruins.details, this.body.group, this.animals.group, this.insects.group,
     ]
     this.camera.rotation.order = 'YXZ'
@@ -231,6 +234,7 @@ export class GameView {
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
+    this.litter.update(dt, pose.eye, this.body.soles, env)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.animals.update(sim.wildlife.animals, alpha, dt, pose.eye)
     this.insects.update(Math.min(dt, 0.05), pose.eye, sim.insects)
@@ -247,7 +251,7 @@ export class GameView {
     this.sky.follow(pose.eye)
     this.renderer.shadowMap.needsUpdate = this.frame < 3 || (env.sunIntensity > SHADOW_SUN ? this.frame % 2 === 0 : this.frame % 120 === 0)
     // The first picture of a place needs a complete mirror image; later one side every other frame is enough.
-    if (arrived || this.frame % 2 === 0) this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, arrived)
+    if (arrived || this.frame % 2 === 0) this.litter.leaveOut(() => this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, arrived))
     this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.eyes, time: shared.uTime.value })
   }
 
@@ -320,6 +324,7 @@ export class GameView {
     this.others.dispose()
     this.terrain.dispose()
     this.ground.dispose()
+    this.litter.dispose()
     this.surface.dispose()
     this.dug.dispose()
     this.bootMarks.dispose()

@@ -20,7 +20,8 @@ export interface WalkerPose {
   readonly held: { readonly id: number; readonly position: Vec3; readonly rotation: Quat } | null
   /** The branch they pull, and where the hands are on it, in its own space. */
   readonly drag: { readonly id: number; readonly anchor: Vec3 } | null
-  readonly kick: Swing | null
+  /** Without the floor below a boot that sweeps through leaves: that is only known where they play. */
+  readonly kick: Omit<Swing, 'floor'> | null
   /** The trunk they shake, and how far the hands push it, metres. */
   readonly shaking: { readonly point: Vec3; readonly push: number } | null
   /** Something has just left their hands with force. */

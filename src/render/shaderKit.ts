@@ -15,6 +15,9 @@ export const shared = {
   uSun: { value: new THREE.Vector3(0.4, 0.7, 0.3) },
   uSunPower: { value: 0 },
   uLitterTint: { value: new THREE.Color(1, 1, 1) },
+  /** How deep loose leaves lie around the player; where that is (x, z), how far they reach, and the share of them in this season. */
+  uLitterMap: { value: null as THREE.DataTexture | null },
+  uLitterAround: { value: new THREE.Vector4(0, 0, 1, 0) },
   uHerbs: { value: 0 },
   uFlowers: { value: 0 },
   uLeafA: { value: new THREE.Color(1, 1, 1) },

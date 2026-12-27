@@ -39,8 +39,9 @@ export class GroundCover {
   private readonly leaves: LooseLeaves
   private readonly plants: readonly Plants[]
 
-  constructor(texture: THREE.Texture, density: number) {
-    this.leaves = new LooseLeaves(texture, density)
+  /** Within `reach` of the player `LitterView` draws the leaves. */
+  constructor(texture: THREE.Texture, density: number, reach: number) {
+    this.leaves = new LooseLeaves(texture, density, reach)
     this.plants = kindsOfPlants(Math.min(1, density / 30)).map((kind) => new Plants(kind))
     this.rows = [...this.leaves.rows, ...this.plants.map(({ row }) => row)]
     this.group.add(this.leaves.group, ...this.plants.map(({ group }) => group))
