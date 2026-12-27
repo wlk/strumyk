@@ -200,7 +200,8 @@ change anything that more than one player can touch.
 - Anything that uses Rapier needs `beforeAll(loadRapier)`. `streamScene()` in `tests/streamScene.ts` sets up a stretch
   of the real stream with water and physics.
 - Tests with flowing water simulate minutes and are slow. Use the shortest stretch and time that prove the point.
-- Browser tests use the `game` fixture from `e2e/game.ts`; any console error fails them. Press real keys for what is
+- Browser tests use the `game` fixture from `e2e/game.ts`; any console error fails them. `game.open()` answers the
+  start screen with `walk=alone` in the address (`TEST_PAGE`): only tests of that screen open the page without it. Press real keys for what is
   being tested, and use `window.__strumyk` (`game/testApi.ts`) only to set up the scene and read the state. Let time
   pass with `game.advance(seconds)` rather than by waiting. Find elements by `data-testid`.
 - Development versions are silent until a box is ticked. Tests that need sound ask for it: `?effectsOn=true&musicOn=true`.
@@ -218,6 +219,7 @@ change anything that more than one player can touch.
 | Setting | `config/settings.ts` (type, default, range or switch, `parseSettings`), `ui/menu.ts`, `tests/settings.test.ts`, README table |
 | Key or action | `player/input.ts`, `Game.handle`, `player/padControls.ts`, `CONTROLS`, `TOUCH_CONTROLS` and `PAD_CONTROLS` in `ui/menu.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, all README tables |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only`, `touch-only` and `pad-only`; the key in `ui/padTexts.ts` |
+| Way to begin a walk | `StartId` with its texts and place in `ui/startChoices.ts`, `Game.beginnings`, `tests/startChoices.test.ts`, `e2e/start.spec.ts`, README |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
 | Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `Simulation.remember` and `resume`, `tests/savedWalk.test.ts` |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |

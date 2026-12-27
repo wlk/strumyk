@@ -114,6 +114,14 @@ overgrown with ivy.
   whole year at once as animations of opacity and size, which it plays without the page (`ui/loading.ts`).
 - `opening.ts` is the small start of the page: it shows the loading screen, and only then asks for the game with its
   physics engine, several megabytes. It must not import anything that brings in three.js, Rapier or `game/`.
+- **The start screen** asks how to begin once the forest stands, over the forest itself: pictures are drawn and time
+  passes, but the walk has not begun (`Game.started`), so no key walks and nothing of the walk is shown. It knows a list
+  of choices and nothing of what they do (`ui/startChoices.ts`, `Game.beginnings`). One click has to be enough: a
+  choice that needs more, like the address of a room, opens what is there for it already. Nothing is asked where the
+  answer is known: a room in the address, `?walk=`, one choice alone, or a walk that was chosen in the settings a
+  moment ago (`game/chosenWalk.ts`: the page loads again for it).
+- Walking together can be chosen after the forest is built because it opens a room around that forest. Entering the
+  room of somebody else cannot: their forest replaces the own one, so it stays with the address of the page (`knockAt`).
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
 - A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,
@@ -276,6 +284,9 @@ Everything follows from what the player does at the moment, so a new action need
   Whoever asks for a throw while they still lift the thing draws it back on the way up, and the swing goes on from there with the
   speed that it has. The arm cannot stop at once either (`followThrough.ts`). That is only true for hands that moved: nobody throws
   a trunk from which they push themselves up.
+- **What is put down goes a little toward the crosshair**, instead of falling at the feet. The hands open where they are, and the
+  thing gets a small speed toward the point that the player looks at (`setDownFrom` in `launch.ts`), the same point that a throw
+  flies to. A stone for both hands gets less. No arm swings for it: it is no more than a turn of the wrist gives.
 - **Dragged wood is moved by forces**, and the hands are drawn on it. They take it where it is balanced, if that is close: light
   wood at the height of the elbows, heavy wood with straight arms. Wood that points at the player goes past the hip.
 - **Nothing jumps, whatever is broken off.** Players let go, turn round and press the next key at any moment. The body goes on

@@ -2,10 +2,10 @@ import { dot, length, normalize, sub, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
 import type { AimTarget, View } from './hands'
 import { canReach, hasRoomFor } from './stoop'
+import { TREE_REACH, trunkAhead } from './trunkAhead'
 
-/** How far the player sees what could be taken, and from where a trunk can be pushed, metres. */
+/** How far the player sees what could be taken, metres. */
 const SIGHT = 2.7
-const TREE_REACH = 1.45
 /** Small sticks are hard to hit exactly: accept items this close to the crosshair. */
 const AIM_CONE = Math.cos((11 * Math.PI) / 180)
 /** Nothing further away than this along x or z is looked at, metres. */
@@ -45,12 +45,14 @@ const nearestInCone = (world: PhysicsWorld, aim: Aim): AimTarget | null => {
   return wall ? null : { type: 'item', id: best.id, point: best.point }
 }
 
-/** The thing in the middle of the picture that the hands can get to: an item before a tree. */
+/** The thing in the middle of the picture that the hands can get to: an item before a tree. Nobody has to aim exactly at either. */
 export const aimAt = (world: PhysicsWorld, aim: Aim): AimTarget | null => {
   const { eye, view } = aim
   const hit = world.castRay(eye, view.direction, SIGHT)
   if (hit?.owner.type === 'item' && isFree(world, aim, hit.owner.id) && canReach(view, hit.point) && hasRoomFor(world, view, hit.point)) return { type: 'item', id: hit.owner.id, point: hit.point }
   const near = nearestInCone(world, aim)
   if (near) return near
-  return hit?.owner.type === 'tree' && hit.distance < TREE_REACH ? { type: 'tree', id: hit.owner.id, point: hit.point } : null
+  const seen = hit?.owner.type === 'tree' && hit.distance < TREE_REACH ? { id: hit.owner.id, point: hit.point } : null
+  const trunk = trunkAhead(world, eye, view, seen?.id ?? null) ?? seen
+  return trunk && { type: 'tree', ...trunk }
 }

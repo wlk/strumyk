@@ -8,11 +8,11 @@ beforeAll(loadRapier)
 
 const FAR_AWAY = { kind: 'stick', size: 1, at: vec3(5, 0.1, 5) } as const
 /** Somebody in front of a trunk who shakes it. */
-const atTree = (radius: number, away: number, top: Vec3 = vec3(0, 8, -away)) => {
+const atTree = (radius: number, away: number, top: Vec3 = vec3(0, 8, -away), look = { yaw: 0, pitch: 0 }) => {
   const scene = handScene(FAR_AWAY)
   const foot = vec3(0, 0, -away)
   scene.world.addCapsule(foot, top, radius, { type: 'tree', id: 7 })
-  scene.player.pitch = 0
+  Object.assign(scene.player, look)
   scene.go(0.1)
   const aim = scene.hands.aim(scene.view())
   if (aim?.type !== 'tree') throw new Error('No tree in reach')
@@ -22,11 +22,13 @@ const atTree = (radius: number, away: number, top: Vec3 = vec3(0, 8, -away)) => 
 }
 
 describe('shaking a tree', () => {
-  // A hazel, a young hornbeam, an old beech, and one that leans.
-  it.each([
+  // A hazel, a young hornbeam, an old beech, and one that leans. Then some that nobody looks at exactly.
+  it.each<{ radius: number; away: number; top?: Vec3; look?: { yaw: number; pitch: number } }>([
     { radius: 0.035, away: 1 }, { radius: 0.12, away: 1.2 }, { radius: 0.32, away: 1.5 }, { radius: 0.15, away: 1.2, top: vec3(0.5, 8, -1.6) },
-  ])('both hands lie on a trunk of radius $radius all the time', ({ radius, away, top }) => {
-    const { go, bark } = atTree(radius, away, top)
+    { radius: 0.035, away: 1.1, look: { yaw: 0.35, pitch: 0 } }, { radius: 0.035, away: 1.1, look: { yaw: -0.35, pitch: -0.5 } },
+    { radius: 0.12, away: 1.2, look: { yaw: 0.4, pitch: 0 } }, { radius: 0.12, away: 1.2, look: { yaw: 0, pitch: -0.85 } }, { radius: 0.32, away: 1.4, look: { yaw: -0.5, pitch: 0.6 } },
+  ])('both hands lie on a trunk of radius $radius all the time, look: $look', ({ radius, away, top, look }) => {
+    const { go, bark } = atTree(radius, away, top, look)
     let touched = 0
     go(1, ({ handling, pose }) => {
       for (const side of SIDES) {

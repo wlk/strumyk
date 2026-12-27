@@ -16,8 +16,11 @@ beforeAll(loadRapier)
 const MOST = { head: 6, foot: 16, hand: 12, apart: 0.25 } as const
 const USUALLY = { head: 4, foot: 9, hand: 3, apart: 0.13 } as const
 const RARE = 0.02
-/** Those out of 96 who pick up, throw, pack and dig the most. */
-const PLAYERS = [29, 41, 43, 67, 76, 90] as const
+/**
+ * Those out of 96 who pick up, throw, pack and dig the most: their hands move things in the most steps. Who that is changes
+ * whenever things come to lie somewhere else, so they are chosen again then.
+ */
+const PLAYERS = [8, 9, 29, 67, 69, 90] as const
 const SECONDS = 20
 type Measure = keyof typeof MOST
 
