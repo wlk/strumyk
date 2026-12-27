@@ -35,6 +35,8 @@ export class Ambience {
 
   constructor(private readonly context: AudioContext, destination: AudioNode) {
     this.output = context.createGain()
+    // A new gain is 1: switched off effects would be heard for a moment while they fade out.
+    this.output.gain.value = 0
     this.output.connect(destination)
     this.noise = this.makeNoise(4)
     this.layers = {
