@@ -1,0 +1,35 @@
+import type { Message } from './messages'
+
+/**
+ * How much one player may ask of another's computer. A unit is about one sound or one moved thing. `perSecond` is far
+ * more than a walker causes; `seconds` is for how long it can be saved up, for a computer that stood still for a while.
+ */
+export const HEARING = { perSecond: 1000, seconds: 15 } as const
+/** What a frame costs that makes no sense, and one stretch of ground that has to be built again. */
+export const WORK = { nonsense: 100, stretch: 6 } as const
+
+const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { readonly type: T }>) => number } = {
+  pose: () => 1,
+  told: () => 1,
+  deed: () => 2,
+  op: () => 1,
+  ask: () => 1,
+  // The whole forest changes its look.
+  climate: () => 8,
+  things: ({ things }) => 1 + things.length / 8,
+  ground: ({ edits }) => 4 + edits.cells.length / 40,
+  state: () => 1,
+}
+
+export const workOf = (message: Message): number => (WORK_OF[message.type] as (message: Message) => number)(message)
+
+/** What a player has left to ask for, and when that was counted, milliseconds. */
+export interface Credit { readonly left: number; readonly at: number }
+
+export const fullCredit = (now: number): Credit => ({ left: HEARING.perSecond * HEARING.seconds, at: now })
+
+/** Takes work off what a player may ask for. Below zero they have asked for too much. */
+export const charge = (credit: Credit, work: number, now: number): Credit => {
+  const saved = credit.left + (Math.max(0, now - credit.at) / 1000) * HEARING.perSecond
+  return { left: Math.min(HEARING.perSecond * HEARING.seconds, saved) - work, at: now }
+}

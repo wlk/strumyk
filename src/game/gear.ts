@@ -1,6 +1,6 @@
 import { length, scale, sub, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
-import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, type Backpack, type StowProblem } from '../player/backpack'
+import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type StowProblem } from '../player/backpack'
 import { Hands, STROKE_SECONDS, SWING_SECONDS, THROW, type AimTarget, type View } from '../player/hands'
 import type { BranchHit } from '../world/branches'
 import type { Ground } from '../world/ground'
@@ -149,6 +149,16 @@ export class Gear {
     this.pack = pack
     this.world.setStored(item, false)
     this.hands.setFree(item, this.view)
+  }
+
+  /** Another player took the thing a moment earlier: it is neither in these hands nor in this backpack. */
+  forget(id: number): void {
+    if (this.hands.item?.id === id) {
+      this.hands.forget()
+      this.slot = this.refill = null
+      this.cancel()
+    }
+    this.pack = without(this.pack, id)
   }
 
   /** Nothing in the hands, and nothing on its way from the backpack. */

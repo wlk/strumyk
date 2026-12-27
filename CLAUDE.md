@@ -35,6 +35,9 @@ npx playwright install webkit firefox   # once, for the phones
 npx playwright test e2e/phone.spec.ts --project=iphone-safari   # or android-chrome, android-firefox
 npm run dev -- --host   # to open the game on a real phone in the same network
 npm run build           # type check and dist/
+npm install --prefix server       # once: the relay for rooms is a package of its own
+npm run dev --prefix server       # the relay on http://localhost:8787; the browser tests start it themselves
+npm run typecheck --prefix server && npm run check --prefix server   # what CI runs for the relay
 ```
 
 There is no linter or formatter. `npm run build` and `npm run test:coverage` are the checks that must pass. If water
@@ -71,6 +74,26 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - **Season and weather** become numbers in `config/environment.ts` (`EnvironmentState`), which move smoothly to their
   new values. Simulation and picture read those numbers instead of asking which season it is. Only music and birds
   choose by name.
+
+## Walking together
+
+Up to four players share a forest. Read the rules under *Walking together* in [docs/PLAN.md](docs/PLAN.md) before you
+change anything that more than one player can touch.
+
+- **Every browser runs the whole simulation.** `game/shared/` tells the others what this player did and applies what
+  they did. `net/` is the way there: names, frames, and the rules of the relay (`net/relay.ts`), which `server/` (a
+  Cloudflare Worker, one Durable Object per room) and the relay of the tests (`tests/roomRelay.ts`) both use.
+- **The relay knows nothing about the game** and must stay that way. It keeps no forest, only a room's password.
+- **New things that players can change must be shared**, or the forests drift apart: who may change it (a row in the
+  ledger, or one keeper), how the others hear of it (a `Message`), and what a late player is told (`Snapshot`).
+- **Never trust another player.** Every value of a message is checked in `shared/messages.ts` before it reaches the
+  simulation: finite, within its range, of its length. Add the check together with the field, and give a new kind of
+  message its price in `shared/hearing.ts`: that is what keeps one player from stalling the others.
+- **What the simulation reports to the others** goes out as events (`Told`) or deeds (`Deed`), and comes in through
+  `Simulation.hear` and `Simulation.repeat`. These must not report again, or it echoes for ever.
+- **`PROTOCOL` in `net/wire.ts`** goes up when frames or the hello change. A change of messages needs nothing: players
+  with different builds are never in one room.
+- Tests for two or more players run whole simulations over `TestRelay`, without sockets: `tests/together.test.ts`.
 
 ## Code style
 
@@ -157,6 +180,7 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only` and `touch-only` |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
+| Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers |
 | Design rule or new risk | `docs/PLAN.md` |
 
 ## Git and pull requests

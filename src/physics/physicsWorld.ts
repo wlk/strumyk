@@ -53,7 +53,10 @@ const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { playe
 /** Columns of cells per ground collider: only the pieces under a hole are built again. */
 export const TILE = 80
 /** Things further away than this along the stream are left alone, metres. */
-const NEARBY = 90
+export const NEARBY = 90
+
+/** How another player has a thing. */
+export type Taken = 'carried' | 'pulled'
 
 export interface ItemSpec { readonly id: number; readonly kind: ItemKind; readonly variant: number; readonly scale: number }
 
@@ -127,6 +130,10 @@ export class PhysicsWorld {
   private readonly tiles = new Map<number, RAPIER.Collider>()
   private impacts: Impact[] = []
   private close: readonly Item[] | null = null
+  /** Things in the hands of another player: carried, or pulled along the ground. */
+  private readonly taken = new Map<number, Taken>()
+  /** Things that another player moves at the moment: what happens to them is theirs to tell. */
+  readonly led = new Set<number>()
 
   constructor() { this.rapier.timestep = STEP }
 
@@ -228,6 +235,29 @@ export class PhysicsWorld {
   setStored(item: Item, stored: boolean): void {
     item.body.setEnabled(!stored)
     if (!stored && this.close && !this.close.includes(item)) this.close = [...this.close, item]
+  }
+
+  /**
+   * Another player has the thing, or has let go of it. Carried, it goes where they carry it and touches nothing, like in
+   * one's own hands. Pulled, it stays a thing of the world, but nobody else can take it.
+   */
+  setTaken(item: Item, how: Taken | null): void {
+    const before = this.taken.get(item.id) ?? null
+    if (how === before) return
+    if (how) this.taken.set(item.id, how)
+    else this.taken.delete(item.id)
+    if ((how === 'carried') === (before === 'carried')) return
+    item.body.setBodyType(how === 'carried' ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Dynamic, true)
+    this.setItemCollisions(item, how !== 'carried')
+  }
+
+  isTaken(id: number): boolean { return this.taken.has(id) }
+  isCarried(id: number): boolean { return this.taken.get(id) === 'carried' }
+
+  /** Give the memory of the physics engine back: it is not freed with the rest of the page's memory. */
+  dispose(): void {
+    this.events.free()
+    this.rapier.free()
   }
 
   addCapsule(a: Vec3, b: Vec3, radius: number, owner: Owner): void {

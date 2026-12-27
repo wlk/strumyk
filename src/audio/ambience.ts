@@ -12,6 +12,9 @@ const LOOKAHEAD = 0.3
 const FADE_EVERY = 0.1
 const VARIANTS = 4
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
+/** Steps of others get quieter with every metre, and beyond some distance nobody hears them. */
+const STEP_FADE = 0.3
+const STEP_UNHEARD = 0.05
 
 interface Layer { readonly gain: GainNode; readonly filter: BiquadFilterNode }
 
@@ -148,8 +151,10 @@ export class Ambience {
     return buffer
   }
 
-  step(surface: StepSurface, pace: Pace): void {
-    const level = STEP_LEVEL[pace]
+  /** `distance` to the one who walks, metres: 0 for the player's own steps. */
+  step(surface: StepSurface, pace: Pace, distance = 0): void {
+    const level = STEP_LEVEL[pace] / (1 + distance * STEP_FADE)
+    if (level < STEP_UNHEARD) return
     if (surface === 'water') {
       this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.28, 0.16 * level, 0.02)
       this.bubble(3)

@@ -63,6 +63,29 @@ overgrown with ivy.
 - The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
+- **Walking together.** Every player still runs the whole simulation; a room only passes on what each of them did
+  (`game/shared`). The forest is seeded and never sent. The relay (`server/`, rules in `net/relay.ts`) knows nothing about
+  the game: it gives everybody a number from 0 to 3 and passes frames on, those sent to all in one order for everybody.
+- What two players could do at once to one thing is an ordered message, and the first one wins: taking, stowing and
+  letting go are written into a book that all keep alike (`shared/ledger.ts`). The second one's hands are emptied again.
+- Every loose thing has at most one player who says where it is: the one who moved it last. The others follow, and take
+  over when they see it move and nobody tells them (`shared/things.ts`). Whoever leads a thing also tells its knocks and
+  splashes; for everybody else these are switched off for that thing (`PhysicsWorld.led`), so nothing is heard twice.
+- Water is not sent at all. Everybody computes it from the same bed, the same things in it and the same inflow, and it
+  comes out alike within a few centimetres. Ground is sent as differences per cell, which add up in any order, so soil
+  stays conserved. Where several stand at one dam, only the one with the lowest number lets the stream wash soil away.
+  A player tells only their own changes: what another did to a cell in the same moment is taken out of what they tell
+  (`Ground.applyEdits`). The limits of digging hold for each shovel, not for the sum of two at one spot.
+- Whoever leaves, leaves everything in the forest: what they held falls from where they held it, what was in the backpack
+  lies where they stood, and their soil is heaped there by the player with the lowest number who stays.
+- Season, weather, wind and flow belong to the room; picture quality, sound and look speed stay personal, and the
+  weather of a room is never saved as the player's own.
+- A room keeps nothing of the forest, only its password, and forgets itself after 30 days without anybody. Whoever comes
+  later is told the differences by the player who is there longest: things touched, ground, season, the shovel.
+  The question travels in the same order as everything else. What the newcomer hears before it comes back is in the
+  answer already; what comes after it, also that somebody left, is done on top of the answer in the same order.
+- What a player did and the room has not passed on yet is kept (`SharedWorld.pending`). If the room is lost, it counts.
+- Losing the room never stops the walk: the forest stays as it is and the others are gone from it.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
@@ -109,6 +132,19 @@ overgrown with ivy.
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
+| Two players take the same rock | The relay puts both requests in one order; the second is undone before a second has passed |
+| Things lie in different places for different players | One player at a time says where a thing is; a thing at rest is sent once more with its exact place |
+| A knock or a splash is heard twice, or not at all | Only the player who leads a thing reports what it hits |
+| Two simulations wash the same dam away twice as fast | One keeper per stretch: the lowest number within reach |
+| Somebody arrives while others dig and carry | Their question travels in the same order as everything else; what came before it is in the answer, what came after is applied on top; soil and broken ice are numbered so nothing counts twice |
+| A player with other code walks in another forest | The build time is part of the hello; a room takes only one build |
+| Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
+| Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost |
+| Things that do not exist fill the book | Only the loose things of the forest and the shovel can be in it |
+| An answer about the forest that never ends | Each player is told once; the newcomer waits 5 seconds for the next piece and 90 for all of it, then asks somebody else |
+| Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
+| The relay costs money | One frame per player 15 times a second, with everything in it; rooms sleep when nobody sends; no forest is stored |
+| Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests
@@ -119,6 +155,8 @@ overgrown with ivy.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, ruins, map, animals, settings, all looks, body in the picture, shadows of the body.
+  tracks in snow, ruins, map, animals, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
+- Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
+  one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

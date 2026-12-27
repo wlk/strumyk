@@ -1,0 +1,215 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadRapier, type Item } from '../src/physics/physicsWorld'
+import type { Simulation } from '../src/game/simulation'
+import { TestRelay, together, walker, type Walker } from './roomRelay'
+
+beforeAll(loadRapier)
+
+const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+const placeOf = (sim: Simulation, id: number) => sim.physics.items.get(id)!.body.translation()
+/** Something that can be carried, the nearest to the player that no test has used yet. */
+const used = new Set<number>()
+const rockNear = (sim: Simulation): Item => {
+  const { feet } = sim.player
+  const rock = [...sim.physics.nearby].filter(({ id, kind, mass }) => (kind === 'rock' || kind === 'stick') && mass < 6 && !used.has(id))
+    .sort((a, b) => distance(a.body.translation(), feet) - distance(b.body.translation(), feet))[0]!
+  used.add(rock.id)
+  return rock
+}
+/** Stand next to a thing and take it. */
+const take = ({ sim }: Walker, id: number) => {
+  const { x, z } = placeOf(sim, id)
+  sim.player.teleport(x, z + 0.7)
+  return sim.gear.hands.take(id)
+}
+
+describe('two players in one room', () => {
+  let relay: TestRelay
+  let a: Walker
+  let b: Walker
+  const pass = (seconds: number): void => together(relay, [a, b], seconds)
+
+  beforeAll(() => {
+    relay = new TestRelay()
+    a = walker({}, 3)
+    b = walker({ season: 'summer', weather: 'clear' }, 5)
+  }, 120_000)
+
+  it('whoever comes later finds the forest as the first one left it, and stands beside them', () => {
+    // The first one walks alone for a while: a rock carried away, a hole dug.
+    const rock = rockNear(a.sim)
+    expect(take(a, rock.id)).toBe('held')
+    for (let n = 0; n < 30; n++) a.step({ forward: 1 })
+    a.sim.gear.putDown()
+    const { x, z } = a.sim.player.feet
+    const dug = a.sim.ground.dig(x + 1.2, z)
+    expect(dug).toBeGreaterThan(0)
+    for (let n = 0; n < 90; n++) a.step()
+    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeGreaterThan(0.3)
+
+    expect(a.enter(relay, { build: 'test', key: null, create: true })).toBe(true)
+    relay.deliver()
+    expect(b.enter(relay)).toBe(true)
+    relay.deliver()
+    expect(b.said).toEqual(['arrived'])
+    expect(b.shared.player).toBe(1)
+    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.02)
+    expect(b.sim.ground.changeAt(x + 1.2, z)).toBeCloseTo(a.sim.ground.changeAt(x + 1.2, z), 5)
+    expect(distance(a.sim.player.feet, b.sim.player.feet)).toBeLessThan(3)
+    // The season is the one of the room, not the one the second player came with.
+    expect(b.climate).toEqual(a.climate)
+    expect(b.sim.environment).toEqual(b.sim.targetEnvironment)
+  })
+
+  it('there is one shovel, where the first player has it', () => {
+    expect(distance(placeOf(a.sim, a.sim.shovelId), placeOf(b.sim, b.sim.shovelId))).toBeLessThan(0.01)
+    expect(b.sim.physics.items.get(b.sim.shovelId)!.body.isFixed()).toBe(true)
+  })
+
+  it('each sees the other walk', () => {
+    for (let n = 0; n < 60; n++) {
+      a.step({ forward: 1 })
+      b.step()
+      relay.deliver()
+    }
+    pass(0.3)
+    const seen = b.sim.companions.get(0)!
+    expect(distance(seen.now.feet, a.sim.player.feet)).toBeLessThan(0.05)
+    expect(a.sim.companions.get(1)).not.toBeNull()
+  })
+
+  it('a rock that one carries is in their hands for the other too, and lies where they put it down', () => {
+    const rock = rockNear(a.sim)
+    expect(take(a, rock.id)).toBe('held')
+    pass(0.5)
+    const theirs = b.sim.physics.items.get(rock.id)!
+    expect(b.sim.physics.isCarried(rock.id)).toBe(true)
+    expect(distance(theirs.body.translation(), rock.body.translation())).toBeLessThan(0.1)
+    // The second player cannot take it out of the hands of the first.
+    expect(b.sim.gear.hands.take(rock.id)).toBeNull()
+    a.sim.gear.putDown()
+    pass(2.5)
+    expect(b.sim.physics.isCarried(rock.id)).toBe(false)
+    expect(theirs.body.isDynamic()).toBe(true)
+    expect(distance(theirs.body.translation(), rock.body.translation())).toBeLessThan(0.02)
+  })
+
+  it('a thrown rock lands in the same place for both', () => {
+    const rock = rockNear(a.sim)
+    take(a, rock.id)
+    pass(0.4)
+    a.sim.gear.primaryStart()
+    pass(0.8)
+    a.sim.gear.primaryEnd({ x: 0, y: 0, z: 0 })
+    expect(a.sim.hands.item).toBeNull()
+    pass(4)
+    const [here, there] = [placeOf(a.sim, rock.id), placeOf(b.sim, rock.id)]
+    expect(distance(here, a.sim.player.feet)).toBeGreaterThan(1.5)
+    expect(distance(here, there)).toBeLessThan(0.05)
+  })
+
+  it('when two reach for the same rock at the same moment, one of them has it', () => {
+    const rock = rockNear(a.sim)
+    expect(take(a, rock.id)).toBe('held')
+    expect(take(b, rock.id)).toBe('held')
+    pass(0.5)
+    const holders = [a, b].filter(({ sim }) => sim.hands.item?.id === rock.id)
+    expect(holders).toHaveLength(1)
+    const [winner, loser] = holders[0] === a ? [a, b] : [b, a]
+    expect(loser.sim.physics.isCarried(rock.id)).toBe(true)
+    expect(a.shared.ledger.get(rock.id)).toEqual(b.shared.ledger.get(rock.id))
+    expect(a.shared.ledger.get(rock.id)!.holder).toBe(winner.shared.player)
+    winner.sim.gear.putDown()
+    pass(2)
+    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.02)
+  })
+
+  it('what one puts into the backpack is gone for the other, until it is taken out again', () => {
+    const [first, second] = [rockNear(b.sim), rockNear(b.sim)]
+    take(b, first.id)
+    b.sim.player.teleport(placeOf(b.sim, second.id).x, placeOf(b.sim, second.id).z + 0.7)
+    expect(b.sim.gear.stowHeld()).toBe(true)
+    pass(0.3)
+    expect(a.sim.physics.items.get(first.id)!.body.isEnabled()).toBe(false)
+    b.sim.gear.selectSlot(0)
+    pass(0.3)
+    expect(a.sim.physics.items.get(first.id)!.body.isEnabled()).toBe(true)
+    expect(a.sim.physics.isCarried(first.id)).toBe(true)
+    b.sim.gear.putDown()
+    pass(2)
+    expect(distance(placeOf(a.sim, first.id), placeOf(b.sim, first.id))).toBeLessThan(0.02)
+  })
+
+  it('a hole dug by one is the same hole for the other, and no soil is lost', () => {
+    const { x, z } = b.sim.player.feet
+    const before = a.sim.ground.changeAt(x + 1, z)
+    const volume = b.sim.ground.dig(x + 1, z)
+    pass(0.3)
+    expect(volume).toBeGreaterThan(0)
+    expect(a.sim.ground.changeAt(x + 1, z)).toBeLessThan(before - 0.02)
+    expect(a.sim.ground.changeAt(x + 1, z)).toBeCloseTo(b.sim.ground.changeAt(x + 1, z), 5)
+    const placed = a.sim.ground.heap(x + 1, z, volume)
+    pass(0.3)
+    expect(placed).toBeCloseTo(volume, 5)
+    expect(b.sim.ground.changeAt(x + 1, z)).toBeCloseTo(a.sim.ground.changeAt(x + 1, z), 5)
+    const sum = (sim: Simulation) => sim.ground.allEdits().deltas.reduce((total, delta) => total + delta, 0)
+    expect(sum(a.sim)).toBeCloseTo(sum(b.sim), 4)
+  })
+
+  it('the room has one weather: the one that was chosen last', () => {
+    a.change({ season: 'winter', weather: 'snow' })
+    pass(0.2)
+    expect(b.climate).toMatchObject({ season: 'winter', weather: 'snow' })
+    // Both change their mind in the same moment.
+    a.change({ weather: 'fog' })
+    b.change({ weather: 'rain' })
+    pass(0.2)
+    expect(a.climate).toEqual(b.climate)
+    expect(['fog', 'rain']).toContain(a.climate.weather)
+  })
+
+  it('steps and splashes of the other are heard', () => {
+    b.heard.length = 0
+    for (let n = 0; n < 120; n++) {
+      a.step({ forward: 1 })
+      b.step()
+      relay.deliver()
+    }
+    const steps = b.heard.filter((event) => event.type === 'step')
+    expect(steps.length).toBeGreaterThan(1)
+    // What is heard from the other is not told back to them.
+    expect(a.heard.filter((event) => event.type === 'step').length).toBeLessThan(steps.length + 3)
+  })
+
+  it('a tree that one shakes drops its load for the other', () => {
+    b.heard.length = 0
+    a.sim.shakeTree(a.sim.trees.between(a.sim.player.feet.x - 5, a.sim.player.feet.x + 5)[0]!.id, 0.8, 1, 0)
+    pass(0.2)
+    expect(b.heard.filter((event) => event.type === 'shake')).toHaveLength(1)
+  })
+
+  it('what a player carried stays in the forest when they leave', () => {
+    const [inHand, inPack] = [rockNear(b.sim), rockNear(b.sim)]
+    take(b, inPack.id)
+    expect(b.sim.gear.stowHeld()).toBe(true)
+    take(b, inHand.id)
+    pass(0.4)
+    expect(a.sim.physics.items.get(inPack.id)!.body.isEnabled()).toBe(false)
+    expect(a.sim.physics.isCarried(inHand.id)).toBe(true)
+    const stood = b.sim.player.feet
+    b.leave()
+    pass(3)
+    expect(a.shared.players).toEqual([])
+    expect(a.sim.companions.all).toHaveLength(0)
+    for (const { id } of [inHand, inPack]) {
+      const item = a.sim.physics.items.get(id)!
+      expect(item.body.isEnabled()).toBe(true)
+      expect(item.body.isDynamic()).toBe(true)
+      expect(a.sim.physics.isTaken(id)).toBe(false)
+      // On a slope things roll a little before they lie still.
+      expect(distance(item.body.translation(), stood)).toBeLessThan(8)
+    }
+    // The one who left walks on with what they have.
+    expect(b.sim.hands.item?.id).toBe(inHand.id)
+  })
+})

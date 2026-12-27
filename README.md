@@ -206,6 +206,31 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 
 The forest itself is always the same. Changes you make are not saved: reloading the page starts again.
 
+## Walking together
+
+You start alone. In the settings, under *Walk together*, **Open a room** turns the forest you are in, as it is, into a
+room for up to four. It gets a name of three words, such as `fast-spring-duck`. Send its address to the others
+(*Copy the address*), or let them scan it from your screen (*Show a code to scan*). Whoever opens the address walks in
+the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
+
+- Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. They are arrows on the map.
+- A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
+- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
+  sound and look speed stay your own.
+- The walker who is in the room longest can **add a password**. It is made up for you, three words like the name, and
+  becomes part of the address: `…/?room=fast-spring-duck#key=slow-moon-frog`. Without it nobody gets in.
+- With a keyboard you can also enter a room by typing its name. On a phone, open the address or scan the code.
+  After five wrong passwords the room lets nobody in for ten minutes.
+- **Leave the room** and you walk on alone, in the forest as it is. The same happens if your connection breaks. For
+  the others, what you carried falls where you stood, with the things and the soil from your backpack.
+- A room keeps nothing of the forest. When the last walker leaves, what was built is gone; the name and the password
+  stay reserved for 30 days and are forgotten after that.
+- Animals are everybody's own: the deer you see is not the deer the others see.
+
+Everybody in a room needs the same version of the game; after an update, reload the page. Rooms are passed on by a
+small relay at Cloudflare. It sees the addresses of your computers on the internet, as every web server does, and
+stores only the name and the password of a room. What you do in the forest goes through it and is not kept.
+
 ## Settings
 
 Seasons are spring, summer, autumn, late autumn and winter; weathers are clear, overcast, mist, rain and snow. Snow falls
@@ -243,6 +268,7 @@ The same works for the hosted version, for example
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
 | `shovel` | 0 to 6, place where the shovel stands | random |
+| `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
 ## Tests
@@ -256,7 +282,7 @@ npm run test:e2e        # plays the game in a real browser
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
-it if necessary. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
+it if necessary. It also starts the relay for rooms on port 8787, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 
 ```sh
 npx playwright test e2e/digging.spec.ts
@@ -284,6 +310,29 @@ card; run `npm run test:e2e` yourself before a pull request.
 
 After every change of `main` that passes, the same workflow builds the game and `tools/publish_pages.sh` puts it on the
 branch `gh-pages`, which GitHub Pages serves. That branch holds build output only, never edit it by hand.
+
+### The relay for rooms
+
+`server/` is a Cloudflare Worker with one Durable Object per room. It fits the free plan. To try it on your computer:
+
+```sh
+npm install --prefix server
+npm run dev --prefix server   # http://localhost:8787, which `npm run dev` of the game expects
+```
+
+The published game only has rooms if it was built with the address of a relay in `VITE_ROOMS`. To host your own:
+
+1. Create a [Cloudflare](https://dash.cloudflare.com/sign-up) account. Under *Workers & Pages* note your subdomain
+   (`<name>.workers.dev`), and copy the *Account ID* from the same page.
+2. Under *My Profile → API Tokens* create a token from the template *Edit Cloudflare Workers*.
+3. In the GitHub repository, under *Settings → Secrets and variables → Actions*, add the secrets
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the **variable** `ROOMS_ADDRESS` with
+   `wss://strumyk-rooms.<name>.workers.dev`. The token belongs nowhere else: not in a file, not in the code.
+4. In `server/wrangler.jsonc` put the address of your pages into `ORIGINS`. Other pages are turned away.
+
+From then on every change of `main` also publishes the relay, and the game is built with its address. Without the
+variable `ROOMS_ADDRESS` both steps are left out, and the game is published without rooms. By hand it is
+`npx wrangler login` and `npm run deploy --prefix server`. Publishing the relay ends the rooms that are open.
 
 ## Textures
 
@@ -343,12 +392,14 @@ src/
   sim/          water, dams, ice, boot marks, wet and snowy trees, drifting leaves
   physics/      Rapier world, floating and drag
   player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
-  game/         ties everything together: simulation, tools, main loop
+  game/         ties everything together: simulation, tools, main loop; shared/: one forest for several players
+  net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
   ui/           settings, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
+server/         the relay for rooms: a Cloudflare Worker with one Durable Object per room, a package of its own
 tools/          texture builder (Python), publishing script
 public/         textures and icons, copied into the build as they are
 docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file

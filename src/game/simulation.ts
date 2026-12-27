@@ -20,7 +20,8 @@ import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
 import type { Solid } from '../sim/rasterize'
 import { StreamWater } from '../sim/streamWater'
-import { DIG, Ground } from '../world/ground'
+import { FAR } from '../sim/waterSim'
+import { DIG, Ground, type Current } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
 import { daylightAt, isSheltered } from '../world/daylight'
 import { discover, LANDMARKS, SHOVEL_ID, shovelLandmark, type Landmark } from '../world/landmarks'
@@ -34,7 +35,8 @@ import { IceSheet } from '../sim/iceSheet'
 import { branchOnRay, CROWN } from '../world/branches'
 import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
-import { Footwork, type IceEvent } from './footwork'
+import { Companions } from './companions'
+import { Footwork, type FootDeed, type IceEvent } from './footwork'
 import { Gear, type GearEvent, type Strike } from './gear'
 import { Surroundings } from './surroundings'
 
@@ -52,6 +54,11 @@ export type GameEvent =
   | { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
   | { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3 }
   | { readonly type: 'discovery'; readonly landmark: Landmark }
+
+/** What this player did to the forest that the others in the room cannot see for themselves. */
+export type Deed = FootDeed | { readonly type: 'shake'; readonly treeId: number; readonly strength: number; readonly x: number; readonly z: number }
+/** What happened where another player is, told by them. */
+export type Told = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' }>
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -117,11 +124,14 @@ export class Simulation {
   readonly footwork: Footwork
   readonly shovelId: number
   readonly wildlife: Wildlife
+  /** The other players in the room. Nobody, while walking alone. */
+  readonly companions: Companions
   /** How many insects of every kind fly at the moment. They are only drawn. */
   insects: Readonly<Record<InsectKind, number>>
   private env: EnvironmentState
   private target: EnvironmentState
   private events: readonly GameEvent[] = []
+  private deeds: readonly Deed[] = []
   private submerged: ReadonlyMap<number, number> = new Map()
   private readonly legs: Legs
   private readonly surroundings: Surroundings
@@ -146,6 +156,7 @@ export class Simulation {
     this.surroundings = new Surroundings(layout, this.physics, this.ground, this.water, () => this.env.inflow)
     this.shovelId = layout.items.length
     this.trees = new TreeIndex(layout.trees)
+    this.companions = new Companions(this.physics)
     this.arrive(START.x, warmUp)
     this.hideShovel(shovelSpot)
     this.forest = new Forest(layout.trees)
@@ -161,8 +172,11 @@ export class Simulation {
     this.insects = insectsIn(settings)
     this.ice = new IceSheet(this.water.sim)
     this.footwork = new Footwork({ physics: this.physics, ground: this.ground, water: this.water.sim, ice: this.ice, marks: this.marks }, this.player,
-      (event) => this.emit(event), (strike) => this.hearGear(strike))
+      (event) => this.emit(event), (strike) => this.hearGear(strike), (deed) => this.tell(deed))
   }
+
+  /** Free what the browser does not free by itself. The simulation is of no use afterwards. */
+  dispose(): void { this.physics.dispose() }
 
   /** Stuck upright in the soil, as if somebody had just stopped working. */
   private hideShovel(n: number): void {
@@ -249,14 +263,48 @@ export class Simulation {
 
   private emit(...events: readonly GameEvent[]): void { this.events = [...this.events, ...events] }
 
+  /** What this player did since the last call, for the others in the room. */
+  takeDeeds(): readonly Deed[] {
+    const taken = this.deeds
+    this.deeds = []
+    return taken
+  }
+
+  private tell(deed: Deed): void { this.deeds = [...this.deeds, deed] }
+
   shakeTree(id: number, strength: number, x: number, z: number): void {
+    this.tell({ type: 'shake', treeId: id, strength, x, z })
+    this.shake(id, strength, x, z)
+  }
+
+  private shake(id: number, strength: number, x: number, z: number): void {
     const { drops, snow } = this.forest.shake(id, strength, x, z)
     this.emit({ type: 'shake', treeId: id, drops, snow, strength })
   }
 
+  /** Do what another player did where they are: the same ice breaks, the same tree drops its snow. */
+  repeat(deed: Deed): void {
+    if (deed.type === 'ice') this.footwork.breakIce(deed.x, deed.z, deed.radius, deed.force, false)
+    else if (deed.type === 'mark') this.marks.add(deed.footfall, deed.print)
+    else this.shake(deed.treeId, deed.strength, deed.x, deed.z)
+  }
+
+  /** Something happened where another player is: it is seen and heard here too, and the water feels it. */
+  hear(event: Told): void {
+    const { x, z } = event.position
+    if (event.type === 'soil') this.marks.erase(x, z, DIG.radius)
+    else if (event.type === 'splash') this.water.sim.disturb(x, z, 0.12 + event.size, event.strength * 0.07)
+    else if (event.type === 'step' && event.surface === 'water') this.water.sim.disturb(x, z, 0.18, 0.012)
+    this.emit(event)
+  }
+
+  /** The jackdaws flew up this many seconds ago, or sit on the tower: told by somebody who was here before. */
+  birdsWereUp(seconds: number | null): void { this.flushedAt = seconds === null ? null : this.clock - seconds }
+
   step(intent: MoveIntent, pitch: number): void {
     this.clock += STEP
     this.env = approachEnvironment(this.env, this.target, STEP)
+    this.companions.step(this.clock)
     const { feet } = this.player
     // On a trunk above the stream the feet stay dry.
     const waterDepth = Math.max(0, Math.min(this.water.sim.depthAt(feet.x, feet.z), (this.water.sim.surfaceAt(feet.x, feet.z) ?? feet.y) - feet.y + WET_FEET))
@@ -319,7 +367,9 @@ export class Simulation {
     this.sights = seen
     this.emit(...news.map((notice) => ({ type: 'notice', notice }) as const))
     const before = this.flushedAt
-    this.flushedAt = startle(before, this.player.feet, this.clock)
+    // The birds stay up as long as anybody is near, and fly up for whoever comes first.
+    const scares = [this.player.feet, ...this.companions.all.map(({ now }) => now.feet)].map((feet) => startle(before, feet, this.clock))
+    this.flushedAt = scares.find((time) => time !== null) ?? null
     if (before === null && this.flushedAt !== null) this.emit({ type: 'flush', position: SEATS[0]! })
     this.discover()
   }
@@ -335,13 +385,21 @@ export class Simulation {
     this.untilWash -= STEP
     if (this.untilWash > 0) return
     this.untilWash = WASH_SECONDS
-    this.ground.wash(WASH_SECONDS, this.water.current)
+    this.ground.wash(WASH_SECONDS, this.ownCurrent())
+  }
+
+  /** Where several players stand at the same dam, one of them washes its soil away for all. */
+  private ownCurrent(): Current {
+    const { current } = this.water
+    if (this.companions.all.length === 0) return current
+    const { nz, minX, cell } = this.ground
+    return { speed: current.speed, depth: (c) => (this.companions.keeps(minX + (Math.floor(c / nz) + 0.5) * cell, FAR.last) ? current.depth(c) : 0) }
   }
 
   /** The shovel is a place of its own as long as nobody carries it. */
   private get landmarks(): readonly Landmark[] {
     const shovel = this.physics.items.get(this.shovelId)
-    if (!shovel?.body.isEnabled() || this.hands.item?.id === this.shovelId) return LANDMARKS
+    if (!shovel?.body.isEnabled() || this.hands.item?.id === this.shovelId || this.physics.isTaken(this.shovelId)) return LANDMARKS
     const { x, z } = shovel.body.translation()
     return [...LANDMARKS, shovelLandmark(x, z)]
   }
@@ -366,7 +424,8 @@ export class Simulation {
       wet.set(contact.itemId, contact.submerged)
       const item = this.physics.items.get(contact.itemId)
       const before = this.submerged.get(contact.itemId) ?? 0
-      if (!item || before > 0.02 || contact.speed < 0.9) continue
+      // What another player threw splashes where they play, and they tell.
+      if (!item || before > 0.02 || contact.speed < 0.9 || this.physics.led.has(item.id)) continue
       const size = Math.min(0.35, Math.cbrt(item.mass / 2450))
       const strength = Math.min(1, contact.speed * size * 1.4)
       sim.disturb(contact.position.x, contact.position.z, 0.12 + size, strength * 0.07)
@@ -380,7 +439,8 @@ export class Simulation {
 
   private reportImpacts(impacts: readonly Impact[]): void {
     for (const { itemId, other, position, strength } of impacts) {
-      if (strength < QUIET_IMPACT) continue
+      // What another player moves hits things where they play, and they tell.
+      if (strength < QUIET_IMPACT || this.physics.led.has(itemId) || (other.type === 'item' && this.physics.led.has(other.id))) continue
       const item = this.physics.items.get(itemId)
       const stone = item?.kind === 'rock' && other.type === 'item' && this.physics.items.get(other.id)?.kind === 'rock'
       this.emit({ type: 'impact', surface: other.type === 'ground' ? 'ground' : stone || (item?.kind === 'rock' && other.type === 'stone') ? 'stone' : 'wood', position, strength })
@@ -415,7 +475,7 @@ export class Simulation {
   /** The only shovel must never be lost for good. */
   private returnShovel(): void {
     const item = this.physics.items.get(this.shovelId)
-    if (!item || !item.body.isEnabled() || !item.body.isDynamic()) return
+    if (!item || !item.body.isEnabled() || !item.body.isDynamic() || this.physics.led.has(item.id)) return
     const p = item.body.translation()
     if (p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5) {
       this.hideShovel(0)
@@ -429,14 +489,14 @@ export class Simulation {
     this.untilRecycle -= STEP
     if (this.untilRecycle > 0) return
     this.untilRecycle = RECYCLE_SECONDS
-    const { feet } = this.player
+    const walkers = [this.player.feet, ...this.companions.all.map(({ now }) => now.feet)]
     this.returnShovel()
     for (const item of this.physics.nearby) {
       const spawn = this.layout.items[item.id]
-      if (!spawn || !item.body.isEnabled() || this.hands.item?.id === item.id) continue
+      if (!spawn || !item.body.isEnabled() || this.hands.item?.id === item.id || this.physics.isTaken(item.id) || this.physics.led.has(item.id)) continue
       const p = item.body.translation()
       const lost = p.x > WORLD.maxX - RECYCLE_MARGIN || p.x < WORLD.minX + RECYCLE_MARGIN || p.y < this.ground.heightAt(p.x, p.z) - 1.5
-      if (!lost || (p.y > -20 && Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT)) continue
+      if (!lost || (p.y > -20 && walkers.some((feet) => Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT))) continue
       item.body.setTranslation(vec3(spawn.x, this.ground.heightAt(spawn.x, spawn.z) + 0.3, spawn.z), true)
       item.body.setLinvel(vec3(0, 0, 0), true)
       item.body.setAngvel(vec3(0, 0, 0), true)

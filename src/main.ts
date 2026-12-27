@@ -3,6 +3,7 @@ import { defaultsFor, loadSettings } from './config/settings'
 import { Game } from './game/game'
 import { Simulation } from './game/simulation'
 import { createTestApi } from './game/testApi'
+import { invitationIn } from './net/invitation'
 import { loadRapier } from './physics/physicsWorld'
 import { isHandheld } from './ui/device'
 import { createLayout } from './world/layout'
@@ -40,7 +41,7 @@ const start = async (): Promise<void> => {
     const sim = new Simulation(layout, game.settings, undefined, shovelSpot(location.search))
     game.progress('Growing the forest…')
     await breathe()
-    await game.begin(sim, layout)
+    await game.begin(sim, layout, invitationIn(location.search, location.hash))
   } catch (error) {
     console.error(error)
     const detail = error instanceof Error ? error.message : String(error)

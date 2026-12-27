@@ -2,8 +2,12 @@ import * as THREE from 'three'
 import { Audio } from '../audio/audio'
 import type { Listener } from '../audio/birds'
 import { choirIn } from '../config/fauna'
+import { ROOMS_ADDRESS } from '../config/rooms'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
+import { BUILD } from '../config/version'
 import { vec3 } from '../core/math'
+import { addressWith, invitationIn, type Invitation } from '../net/invitation'
+import { openWire } from '../net/room'
 import { STEP } from '../physics/physicsWorld'
 import { eyesAt } from '../player/head'
 import { Input, type Action } from '../player/input'
@@ -19,9 +23,11 @@ import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { Minimap } from '../ui/minimap'
-import { noticeFor, TOUCH_WELCOME, WELCOME } from '../ui/messages'
+import { noticeFor, ROOM_EVENTS, TOUCH_WELCOME, WELCOME } from '../ui/messages'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
+import { Rooms, type RoomState } from './rooms'
+import type { Climate } from './shared/messages'
 import type { GameEvent, Simulation } from './simulation'
 import { START } from '../world/places'
 
@@ -40,6 +46,10 @@ const SHORTEST_FRAME = 10
 const PATIENCE = 5000
 
 const WARM_UP_PICTURES = 3
+/** The part of the settings that belongs to the room and not to the player. */
+const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow'] as const
+const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
+const NOBODY: readonly { readonly x: number; readonly z: number; readonly yaw: number }[] = []
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
@@ -71,7 +81,13 @@ export class Game {
     private readonly storage: Storage | null) {
     this.input = new Input(canvas, (action) => this.act(action), (slot) => this.selectSlot(slot), () => this.useTouch(false))
     this.input.yaw = START.yaw
-    this.menu = new Menu(current, { onChange: (patch) => this.change(patch), onPlay: () => this.play() })
+    this.menu = new Menu(current, {
+      onChange: (patch) => this.change(patch), onPlay: () => this.play(),
+      room: {
+        onStart: () => void this.rooms?.start(), onJoin: (invitation) => this.visit(invitation),
+        onLeave: () => this.rooms?.leave(), onLock: (on) => this.rooms?.lock(on),
+      },
+    })
     this.bag = new BackpackPanel({
       onTake: (slot) => this.sim?.gear.selectSlot(slot),
       onDrop: (slot) => this.sim?.gear.dropFrom(slot),
@@ -113,9 +129,16 @@ export class Game {
   private hadLock = false
   private sim: Simulation | null = null
   private layout: Layout | null = null
+  /** Null where no relay is known: then everybody walks alone. */
+  private rooms: Rooms | null = null
+  /** Season and weather of the player's own choice, while a room has others. They are what is saved. */
+  private ownClimate: Climate | null = null
 
   get settings(): Settings { return this.current }
   get simulation(): Simulation | null { return this.sim }
+  get room(): RoomState | null { return this.rooms?.state ?? null }
+  /** For tests: the same as the buttons in the settings. */
+  get roomActions(): Pick<Rooms, 'start' | 'join' | 'leave' | 'lock'> | null { return this.rooms }
   get gameView(): GameView | null { return this.view }
   get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen }
   get mood(): string | null { return this.audio.mood }
@@ -162,11 +185,13 @@ export class Game {
   progress(text: string): void { this.loading.progress(text) }
   fail(message: string): void { this.loading.fail(message) }
 
-  async begin(sim: Simulation, layout: Layout): Promise<void> {
+  /** With an `invitation` the walk begins in the room of somebody else, if that room lets the player in. */
+  async begin(sim: Simulation, layout: Layout, invitation: Invitation | null = null): Promise<void> {
     this.sim = sim
     this.layout = layout
     sim.configure(this.current)
     sim.settleEnvironment()
+    if (ROOMS_ADDRESS !== '') await this.openRooms(sim, invitation)
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)
@@ -179,6 +204,43 @@ export class Game {
     this.loading.done()
     this.enter()
     this.hud.notify(this.touching ? TOUCH_WELCOME : WELCOME, WELCOME_SECONDS)
+  }
+
+  private async openRooms(sim: Simulation, invitation: Invitation | null): Promise<void> {
+    this.rooms = new Rooms(sim, ROOMS_ADDRESS, BUILD, {
+      open: openWire, climate: () => climateOf(this.current), onClimate: (climate, atOnce) => this.followRoom(climate, atOnce),
+      onChange: (state) => this.showRoom(state), onEvent: (event) => this.hud.notify(ROOM_EVENTS[event]),
+    })
+    this.menu.syncRoom(this.rooms.state, null)
+    // An address that differs only behind the # does not load the page again by itself: the password of a room stands there.
+    addEventListener('hashchange', () => {
+      if (this.rooms?.state.status === 'alone' && invitationIn(location.search, location.hash)?.key) location.reload()
+    })
+    if (!invitation) return
+    this.loading.progress('Looking for the others…')
+    await this.rooms.join(invitation)
+  }
+
+  /** Whoever enters another room starts anew there: the page is loaded again with the room in its address. */
+  private visit(invitation: Invitation): void { location.assign(addressWith(location.href, invitation)) }
+
+  private showRoom(state: RoomState): void {
+    this.menu.syncRoom(state, this.rooms?.invitation(location.href) ?? null)
+    // The address of the page names the room, so that loading it again leads back there. After a failure it stays, for another try.
+    const address = state.status === 'together' ? addressWith(location.href, this.rooms?.asInvitation ?? null) : state.status === 'alone' && !state.problem ? addressWith(location.href, null) : location.href
+    if (address !== location.href) history.replaceState(history.state, '', address)
+    // Alone again, the weather of the room stays until the player chooses another one: it is theirs now.
+    if (state.status !== 'together') this.ownClimate = null
+  }
+
+  /** The room has another season or weather: it is shown and heard, but the player's own choice is what stays saved. */
+  private followRoom(climate: Climate, atOnce: boolean): void {
+    this.ownClimate ??= climateOf(this.current)
+    this.current = updateSettings(this.current, climate)
+    this.menu.sync(this.current)
+    this.sim?.configure(this.current)
+    if (atOnce) this.sim?.settleEnvironment()
+    this.audio.apply(this.current)
   }
 
   /** The first pictures take long, because the graphics card gets its programs then. Nobody should be walking yet. */
@@ -234,7 +296,11 @@ export class Game {
     const next = updateSettings(this.current, patch)
     const newQuality = next.quality !== this.current.quality
     this.current = next
-    saveSettings(this.storage, next)
+    const ofRoom = CLIMATE.some((key) => key in patch)
+    // What the player chose themselves is theirs, also in a room.
+    if (ofRoom) this.ownClimate = null
+    saveSettings(this.storage, this.ownClimate ? { ...next, ...this.ownClimate } : next)
+    if (ofRoom) this.rooms?.shared.changeClimate(climateOf(next))
     this.menu.sync(next)
     this.sim?.configure(next)
     this.input.sensitivity = next.sensitivity
@@ -330,6 +396,7 @@ export class Game {
     const events = sim.takeEvents()
     view?.handle(events)
     for (const event of events) this.hear(event)
+    this.rooms?.update(this.input.yaw, this.input.pitch, events)
   }
 
   private pose(alpha: number): Pose {
@@ -377,7 +444,8 @@ export class Game {
     this.hotbar.update(belongings)
     this.bag.update(belongings)
     const { feet } = sim.player
-    if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered)
+    const others = sim.companions.all
+    if (playing) this.map.update({ x: feet.x, z: feet.z, yaw: this.input.yaw }, sim.discovered, others.length === 0 ? NOBODY : others.map(({ now }) => ({ x: now.feet.x, z: now.feet.z, yaw: now.yaw })))
     const { ambience } = this.audio
     if (!ambience) return
     ambience.update({
@@ -408,7 +476,7 @@ export class Game {
     const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
     else if (event.type === 'splash') ambience.knock('water', event.strength * 9, distance)
-    else if (event.type === 'step') ambience.step(event.surface, event.pace)
+    else if (event.type === 'step') ambience.step(event.surface, event.pace, distance)
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)
     else if (event.type === 'grab') ambience.rustle()
