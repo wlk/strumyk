@@ -257,6 +257,9 @@ and rolls over, a heavy rock stops your boot and hardly moves, a tree shakes, ic
 the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
 step and go slowly until the other foot is back on the ground.
 
+Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
+aside, and you step over or onto the others. To move a rock, kick it or pick it up.
+
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
 shovel break it as well. Light things drift where the ice is gone, and in the frost the hole slowly closes again.
