@@ -84,6 +84,8 @@ export interface Impact {
 }
 
 export interface Segment { readonly a: Vec3; readonly b: Vec3; readonly radius: number }
+/** A piece of the trunk of a tree. */
+export interface Trunk { readonly id: number; readonly segment: Segment }
 export interface RayHit {
   readonly distance: number; readonly point: Vec3; readonly owner: Owner
   /** Away from the surface. Zero for a ray that begins inside of something. */
@@ -373,6 +375,17 @@ export class PhysicsWorld {
     return hit && {
       distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), normal: hit.normal, owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
     }
+  }
+
+  /** Trunks in a box around a point, and some just outside of it. `half`: from the middle of the box to its sides, metres. */
+  trunksAround(center: Vec3, half: Vec3): readonly Trunk[] {
+    const found: Trunk[] = []
+    this.rapier.collidersWithAabbIntersectingAabb(center, half, ({ handle }) => {
+      const [owner, segment] = [this.ownerOf(handle), this.capsules.get(handle)]
+      if (owner.type === 'tree' && segment) found.push({ id: owner.id, segment })
+      return true
+    })
+    return found
   }
 
   setItemCollisions(item: Item, enabled: boolean): void {
