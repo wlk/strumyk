@@ -82,9 +82,16 @@ describe('what players tell each other', () => {
     for (const climb of [{ ...busy.climb!, to: { ...to, y: from.y } }, { ...busy.climb!, to: { ...to, x: from.x + 9 } }, { ...busy.climb!, wood: { ...wood!, b: wood!.a } }]) {
       expect((there({ type: 'pose', pose: { ...busy, climb }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose).toEqual({ ...busy, climb: null })
     }
+    // Whoever is somewhere else all of a sudden does not kick there and stand here, and nobody is told to run faster than anybody could.
+    for (const kick of [{ ...busy.kick!, at: { x: 40, y: 1.5, z: -3.5 } }, { ...busy.kick!, onto: { x: 12, y: 1.25, z: 9 } }]) {
+      expect((there({ type: 'pose', pose: { ...busy, kick }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose).toEqual({ ...busy, kick: null })
+    }
+    const { motion } = (there({ type: 'pose', pose: { ...busy, motion: { x: 80, y: -20, z: -80 } }, ago: 0 }) as Extract<Message, { type: 'pose' }>).pose
+    expect(Math.hypot(motion.x, motion.z)).toBeLessThan(15)
+    expect(motion.y).toBe(-20)
   })
 
-  it('a hand or a climb that makes no sense is no message', () => {
+  it('a hand, a climb or a kick that makes no sense is no message', () => {
     const broken = (n: number, change: (row: unknown[]) => void): Message | null => {
       const values = JSON.parse(encode({ type: 'pose', pose: busy, ago: 1 })) as unknown[]
       change(values[n] as unknown[])
@@ -100,6 +107,9 @@ describe('what players tell each other', () => {
     // Onto a trunk that lies below the feet, or that is nothing but a point.
     expect(broken(20, (climb) => { climb[4] = 1 })).toBeNull()
     expect(broken(20, (climb) => { climb[8] = [13, 1.75, -6, 13, 1.75, -6, 0.25] })).toBeNull()
+    // A boot far away from the feet: the ground is looked at every few centimetres along its way.
+    expect(broken(21, (kick) => { (kick[1] as number[])[0] = 112 })).toBeNull()
+    expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
   })
 
   it('turns of more than a whole circle arrive as the same direction', () => {
@@ -132,6 +142,7 @@ describe('what players tell each other', () => {
     expect(parse(bad((values) => { values[1] = 1e9 }))).toBeNull()
     expect(parse(bad((values) => { values[1] = 'NaN' }))).toBeNull()
     expect(parse(bad((values) => { values[25] = 2 }))).toBeNull()
+    expect(parse(bad((values) => { values[9] = 80 }))).toBeNull()
     for (let n = 18; n <= 24; n++) {
       expect(parse(bad((values) => { values[n] = [1, 2] })), `value ${n}`).toBeNull()
       expect(parse(bad((values) => { values[n] = 'rock' })), `value ${n}`).toBeNull()

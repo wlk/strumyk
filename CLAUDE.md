@@ -97,7 +97,8 @@ change anything that more than one player can touch.
   ledger, or one keeper), how the others hear of it (a `Message`), and what a late player is told (`Snapshot`).
 - **Never trust another player.** Every value of a message is checked in `shared/messages.ts` before it reaches the
   simulation: finite, within its range, of its length. Add the check together with the field, and give a new kind of
-  message its price in `shared/hearing.ts`: that is what keeps one player from stalling the others.
+  message its price in `shared/hearing.ts`, all of it, because it is taken when the message is heard and not when it
+  happens: that is what keeps one player from stalling the others.
 - **What the simulation reports to the others** goes out as events (`Told`) or deeds (`Deed`), and comes in through
   `Simulation.hear` and `Simulation.repeat`. These must not report again, or it echoes for ever.
 - **Others are drawn from what they tell about their body** (`WalkerPose`), a tenth of a second later. `postureOf` makes the
