@@ -435,6 +435,8 @@ test('the walk goes on where it was when its tab was closed', async ({ game }) =
   const { x } = (await first.state()).feet
   expect(x).toBeGreaterThan(20)
   await Promise.all([first.page.waitForEvent('close'), first.page.close({ runBeforeUnload: true })])
+  // The picture that was cut off cannot read the physics either. That happens after the walk was saved.
+  expect(first.errors.filter((text) => !text.includes('recursive use of an object'))).toEqual([])
   await game.open(LOOK)
   expect(Math.abs((await game.state()).feet.x - x)).toBeLessThan(0.5)
 })

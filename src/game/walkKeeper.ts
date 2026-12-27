@@ -33,11 +33,11 @@ export class WalkKeeper {
     addEventListener('beforeunload', saveInView, { signal })
     // Phones often end a page in the background without another word: being hidden is the last sure sign.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.saveAtTheEnd()
+      if (document.hidden) this.saveOutOfView()
       // Say it when somebody comes back to an old tab, before they walk on in vain.
       else if (options.shelf.wentElsewhere) this.report('elsewhere')
     }, { signal })
-    addEventListener('pagehide', () => { if (!document.hidden) this.saveAtTheEnd() }, { signal })
+    addEventListener('pagehide', () => { if (!document.hidden) this.saveOutOfView() }, { signal })
   }
 
   get walks(): readonly WalkSummary[] { return this.options.shelf.walks }
@@ -52,11 +52,11 @@ export class WalkKeeper {
   }
 
   /** Physics that was cut off in the middle of a step cannot be read any more. What was saved before stays as it is. */
-  private saveAtTheEnd(): void {
+  private saveOutOfView(): void {
     try {
       this.save()
     } catch (error) {
-      console.warn('The walk could not be read any more when the page ended.', error)
+      console.warn('The walk could not be read when the page was hidden or closed.', error)
     }
   }
 
