@@ -2,6 +2,7 @@ import { QUALITIES, RANGES, SEASONS, WEATHERS, weathersOf, type Settings, type S
 import { VERSION } from '../config/version'
 import { el, show } from './dom'
 import { DEVICES } from './messages'
+import { WalkList, type Shelf, type WalkCallbacks } from './walkList'
 
 const NAMES: Readonly<Record<string, string>> = {
   spring: 'Spring', summer: 'Summer', autumn: 'Autumn', lateAutumn: 'Late autumn', winter: 'Winter',
@@ -33,6 +34,7 @@ const controls = (device: 'keys-only' | 'touch-only', list: readonly (readonly [
 export interface MenuCallbacks {
   readonly onChange: (patch: Partial<Settings>) => void
   readonly onPlay: () => void
+  readonly walks: WalkCallbacks
 }
 
 /** Settings and the list of keys. It stays at the side, so changes can be seen while choosing. */
@@ -40,16 +42,18 @@ export class Menu {
   readonly root: HTMLElement
   private readonly play = el('button', { class: 'play', type: 'button', 'data-testid': 'play' }, 'Continue')
   private readonly status = el('p', { class: 'status', role: 'status', hidden: '' })
+  private readonly walks: WalkList
   private readonly choices = new Map<string, HTMLButtonElement>()
   private readonly sliders = new Map<RangeKey, HTMLInputElement>()
   private readonly switches = new Map<Switch, { readonly box: HTMLInputElement; readonly slider: HTMLInputElement }>()
 
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
     this.play.addEventListener('click', () => callbacks.onPlay())
+    this.walks = new WalkList(callbacks.walks)
     this.root = el('section', { class: 'menu', 'aria-label': 'Settings', hidden: '' },
       el('h1', {}, 'Strumyk'), el('p', { class: 'intro' }, 'A walk along a small forest stream.',
         el('small', { 'data-testid': 'menu-devices' }, DEVICES), el('small', { 'data-testid': 'version' }, VERSION)),
-      this.play, this.status,
+      this.play, this.status, this.walks.root,
       this.choice('Season', 'season', SEASONS), this.choice('Weather', 'weather', WEATHERS),
       ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
       this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'),
@@ -108,6 +112,9 @@ export class Menu {
     button.disabled = !possible
     button.title = possible ? '' : `Not in ${NAMES[season]!.toLowerCase()}`
   }
+
+  /** Show the saved walks as they are now. */
+  showWalks(shelf: Shelf): void { this.walks.update(shelf) }
 
   progress(text: string): void {
     this.status.classList.remove('error')

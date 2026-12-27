@@ -19,10 +19,13 @@ import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { Minimap } from '../ui/minimap'
-import { noticeFor, TOUCH_WELCOME, WELCOME } from '../ui/messages'
+import { noticeFor, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
 import type { GameEvent, Simulation } from './simulation'
+import type { SavedWalk } from './savedWalk'
+import { WalkKeeper, type WalkTrouble } from './walkKeeper'
+import type { WalkShelf, WalkStart } from './walkShelf'
 import { START } from '../world/places'
 
 /** After a hiccup the game slows down instead of simulating many steps at once. */
@@ -42,6 +45,15 @@ const PATIENCE = 5000
 const WARM_UP_PICTURES = 3
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
+
+export interface Beginning {
+  readonly sim: Simulation
+  readonly layout: Layout
+  readonly shelf: WalkShelf
+  /** The saved walk that goes on, or null for a new one. */
+  readonly walk: SavedWalk | null
+  readonly start: WalkStart
+}
 
 /** Connects the simulation with picture, sound, controls and menus. */
 export class Game {
@@ -71,7 +83,13 @@ export class Game {
     private readonly storage: Storage | null) {
     this.input = new Input(canvas, (action) => this.act(action), (slot) => this.selectSlot(slot), () => this.useTouch(false))
     this.input.yaw = START.yaw
-    this.menu = new Menu(current, { onChange: (patch) => this.change(patch), onPlay: () => this.play() })
+    this.menu = new Menu(current, {
+      onChange: (patch) => this.change(patch), onPlay: () => this.play(),
+      walks: {
+        onChange: (id) => this.withWalks((keeper) => keeper.change(id)), onNew: () => this.withWalks((keeper) => keeper.beginNew()), onCopy: () => this.withWalks((keeper) => keeper.copy()),
+        onRemove: (id) => this.withWalks((keeper) => keeper.remove(id)), onClear: () => this.withWalks((keeper) => keeper.clear()),
+      },
+    })
     this.bag = new BackpackPanel({
       onTake: (slot) => this.sim?.gear.selectSlot(slot),
       onDrop: (slot) => this.sim?.gear.dropFrom(slot),
@@ -113,6 +131,7 @@ export class Game {
   private hadLock = false
   private sim: Simulation | null = null
   private layout: Layout | null = null
+  private keeper: WalkKeeper | null = null
 
   get settings(): Settings { return this.current }
   get simulation(): Simulation | null { return this.sim }
@@ -162,11 +181,15 @@ export class Game {
   progress(text: string): void { this.loading.progress(text) }
   fail(message: string): void { this.loading.fail(message) }
 
-  async begin(sim: Simulation, layout: Layout): Promise<void> {
+  async begin({ sim, layout, shelf, walk, start }: Beginning): Promise<void> {
     this.sim = sim
     this.layout = layout
     sim.configure(this.current)
     sim.settleEnvironment()
+    if (walk) {
+      this.input.yaw = walk.player.yaw
+      this.input.pitch = walk.player.pitch
+    }
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)
@@ -178,7 +201,19 @@ export class Game {
     requestAnimationFrame(this.frame)
     this.loading.done()
     this.enter()
-    this.hud.notify(this.touching ? TOUCH_WELCOME : WELCOME, WELCOME_SECONDS)
+    this.hud.notify(welcomeFor(start, this.touching), WELCOME_SECONDS)
+    // Not earlier: a walk that could not be shown must not replace the saved one.
+    this.keeper = new WalkKeeper({ shelf, remember: () => sim.remember(this.input), onTrouble: (trouble) => this.hud.notify(WALK_TROUBLES[trouble], WELCOME_SECONDS) })
+  }
+
+  /** Something in the list of saved walks was pressed. */
+  private withWalks(act: (keeper: WalkKeeper) => WalkTrouble | null): void {
+    const { keeper } = this
+    if (!keeper) return
+    const trouble = act(keeper)
+    if (trouble) this.menu.fail(WALK_TROUBLES[trouble])
+    else this.menu.progress('')
+    this.menu.showWalks(keeper)
   }
 
   /** The first pictures take long, because the graphics card gets its programs then. Nobody should be walking yet. */
@@ -206,6 +241,10 @@ export class Game {
 
   pause(): void {
     this.letGoOfControls()
+    if (this.keeper) {
+      this.keeper.save()
+      this.menu.showWalks(this.keeper)
+    }
     this.menu.open()
   }
 

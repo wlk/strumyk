@@ -1,0 +1,166 @@
+import { clamp, vec3, type Quat, type Vec3 } from '../core/math'
+import { parseRuns, type Runs } from '../core/runs'
+import { BACKPACK, type SlotKind } from '../player/backpack'
+import { SAVED_WATER } from '../sim/streamWater'
+import { DIG, SAVED_SOIL } from '../world/ground'
+import type { ItemKind, Layout } from '../world/layout'
+import { SIGHTS, type Sight } from '../world/sights'
+import { WORLD } from '../world/stream'
+
+/** A thing that lies somewhere in the forest. */
+export interface LyingThing {
+  readonly id: number
+  readonly position: Vec3
+  readonly rotation: Quat
+  /** It was still rolling, falling or drifting. */
+  readonly awake: boolean
+}
+
+/** What the player carries, by the numbers of the things. */
+export interface Carried {
+  readonly pack: { readonly slots: readonly (readonly number[] | null)[]; readonly soil: number }
+  /** The slot is the one that the thing in the hand came from. */
+  readonly hand: { readonly id: number; readonly slot: number | null } | null
+}
+
+/**
+ * Everything the player changed. The rest of the forest grows the same on every load. Snow, tracks, broken ice and wet
+ * trees are left out: they come and go by themselves.
+ */
+export interface SavedWalk extends Carried {
+  /** Time spent in the forest. */
+  readonly seconds: number
+  readonly player: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number; readonly crouching: boolean }
+  /** What was dug out and heaped up, as in `Ground.changes`. */
+  readonly soil: Runs
+  /** Water behind dams, as in `StreamWater.raised`. */
+  readonly water: Runs
+  /** Every thing in the places the player has been to, unless it is carried. */
+  readonly things: readonly LyingThing[]
+  readonly shovelSpot: number
+  /** Places on the map. */
+  readonly places: readonly string[]
+  readonly sights: readonly Sight[]
+}
+
+type Row = readonly [id: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, awake: 0 | 1]
+
+/** Positions are saved to a tenth of a millimetre. */
+const PRECISION = 1e4
+/** Water is never higher above the ordinary stream than this, metres. */
+const HIGHEST_WATER = 5
+/** Straight up or down is as far as a head turns, radians. */
+const STEEPEST = Math.PI / 2
+
+const rounded = (v: number): number => Math.round(v * PRECISION) / PRECISION
+
+const toRow = ({ id, position: p, rotation: q, awake }: LyingThing): Row =>
+  [id, rounded(p.x), rounded(p.y), rounded(p.z), rounded(q.x), rounded(q.y), rounded(q.z), rounded(q.w), awake ? 1 : 0]
+
+/** Short enough for the few megabytes that browsers give to a page. */
+export const writeWalk = (walk: SavedWalk): string => JSON.stringify({ ...walk, things: walk.things.map(toRow) })
+
+type Raw = Readonly<Record<string, unknown>>
+const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isIndex = (value: unknown, count: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < count
+
+class Unreadable extends Error {}
+const must = <T>(value: T | null | undefined | false, what: string): T => {
+  if (value === null || value === undefined || value === false) throw new Unreadable(what)
+  return value
+}
+const numberOf = (value: unknown, what: string): number => {
+  must(isNumber(value), what)
+  return value as number
+}
+const listOf = (value: unknown, what: string): readonly unknown[] => must(Array.isArray(value) && (value as readonly unknown[]), what)
+
+const parseThing = (raw: unknown, count: number): LyingThing => {
+  const row = listOf(raw, 'thing')
+  must(row.length === 9 && row.every(isNumber), 'thing')
+  const [id, x, y, z, qx, qy, qz, qw, awake] = row as readonly number[]
+  const size = Math.hypot(qx!, qy!, qz!, qw!)
+  must(isIndex(id, count) && x! >= WORLD.minX && x! <= WORLD.maxX && size > 0.5, 'thing')
+  return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake: awake === 1 }
+}
+
+const parsePlayer = (raw: unknown): SavedWalk['player'] => {
+  const { x, y, z, yaw, pitch, crouching } = must(isRecord(raw) && raw, 'player')
+  return {
+    x: clamp(numberOf(x, 'x'), WORLD.playMinX, WORLD.playMaxX), y: numberOf(y, 'y'), z: numberOf(z, 'z'), yaw: numberOf(yaw, 'yaw'),
+    pitch: clamp(numberOf(pitch, 'pitch'), -STEEPEST, STEEPEST), crouching: crouching === true,
+  }
+}
+
+/** Branches and logs fit into no backpack and no hand. */
+const isPortable = (kind: ItemKind | undefined): kind is SlotKind => kind !== undefined && kind !== 'branch' && kind !== 'log'
+
+const parseSlot = (raw: unknown, kindOf: (id: unknown) => ItemKind | undefined): readonly number[] | null => {
+  if (raw === null) return null
+  const ids = listOf(raw, 'slot')
+  const kind = kindOf(ids[0])
+  must(isPortable(kind) && ids.length <= BACKPACK.stack[kind] && ids.every((id) => kindOf(id) === kind), 'slot')
+  return ids as readonly number[]
+}
+
+const parseCarried = ({ pack, hand }: Raw, kindOf: (id: unknown) => ItemKind | undefined): Carried => {
+  const { slots, soil } = must(isRecord(pack) && pack, 'backpack')
+  const parsed = listOf(slots, 'slots').map((slot) => parseSlot(slot, kindOf))
+  must(parsed.length === BACKPACK.slots, 'slots')
+  const inPack = { slots: parsed, soil: clamp(numberOf(soil, 'soil'), 0, BACKPACK.maxSoil) }
+  if (hand === null) return { pack: inPack, hand }
+  const { id, slot } = must(isRecord(hand) && hand, 'hand')
+  must(isPortable(kindOf(id)) && (slot === null || isIndex(slot, BACKPACK.slots)), 'hand')
+  return { pack: inPack, hand: { id: id as number, slot: slot as number | null } }
+}
+
+const parse = (raw: unknown, layout: Layout): SavedWalk => {
+  const saved = must(isRecord(raw) && raw, 'walk')
+  // The shovel comes after all other things.
+  const count = layout.items.length + 1
+  const kindOf = (id: unknown): ItemKind | undefined => (id === layout.items.length ? 'shovel' : isIndex(id, count) ? layout.items[id]!.kind : undefined)
+  const carried = parseCarried(saved, kindOf)
+  const things = listOf(saved.things, 'things').map((row) => parseThing(row, count))
+  const ids = [...things.map(({ id }) => id), ...carried.pack.slots.flatMap((slot) => slot ?? []), ...(carried.hand ? [carried.hand.id] : [])]
+  must(new Set(ids).size === ids.length, 'a thing is in two places')
+  must(isIndex(saved.shovelSpot, layout.shovelSpots.length), 'shovel')
+  const cells = Math.round((WORLD.maxX - WORLD.minX) / WORLD.cell)
+  return {
+    ...carried, things,
+    seconds: Math.max(0, numberOf(saved.seconds, 'seconds')), player: parsePlayer(saved.player), shovelSpot: saved.shovelSpot as number,
+    soil: must(parseRuns(saved.soil, {
+      count: cells * Math.round((WORLD.halfZ * 2) / WORLD.cell), least: Math.floor(-DIG.maxDepth / SAVED_SOIL), most: Math.ceil(DIG.maxHeight / SAVED_SOIL),
+    }), 'soil'),
+    water: must(parseRuns(saved.water, { count: cells, least: 0, most: HIGHEST_WATER / SAVED_WATER }), 'water'),
+    places: listOf(saved.places, 'places').filter((id) => typeof id === 'string'),
+    sights: SIGHTS.filter((sight) => listOf(saved.sights, 'sights').includes(sight)),
+  }
+}
+
+/** Data from the browser can be of any age and shape. Returns null, with a warning in the console, if it is no walk through this forest. */
+export const readWalk = (text: string | null, layout: Layout): SavedWalk | null => {
+  try {
+    return parse(JSON.parse(text ?? 'null'), layout)
+  } catch (error) {
+    console.warn('The saved walk could not be read.', error)
+    return null
+  }
+}
+
+/**
+ * Changes whenever something in the forest lies, stands or is numbered differently. A walk from another forest cannot go on: its
+ * things would have other numbers, and trees could stand where the player does.
+ */
+export const forestMark = ({ items, trees, boulders, wood, shovelSpots, ruins }: Layout): string => {
+  let hash = 0x811c9dc5
+  // Centimetres: the last digits of a sine differ from browser to browser.
+  const mix = (...values: readonly number[]): void => { for (const v of values) hash = Math.imul(hash ^ Math.round(v * 100), 0x01000193) }
+  for (const { kind, variant, scale, x, z } of items) mix(kind.charCodeAt(0), variant, scale, x, z)
+  for (const { species, x, y, z, scale } of trees) mix(species, x, y, z, scale)
+  for (const { variant, x, y, z, scale } of boulders) mix(variant, x, y, z, scale)
+  for (const { nodes } of wood) mix(nodes.length, nodes[0]!.x, nodes[0]!.y, nodes[0]!.z)
+  for (const { x, z } of shovelSpots) mix(x, z)
+  for (const { center: { x, y, z } } of ruins.solids) mix(x, y, z)
+  return (hash >>> 0).toString(36)
+}

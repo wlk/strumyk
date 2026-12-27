@@ -1,4 +1,4 @@
-import { quatFromYaw, vec3 } from '../core/math'
+import { clamp, quatFromYaw, vec3 } from '../core/math'
 import { Rolling } from '../core/rolling'
 import { TILE, type PhysicsWorld } from '../physics/physicsWorld'
 import type { StreamWater } from '../sim/streamWater'
@@ -8,6 +8,7 @@ import type { Solid } from '../world/ruins'
 import { WORLD } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { trunkPieces } from '../world/treeShapes'
+import type { LyingThing } from './savedWalk'
 
 /** Ground beyond the diggable grid only has to catch things. */
 const OUTER = { cell: 0.5, width: 9, overlap: 0.4 } as const
@@ -27,13 +28,15 @@ interface Section {
 }
 
 const LENGTH = TILE * WORLD.cell
+const NOWHERE = -1
 const sectionOf = (x: number): number => Math.floor((x - WORLD.minX) / LENGTH)
 const withinReach = ({ x, z }: TreePlacement): boolean => x >= WORLD.minX && x <= WORLD.maxX && Math.abs(z) <= WORLD.halfZ + OUTER.width
 
-const divide = ({ wood, trees, boulders, items, ruins }: Layout): ((n: number) => Section) => {
+/** `placeOf` tells where along the stream a thing comes to life, or null if it does not lie in the forest at all. */
+const divide = ({ wood, trees, boulders, items, ruins }: Layout, placeOf: (item: ItemSpawn) => number | null): ((n: number) => Section) => {
   const parts = {
     wood: Map.groupBy(wood.filter((w) => w.solid), (w) => sectionOf(w.nodes[0]!.x)), trees: Map.groupBy(trees.filter(withinReach), (t) => sectionOf(t.x)),
-    boulders: Map.groupBy(boulders, (b) => sectionOf(b.x)), items: Map.groupBy(items, (i) => sectionOf(i.x)),
+    boulders: Map.groupBy(boulders, (b) => sectionOf(b.x)), items: Map.groupBy(items, (i) => { const x = placeOf(i); return x === null ? NOWHERE : sectionOf(x) }),
     walls: Map.groupBy(ruins.solids, ({ center }) => sectionOf(center.x)),
   }
   return (n) => ({
@@ -45,14 +48,24 @@ const divide = ({ wood, trees, boulders, items, ruins }: Layout): ((n: number) =
 export class Surroundings {
   private readonly sections: Rolling<true>
   private readonly layoutOf: (n: number) => Section
+  /** Things from an earlier walk that lie in sections which are not there yet. */
+  private readonly left: Map<number, LyingThing>
 
-  constructor(layout: Layout, private readonly physics: PhysicsWorld, private readonly ground: Ground, private readonly water: StreamWater, private readonly inflow: () => number) {
-    this.layoutOf = divide(layout)
+  /** `lying` and `carried` are the things that an earlier walk has moved. */
+  constructor(layout: Layout, private readonly physics: PhysicsWorld, private readonly ground: Ground, private readonly water: StreamWater, private readonly inflow: () => number,
+    lying: readonly LyingThing[] = [], carried: ReadonlySet<number> = new Set()) {
+    this.left = new Map(lying.map((thing) => [thing.id, thing]))
+    // The very end of the stream belongs to the last section.
+    const places = new Map(lying.map(({ id, position }) => [id, clamp(position.x, WORLD.minX, WORLD.maxX - LENGTH / 2)]))
+    this.layoutOf = divide(layout, ({ id, x }) => (carried.has(id) ? null : places.get(id) ?? x))
     this.sections = new Rolling({
       from: WORLD.minX, size: LENGTH, count: Math.ceil((ground.nx - 1) / TILE), reach: PREPARED, keep: Infinity, make: (n) => this.prepare(n),
     })
     physics.followGround(ground)
   }
+
+  /** Things that wait for the player to come near again. */
+  get waiting(): readonly LyingThing[] { return [...this.left.values()] }
 
   /** One small portion of work per step is enough to stay ahead of a running player. */
   follow(x: number): void {
@@ -119,6 +132,12 @@ export class Surroundings {
   }
 
   private place({ id, kind, variant, scale, x, z, yaw }: ItemSpawn): void {
+    const before = this.left.get(id)
+    if (before) {
+      this.left.delete(id)
+      this.physics.addItem({ id, kind, variant, scale }, before.position, before.rotation, true)
+      return
+    }
     this.physics.addItem({ id, kind, variant, scale }, vec3(x, terrainHeight(x, z) + 0.16 * scale + 0.06, z), quatFromYaw(yaw))
   }
 }
