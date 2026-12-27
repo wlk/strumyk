@@ -23,7 +23,7 @@ dig, and build dams that really hold back the water.
 | The floodplain in the mist | A dam of rocks and soil |
 
 The hosted version needs the newest Chrome, Firefox or Safari, and on a computer a real graphics card. It downloads
-about 8 MB.
+about 9 MB.
 
 Built with TypeScript, [three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
 
