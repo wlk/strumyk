@@ -8,7 +8,7 @@ import { clamp01, type Vec3 } from '../core/math'
 export const NAME_TAGS = { above: 0.3, near: 14, far: 45, step: 1.5 } as const
 
 /** Somebody whose name could be read. */
-export interface Named { readonly id: number; readonly name: string; readonly feet: Vec3; /** Height of the eyes above the feet. */ readonly eyes: number }
+export interface Named { readonly id: number; readonly name: string; /** Where their eyes are in the forest. */ readonly eyes: Vec3 }
 
 export interface NameTag {
   readonly id: number
@@ -34,9 +34,9 @@ const hiddenByGround = (eye: Vec3, at: Vec3, distance: number, heightAt: (x: num
 export const nameTags = (eye: Vec3, walkers: readonly Named[], sight: number, heightAt: (x: number, z: number) => number): readonly NameTag[] => {
   const far = Math.min(NAME_TAGS.far, sight)
   const near = Math.min(NAME_TAGS.near, far / 2)
-  return walkers.flatMap(({ id, name, feet, eyes }) => {
+  return walkers.flatMap(({ id, name, eyes }) => {
     if (name === '') return []
-    const at = { x: feet.x, y: feet.y + eyes + NAME_TAGS.above, z: feet.z }
+    const at = { x: eyes.x, y: eyes.y + NAME_TAGS.above, z: eyes.z }
     const distance = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z)
     const strength = clamp01((far - distance) / (far - near))
     return strength > 0 && !hiddenByGround(eye, at, distance, heightAt) ? [{ id, name, at, strength }] : []

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Gear, type GearEvent } from '../src/game/gear'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
-import { vec3 } from '../src/core/math'
+import { normalize, vec3 } from '../src/core/math'
 import { countOf } from '../src/player/backpack'
 import { Ground } from '../src/world/ground'
 import { zAt } from '../src/world/stream'
@@ -46,6 +46,8 @@ describe('collecting', () => {
     gear.use()
     expect(gear.hands.item?.id).toBe(1)
     expect(countOf(gear.backpack, 'stick')).toBe(1)
+    // The left hand still has to bring it there.
+    run(1.6)
     expect(world.items.get(2)!.body.isEnabled()).toBe(false)
   })
 
@@ -84,7 +86,8 @@ describe('collecting', () => {
     run(0.6)
     gear.use()
     put(3, 'branch')
-    run(0.8)
+    // Until the player stands upright again and looks from above.
+    run(1.6)
     gear.use()
     expect(events).toContainEqual({ type: 'notice', notice: 'tooLong' })
     expect(gear.hands.item?.id).toBe(1)
@@ -110,12 +113,14 @@ describe('collecting', () => {
   it('after a throw the next one from the same stack is ready', () => {
     for (const id of [1, 2, 3]) {
       put(id, 'rock')
-      run(0.5)
+      run(1)
       gear.use()
       gear.stowHeld()
+      run(1.8)
     }
     gear.selectSlot(0)
     const first = gear.hands.item!.id
+    run(1)
     gear.primaryStart()
     run(0.3)
     gear.primaryEnd(vec3(0, 0, 0))
@@ -134,7 +139,8 @@ describe('shovel', () => {
     run(0.6)
     gear.use()
     expect(gear.hasShovel).toBe(true)
-    run(0.1)
+    run(1.4)
+    expect(gear.hands.isReady).toBe(true)
   }
 
   it('digs a hole, fills the bag, and heaps the soil up elsewhere', () => {
@@ -148,7 +154,7 @@ describe('shovel', () => {
     expect(gear.backpack.soil).toBeGreaterThan(0.004)
     expect(gear.backpack.soil + ground.volumeChange()).toBeCloseTo(0, 5)
     const other = lookDown(-1)
-    run(0.2, other)
+    run(0.6, other)
     gear.secondary()
     run(0.8, other)
     expect(ground.volumeChange() + gear.backpack.soil).toBeCloseTo(0, 5)
@@ -174,6 +180,37 @@ describe('shovel', () => {
     gear.secondary()
     run(1)
     expect(events.filter((e) => e.type === 'soil').map((e) => e.type === 'soil' && e.action)).toEqual(['dig', 'heap'])
+  })
+
+  it('puts soil where the player looked when they asked for it, although the crosshair moves on while the body comes up', () => {
+    equip()
+    gear.primaryStart()
+    run(1.3)
+    gear.primaryEnd(vec3(0, 0, 0))
+    run(0.05)
+    // They turn around quickly in the middle of a stroke, bent down as they are.
+    const aside = { eye: lookDown().eye, direction: normalize(vec3(0, -0.75, -0.66)) }
+    run(0.05, aside)
+    const asked = gear.digSpot()!
+    gear.secondary()
+    run(1.5, aside)
+    const heap = events.flatMap((e) => (e.type === 'soil' && e.action === 'heap' ? [e.position] : []))
+    expect(heap).toHaveLength(1)
+    expect(Math.hypot(heap[0]!.x - asked.x, heap[0]!.z - asked.z)).toBeLessThan(0.02)
+    expect(ground.changeAt(asked.x, asked.z)).toBeGreaterThan(0.08)
+  })
+
+  it('does not put soil behind the back of somebody who has turned away', () => {
+    equip()
+    gear.primaryStart()
+    gear.primaryEnd(vec3(0, 0, 0))
+    run(0.4)
+    const asked = gear.digSpot()!
+    gear.secondary()
+    const away = lookDown(-1)
+    run(1.4, away)
+    expect(ground.changeAt(asked.x, asked.z)).toBeLessThan(0)
+    expect(ground.changeAt(at.x - 1, at.z)).toBeGreaterThan(0.02)
   })
 
   it('cancel stops digging and forgets a charged throw without letting go', () => {
@@ -223,7 +260,7 @@ describe('shovel', () => {
     equip()
     gear.primaryStart()
     gear.primaryEnd(vec3(0, 0, 0))
-    run(0.3)
+    run(0.8)
     gear.secondary()
     gear.putDown()
     run(1)

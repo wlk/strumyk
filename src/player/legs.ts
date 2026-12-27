@@ -20,7 +20,8 @@ export class Legs {
 
   /** Returns how much the pushing slows the player down: 1 is not at all. `skip` is the thing in the hands. */
   step(player: Player, skip: number | null, dt: number): number {
-    const { motion, feet, speed } = player
+    const { push, feet } = player
+    const speed = Math.hypot(push.x, push.z)
     if (speed < SLOWEST) return 1
     const middle = vec3(feet.x, feet.y + SHIN.height, feet.z)
     const touched = new Map<number, RAPIER.Collider>()
@@ -32,15 +33,15 @@ export class Legs {
     let mass = 0
     for (const [id, collider] of touched) {
       const item = this.world.items.get(id)
-      if (item?.body.isDynamic() && this.shove(item, collider, middle, motion, speed, dt)) mass += item.mass
+      if (item?.body.isDynamic() && this.shove(item, collider, middle, push, speed, dt)) mass += item.mass
     }
     return clamp(1 / (1 + mass * 0.045), 0.35, 1)
   }
 
-  private shove({ body, mass }: Item, collider: RAPIER.Collider, middle: { x: number; y: number; z: number }, motion: { x: number; z: number }, speed: number, dt: number): boolean {
+  private shove({ body, mass }: Item, collider: RAPIER.Collider, middle: { x: number; y: number; z: number }, push: { x: number; z: number }, speed: number, dt: number): boolean {
     const at = collider.projectPoint(middle, true)?.point
     if (!at) return false
-    const [dx, dz] = [motion.x / speed, motion.z / speed]
+    const [dx, dz] = [push.x / speed, push.z / speed]
     // Behind the player nothing is pushed.
     if ((at.x - middle.x) * dx + (at.z - middle.z) * dz < -0.05) return false
     const v = body.velocityAtPoint(at)

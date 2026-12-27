@@ -61,20 +61,69 @@ test('the picture is seen from the head: nodding moves the eyes ahead and down, 
   await game.page.keyboard.up('KeyC')
 })
 
-test('a hand closes around what is picked up', async ({ game }) => {
+/** Distance between a hand and the middle of a thing, and height of the thing above the feet, metres. */
+const fromHand = (game: GamePage, bone: Bone, id: number) =>
+  game.page.evaluate(([name, n]) => {
+    const api = window.__strumyk!
+    const thing = api.items().find((i) => i.id === n)!
+    const hand = api.view()!.body.placeOf(name)
+    return { apart: Math.hypot(thing.x - hand.x, thing.y - hand.y, thing.z - hand.z), height: thing.y - api.state().feet.y }
+  }, [bone, id] as const)
+
+test('a hand reaches for a rock where it lies, closes around it and lifts it', async ({ game }) => {
   await game.open('&season=lateAutumn&weather=overcast&wind=0')
   const id = await game.presentItem('rock')
   await game.page.keyboard.press('KeyE')
-  await game.page.waitForTimeout(500)
-  const apart = await game.page.evaluate((n) => {
-    const api = window.__strumyk!
-    const rock = api.items().find((i) => i.id === n)!
-    const hand = api.view()!.body.placeOf('right:hand')
-    return Math.hypot(rock.x - hand.x, rock.y - hand.y, rock.z - hand.z)
-  }, id)
-  // An empty hand would be 0.36 m away while the player looks at the ground.
-  expect(apart).toBeLessThan(0.22)
+  // The hand comes down to the rock. An empty one would be 0.36 m away while the player looks at the ground.
+  await expect.poll(async () => { const { apart, height } = await fromHand(game, 'right:hand', id); return apart < 0.22 && height < 0.7 }, { intervals: [30] }).toBe(true)
+  await expect.poll(async () => (await fromHand(game, 'right:hand', id)).height).toBeGreaterThan(0.8)
+  expect((await fromHand(game, 'right:hand', id)).apart).toBeLessThan(0.22)
   expect(await inPicture(game, HANDS.slice(1))).toBe(true)
+})
+
+test('both hands take hold of a branch, and stay on it while it is dragged', async ({ game }) => {
+  await game.open('&season=lateAutumn&weather=overcast&wind=0')
+  const id = await game.presentItem('branch')
+  await game.page.keyboard.press('KeyE')
+  await game.advance(1.5)
+  await game.hold('KeyS', 800)
+  for (const hand of HANDS) expect((await fromHand(game, hand, id)).apart, hand).toBeLessThan(0.6)
+  // A branch that points at the player goes past the hip, with one hand ahead and the other one beside the body.
+  await look(game, -0.7)
+  await expect.poll(async () => (await inPicture(game, ['left:hand'])) || (await inPicture(game, ['right:hand']))).toBe(true)
+  await look(game, -1.2)
+  await expect.poll(() => inPicture(game, HANDS)).toBe(true)
+})
+
+/** Where the right hand is in every picture of the next seconds, seen from the eyes. The view goes along +x. */
+const wayOfHand = (game: GamePage, seconds: number) =>
+  game.page.evaluate((duration) => new Promise<readonly { readonly ahead: number; readonly up: number }[]>((resolve) => {
+    const places: { readonly ahead: number; readonly up: number }[] = []
+    const begin = performance.now()
+    const look = (): void => {
+      const { body, camera } = window.__strumyk!.view()!
+      const at = body.placeOf('right:hand')
+      places.push({ ahead: at.x - camera.position.x, up: at.y - camera.position.y })
+      if (performance.now() - begin < duration * 1000) requestAnimationFrame(look)
+      else resolve(places)
+    }
+    look()
+  }), seconds)
+
+test('the arm is drawn back for a throw and swings forward with the rock', async ({ game }) => {
+  await game.open('&season=lateAutumn&weather=overcast&wind=0')
+  const id = await game.presentItem('rock')
+  await game.page.keyboard.press('KeyE')
+  await game.advance(1.6)
+  await look(game, 0)
+  const carried = (await wayOfHand(game, 0.4)).at(-1)!
+  await game.page.keyboard.down('KeyF')
+  let drawn = carried
+  await expect.poll(async () => { drawn = (await wayOfHand(game, 0.1)).at(-1)!; return drawn.ahead < carried.ahead - 0.2 && drawn.up > carried.up + 0.1 }).toBe(true)
+  const swing = wayOfHand(game, 1.5)
+  await game.page.keyboard.up('KeyF')
+  expect(Math.max(...(await swing).map(({ ahead }) => ahead))).toBeGreaterThan(drawn.ahead + 0.2)
+  await expect.poll(async () => (await fromHand(game, 'right:hand', id)).apart).toBeGreaterThan(2)
 })
 
 test('the body throws a shadow in the sun', async ({ game }) => {

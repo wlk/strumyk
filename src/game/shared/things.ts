@@ -1,9 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { length, lerp3, quatMix, sub, vec3, type Quat, type Vec3 } from '../../core/math'
 import { NEARBY, type Item } from '../../physics/physicsWorld'
-import type { WalkerPose } from '../companions'
 import type { LyingThing } from '../savedWalk'
 import type { Simulation } from '../simulation'
+import type { WalkerPose } from '../walkerPose'
 import { applyOp, renumbered, UNTOUCHED, withoutPlayer, type Ledger, type ThingOp } from './ledger'
 import type { ThingState } from './messages'
 
@@ -28,6 +28,8 @@ const isPulled = ({ kind }: Item): boolean => kind === 'branch' || kind === 'log
 interface Sent { readonly position: Vec3; readonly rotation: Quat; readonly movedAt: number; readonly resting: boolean }
 type Place = 'hand' | 'pack' | 'world'
 
+const NOTHING: ReadonlySet<number> = new Set()
+const without = (ids: ReadonlySet<number>, id: number): ReadonlySet<number> => new Set([...ids].filter((other) => other !== id))
 const STILL_THERE = vec3(0, 0, 0)
 /** Things from a backpack that is gone lie this high above where its owner stood, and this far above each other, metres. */
 const UNPACKED = { above: 0.4, apart: 0.25 } as const
@@ -54,8 +56,9 @@ export class SharedThings {
   private readonly fresh = new Map<number, number>()
   /** Things that are to be put right as soon as they exist here. */
   private readonly awaited = new Set<number>()
-  private inHand: number | null = null
-  private inPack: ReadonlySet<number> = new Set()
+  /** What the others have been told about: in these hands, or on its way there or into the backpack, and in the backpack. */
+  private inHands: ReadonlySet<number> = NOTHING
+  private inPack: ReadonlySet<number> = NOTHING
   private bodies = 0
   private turn = 0
 
@@ -66,31 +69,39 @@ export class SharedThings {
 
   get ledger(): Ledger { return this.book }
 
-  private packed(): ReadonlySet<number> { return new Set(this.sim.gear.backpack.slots.flatMap((slot) => slot?.items.map(({ id }) => id) ?? [])) }
-  private held(): number | null { const { state } = this.sim.hands; return state.mode === 'empty' ? null : state.itemId }
-  private has(id: number): boolean { return this.held() === id || this.packed().has(id) }
+  private get packedIds(): readonly number[] { return this.sim.gear.backpack.slots.flatMap((slot) => slot?.items.map(({ id }) => id) ?? []) }
+  /** All that these hands have. Something on its way into the backpack is still there for everybody to see. */
+  private held(): ReadonlySet<number> {
+    const { carrying, state } = this.sim.hands
+    return new Set([...carrying.map(({ id }) => id), ...(state.mode === 'dragging' ? [state.itemId] : [])])
+  }
+  /** What nobody sees: in the backpack, also if a hand is about to take it out. */
+  private packed(held: ReadonlySet<number>): ReadonlySet<number> { return new Set([...this.packedIds, ...this.sim.hands.things.map(({ id }) => id)].filter((id) => !held.has(id))) }
+  private has(id: number): boolean { return this.sim.hands.things.some((item) => item.id === id) || this.packedIds.includes(id) }
   /** Other players can name any number: only the loose things of this forest, and its shovel, are in the book. */
   private isThing(id: number): boolean { return Number.isInteger(id) && id >= 0 && id <= this.sim.shovelId }
 
   /** What the player did with hands and backpack since the last call. */
   ownOps(): readonly ThingOp[] {
-    const [hand, pack] = [this.held(), this.packed()]
-    const where = (id: number, inHand: number | null, inPack: ReadonlySet<number>): Place => (inHand === id ? 'hand' : inPack.has(id) ? 'pack' : 'world')
-    const changed = new Set([this.inHand, hand, ...[...pack].filter((id) => !this.inPack.has(id)), ...[...this.inPack].filter((id) => !pack.has(id))])
-    const ops = [...changed].flatMap((id): readonly ThingOp[] => {
-      if (id === null) return []
-      const [was, is] = [where(id, this.inHand, this.inPack), where(id, hand, pack)]
+    const hands = this.held()
+    const pack = this.packed(hands)
+    const where = (id: number, inHands: ReadonlySet<number>, inPack: ReadonlySet<number>): Place => (inHands.has(id) ? 'hand' : inPack.has(id) ? 'pack' : 'world')
+    const ops = [...new Set([...this.inHands, ...this.inPack, ...hands, ...pack])].flatMap((id): readonly ThingOp[] => {
+      const [was, is] = [where(id, this.inHands, this.inPack), where(id, hands, pack)]
       if (was === is) return []
       if (is === 'pack') return [{ type: 'stow', id }]
       if (was === 'pack') return [{ type: 'unstow', id, toHand: is === 'hand' }]
       return [{ type: is === 'hand' ? 'hold' : 'free', id }]
     })
-    this.inHand = hand
+    this.inHands = hands
     this.inPack = pack
     return ops
   }
 
-  /** Somebody did something with a thing, in the order in which all players hear it. */
+  /**
+   * Somebody did something with a thing, in the order in which all players hear it. For what others do this only goes into
+   * the book: `settle` follows when they are seen doing it.
+   */
   apply(by: number, op: ThingOp): void {
     if (!this.isThing(op.id)) return
     const { ledger, accepted } = applyOp(this.book, by, op)
@@ -102,20 +113,27 @@ export class SharedThings {
       this.mine.delete(op.id)
       this.sent.delete(op.id)
     }
-    if (by === this.me) {
-      if (op.type === 'claim') this.claimed.delete(op.id)
-      if (accepted) return
-      // Somebody else was faster: it never was in these hands.
-      this.sim.gear.forget(op.id)
-      this.inHand = this.held()
-      this.inPack = this.packed()
-    }
+    if (by !== this.me) return this.reserve(op.id)
+    if (op.type === 'claim') this.claimed.delete(op.id)
+    if (accepted) return
+    // Somebody else was faster: it never was in these hands.
+    this.sim.gear.forget(op.id)
+    this.inHands = without(this.inHands, op.id)
+    this.inPack = without(this.inPack, op.id)
     this.settle(op.id)
   }
 
-  /** Bring a thing in line with the book: in the world, in the hands of another player or in their backpack. */
-  private settle(id: number): void {
+  /** Another player has it now, though it still lies there: nobody else can take it any more. */
+  private reserve(id: number): void {
     const { physics } = this.sim
+    const [item, holder] = [physics.items.get(id), this.book.get(id)?.holder ?? null]
+    if (item && holder !== null && !physics.isTaken(id) && !this.has(id)) physics.setTaken(item, 'pulled', holder)
+  }
+
+  /** Bring a thing in line with the book: in the world, in the hands of another player or in their backpack. */
+  settle(id: number): void {
+    const { physics, companions } = this.sim
+    if (!this.isThing(id)) return
     // What this player has is as the player left it, until the others have had their say.
     if (this.has(id)) return
     const item = physics.items.get(id)
@@ -131,8 +149,16 @@ export class SharedThings {
       this.told.delete(id)
       return
     }
-    if (!item.body.isEnabled()) physics.setStored(item, false)
-    physics.setTaken(item, holder === null ? null : isPulled(item) ? 'pulled' : 'carried')
+    if (!item.body.isEnabled()) {
+      physics.setStored(item, false)
+      // Out of a backpack it comes from behind the back of its owner, and not from where it lay before.
+      const hand = holder === null ? null : companions.get(holder)?.firstWith(id)
+      if (hand) {
+        item.body.setTranslation(hand.position, false)
+        item.body.setRotation(hand.rotation, false)
+      }
+    }
+    physics.setTaken(item, holder === null ? null : isPulled(item) ? 'pulled' : 'carried', holder ?? 0)
     // What is carried is where the hands are: where it lay before says nothing about where it will be let go.
     if (physics.isCarried(id)) {
       this.told.delete(id)
@@ -237,16 +263,17 @@ export class SharedThings {
   /** Where the things are that this player looks after, as far as that is news. */
   ownStates(): readonly ThingState[] {
     const { physics, time } = this.sim
-    const ids = [...this.mine]
+    // What was hit or kicked just now flies already, before the others have agreed to who looks after it.
+    const ids = [...new Set([...this.mine, ...this.claimed.keys()])]
     const out: ThingState[] = []
-    const kinematic = this.sim.hands.state.mode === 'holding' ? this.inHand : null
+    const carried = new Set(this.sim.hands.carrying.map(({ id }) => id))
     let looked = 0
     for (; looked < ids.length && out.length < MOST_AT_ONCE; looked++) {
       const id = ids[(this.turn + looked) % ids.length]!
       const item = physics.items.get(id)
       const before = this.sent.get(id)
       // What is in the hand travels with the player, and what is far away is left to those who are near.
-      if (!item || !item.body.isEnabled() || id === kinematic || this.isFar(item.body.translation().x)) {
+      if (!item || !item.body.isEnabled() || carried.has(id) || this.isFar(item.body.translation().x)) {
         this.sent.delete(id)
         continue
       }
@@ -283,7 +310,8 @@ export class SharedThings {
     const { ledger, freed, unpacked } = withoutPlayer(this.book, player)
     this.book = ledger
     for (const id of freed) {
-      if (last?.held?.id === id) this.told.set(id, lying(id, last.held.position, last.held.rotation))
+      const held = last?.held.find((thing) => thing.id === id)
+      if (held) this.told.set(id, lying(id, held.position, held.rotation))
       this.settle(id)
     }
     unpacked.forEach((id, n) => {
@@ -333,7 +361,7 @@ export class SharedThings {
     const known = states.filter(({ id }) => this.isThing(id))
     for (const state of known) this.told.set(state.id, state)
     for (const id of new Set([...this.book.keys(), ...known.map(({ id }) => id)])) this.settle(id)
-    this.inHand = this.held()
-    this.inPack = this.packed()
+    // Whatever this player has taken already is told again, and the others say whether nobody was faster.
+    this.inHands = this.inPack = NOTHING
   }
 }

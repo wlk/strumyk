@@ -3,7 +3,8 @@ import { MOST_PLAYERS } from '../../net/wire'
 import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
 import type { Ledger, Thing } from './ledger'
-import { encodeClimate, encodeThing, MOST, parseClimate, parseThing, Row, type Climate, type ThingState } from './messages'
+import { encodeClimate, encodeThing, MOST, parseClimate, parseThing, type Climate, type ThingState } from './messages'
+import { Row } from './row'
 
 /** How the forest differs from an untouched one, for a player who arrives later. The forest itself is the same for everybody. */
 export interface Snapshot {

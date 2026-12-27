@@ -56,12 +56,12 @@ const createShovel = (): THREE.Mesh => {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     return geometry
   }
-  const { grip, neck, tip, halfBlade, handle } = SHOVEL
+  const { grip, neck, tip, halfBlade, handle, bar } = SHOVEL
   const wood = paint(new THREE.CylinderGeometry(handle, handle * 1.1, neck - grip + 0.06, 12, 8).rotateZ(-Math.PI / 2).translate((neck + grip) / 2 + 0.03, 0, 0), (x) => {
     const worn = 0.8 + 0.2 * Math.sin(x * 23)
     return [0.36 * worn, 0.22 * worn, 0.11 * worn]
   })
-  const knob = paint(new THREE.CapsuleGeometry(handle * 1.15, 0.1, 4, 10).rotateX(Math.PI / 2).translate(grip, 0, 0), () => [0.42, 0.045, 0.03])
+  const knob = paint(new THREE.CapsuleGeometry(bar.radius, 2 * (bar.half - bar.radius), 4, 10).rotateX(Math.PI / 2).translate(grip, 0, 0), () => [0.42, 0.045, 0.03])
   const collar = paint(new THREE.CylinderGeometry(handle * 1.35, handle * 1.9, 0.12, 12).rotateZ(-Math.PI / 2).translate(neck, 0, 0), () => [0.13, 0.13, 0.14])
   const plate = new THREE.PlaneGeometry(tip - neck, halfBlade * 2, 10, 8).rotateX(-Math.PI / 2).translate((neck + tip) / 2, 0, 0)
   const p = plate.getAttribute('position')

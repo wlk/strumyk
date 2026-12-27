@@ -8,14 +8,14 @@ beforeAll(loadRapier)
 const X = 66
 const Z = centerZ(X)
 const EAST = -Math.PI / 2
-/** Level ground with one trunk whose top is `top` metres up. */
-const scene = (top: number, from: readonly [number, number], to: readonly [number, number], type: 'wood' | 'stone' = 'wood') => {
+/** Level ground, or a slope, with one trunk whose top is `top` metres higher than the ground below the player. */
+const scene = (top: number, from: readonly [number, number], to: readonly [number, number], type: 'wood' | 'stone' = 'wood', r = 0.18, slope = 0) => {
   const world = new PhysicsWorld()
-  world.addGround(() => 0, { minX: X - 12, maxX: X + 12, minZ: Z - 12, maxZ: Z + 12 }, 0.5)
-  const r = 0.18
+  const heightAt = (x: number): number => (x - X) * slope
+  world.addGround(heightAt, { minX: X - 12, maxX: X + 12, minZ: Z - 12, maxZ: Z + 12 }, 0.5)
   world.addCapsule({ x: X + from[0], y: top - r, z: Z + from[1] }, { x: X + to[0], y: top - r, z: Z + to[1] }, r, { type })
   world.step()
-  const player = new Player(world, X, Z, () => 0)
+  const player = new Player(world, X, Z, heightAt)
   const walk = (seconds: number, intent: Partial<MoveIntent> = {}) => {
     let highest = -1
     for (let t = 0; t < seconds; t += STEP) {
@@ -37,6 +37,15 @@ describe('fallen trunks', () => {
     expect(player.feet.y).toBeLessThan(0.1)
   })
 
+  it.each([0.05, 0.06, 0.08, 0.1, 0.12, 0.14])('nobody gets stuck at a trunk that lies on the ground and is %s m thick to its middle', (radius) => {
+    for (const intent of [{ forward: 1, slow: true }, { forward: 1 }, { forward: 1, run: true }]) for (const away of [1.3, 1.5, 1.7]) {
+      const { player, walk } = scene(radius * 1.9, [away, -3], [away, 3], 'wood', radius)
+      walk(intent.slow ? 4 : 2.2, intent)
+      expect(player.feet.x, `${JSON.stringify(intent)}, ${away} m away`).toBeGreaterThan(X + away + 0.5)
+      expect(player.feet.y).toBeLessThan(0.1)
+    }
+  })
+
   it('a high trunk stops the walk, but Space climbs it', () => {
     const { player, walk } = scene(1.15, [2, -3], [2, 3])
     expect(walk(2, { forward: 1 })).toBeLessThan(0.2)
@@ -45,6 +54,15 @@ describe('fallen trunks', () => {
     walk(1.2)
     expect(player.feet.y).toBeCloseTo(1.15, 1)
     expect(player.standsOnWood).toBe(true)
+  })
+
+  it.each([0.45, 0.6, 0.75])('Space climbs a trunk on a bank with a slope of %s as well, also after pushing against it', (slope) => {
+    const { player, walk } = scene(1.15, [0.55, -3], [0.55, 3], 'wood', 0.18, slope)
+    walk(1, { forward: 1 })
+    expect(player.isClimbing).toBe(false)
+    expect(player.climbable(EAST)).toBe(true)
+    walk(STEP, { forward: 1, jump: true })
+    expect(player.isClimbing).toBe(true)
   })
 
   it('moves the eyes smoothly, up and down', () => {

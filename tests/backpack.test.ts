@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addSoil, BACKPACK, countOf, EMPTY_BACKPACK, stow, takeFrom, takeSoil, weightOf, type Stowable } from '../src/player/backpack'
+import { addSoil, BACKPACK, countOf, EMPTY_BACKPACK, stow, takeFrom, takeSoil, weightOf, without, type Stowable } from '../src/player/backpack'
 
 const rock = (id: number, mass = 3): Stowable => ({ id, kind: 'rock', mass })
 const stick = (id: number): Stowable => ({ id, kind: 'stick', mass: 0.3 })
@@ -37,6 +37,14 @@ describe('backpack', () => {
     expect(second.pack.slots[0]).toBeNull()
     expect(takeFrom(second.pack, 0)).toEqual({ pack: second.pack, id: null })
     expect(countOf(second.pack, 'stick')).toBe(1)
+  })
+
+  it('does without a thing that never got there, wherever it was to be', () => {
+    const pack = fill([rock(1), rock(2), stick(3)])
+    expect(without(pack, 1).slots[0]!.items.map((i) => i.id)).toEqual([2])
+    expect(without(pack, 3).slots[1]).toBeNull()
+    expect(without(pack, 4)).toBe(pack)
+    expect(pack.slots[0]!.items).toHaveLength(2)
   })
 
   it('puts a thing back where it came from if that slot has room', () => {
