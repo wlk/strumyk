@@ -57,6 +57,14 @@ describe('pushing with the legs', () => {
     expect(heavy.walked).toBeLessThan(light.walked)
   })
 
+  it('goes on with what has stopped the player', () => {
+    const [rock, big] = [push('rock', 1.6), push('rock', 2)]
+    expect(big.mass).toBeGreaterThan(80)
+    expect(rock.moved).toBeGreaterThan(0.4)
+    expect(big.moved).toBeGreaterThan(0.25)
+    expect(push('log', 1.2).moved).toBeGreaterThan(0.9)
+  })
+
   it('logs roll the farther the smaller they are, and the big ones slow the player down', () => {
     const [small, big, huge] = [0, 4, 5].map((variant) => push('log', 1, { variant })) as [ReturnType<typeof push>, ReturnType<typeof push>, ReturnType<typeof push>]
     expect(small.mass).toBeLessThan(15)

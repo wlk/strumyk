@@ -1,6 +1,6 @@
 import { clamp01, lerp, smoothstep, vec3, type Vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
-import { BODY, fingerBone, HAND, PHALANGES, square, type Bone, type Side } from '../player/skeleton'
+import { BODY, fingerBone, HAND, PHALANGES, square, TOES, type Bone, type Side } from '../player/skeleton'
 import { openness, surfaceNet, type Box, type Shape, type Surface } from './surfaceNets'
 
 /** Which cloth covers a part; the shader knows them by number. */
@@ -84,7 +84,7 @@ const sleeve = (): Part => make({
 
 /** Half the width and half the depth of the jacket at some heights, metres. */
 const JACKET: readonly (readonly [y: number, width: number, depth: number])[] = [
-  [0.78, 0.178, 0.116], [0.94, 0.166, 0.106], [1.08, 0.154, 0.098], [1.26, 0.166, 0.104], [1.37, 0.145, 0.09], [1.44, 0.082, 0.074], [1.5, 0.074, 0.07],
+  [0.78, 0.202, 0.136], [0.94, 0.194, 0.128], [1.12, 0.157, 0.099], [1.26, 0.166, 0.104], [1.37, 0.145, 0.09], [1.44, 0.082, 0.074], [1.5, 0.074, 0.07],
 ]
 const jacketAt = (y: number): readonly [number, number] => {
   const above = JACKET.findIndex(([height]) => height > y)
@@ -94,14 +94,16 @@ const jacketAt = (y: number): readonly [number, number] => {
   return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 }
 const shoulderLine = limb([-0.165, 1.385, 0], 0.062, [0.165, 1.385, 0], 0.062)
+/** Below the waist the body is further back, metres. */
+const SEAT_BACK = 0.01
 const trunk: Shape = (x, y, z) => {
   const [width, depth] = jacketAt(y)
-  return union((Math.hypot(x / width, z / depth) - 1) * depth, shoulderLine(x, y, z), 0.05)
+  return union((Math.hypot(x / width, (z - SEAT_BACK * smoothstep(1.12, 0.92, y)) / depth) - 1) * depth, shoulderLine(x, y, z), 0.05)
 }
 const alongSpine: Part['follow'] = (_, y) => ['chest', 'pelvis', below(y, BODY.waist - 0.02, 0.12)]
 const TOP = 1.455
 
-const HEM = 0.8
+const HEM = 0.84
 const jacketShape: Shape = (x, y, z) => cut(cut(trunk(x, y, z) + folds(x, y, z, [1.02, 0.86], 0.011), HEM - y, 0.012), y - TOP, 0.012)
 const jacket = (): Part => make({
   shape: jacketShape, beside: strapShape, cloth: CLOTH.jacket, cell: CELL.jacket, follow: alongSpine, box: { min: [-0.27, HEM - 0.03, -0.18], max: [0.27, TOP + 0.04, 0.18] },
@@ -127,6 +129,15 @@ const trouserLeg = (): Part => make({
   follow: (_, y) => (y > 0.75 ? ['pelvis', 'right:thigh', below(y, 0.93, 0.07)] : ['right:thigh', 'right:shin', below(y, BODY.knee, 0.07)]),
 })
 
+/** What somebody sits on: it stays with the pelvis. The jacket hides it, until its owner bends down and would end in a flat hem without it. */
+const halfSeat = limb([0.05, 0.92, 0.014], 0.1, [0.068, 0.878, 0.02], 0.1)
+const seat = (): Part => make({
+  shape: (x, y, z) => union(halfSeat(x, y, z), halfSeat(-x, y, z), 0.09) + folds(x, y, z, [0.9], 0.005), cloth: CLOTH.trousers, cell: CELL.jacket,
+  follow: () => ['pelvis', 'pelvis', 0], box: { min: [-0.21, 0.74, -0.13], max: [0.21, 1.06, 0.16] },
+})
+
+/** The sole bends over this much of its length to each side of the joint, metres. */
+const SOLE_BENDS = 0.03
 /** Rubber boots: the right thing to wear in a stream. */
 const shaft = limb([HIP, 0.42, 0.006], 0.072, [HIP, 0.13, 0.004], 0.052)
 const heel = limb([HIP, 0.12, 0.004], 0.05, [HIP, 0.045, 0.032], 0.046)
@@ -140,7 +151,8 @@ const bootShape: Shape = (x, y, z) => {
 }
 const boot = (): Part => make({
   shape: bootShape, beside: legShape, cloth: CLOTH.boots, cell: CELL.boot, box: { min: [HIP - 0.1, -0.02, -0.22], max: [HIP + 0.1, BOOT_TOP + 0.03, 0.11] },
-  follow: (_, y) => ['right:shin', 'right:foot', below(y, 0.125, 0.045)],
+  // The sole bends below the ball of the foot, the shaft around the ankle.
+  follow: (_, y, z) => (z < -TOES.ahead + SOLE_BENDS ? ['right:foot', 'right:toes', smoothstep(SOLE_BENDS, -SOLE_BENDS, z + TOES.ahead)] : ['right:shin', 'right:foot', below(y, 0.125, 0.045)]),
 })
 
 /** Distance along a finger and beside it. */
@@ -237,7 +249,7 @@ const mirrored = ({ surface, cloth, follow, detail, open }: Part): Part => {
 }
 
 /** Everything the player can see of their own body. */
-export const bodyParts = (): readonly Part[] => [jacket(), ...[sleeve(), glove(), strap(), trouserLeg(), boot()].flatMap((part) => [part, mirrored(part)])]
+export const bodyParts = (): readonly Part[] => [jacket(), seat(), ...[sleeve(), glove(), strap(), trouserLeg(), boot()].flatMap((part) => [part, mirrored(part)])]
 
 /** Head with a woollen hat, and the backpack: only their shadows are ever seen. */
 export const shadowParts = (): readonly Part[] => {

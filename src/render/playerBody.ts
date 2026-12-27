@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Vec3 } from '../core/math'
 import { lookOf, type Look } from '../player/look'
-import { BODY, BONES, fingerBone, FINGERS, HAND, PHALANGES, signOf, SIDES, type Bone, type FigurePose } from '../player/skeleton'
+import { BODY, BONES, fingerBone, FINGERS, HAND, PHALANGES, signOf, SIDES, TOES, type Bone, type FigurePose } from '../player/skeleton'
 import { createClothes, type Clothes } from './bodyMaterial'
 import { bodyParts, shadowParts, type Part } from './bodyShape'
 import { castSkyShade, clearSkyShade } from './skyShade'
@@ -21,6 +21,7 @@ const jointPlaces = (): ReadonlyMap<Bone, Vec3> => new Map<Bone, Vec3>([
     return [
       [`${side}:upperArm`, { x: arm, y: BODY.shoulder.y, z: 0 }], [`${side}:foreArm`, { x: arm, y: BODY.elbow, z: 0 }], [`${side}:hand`, { x: arm, y: BODY.wrist, z: 0 }],
       [`${side}:thigh`, { x: leg, y: BODY.hip.y, z: 0 }], [`${side}:shin`, { x: leg, y: BODY.knee, z: 0 }], [`${side}:foot`, { x: leg, y: BODY.ankle, z: 0 }],
+      [`${side}:toes`, { x: leg, y: TOES.up, z: -TOES.ahead }],
       ...fingers,
     ]
   }),

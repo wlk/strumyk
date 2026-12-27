@@ -8,12 +8,12 @@ export type TouchLabels = Readonly<Record<TouchButton, string | null>>
 
 const PICK_UP = { rock: 'Pick up', stick: 'Pick up', branch: 'Drag', log: 'Drag', shovel: 'Take' } as const satisfies Readonly<Record<ItemKind, string>>
 
-const use = ({ held, dragging, target }: Situation): string | null => {
+const use = ({ held, dragging, target, bothHands }: Situation): string | null => {
   if (dragging) return 'Let go'
   if (target === null) return null
   if (target === 'tree') return 'Shake'
   if (held === null) return PICK_UP[target]
-  return target === 'branch' || target === 'log' ? null : 'Collect'
+  return target === 'branch' || target === 'log' || bothHands ? null : 'Collect'
 }
 
 /** The buttons for the right thumb: the same as the hints for the keyboard, in one or two words. */

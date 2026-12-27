@@ -18,6 +18,8 @@ export const THIGH = BODY.hip.y - BODY.knee
 export const SHIN = BODY.knee - BODY.ankle
 /** The middle of the sole lies this far ahead of the ankle. */
 export const SOLE = 0.056
+/** The joint of the toes, seen from the ankle above flat ground: a foot bends there when the heel is lifted. */
+export const TOES = { ahead: 0.115, up: 0.03 } as const
 export const UPPER_ARM = BODY.shoulder.y - BODY.elbow
 export const FOREARM = BODY.elbow - BODY.wrist
 
@@ -25,9 +27,9 @@ export const FOREARM = BODY.elbow - BODY.wrist
 export const FINGERS = 5
 export const PHALANGES = 3
 type FingerBone = `finger${number}${number}`
-type LimbBone = 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'foot' | FingerBone
+type LimbBone = 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'foot' | 'toes' | FingerBone
 export type Bone = 'pelvis' | 'chest' | `${Side}:${LimbBone}`
-const LIMBS: readonly LimbBone[] = ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot']
+const LIMBS: readonly LimbBone[] = ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'foot', 'toes']
 export const fingerBone = (side: Side, finger: number, joint: number): Bone => `${side}:finger${finger}${joint}`
 
 export const BONES: readonly Bone[] = [

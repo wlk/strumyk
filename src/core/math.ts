@@ -7,8 +7,30 @@ export const smoothstep = (lo: number, hi: number, v: number): number => {
   const t = clamp01((v - lo) / (hi - lo))
   return t * t * (3 - 2 * t)
 }
+/** The way of a hand from rest to rest, 0..1: people move with the least jerk, slow at both ends and fastest in the middle. */
+export const minimumJerk = (t: number): number => {
+  const x = clamp01(t)
+  return x * x * x * (10 + x * (6 * x - 15))
+}
+/** The smaller one of two numbers, without an edge where they are closer to each other than `soft`. */
+export const softMin = (a: number, b: number, soft: number): number => {
+  const h = Math.max(soft - Math.abs(a - b), 0) / soft
+  return Math.min(a, b) - h * h * soft * 0.25
+}
+const TURN = 2 * Math.PI
+/** The short way round from one direction to another, radians. */
+export const turnBetween = (from: number, to: number): number => ((((to - from + Math.PI) % TURN) + TURN) % TURN) - Math.PI
 /** Frame-rate independent easing factor. */
 export const ease = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt)
+/** Something that moves with a weight of its own: where it is, and its speed. */
+export interface Moving { readonly at: number; readonly speed: number }
+/** The same a moment later, pulled to `goal` by a spring that never swings beyond it: it begins and ends softly. `rate`: per second. */
+export const pulled = ({ at, speed }: Moving, goal: number, rate: number, dt: number): Moving => {
+  const [off, kept] = [at - goal, Math.exp(-rate * dt)]
+  const drift = speed + rate * off
+  const left = (off + drift * dt) * kept
+  return { at: goal + left, speed: drift * kept - rate * left }
+}
 
 export const vec3 = (x: number, y: number, z: number): Vec3 => ({ x, y, z })
 export const add = (a: Vec3, b: Vec3): Vec3 => vec3(a.x + b.x, a.y + b.y, a.z + b.z)
@@ -23,6 +45,11 @@ export const normalize = (a: Vec3): Vec3 => {
   return l > 1e-9 ? scale(a, 1 / l) : vec3(0, 1, 0)
 }
 export const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t))
+/** From one place to another, but not further than `most`. */
+export const moveToward = (from: Vec3, to: Vec3, most: number): Vec3 => {
+  const way = sub(to, from)
+  return add(from, scale(way, Math.min(1, most / Math.max(1e-9, length(way)))))
+}
 
 export interface Quat { readonly x: number; readonly y: number; readonly z: number; readonly w: number }
 
@@ -46,6 +73,12 @@ export const quatBetween = (from: Vec3, to: Vec3): Quat => {
   const l = Math.hypot(x, y, z, w)
   return { x: x / l, y: y / l, z: z / l, w: w / l }
 }
+/** From one unit direction to another, but no further than `most` radians. */
+export const turnedToward = (from: Vec3, to: Vec3, most: number): Vec3 => {
+  const { x, y, z, w } = quatBetween(from, to)
+  const half = Math.atan2(Math.hypot(x, y, z), w)
+  return 2 * half <= most ? to : rotate(quatFromAxis(normalize(vec3(x, y, z)), most), from)
+}
 /** The rotation that turns the world axes into three directions at right angles, right-handed. */
 export const quatFromAxes = (x: Vec3, y: Vec3, z: Vec3): Quat => {
   const trace = x.x + y.y + z.z
@@ -65,9 +98,13 @@ export const quatFromAxes = (x: Vec3, y: Vec3, z: Vec3): Quat => {
   return { x: (z.x + x.z) / s, y: (z.y + y.z) / s, z: s / 4, w: (x.y - y.x) / s }
 }
 /** Part of the way from one rotation to another, the short way round. */
-export const quatMix = (a: Quat, b: Quat, t: number): Quat => {
-  const sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1
-  const [x, y, z, w] = [lerp(a.x, b.x * sign, t), lerp(a.y, b.y * sign, t), lerp(a.z, b.z * sign, t), lerp(a.w, b.w * sign, t)]
+export const quatMix = (a: Quat, b: Quat, t: number): Quat => quatLerp(a, quatNear(b, a), t)
+/** The same turn, written as the one of its two quaternions that is closer to another one: between them lies the shorter way. */
+export const quatNear = (q: Quat, other: Quat): Quat =>
+  (q.x * other.x + q.y * other.y + q.z * other.z + q.w * other.w < 0 ? { x: -q.x, y: -q.y, z: -q.z, w: -q.w } : q)
+/** From one turn to another, on the way that these two quaternions stand for, even if it is the longer one. */
+export const quatLerp = (a: Quat, b: Quat, t: number): Quat => {
+  const [x, y, z, w] = [lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t), lerp(a.w, b.w, t)]
   const l = Math.hypot(x, y, z, w)
   return l > 1e-9 ? { x: x / l, y: y / l, z: z / l, w: w / l } : a
 }
