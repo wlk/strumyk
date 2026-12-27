@@ -38,6 +38,11 @@ export const createTestApi = (game: Game) => {
     particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,
     /** Fallen leaves that move at the moment. They only do so in pictures, not while time passes without drawing. */
     leavesInMotion: () => game.gameView?.litter.litter.flying ?? 0,
+    /** Leaves that came from the trees: how many are in the air, on the ground and on the water, and how many have let go in all. */
+    fallingLeaves() {
+      const fall = game.gameView?.leafFall.fall
+      return { inAir: fall?.leaves.inAir ?? 0, lying: fall?.leaves.lying ?? 0, afloat: fall?.leaves.afloat ?? 0, fallen: fall?.fallen ?? 0 }
+    },
     /** How high loose leaves lie at world x, z, metres. */
     leavesAt: (x: number, z: number) => game.gameView?.litter.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),

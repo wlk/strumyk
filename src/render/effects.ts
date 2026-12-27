@@ -4,6 +4,7 @@ import type { EnvironmentState } from '../config/environment'
 import type { GameEvent } from '../game/simulation'
 import type { Pace } from '../player/player'
 import { DROP } from '../sim/spatter'
+import type { LeafFall } from '../sim/leafFall/leafFall'
 import type { WaterSim } from '../sim/waterSim'
 import type { Forest } from '../sim/forest'
 import type { TreePlacement } from '../world/layout'
@@ -31,13 +32,13 @@ const JET_RING = { after: 0.1, strength: 0.55 } as const
 /** Rings from drops that fall back into the water: the strength grows with the radius, and of the smallest and of snow only some are seen. */
 const PLOP = { perMetre: 55, least: 0.1, most: 0.5, always: 0.004, seldom: 0.2, snow: 0.5 } as const
 
-/** Turns game events and weather into falling drops, snow, leaves and splashes. */
+/** Turns game events and weather into falling drops, snow and splashes, and shakes leaves off the trees. */
 export class Effects {
   private readonly random = createRandom(99)
-  private readonly drip = { water: 0, leaf: 0 }
+  private drip = 0
 
   constructor(
-    private readonly trees: readonly TreePlacement[], private readonly particles: Particles,
+    private readonly trees: readonly TreePlacement[], private readonly particles: Particles, private readonly leafFall: LeafFall,
     private readonly sim: WaterSim, private readonly ground: Ground, private readonly surface: WaterSurface, private readonly amount: number,
   ) {}
 
@@ -57,16 +58,10 @@ export class Effects {
     if (!tree) return
     const species = SPECIES[tree.species]!
     const size = Math.min(1.6, species.height * tree.scale / 9)
-    const share = species.understorey ? env.understorey : env.foliage
     this.fromTwigs(tree, 'drop', Math.floor(900 * drops * size * this.amount), 0.0028, 1.1)
     this.fromTwigs(tree, 'snow', Math.floor(520 * snow * size * this.amount), 0.022, 1.3)
     this.fromTwigs(tree, 'powder', Math.floor(150 * snow * size * this.amount), 0.2, 0.9)
-    this.fromTwigs(tree, 'leaf', Math.floor(70 * Math.min(1, share * 1.5) * strength * size * this.seasonal(env)), 0.085, 1.2)
-  }
-
-  /** Green leaves hold on; autumn leaves let go. */
-  private seasonal(env: EnvironmentState): number {
-    return env.foliageColorB[0] > env.foliageColorB[1] ? 1 : 0.06
+    this.leafFall.shake(tree, strength, env)
   }
 
   private twig(tree: TreePlacement): { readonly x: number; readonly y: number; readonly z: number } {
@@ -166,25 +161,20 @@ export class Effects {
     }
   }
 
-  /** Slow dripping in wet woods, leaves that let go on their own, and what lands in the water. */
+  /** Slow dripping in wet woods, and what lands in the water. */
   update(dt: number, env: EnvironmentState, forest: Forest, near: readonly TreePlacement[]): void {
-    const { random, drip } = this
+    const { random } = this
     if (near.length > 0) {
-      drip.water += dt * (env.snowCover > 0.3 ? 2 : 24) * this.amount
-      while (drip.water > 1) {
-        drip.water--
+      this.drip += dt * (env.snowCover > 0.3 ? 2 : 24) * this.amount
+      while (this.drip > 1) {
+        this.drip--
         const tree = near[Math.floor(random() * near.length)]!
         if (random() < forest.load(tree.id).wet) this.fromTwigs(tree, 'drop', 1, 0.0032, 0)
-      }
-      drip.leaf += dt * 7 * Math.min(1, env.foliage * 1.6 + 0.05) * this.seasonal(env) * (0.4 + env.wind * 2)
-      while (drip.leaf > 1) {
-        drip.leaf--
-        this.fromTwigs(near[Math.floor(random() * near.length)]!, 'leaf', 1, 0.08, 0.6)
       }
     }
     const gust = env.wind * (0.8 + 0.5 * Math.sin(performance.now() / 2300))
     for (const landing of this.particles.update(dt, gust * 1.4, gust * 0.7)) {
-      if (landing.kind === 'powder' || landing.kind === 'leaf' || landing.kind === 'soil' || landing.kind === 'ice') continue
+      if (landing.kind === 'powder' || landing.kind === 'soil' || landing.kind === 'ice') continue
       const snow = landing.kind === 'snow'
       if (this.sim.depthAt(landing.x, landing.z) <= 0.01 || random() > (snow ? PLOP.snow : Math.max(PLOP.seldom, landing.size / PLOP.always))) continue
       this.surface.addRing(landing.x, landing.z, snow ? 0.3 : Math.min(PLOP.most, Math.max(PLOP.least, landing.size * PLOP.perMetre)))
