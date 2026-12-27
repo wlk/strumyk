@@ -45,10 +45,58 @@ jobs:
       # The runner has far fewer cores than a desktop, so the long water simulations get more time.
       - run: npm run test:coverage -- --testTimeout=180000
 
+  built:
+    name: Built game starts in Chrome, Firefox and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Chrome comes with the runner. WebKit is the engine of Safari.
+      - run: npx playwright install --with-deps firefox webkit
+      # The runner has no graphics card and no screen. The browsers draw best in a window, so they get a screen that nobody sees.
+      - run: xvfb-run --auto-servernum npm run test:built
+      # One picture of the forest from each engine, and what Playwright kept of a failure.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: built-game
+          path: test-results/
+          retention-days: 14
+
+  rules:
+    name: Rules of the project
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tools/check_rules.sh
+      # ShellCheck comes with the runner. One of these scripts replaces the published game.
+      - run: shellcheck tools/*.sh
+
+  pictures:
+    name: Pictures carry no photo metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libimage-exiftool-perl
+      - run: tools/check_metadata.sh
+
   pages:
     name: Publish to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, test]
+    needs: [build, test, built, rules, pictures]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

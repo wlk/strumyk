@@ -36,10 +36,14 @@ npx playwright install webkit firefox   # once, for the phones
 npx playwright test e2e/phone.spec.ts --project=iphone-safari   # or android-chrome, android-firefox
 npm run dev -- --host   # to open the game on a real phone in the same network
 npm run build           # type check and dist/
+npm run test:built      # builds the game and starts it in Chrome, Firefox and WebKit; CI runs it without a graphics card
+tools/check_rules.sh    # layers, seeded randomness, no markup strings, named exports only; CI runs it
+tools/check_metadata.sh # no picture carries photo metadata; CI runs it; needs exiftool
 ```
 
-There is no linter or formatter. `npm run build` and `npm run test:coverage` are the checks that must pass. If water
-tests run into the time limit on a busy computer, use the limit of CI: `npm run test:coverage -- --testTimeout=180000`.
+There is no linter or formatter. `npm run build`, `npm run test:coverage` and `tools/check_rules.sh` are the checks that
+must pass. If water tests run into the time limit on a busy computer, use the limit of CI:
+`npm run test:coverage -- --testTimeout=180000`.
 
 **Several checkouts:** port 5180 is fixed, and the browser tests reuse whatever already runs there. With git worktrees
 they can silently test the code of another checkout. Check with `lsof -nP -iTCP:5180 -sTCP:LISTEN` first, and do not
@@ -153,6 +157,8 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
   address: `?season=winter&weather=snow&quality=high`.
 - On a busy computer browser tests can fail for lack of time. Run the test alone, and compare with `main`, before you
   blame or change the code.
+- `e2e/built.smoke.ts` is the only browser test that CI runs, on runners that draw a few pictures a second. It shows
+  that the built game starts in every engine. Nothing in it may depend on speed, so behaviour stays in the other tests.
 
 ## What belongs together
 
@@ -171,8 +177,8 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - Never commit to `main`; branch from it as `feat/…`, `fix/…`, `perf/…`, `docs/…` or `chore/…`. Often several branches
   are in work at once in separate worktrees: leave the changes of others alone.
 - Commit messages: `feat: snow stays on things that are picked up`. Say what the player or developer gets.
-- Before you open a pull request, run `npm run build`, `npm run test:coverage` and the browser tests that touch the
-  change.
+- Before you open a pull request, run `npm run build`, `npm run test:coverage`, `tools/check_rules.sh` and the browser
+  tests that touch the change.
 - The description has *What changes*, *Good to know* if there is something, and a *Test plan* with check boxes. Tick
   only what was really done, and report failures and known limits openly.
 - `gh-pages` holds build output from CI. Never edit it by hand.
