@@ -100,7 +100,9 @@ overgrown with ivy.
 - Losing the room never stops the walk: the forest stays as it is and the others are gone from it.
 - A splash is told with how the thing went into the water, not with its drops. Everybody who hears of it throws the
   drops up again (`Simulation.hear`), so banks get wet and water muddy for all, alike but not drop for drop. Such a
-  message costs more than others (`WORK.splash`).
+  message costs more than others (`WORK.splash`), and only a few a second get their drops (`TOLD_SPRAY`): one takes
+  about a millisecond, and 500 at once from one player held everything up for two seconds. The others only move the
+  water and are heard.
 - **Saved walks and rooms.** Others can only tell how their forest differs from an untouched one. So who is in a room is
   asked before the forest is built (`knockAt`). With others there it begins untouched, and no saved walk is laid under it.
   Alone in the room, the saved walk goes on and is the forest of the room. What an earlier walk moved is in the book from

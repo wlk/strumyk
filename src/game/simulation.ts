@@ -120,6 +120,12 @@ const STIR = { most: 0.85, around: 0.15, wider: 2.2, depth: [1.5, 5] } as const
 const CLOSED = 0.5
 /** Height of the water surface, or null where there is none, and the metres of water below it. */
 interface Pool { readonly surface: number | null; readonly depth: number }
+const NO_WATER: Pool = { surface: null, depth: 0 }
+/**
+ * Splashes told by others that throw up their drops: so many a second, and so many saved up. One takes about a
+ * millisecond, hundreds at once would hold everything up. Those beyond only move the water and are heard.
+ */
+const TOLD_SPRAY = { perSecond: 4, saved: 8 } as const
 /** A boot that goes through the ice, m/s forward and down. */
 const BOOT_PLUNGE = { ahead: 3, down: 1 } as const
 /** Share of the speed of a blow that is left when it reaches the bed of the stream. */
@@ -185,6 +191,8 @@ export class Simulation {
   private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
   private readonly spray = createRandom(SPRAY_SEED)
+  /** Splashes of others that may still throw up drops, and when that was counted, seconds. */
+  private toldSpray = { left: TOLD_SPRAY.saved as number, at: 0 }
 
   /** `shovelSpot` picks the hiding place of the shovel. A saved walk goes on where it stopped, also with the shovel. */
   constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0, walk: SavedWalk | null = null) {
@@ -431,7 +439,7 @@ export class Simulation {
     const { x, z } = event.position
     if (event.type === 'splash') {
       // As where a thing falls in here: the splash is made of the water that lies there before it is pushed aside.
-      const pool = this.poolAt(x, z)
+      const pool = this.affordsSpray() ? this.poolAt(x, z) : NO_WATER
       this.water.sim.disturb(x, z, 0.12 + event.size, event.strength * 0.07)
       return this.splash(event.itemId, event.position, event.velocity, event.size, event.strength, pool)
     }
@@ -441,6 +449,14 @@ export class Simulation {
     } else if (event.type === 'step' && event.surface === 'water') this.water.sim.disturb(x, z, 0.18, 0.012)
     this.emit(event)
     return event
+  }
+
+  /** Whether one more splash of another player may throw up its drops, which it then has done. */
+  private affordsSpray(): boolean {
+    const { left, at } = this.toldSpray
+    const saved = Math.min(TOLD_SPRAY.saved, left + (this.clock - at) * TOLD_SPRAY.perSecond)
+    this.toldSpray = { left: saved >= 1 ? saved - 1 : saved, at: this.clock }
+    return saved >= 1
   }
 
   /** The jackdaws flew up this many seconds ago, or sit on the tower: told by somebody who was here before. */

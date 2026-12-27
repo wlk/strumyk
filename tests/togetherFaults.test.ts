@@ -3,6 +3,7 @@ import type { Simulation } from '../src/game/simulation'
 import { encode, parseAll, together as inFrames, type Message } from '../src/game/shared/messages'
 import type { RoomEvents } from '../src/net/room'
 import { loadRapier, type Item } from '../src/physics/physicsWorld'
+import { zAt } from '../src/world/stream'
 import { TestRelay, together, walker, type Seat, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
@@ -104,6 +105,40 @@ describe('two walkers and things that go wrong', () => {
     pass(0.3)
     expect(a.shared.ledger.size).toBe(size)
     expect(b.shared.ledger.size).toBe(size)
+    odd.seat.leave()
+    pass(0.2)
+  })
+
+  it('of many splashes at once only the first few throw up their drops, and a later one does again', () => {
+    const odd = stranger(relay)
+    const { sim } = a
+    const { feet } = sim.player
+    const wet = Array.from({ length: 120 }, (_, i) => feet.x - 6 + i * 0.1)
+      .flatMap((x) => Array.from({ length: 30 }, (_, k) => ({ x, z: zAt(x, -1.5 + k * 0.1) })))
+      .filter(({ x, z }) => sim.water.sim.depthAt(x, z) > 0.04)
+    expect(wet.length).toBeGreaterThan(100)
+    const splashAt = (n: number): string => {
+      const { x, z } = wet[(n * 37) % wet.length]!
+      const position = { x, y: sim.water.sim.surfaceAt(x, z)!, z }
+      return encode({ type: 'told', event: { type: 'splash', itemId: null, position, strength: 1, size: 0.3, velocity: { x: 0, y: -6, z: 0 } } })
+    }
+    const splashes = () => a.heard.flatMap((event) => (event.type === 'splash' ? [event] : []))
+    a.heard.length = 0
+    for (const frame of inFrames(Array.from({ length: 60 }, (_, n) => splashAt(n)))) odd.seat.toOthers(frame)
+    relay.deliver()
+    a.step()
+    // All of them are heard and move the water.
+    expect(splashes()).toHaveLength(60)
+    const thrown = splashes().filter(({ drops }) => drops.length > 0).length
+    expect(thrown).toBeGreaterThan(0)
+    expect(thrown).toBeLessThan(12)
+    pass(4)
+    a.heard.length = 0
+    odd.seat.toOthers(splashAt(61))
+    pass(0.1)
+    expect(splashes()).toHaveLength(1)
+    expect(splashes()[0]!.drops.length).toBeGreaterThan(8)
+    expect(a.said).not.toContain('unheard')
     odd.seat.leave()
     pass(0.2)
   })
