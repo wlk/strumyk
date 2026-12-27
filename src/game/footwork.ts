@@ -256,7 +256,7 @@ export class Footwork {
     const { x, z } = add(at, scale(aheadOf(yaw), SOLE))
     if (Math.abs(ground.heightAt(x, z) - feet.y) > LEVEL) return
     // Trunks, stones and branches take no marks, and keep the foot off the ice.
-    const below = physics.castRay(vec3(x, feet.y + LEVEL, z), DOWN, 2 * LEVEL, FILTER.walk)
+    const below = physics.castRay(vec3(x, feet.y + LEVEL, z), DOWN, 2 * LEVEL, FILTER.boots)
     if (below?.owner.type !== 'ground') return
     const depth = water.depthAt(x, z)
     if (depth > FLOODED) {
