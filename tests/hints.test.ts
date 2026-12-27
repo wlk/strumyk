@@ -47,6 +47,9 @@ describe('hints', () => {
     // With something in the hand F belongs to that thing.
     for (const held of ['rock', 'stick', 'shovel'] as const) expect(hints(situation({ icy: true, held })).around).toBe('[X] Break the ice')
     expect(hints(situation({ icy: true, target: 'stick' })).around).toBe('[E] Pick up the stick')
+    // A tree beside the player is no reason to hide the ice: each has a key of its own.
+    expect(hints(situation({ icy: true, target: 'tree' })).around).toBe('[E] Shake the tree   [F] Break the ice')
+    expect(hints(situation({ icy: true, target: 'tree', held: 'rock' })).around).toBe('[E] Shake the tree   [X] Break the ice')
     expect(hints(situation({ icy: true, climbable: true })).around).toBe('[Space] Climb onto the trunk')
   })
 
