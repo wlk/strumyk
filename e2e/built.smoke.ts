@@ -16,7 +16,8 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
   })
   page.on('pageerror', (error) => errors.push(String(error)))
 
-  await page.goto('/?test=1&quality=low')
+  // `walk=alone`: nobody is here to choose how to begin.
+  await page.goto('/?test=1&walk=alone&quality=low')
   // An error ends the wait at once, and the report shows it instead of minutes of nothing.
   await expect.poll(() => {
     expect(errors, 'console errors').toEqual([])

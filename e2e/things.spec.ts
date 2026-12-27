@@ -75,6 +75,20 @@ test.describe('things on the ground', () => {
     await expect(game.page.getByTestId('prompt')).toContainText('Hold to drag the branch')
   })
 
+  test('a rock that is put down goes a little toward where the player looks', async ({ game }) => {
+    const id = await game.presentItem('rock')
+    await game.page.keyboard.press('KeyE')
+    // Lifted, and the player looks across the open ground: downstream is ahead with this yaw.
+    await game.page.evaluate(() => { window.__strumyk!.advance(2); window.__strumyk!.look(-Math.PI / 2, -0.3); window.__strumyk!.advance(0.5) })
+    const held = await game.item(id)
+    await game.page.keyboard.press('KeyG')
+    expect((await game.state()).hands.mode).toBe('empty')
+    await game.advance(0.3)
+    const put = await game.item(id)
+    expect(put.x - held.x).toBeGreaterThan(0.1)
+    expect(Math.hypot(put.x - held.x, put.z - held.z)).toBeLessThan(1)
+  })
+
   test('a broken branch is dragged as long as the key is held', async ({ game }) => {
     const id = await game.presentItem('branch')
     await expect(game.page.getByTestId('prompt')).toContainText('Hold to drag the branch')
