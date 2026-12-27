@@ -24,7 +24,7 @@ export interface Hints {
 export const NO_HINTS: Hints = { around: '', hand: '' }
 
 const PICK_UP: Readonly<Record<ItemKind, string>> = {
-  rock: '[E] Pick up the rock', stick: '[E] Pick up the stick', branch: '[E] Drag the branch', log: '[E] Drag the log', shovel: '[E] Take the shovel',
+  rock: '[E] Pick up the rock', stick: '[E] Pick up the stick', branch: '[E] Hold to drag the branch', log: '[E] Hold to drag the log', shovel: '[E] Take the shovel',
 }
 
 const around = ({ held, target, climbable, icy }: Situation): string => {
@@ -45,4 +45,4 @@ const inHand = ({ held, canDig, hasSoil }: Situation): string => {
 
 /** The two lines of help above the bar. Keys are in square brackets. */
 export const hints = (now: Situation): Hints =>
-  now.dragging ? { ...NO_HINTS, hand: `[E] let go of the ${now.held ?? 'branch'}` } : { around: around(now), hand: inHand(now) }
+  now.dragging ? { ...NO_HINTS, hand: `Let go of [E] to leave the ${now.held ?? 'branch'} here` } : { around: around(now), hand: inHand(now) }

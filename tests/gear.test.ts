@@ -90,6 +90,35 @@ describe('collecting', () => {
     expect(gear.hands.item?.id).toBe(1)
   })
 
+  it('a branch comes along only while the action key is held', () => {
+    put(3, 'branch')
+    run(0.8)
+    gear.use()
+    run(0.5)
+    expect(gear.hands.state).toMatchObject({ mode: 'dragging', itemId: 3 })
+    gear.useEnd()
+    expect(gear.hands.state.mode).toBe('empty')
+    gear.use()
+    expect(gear.hands.state).toMatchObject({ mode: 'dragging', itemId: 3 })
+  })
+
+  it('a branch is let go when the keys are lost, for example behind a menu', () => {
+    put(3, 'branch')
+    run(0.8)
+    gear.use()
+    gear.cancel()
+    expect(gear.hands.state.mode).toBe('empty')
+  })
+
+  it('what can be carried stays in the hand when the action key is let go', () => {
+    put(1, 'rock')
+    run(0.6)
+    gear.use()
+    gear.useEnd()
+    run(0.3)
+    expect(gear.hands.item?.id).toBe(1)
+  })
+
   it('things from the backpack can be laid down while the hand is busy', () => {
     put(1, 'rock')
     run(0.6)

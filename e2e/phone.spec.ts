@@ -98,6 +98,28 @@ test('things are picked up, put away, taken again and thrown', async ({ game }) 
   expect(distance(await game.item(id), feet)).toBeGreaterThan(2)
 })
 
+test('drags a branch while the button is held, and the same thumb turns the view', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  const id = await game.presentItem('branch')
+  await expect(page.getByTestId('touch-use')).toHaveText('Hold to drag')
+  const { x, y } = await fingers.hold(1, 'touch-use')
+  expect((await game.state()).hands).toMatchObject({ mode: 'dragging', itemId: id })
+  const from = await game.item(id)
+  const { yaw } = await game.state()
+  const [walkX, walkY] = at(page, 0.2, 0.7)
+  await fingers.down(2, walkX, walkY)
+  await fingers.move(2, walkX, walkY + 50)
+  await expect.poll(async () => distance(await game.item(id), from), { timeout: 10_000 }).toBeGreaterThan(0.6)
+  await fingers.move(1, x - 20, y)
+  expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.05)
+  expect((await game.state()).hands.mode).toBe('dragging')
+  await fingers.up(1)
+  expect((await game.state()).hands.mode).toBe('empty')
+  await fingers.up(2)
+})
+
 test('digs while the button is held, and the same thumb turns the view', async ({ game }) => {
   const { page } = game
   const fingers = new Fingers(page)

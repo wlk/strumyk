@@ -65,7 +65,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Shift` | hold to walk slowly |
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
-| `E` | pick up, take the shovel, grab or release a branch, shake a tree |
+| `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
 | `X` | kick, also with something in your hands |
 | `G` or right button | put down; with the shovel: heap up soil |
@@ -89,7 +89,8 @@ counts: a key hides them, a touch brings them back.
 | Rest of the screen | drag to look around |
 | **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
 | **Crouch** | crouch, tap again to stand up |
-| **Pick up**, **Take**, **Drag**, **Shake**, **Collect**, **Let go** | what you can do with the thing in the middle of the picture |
+| **Pick up**, **Take**, **Shake**, **Collect** | what you can do with the thing in the middle of the picture |
+| **Hold to drag** | a branch comes along until you let go; move the thumb to look around while you do |
 | **Hit / throw** | tap to hit, hold and let go to throw |
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
@@ -183,7 +184,8 @@ shovel break it as well. Light things drift where the ice is gone, and in the fr
 **Shake trees.** Stand close to a trunk and press `E`. A wet tree drops water, a snowy one drops snow. It needs new
 rain or snow before it works again.
 
-**Drag branches.** Broken branches are too long to carry. Grab one with `E` and walk; it slows you down.
+**Drag branches.** Broken branches are too long to carry. Hold `E` and walk: it comes along until you release the key,
+and it slows you down.
 
 **Collect.** While your hand is full, `E` puts the next rock or stick into the backpack. It has 8 slots (4 rocks or
 8 sticks each) and holds 40 kg. A heavy backpack makes you slower. After a throw, the next one from the same slot is
