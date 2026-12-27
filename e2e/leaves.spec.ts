@@ -62,6 +62,8 @@ test('in a room, the boots of the other push the leaves aside that this player s
   await game.open(LOOK)
   await game.menu()
   await page.getByTestId('room-start').click()
+  // There is no address before the relay has answered.
+  await expect(page.getByTestId('room-current')).toContainText('you are alone in it')
   const address = (await page.getByTestId('room-address').textContent())!
   await page.getByTestId('play').click()
   const context = await browser.newContext({ viewport: { width: 1000, height: 640 } })
