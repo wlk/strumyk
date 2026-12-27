@@ -261,8 +261,8 @@ trees, the others on fallen trunks and stumps:
 | Late autumn | clouded funnels in arcs, oyster mushrooms, honey fungus, velvet shanks, the last fly agarics |
 | Winter | velvet shanks and oyster mushrooms on wood, now and then an elf cup; nothing on the ground |
 
-The grey hoofs of the tinder fungus sit on dead trunks all year round. Mushrooms cannot be picked. Snow buries those on the
-ground, and they are gone where somebody digs or heaps up soil.
+The grey hoofs of the tinder fungus sit on dead trunks all year round. Mushrooms cannot be picked, only tinder fungi that
+fell off and lie on the ground. Snow buries mushrooms on the ground, and they are gone where somebody digs or heaps up soil.
 
 The forest itself is always the same. What you change in it is [saved](#saved-walks).
 
