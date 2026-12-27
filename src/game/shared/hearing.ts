@@ -25,6 +25,8 @@ const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { r
   things: ({ things }) => 1 + things.length / 8,
   ground: ({ edits }) => 4 + edits.cells.length / 40 + stretchesOf(edits) * WORK.stretch,
   state: () => 1,
+  // Everybody may have to change their jacket.
+  name: () => 4,
 }
 
 export const workOf = (message: Message): number => (WORK_OF[message.type] as (message: Message) => number)(message)

@@ -5,10 +5,12 @@ import { choirIn } from '../config/fauna'
 import { ROOMS_ADDRESS } from '../config/rooms'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
 import { BUILD } from '../config/version'
+import { add } from '../core/math'
 import { addressWith, invitationIn, type Invitation } from '../net/invitation'
 import { openWire } from '../net/room'
 import { STEP } from '../physics/physicsWorld'
 import { kickedBody } from '../player/kickPose'
+import { sightThrough } from '../sim/fauna/watcher'
 import { Input, type Action } from '../player/input'
 import { GameView, type Pose } from '../render/gameView'
 import { presetOf } from '../render/quality'
@@ -22,9 +24,11 @@ import { Hud } from '../ui/hud'
 import { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { Minimap } from '../ui/minimap'
+import { NameTags, type ShownName } from '../ui/nameTags'
 import { noticeFor, ROOM_EVENTS, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
+import { nameTags } from './nameTags'
 import { gazeOf } from './ownPosture'
 import { Rooms, type Door, type RoomState } from './rooms'
 import type { Climate } from './shared/messages'
@@ -54,6 +58,7 @@ const WARM_UP_PICTURES = 3
 const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow'] as const
 const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
 const NOBODY: readonly { readonly x: number; readonly z: number; readonly yaw: number }[] = []
+const NO_NAMES: readonly ShownName[] = []
 
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 
@@ -75,6 +80,7 @@ export class Game {
   private readonly hotbar = new Hotbar((slot) => this.selectSlot(slot))
   private readonly hud = new Hud(this.hotbar.root)
   private readonly map = new Minimap()
+  private readonly names = new NameTags()
   private readonly bag: BackpackPanel
   private readonly menu: Menu
   private readonly loading = new Loading()
@@ -100,7 +106,7 @@ export class Game {
       onChange: (patch) => this.change(patch), onPlay: () => this.play(),
       room: {
         onStart: () => void this.rooms?.start(), onJoin: (invitation) => this.visit(invitation),
-        onLeave: () => this.rooms?.leave(), onLock: (on) => this.rooms?.lock(on),
+        onLeave: () => this.rooms?.leave(), onLock: (on) => this.rooms?.lock(on), onName: (name) => this.change({ name }),
       },
       walks: {
         onChange: (id) => this.withWalks((keeper) => keeper.change(id)), onNew: () => this.withWalks((keeper) => keeper.beginNew()), onCopy: () => this.withWalks((keeper) => keeper.copy()),
@@ -119,7 +125,7 @@ export class Game {
     })
     this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
-    ui.append(this.input.catcher, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
+    ui.append(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
       // The mouse was captured only after a panel had opened.
@@ -219,6 +225,8 @@ export class Game {
       this.input.pitch = walk.player.pitch
     }
     if (ROOMS_ADDRESS !== '') await this.openRooms(sim, door)
+    // Only now: a room takes the player to the others, and into its own season.
+    sim.welcome(this.current.season, this.input.yaw)
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)
@@ -441,8 +449,24 @@ export class Game {
       this.advance()
     }
     view.render(this.pose(this.lag / STEP), this.lag / STEP, elapsed)
+    this.showNames(sim, view, this.lag / STEP)
     this.updateHud()
     this.audio.update()
+  }
+
+  /** The names of the others, where their heads are in this picture. */
+  private showNames({ companions, ground }: Simulation, view: GameView, alpha: number): void {
+    const others = companions.all
+    if (others.length === 0) return this.names.update(NO_NAMES)
+    const named = others.map((other) => {
+      const { feet, eyes } = other.poseAt(alpha)
+      return { id: other.id, name: companions.nameOf(other.id), eyes: add(feet, eyes) }
+    })
+    const tags = nameTags(view.camera.position, named, sightThrough(view.fogDensity), (x, z) => ground.heightAt(x, z))
+    this.names.update(tags.flatMap(({ id, name, at, strength }) => {
+      const place = view.inPicture(at)
+      return place ? [{ id, name, ...place, strength }] : []
+    }))
   }
 
   /** One fixed step of everything. */

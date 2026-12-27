@@ -4,22 +4,32 @@ import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
 import { Figure } from '../player/figure'
 import type { Drawn } from '../player/handling'
+import { solesOf } from '../player/soles'
+import type { Booted } from '../sim/litter/othersInLeaves'
 import { PlayerBody } from './playerBody'
 
-interface Walker { readonly figure: Figure; readonly body: PlayerBody }
+interface Walker extends Booted { readonly figure: Figure; readonly body: PlayerBody; soles: Booted['soles'] }
 
 /** The other players of a room, as they walk through this player's picture. */
 export class CompanionsView {
   readonly group = new THREE.Group()
   private walkers: ReadonlyMap<number, Walker> = new Map()
 
+  /** Everybody with both boots as they are drawn. */
+  get boots(): ReadonlyMap<number, Booted> { return this.walkers }
+
   /** `drawn` tells where a thing appears in this picture. */
-  update({ companions: { all: here }, physics }: Simulation, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+  update({ companions, physics }: Simulation, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+    const here = companions.all
     if (here.length === 0 && this.walkers.size === 0) return
     this.keep(here)
     for (const companion of here) {
-      const { figure, body } = this.walkers.get(companion.id)!
-      body.update(figure.update(postureOf(companion, physics, drawn, alpha), dt), shadow)
+      const walker = this.walkers.get(companion.id)!
+      const { figure, body } = walker
+      const pose = figure.update(postureOf(companion, physics, drawn, alpha), dt)
+      body.wear(companions.lookOf(companion.id))
+      body.update(pose, shadow)
+      walker.soles = solesOf(pose)
     }
   }
 
@@ -32,7 +42,7 @@ export class CompanionsView {
   }
 
   private add(): Walker {
-    const walker = { figure: new Figure(), body: new PlayerBody(false) }
+    const walker: Walker = { figure: new Figure(), body: new PlayerBody(false), soles: [] }
     this.group.add(walker.body.group)
     return walker
   }

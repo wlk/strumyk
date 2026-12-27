@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
 import { insectsIn, type InsectKind, type Voice } from '../config/fauna'
-import type { Settings } from '../config/settings'
+import type { Season, Settings } from '../config/settings'
 import { add, dot, length, normalize, quatFromYaw, quatMultiply, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import { applyWater, type WaterField } from '../physics/buoyancy'
@@ -70,15 +70,16 @@ export type GameEvent =
 /** What this player did to the forest that the others in the room cannot see for themselves. */
 export type Deed = FootDeed | { readonly type: 'shake'; readonly treeId: number; readonly strength: number; readonly x: number; readonly z: number }
 /** What a player tells the others of what happened where they are. */
-export type Telling = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' }>
+export type Telling = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' | 'leaves' }>
 /**
  * The same as it is told. A splash comes without its drops: they are thrown up again by everybody who hears of it. A step
- * comes without the depth of the leaves: everybody has the same leaves and looks for themselves.
+ * and a kick into leaves come without how deep these are: everybody has the same leaves and looks for themselves.
  */
 export type Told =
-  | Exclude<Telling, { readonly type: 'splash' | 'step' }>
+  | Exclude<Telling, { readonly type: 'splash' | 'step' | 'leaves' }>
   | Omit<Extract<Telling, { readonly type: 'splash' }>, 'drops'>
   | Omit<Extract<Telling, { readonly type: 'step' }>, 'leaves'>
+  | Omit<LeavesEvent, 'depth'>
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -217,6 +218,7 @@ export class Simulation {
       walk?.things.filter((thing) => thing !== shovel), walk ? new Set(carriedIds(walk)) : undefined)
     this.trees = new TreeIndex(layout.trees)
     this.companions = new Companions(this.physics)
+    this.companions.ownName = settings.name
     if (shovel) this.physics.addItem(this.shovel, shovel.position, shovel.rotation, true)
     this.arrive(walk?.player.x ?? START.x, warmUp, walk)
     this.shovelSpot = Math.abs(Math.floor(walk?.shovelSpot ?? shovelSpot)) % layout.shovelSpots.length
@@ -405,6 +407,7 @@ export class Simulation {
   /** When the jackdaws flew up, by the clock of this walk, or null while they sit on the tower. */
   get birdsUp(): number | null { return this.flushedAt }
   configure(settings: Settings): void {
+    this.companions.ownName = settings.name
     this.target = targetEnvironment(settings)
     this.wildlife.configure(settings)
     this.insects = insectsIn(settings)
@@ -466,6 +469,11 @@ export class Simulation {
       this.emit(step)
       return step
     }
+    if (event.type === 'leaves') {
+      const swept = { ...event, depth: this.leavesUnder('leaves', event.position) }
+      this.emit(swept)
+      return swept
+    }
     if (event.type === 'soil') {
       this.marks.erase(x, z, DIG.radius)
       this.wetMarks.erase(x, z, DIG.radius)
@@ -512,6 +520,15 @@ export class Simulation {
     const { x, z } = this.player.feet
     const calls = this.wildlife.step(STEP, { x, z, yaw, range: sightThrough(this.env.fogDensity) }, this.env.ice > FROZEN)
     if (calls.length > 0) this.emit(...calls.map((call) => ({ type: 'call', ...call }) as const))
+  }
+
+  /**
+   * Somebody is there already when the walk begins, wherever that is. `yaw` is the direction of the view.
+   * Only before the first picture: later on nobody may appear out of nothing.
+   */
+  welcome(season: Season, yaw: number): void {
+    const { x, z } = this.player.feet
+    this.wildlife.open(season, this.wildlife.sceneAt({ x, z, yaw, range: sightThrough(this.env.fogDensity) }, this.env.ice > FROZEN))
   }
 
   /** Prepare what the player walks toward. */

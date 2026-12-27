@@ -42,6 +42,11 @@ overgrown with ivy.
   random numbers of their own. Who comes when is one table in `config/fauna.ts`. `sim/fauna` plans a whole visit at once
   (`plans.ts`, `walking.ts`, `flying.ts`, `climbing.ts`) as a list of legs, and `route.ts` moves the animal along them. A
   plan that finds no way out of sight of the player is given up, so nobody appears out of nothing.
+- The one exception is the beginning: when the mist opens, deer stand in view already (`sim/fauna/opening.ts`), at the
+  start, where a saved walk goes on, and beside the others in a room, once the place and the season there are known.
+  What they do is a fixed list of legs: feed, look up at the player, feed, walk on. They look up from feeding when the
+  player moves, and they let the player come nearer than other deer do, however shy they are: otherwise the first steps
+  forward would end the scene. The place is searched, not written down, because a saved walk can go on anywhere.
 - `sim/fauna/individual.ts` gives every animal its own build, coat, posture and pace. The picture only applies them.
 - Bodies are described by rings and joints (`render/animals/shells.ts`) and built once while the game loads. Fur is the
   same body drawn in several layers; how many is part of the picture quality.
@@ -113,8 +118,10 @@ overgrown with ivy.
   just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens. Only who has which thing is written
   down at once, because all have to agree on that. Usually they tell of themselves 15 times a second; a hand that opens, a foot
   that leaves the ground and whatever goes fast in their hands is told in the step in which it happens.
-- Fallen leaves are not shared: they belong to the view, and only the player's own boots go through them. A step is told without
-  their depth, and everybody who hears of it looks how deep they lie there (`Simulation.hear`).
+- Fallen leaves are not sent: they belong to the view, and everybody has their own. The boots of the others go through them as
+  they are drawn (`sim/litter/othersInLeaves.ts`), so they fly alike but not leaf for leaf, and only within reach. A pose says
+  whether a kick goes along the ground. Steps and kicks are told without the depth of the leaves, and everybody who hears of
+  one looks how deep they lie there (`Simulation.hear`).
 - Deeds are told before events. A rock breaks the ice and then the water comes out: heard the other way round, the
   splash finds the ice whole and throws up nothing.
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them. What one player may
@@ -131,6 +138,18 @@ overgrown with ivy.
 - A walk stays that of its room after a lost connection, so that loading the page again leads back into it. With the
   first thing the player takes, puts down, digs or heaps up alone it is their own (`Rooms.onApart`): the room would
   write over it otherwise.
+- **Names and looks.** A name is a setting, so it stays with the browser and not with a walk or a room. It is the only
+  free text that one player shows to another: `cleanName` (`config/playerName.ts`) lets through letters and digits of
+  any writing, each with two marks at most, and a few signs, 20 in all. Nothing that could be markup, invisible or turn
+  the writing round. Only exactly such a name is believed from others (`isPlayerName`), and it reaches the page as text
+  alone (`ui/nameTags.ts`). Names need not differ: two Annas are two Annas.
+- What a walker wears follows from their name (`player/look.ts`), and nothing of it is sent. In a room, the lowest
+  number keeps the jacket of their name and whoever has the same takes the next free one, so with eight jackets four
+  walkers are always told apart, and every computer comes to the same result. A jacket can change when somebody comes or
+  goes. The name is told when a room is entered, to each newcomer by all who are there, and whenever it changes.
+- Names over heads are page elements above the picture (`game/nameTags.ts` says which, `ui/nameTags.ts` shows them):
+  sharp at every resolution, and nothing to keep on the graphics card. They fade with distance and where the mist ends,
+  and the ground hides them. Trees and boulders do not: a name behind a trunk is still read.
 - The map is painted from `terrainHeight` in tiles of 16 metres, a few per frame where the player comes along, so a longer
   stream costs nothing at the start. A new place on the map is one row in `world/landmarks.ts`; a test checks that
   something of its kind really is there. The map shows the original land, not what the player dug out or heaped up.
@@ -287,6 +306,7 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
 | Few but dense pixels on phones: *low* was a blur of 590 × 270 | Least number of pixels per quality, fewer again if that makes a slow phone faster |
 | Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
+| The deer at the beginning stands behind a trunk or down in the bed of the stream, and nobody notices it | All places around the middle of the view are compared: free sight, near, dry, not far below the eyes, also along the way it takes. The narrow view of an upright phone counts |
 | Animals walk through trunks, rocks or the tower | Ways are searched step by step in `Habitat`, tests follow whole visits |
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
@@ -306,6 +326,11 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
 | Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost. What others do happens a moment after it is heard, so the whole price is taken at once, and no more waits to be seen than can happen in one step |
 | Things that do not exist fill the book | Only the loose things of the forest and the shovel can be in it |
+| A name is text from a stranger: markup, signs that hide or turn the writing, a name as long as the screen | One rule for what a name is, applied to what is typed, stored, in the address and heard from others; shown as text, in one line, cut off with dots |
+| Somebody changes their name without end, and all change jackets | A name costs four times a step (`shared/hearing.ts`); looks are worked out again only when a name or the room changes |
+| Two walkers look alike | Jackets are given out by number inside a room, from what everybody knows anyway; no message could disagree with it |
+| Somebody takes the name of another, and with a lower number their jacket too | Accepted: names need not differ, and whoever is in a room was let in. The settings show the own name, and a password keeps strangers out |
+| A walker who is not listened to any more still holds a jacket for the others | Accepted: on the computer that shut them out their jacket is free again, so one jacket can differ between computers until they leave |
 | An answer about the forest that never ends | Each player is told once; the newcomer waits 5 seconds for the next piece and 90 for all of it, then asks somebody else |
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
 | Others see an arm stop short in the middle of a throw | What goes fast in the hands is told with every step, and the step before the hand opens is told as well |
@@ -335,6 +360,6 @@ the head and how quickly somebody changes from walking to running are estimates.
   tracks in snow, fallen leaves, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on
   one rock, backpack, digging, a dam that holds water for both, weather, leaving, lost connection, password, full room,
-  a saved walk as the forest of a room, the saved walk of a visitor.
+  a saved walk as the forest of a room, the saved walk of a visitor, steps and kicks of the other in fallen leaves.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

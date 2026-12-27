@@ -42,6 +42,8 @@ export type Message =
   | { readonly type: 'ask'; readonly of: number }
   /** The answer, in pieces that fit into a frame. */
   | { readonly type: 'state'; readonly part: number; readonly of: number; readonly text: string }
+  /** What a player calls themselves: told to whoever comes, and again when it changes. */
+  | { readonly type: 'name'; readonly name: string }
 
 /** Most things in one message, cells in one edit of the ground, and pieces of an answer. A message has to fit into a frame of the relay. */
 export const MOST = { things: 300, cells: 2000, parts: 400, id: MOST_ID, count: 1e12, together: 64 } as const
@@ -70,6 +72,7 @@ const encodeTold = (event: Told): readonly unknown[] => {
   if (event.type === 'impact') return ['impact', SURFACES.indexOf(event.surface), ...at, mm(event.strength)]
   if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...three(event.velocity, PLUNGE)]
   if (event.type === 'soil') return ['soil', ACTIONS.indexOf(event.action), ...at, fine(event.volume)]
+  if (event.type === 'leaves') return ['leaves', ...at]
   return ['step', STEP_SURFACES.indexOf(event.surface), PACES.indexOf(event.pace), ...at]
 }
 
@@ -84,6 +87,7 @@ export const encode = (message: Message): string => {
     case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate)])
     case 'ask': return JSON.stringify(['a', message.of])
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
+    case 'name': return JSON.stringify(['n', message.name])
   }
 }
 
@@ -104,7 +108,7 @@ const parseDeed = (row: Row): Deed => {
 }
 
 const parseTold = (row: Row): Told => {
-  const type = row.named(['impact', 'splash', 'soil', 'step'] as const)
+  const type = row.named(['impact', 'splash', 'soil', 'step', 'leaves'] as const)
   if (type === 'impact') return { type, surface: row.oneOf(SURFACES), position: row.place(), strength: row.number(0, 100) }
   if (type === 'splash') {
     const itemId = row.whole(-1, MOST.id)
@@ -112,6 +116,7 @@ const parseTold = (row: Row): Told => {
     return { type, itemId: itemId < 0 ? null : itemId, position: row.place(), strength: row.number(0, 1), size: row.number(SMALLEST, 1), velocity: row.three(PLUNGE) }
   }
   if (type === 'soil') return { type, action: row.oneOf(ACTIONS), position: row.place(), volume: row.number(0, 1) }
+  if (type === 'leaves') return { type, position: row.place() }
   return { type, surface: row.oneOf(STEP_SURFACES), pace: row.oneOf(PACES), position: row.place() }
 }
 
@@ -144,6 +149,7 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
     case 'w': return { type: 'climate', climate: parseClimate(row) }
     case 'a': return { type: 'ask', of: row.whole(0, 9) }
     case 's': return { type: 'state', part: row.whole(0, MOST.parts), of: row.whole(1, MOST.parts), text: row.text(60_000) }
+    case 'n': return { type: 'name', name: row.name() }
     default: return null
   }
 }

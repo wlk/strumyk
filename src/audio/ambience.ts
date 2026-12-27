@@ -22,9 +22,9 @@ const LOOKAHEAD = 0.3
 const FADE_EVERY = 0.1
 const VARIANTS = 4
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
-/** Steps of others get quieter with every metre, and beyond some distance nobody hears them. */
+/** Steps of others get quieter with every metre. What is as quiet as `UNHEARD`, steps or kicks into leaves, nobody hears. */
 const STEP_FADE = 0.3
-const STEP_UNHEARD = 0.05
+const UNHEARD = 0.05
 /** Leaves of this depth rustle as loudly as they can, metres. */
 const LOUD_LEAVES = 0.12
 /**
@@ -187,7 +187,7 @@ export class Ambience {
   /** `leaves` is how deep fallen leaves lie there, `distance` how far away the one who walks is, metres: 0 for the player's own steps. */
   step(surface: StepSurface, pace: Pace, leaves: number, distance = 0): void {
     const level = STEP_LEVEL[pace] / (1 + distance * STEP_FADE)
-    if (level < STEP_UNHEARD) return
+    if (level < UNHEARD) return
     if (surface === 'water') {
       this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.28, 0.16 * level, 0.02)
       this.bubble(3)
@@ -212,6 +212,7 @@ export class Ambience {
   /** A boot sweeps through fallen leaves, and they come down again. */
   leaves(depth: number, distance: number): void {
     const level = (0.35 + 0.65 * Math.min(1, depth / LOUD_LEAVES)) / (1 + distance * 0.13)
+    if (level < UNHEARD) return
     this.burst('bandpass', 1300 + Math.random() * 400, 0.4, 0.3, 0.13 * level, 0.05)
     this.rustling(level, 0.34)
     this.rustling(level * 0.4, 0.75, 0.3)

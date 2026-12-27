@@ -45,9 +45,10 @@ describe('what players tell each other', () => {
       { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
       { type: 'told', event: { type: 'soil', action: 'heap', position: { x: 1, y: 2, z: 3 }, volume: 0.015 } },
       { type: 'told', event: { type: 'step', surface: 'water', pace: 'quiet', position: { x: 1, y: 2, z: 3 } } },
+      { type: 'told', event: { type: 'leaves', position: { x: 1, y: 2, z: 3 } } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
       { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1 } },
-      { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' },
+      { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' }, { type: 'name', name: 'Zo\u00eb B.' }, { type: 'name', name: '\u738b\u4f1f' },
     ]
     for (const message of messages) expect(there(message), message.type).toEqual(message)
   })
@@ -125,6 +126,10 @@ describe('what players tell each other', () => {
       '["i",[7,0,1,2,3]]', '["i",7]', '["i",[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]', '["e","step",0,0,null,0,0]',
     ]
     for (const text of nonsense) expect(parse(text), text).toBeNull()
+    // A name is shown on the screens of the others: it is believed only exactly as a player could have chosen it.
+    const names = ['["n"]', '["n",7]', '["n",""]', '["n"," Anna"]', '["n","Anna  B"]', '["n","<b>Anna</b>"]', '["n","Anna\\u202eB"]', '["n","Anna\\u034f"]', '["n","\\u3164"]', `["n","${'a'.repeat(21)}"]`, '["n",["Anna"]]']
+    for (const text of names) expect(parse(text), text).toBeNull()
+    expect(parse('["n","Anna"]')).toEqual({ type: 'name', name: 'Anna' })
     // A splash of a thing without a size: the depth of the water is counted in sizes of the thing.
     const splash = { type: 'splash', itemId: 3, position: { x: 1, y: 2, z: 3 }, strength: 0.5, velocity: { x: 0, y: -4, z: 0 } } as const
     expect(there({ type: 'told', event: { ...splash, size: 0.05 } })).not.toBeNull()
