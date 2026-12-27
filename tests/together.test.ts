@@ -49,8 +49,11 @@ describe('two players in one room', () => {
     for (let n = 0; n < 90; n++) a.step()
     expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeGreaterThan(0.3)
 
+    expect(a.sim.companions.expected).toBe(false)
     expect(a.enter(relay, { build: 'test', key: null, create: true })).toBe(true)
     relay.deliver()
+    // Nobody is there yet, but the picture can get ready for them.
+    expect(a.sim.companions.expected).toBe(true)
     expect(b.enter(relay)).toBe(true)
     relay.deliver()
     expect(b.said).toEqual(['arrived'])

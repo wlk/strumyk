@@ -8,10 +8,10 @@ const number = (value: number): string => value.toFixed(4)
 /** Cloth is this much darker in its folds than where it is worn. */
 const IN_FOLDS = 0.44
 
-const HEAD = /* glsl */ `
+/** What all parts of a body share. Patterns are drawn on the place in the upright body, `vRest`, and so stick to it. */
+export const GLSL_CLOTH = /* glsl */ `
 varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;
 uniform float uWet;
-uniform vec3 uJacket, uTrousers;
 ${GLSL_NOISE}
 float cloth(float fine){ return vnoise(vRest.xy * fine) * 0.5 + vnoise(vRest.zy * fine + 7.3) * 0.5; }
 /** A soft line where d is 0, as wide as given. Metres. */
@@ -30,6 +30,7 @@ struct Cloth { vec3 color; float rough; float height; };
 
 /** Waxed cotton: crumpled, lighter where it is worn, with a hemmed cuff that closes with a press stud. */
 const JACKET = /* glsl */ `
+uniform vec3 uJacket;
 Cloth jacket(float worn){
   float crumpled = cloth(52.0), fine = cloth(150.0);
   Cloth c = Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
@@ -57,6 +58,7 @@ Cloth jacket(float worn){
 
 /** Heavy cotton trousers with a seam down the outside, muddy from the knees downward. */
 const TROUSERS = /* glsl */ `
+uniform vec3 uTrousers;
 Cloth trousers(float worn){
   float crumpled = cloth(46.0), twill = sin((vRest.y + (abs(vRest.x) + vRest.z) * 0.9) * 1500.0);
   Cloth c = Cloth(mix(uTrousers * ${number(IN_FOLDS)}, uTrousers, worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
@@ -121,7 +123,7 @@ Cloth straps(){
   return Cloth(vec3(0.03, 0.028, 0.026) * (0.9 + 0.3 * woven), 0.86, woven * 0.00025);
 }`
 
-/** What one walker wears: the material, and a way to give jacket and trousers their colours. */
+/** The material of a part of a walker, and a way to give it the colours of a look. */
 export interface Clothes { readonly material: THREE.MeshStandardMaterial; readonly wear: (look: Look) => void }
 
 /**
@@ -135,7 +137,7 @@ export const createClothes = (look: Look): Clothes => {
     uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers } },
     vertexHead: 'attribute float aCloth, aOpen; attribute vec4 aDetail; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = aDetail;',
-    fragmentHead: `${HEAD}${JACKET}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
+    fragmentHead: `${GLSL_CLOTH}${JACKET}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
     surface: /* glsl */ `
       float worn = cloth(9.0) * 0.6 + cloth(31.0) * 0.4;
       Cloth c;

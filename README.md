@@ -275,13 +275,16 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 
 - Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. Near you their boots push fallen leaves
   aside and kick them up, as yours do. They are arrows on the map.
+- The others have a head and a face, and turn them to where they look. Of yourself you see what you always see: arms, legs
+  and your shadow.
 - **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
   such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
   spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.
   Names fade with the distance and in mist, and are not read through a hill.
-- **Your name decides what you wear:** one of eight jackets and five pairs of trousers, the same on every computer.
-  Two walkers in one room never wear the same jacket: one of them takes the next one, and may change it again when
-  somebody comes or goes. You see your own on your sleeves, also when you walk alone.
+- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and seven
+  faces, the same on every computer. Two walkers in one room never wear the same jacket or the same hat: one of them takes
+  the next one, and may change it again when somebody comes or goes. The face stays. You see your jacket on your sleeves,
+  also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.

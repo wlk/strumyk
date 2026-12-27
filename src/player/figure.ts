@@ -1,11 +1,12 @@
 import { add, clamp, clamp01, ease, length, lerp, lerp3, normalize, pulled, quatFromAxis, quatFromYaw, quatMix, quatMultiply, scale, sub, vec3, type Moving, type Vec3 } from '../core/math'
-import { armFrom, movedToward, movingArm, type ArmAngles } from './armPose'
+import { armFrom, lowness, movedToward, movingArm, type ArmAngles, type Manner } from './armPose'
 import { elbowOf, HANGING_ELBOW } from './carrying'
 import { Gait, type FootPose, type Walk } from './gait'
 import { withinReach, type Grips } from './grips'
 import { HandMotion } from './handMotion'
 import { fingersOf } from './handPose'
 import { aheadOf, eyesAt } from './head'
+import { HeadMotion } from './headPose'
 import { kickedBody, NOT_KICKING, type Swing } from './kickPose'
 import { legPose, lowered, rollToReach, type Leg, type LegState } from './legPose'
 import { leanDuring } from './ontoTrunk'
@@ -85,6 +86,10 @@ export class Figure {
   private clock = 0
   /** Pitch of the view that the arms have followed so far. */
   private pitch: number | null = null
+  private readonly head: HeadMotion
+
+  /** `seed`: people blink and look around at moments of their own. `manner`: how they hold arms that have nothing to do. */
+  constructor(seed = 0, private readonly manner: Manner = 'ready') { this.head = new HeadMotion(seed) }
 
   update(posture: Posture, dt: number): FigurePose {
     const { stride, grounded, kick, climb = null } = posture
@@ -120,9 +125,10 @@ export class Figure {
     const chest = this.turnedChest(trunk.chest, posture, dt)
     const alone = !SIDES.every((side) => this.hands[side].isBusy)
     return new Map<Bone, BonePose>([
-      ['pelvis', pelvis], ['chest', chest],
+      ['pelvis', pelvis], ['chest', chest], ...this.head.update(posture, chest, dt),
       ...feet.flatMap(([side, foot]) => this.leg(side, pelvis, foot, posture, dt)),
       ...SIDES.flatMap((side) => this.arm(side, chest, posture, this.moved(side, movingArm(side, seen, {
+        manner: this.manner, low: lowness(socketOf(chest, side).y - posture.feet.y),
         leg: signOf(side) * sway.ahead * Math.sign(forward), speed: Math.abs(forward), running: sway.running, air: this.air, cramped: this.cramped,
         kick: signOf(side) * kicking.sign * kicking.leg, aiming: side === 'left' ? this.aiming.at : 0,
       }), dt), alone, dt)),
