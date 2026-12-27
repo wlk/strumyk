@@ -149,8 +149,10 @@ overgrown with ivy.
   it, so their hands really are on the stone that they carry.
 - **Only others have a head.** The camera sits in the head of the own body: a face there would be seen from inside. So the
   own `PlayerBody` ends at the collar and throws the shadow of a whole one, and everybody else is seen with a face.
-- **Free arms are held in two ways** (`Manner` in `armPose.ts`). The own hands are kept up in front of the chest, or players would
-  not see them. Seen from outside nobody walks like that: the arms of others hang, swing further, and are bent by runners.
+- **Free arms are held in two ways** (`Manner` in `armPose.ts`). The arms of others hang, swing far, and are bent by runners.
+  From the eyes nobody would ever see arms like that, so the own ones are carried with the elbows bent. They are never held up
+  in the picture, though: that looks like a sleepwalker. Whoever stands and looks ahead sees no hands, a walker sees them touch
+  the lower edge where the arms swing ahead, a runner sees the fists, and whoever looks down sees both beside the body.
 - **Nobody stops the picture by coming in.** The shapes and the shader of a head take more than a tenth of a second. They are made
   when the player enters a room, with a body for nobody that is drawn as a single point (`CompanionsView.rehearse`).
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward. All that they do waits
@@ -210,7 +212,7 @@ Everything follows from what the player does at the moment, so a new action need
   turns into running within about one step, and whoever slows down makes the step shorter instead of ending it in slow motion.
 - **A jump on the way is one long step.** The foot whose turn it is reaches ahead and lands first, the other one trails behind with
   the heel up and makes the next step. On the spot both come down together, the toes before the heels. A foot leaves the ground when
-  its leg is stretched, and comes down with the body, never ahead of it. The arms go up and out, but stay in the picture.
+  its leg is stretched, and comes down with the body, never ahead of it. The arms go up and out, far enough to be seen.
 - **The eyes are in the head of this body.** They are a little lower while the legs are apart, and sink on steep ground, where one
   leg has to be bent. Only smooth curves get through to them, never a single step.
 - **The eyes look first, then the head follows** (`headPose.ts`), and the neck bends for a part of it. Up and down the lids go with
@@ -254,6 +256,9 @@ Everything follows from what the player does at the moment, so a new action need
 - **Whoever kicks stands on one leg.** Somebody who walks makes one last quick step, pushes off with the foot that is behind the
   body then, and swings it through. Until it is back they get no further than the other leg reaches, whatever keys are pressed.
   Steps are only heard when a foot comes down.
+- **Gloves are sewn leather, not painted hands** (`gloveShape` in `bodyShape.ts`, `GLOVES` in `bodyMaterial.ts`). Fingers are wider
+  than what is in them, a little square and blunt. Around a joint the leather is tight on the back and folded inside. Seams have
+  thread, the leather ends in a hem, and a knitted cuff goes on into the sleeve. Patterns that are finer than a pixel fade.
 - **Hands touch what they hold.** `touch.ts` lays the palm on the real surface of a stone, of bark or of a shaft and closes each
   finger until it is there. Shapes of the fingers are worked out when they are needed for the first time and kept. A grip belongs
   to the thing: hands follow the thing as it is drawn, never the other way round. The palm that carries a stone is below it.

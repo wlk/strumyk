@@ -38,7 +38,7 @@ export const make = ({ shape, box, cell, cloth, follow, beside, cover }: Plan): 
 
 const [HIP, ARM] = [BODY.hip.x, BODY.shoulder.x]
 /** Sizes of the cells: hands are close to the eyes. Metres. */
-const CELL = { glove: 0.0038, sleeve: 0.0075, boot: 0.0095, straps: 0.0085, trousers: 0.0125, jacket: 0.018, pack: 0.03 } as const
+const CELL = { glove: 0.0034, sleeve: 0.0075, boot: 0.0095, straps: 0.0085, trousers: 0.0125, jacket: 0.018, pack: 0.03 } as const
 
 /** Folds of thick cloth: round ridges with sharp valleys between them. They run askew across the limb and gather at `joints`. */
 const folds = (x: number, y: number, z: number, joints: readonly number[], depth: number): number => {
@@ -150,16 +150,36 @@ const besideFinger = ({ base, direction }: { readonly base: Vec3; readonly direc
 }
 const total = (lengths: readonly number[]): number => lengths.reduce((sum, l) => sum + l, 0)
 
-/** A finger of a glove: thicker at its joints, thinner between them. */
+/** Fingers of gloves are sewn from strips: they are wider than what is in them, a little square, and blunt. Shares of the radius of the finger. */
+const SEWN = { base: 1.16, tip: 0.99, square: 2.7 } as const
+/**
+ * Leather around a joint, metres. On the back it is tight over the bone, inside it is pressed into a fold with a cushion on each
+ * side. `knuckle`, `fold` and `cushion` are how far it goes out or in, `wide`, `sharp` and `apart` how far along the finger.
+ */
+const JOINT = { knuckle: 0.0011, wide: 0.0075, fold: 0.0021, sharp: 0.0026, cushion: 0.0012, apart: 0.0085 } as const
+const bump = (d: number, wide: number): number => Math.exp(-((d / wide) ** 2))
 const gloveFinger = (n: number): Shape => {
-  const finger = HAND[n]!
-  const { base, direction, lengths, radius } = finger
-  const l = total(lengths) - radius * 0.8
-  const straight = limb([base.x, base.y, base.z], radius * 1.08, [base.x + direction.x * l, base.y + direction.y * l, base.z + direction.z * l], radius * 0.8)
+  const { base, direction, lengths, radius } = HAND[n]!
+  const l = total(lengths) - radius * 0.72
   const joints = [lengths[0], lengths[0] + lengths[1]]
+  const back = square(vec3(1, 0, 0), direction)
   return (x, y, z) => {
-    const [along] = besideFinger(finger, x, y, z)
-    return joints.reduce((d, joint) => d - 0.0011 * Math.exp(-(((along - joint) / 0.0065) ** 2)), straight(x, y, z))
+    const px = x - base.x, py = y - base.y, pz = z - base.z
+    const along = px * direction.x + py * direction.y + pz * direction.z
+    const t = Math.min(l, Math.max(0, along))
+    const qx = px - direction.x * t, qy = py - direction.y * t, qz = pz - direction.z * t
+    const round = Math.sqrt(qx * qx + qy * qy + qz * qz)
+    if (round > 0.03) return round - radius
+    const up = qx * back.x + qy * back.y + qz * back.z
+    const beside = Math.sqrt(Math.max(0, round * round - up * up))
+    const far = (Math.abs(up) ** SEWN.square + beside ** SEWN.square) ** (1 / SEWN.square)
+    const inner = smoothstep(0.35, -0.45, up / radius)
+    let leather = 0
+    for (const joint of joints) {
+      const d = along - joint
+      leather += (1 - inner) * JOINT.knuckle * bump(d, JOINT.wide) + inner * (JOINT.cushion * (bump(d - JOINT.apart, 0.005) + bump(d + JOINT.apart, 0.005)) - JOINT.fold * bump(d, JOINT.sharp))
+    }
+    return far - radius * lerp(SEWN.base, SEWN.tip, t / l) - leather
   }
 }
 const gloveFingers = HAND.map((_, n) => gloveFinger(n))
@@ -168,7 +188,10 @@ const palmParts = HAND.slice(1).map(({ base }) => limb([0.001, -0.022, base.z * 
 const knuckles = HAND.slice(1).map(({ base }) => limb([0.0065, base.y + 0.009, base.z], 0.0092, [0.0045, base.y + 0.022, base.z * 0.9], 0.0075))
 /** The two cushions of the palm. */
 const cushions = [limb([-0.006, -0.02, -0.014], 0.0155, [-0.0125, -0.05, -0.0275], 0.014), limb([-0.006, -0.03, 0.017], 0.012, [-0.006, -0.066, 0.024], 0.0105)]
-const wrist = limb([0, 0.05, 0], 0.03, [0, -0.02, 0], 0.0215)
+const wrist = limb([0, 0.05, 0], 0.029, [0, -0.02, 0], 0.0215)
+/** Seen from the wrist the leather ends here, and a knitted cuff goes on into the sleeve. It is so much thinner, metres. */
+export const GLOVE_HEM = -0.014
+const KNIT = 0.0024
 
 /** A work glove. Around the wrist, with the hand hanging down. */
 const gloveShape: Shape = (x, y, z) => {
@@ -177,19 +200,35 @@ const gloveShape: Shape = (x, y, z) => {
   let hand = palmParts.reduce((d, part) => union(d, part(x, y, z), 0.014), wrist(x, y, z * 0.84))
   hand = knuckles.reduce((d, part) => union(d, part(x, y, z), 0.008), hand)
   hand = cushions.reduce((d, part) => union(d, part(x, y, z), 0.013), hand)
-  const leather = noise2(y * 85 + z * 38, x * 60 + z * 47) * 0.0009
+  // Loose leather lies in folds across the heel of the hand and around the ball of the thumb, and hardly any over the knuckles.
+  const loose = smoothstep(-0.075, -0.03, y)
+  const folded = (1 - Math.abs(noise2(y * 95 + z * 26 + x * 20, z * 21 + x * 34 + 5.1))) ** 3
+  const leather = noise2(y * 85 + z * 38, x * 60 + z * 47) * 0.0008 - folded * 0.0021 * loose
+  const isLeather = smoothstep(GLOVE_HEM + 0.0018, GLOVE_HEM - 0.0018, y)
+  const hem = 0.0007 * bump(y - GLOVE_HEM + 0.0045, 0.005)
   // Fingers join the hand softly, but not each other.
-  return gloveFingers.reduce((d, part, n) => Math.min(d, union(hand, part(x, y, z), n === 0 ? 0.017 : 0.008)), hand) + leather
+  const whole = gloveFingers.reduce((d, part, n) => Math.min(d, union(hand, part(x, y, z), n === 0 ? 0.017 : 0.008)), hand)
+  return whole + lerp(KNIT, leather - hem, isLeather)
 }
 
+/** How far a place is outside of a finger, or of its bones, and how far along it that is. */
+const offFinger = (n: number, x: number, y: number, z: number): readonly [off: number, along: number] => {
+  const [along, aside] = besideFinger(HAND[n]!, x, y, z)
+  return [Math.hypot(aside, Math.min(0, along), Math.max(0, along - total(HAND[n]!.lengths))) - HAND[n]!.radius, along]
+}
 /** The finger that a place on the glove belongs to, and how far along it that is. */
 const fingerAt = (x: number, y: number, z: number): readonly [finger: number, along: number] => {
-  const [n, along] = HAND.reduce<readonly [number, number, number]>((best, one, i) => {
-    const [distance, aside] = besideFinger(one, x, y, z)
-    const off = Math.hypot(aside, Math.min(0, distance), Math.max(0, distance - total(one.lengths))) - one.radius
-    return off < best[2] ? [i, distance, off] : best
+  const [n, along] = HAND.reduce<readonly [number, number, number]>((best, _, i) => {
+    const [off, far] = offFinger(i, x, y, z)
+    return off < best[2] ? [i, far, off] : best
   }, [1, 0, Infinity])
   return [n, along]
+}
+/** Over this distance from the border between the thumb and the hand both stop being fingers, or a jagged line would show there. Metres. */
+const THUMB_BORDER = 0.011
+const thumbBegins = (x: number, y: number, z: number): number => {
+  const others = Math.min(...HAND.slice(1).map((_, i) => offFinger(i + 1, x, y, z)[0]))
+  return smoothstep(0, THUMB_BORDER, Math.abs(offFinger(0, x, y, z)[0] - others))
 }
 
 const followHand: Part['follow'] = (x, y, z) => {
@@ -209,7 +248,9 @@ const gloveDetail: Part['detail'] = (x, y, z) => {
   // The seams run along the sides. Those of the thumb begin where it leaves the hand.
   const back = square(vec3(1, 0, 0), direction)
   const aside = n > 0 || along < 0.012 ? x : (x - base.x) * back.x + (y - base.y) * back.y + (z - base.z) * back.z
-  return [along, lengths[0], lengths[0] + lengths[1], aside]
+  // Only where the thumb leaves the hand: the fingers have gaps between them.
+  const begins = n === 0 || along < lengths[0] / 2 ? thumbBegins(x, y, z) : 1
+  return [along * begins, lengths[0], lengths[0] + lengths[1], aside]
 }
 
 const glove = (): Part => {

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { add, dot, length, lerp3, normalize, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
+import { eyesAt } from '../src/player/head'
 import { eyesOnTheMove } from '../src/player/player'
 import { BODY, signOf, SIDES, TOES, type Bone, type FigurePose, type Side } from '../src/player/skeleton'
 import { stepLength, swayOf, swingingAt } from '../src/player/sway'
@@ -229,6 +230,51 @@ describe('boots', () => {
       })
     }
   })
+})
+
+describe('the own hands of somebody on the way who looks ahead', () => {
+  /** Half the height of the picture, as a tangent: the lower edge is at -1. */
+  const HALF = Math.tan((34 * Math.PI) / 180)
+  /** Height of the hand in the picture that is seen best, for every picture. */
+  const heights = (speed: number): readonly number[] => walk(speed).map((picture) => {
+    const sway = swayOf({ count: Math.floor(picture.phase), progress: picture.phase % 1, length: stepLength(speed) }, swingingAt(speed))
+    const eyes = eyesAt(vec3(sway.aside, eyesOnTheMove(speed) + sway.up, picture.at.z), 0, 0)
+    return most(SIDES.flatMap((side) => (['finger10', 'finger22'] as const).map((bone) => {
+      const way = sub(place(picture, `${side}:${bone}`), eyes)
+      return way.z < -0.05 ? way.y / -way.z / HALF : -Infinity
+    })))
+  })
+
+  it('stay below the picture of a walker, and only just: whoever looks down a little sees them swing', () => {
+    expect(most(heights(PACES.walk))).toBeLessThan(-1)
+    expect(most(heights(PACES.walk))).toBeGreaterThan(-1.25)
+  })
+
+  it('come up to the lower edge while somebody runs, one after the other, and never further', () => {
+    const seen = heights(PACES.run)
+    expect(most(seen)).toBeGreaterThan(-0.95)
+    expect(most(seen)).toBeLessThan(-0.7)
+    expect(seen.filter((height) => height > -1).length / seen.length).toBeLessThan(0.5)
+  })
+})
+
+it('an arm that points to where a thing is to fly does so at every pace', () => {
+  /** How steeply the left forearm points upward, degrees, on average over some steps. */
+  const steepness = (speed: number): number => {
+    const [figure, step] = [new Figure(), stepLength(speed)]
+    const seen: number[] = []
+    for (let t = 0; t < 4; t += STEP) {
+      const walked = speed * t
+      const stride = { count: Math.floor(walked / step), progress: (walked / step) % 1, length: step }
+      const at = vec3(0, 0, -walked)
+      const pose = figure.update({ ...HANDS_FREE, feet: at, level: vec3(0, eyesOnTheMove(speed), at.z), yaw: 0, pitch: 0, motion: vec3(0, 0, -speed), grounded: true, stride, footing: () => 0, drawn: 1 }, STEP)
+      const arm = normalize(sub(pose.get('left:hand')!.position, pose.get('left:foreArm')!.position))
+      if (t > 1.5) seen.push(Math.asin(arm.y) * DEGREES)
+    }
+    return mean(seen)
+  }
+  const standing = steepness(0)
+  for (const speed of [PACES.walk, PACES.run]) expect(Math.abs(steepness(speed) - standing), `${speed} m/s`).toBeLessThan(10)
 })
 
 it('a runner who is stopped dead does not throw the arms about', () => {

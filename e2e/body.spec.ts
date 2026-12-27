@@ -29,12 +29,18 @@ const brightness = async ({ page }: GamePage, [left, top, right, bottom]: readon
   }, picture)
 }
 
-test('hands are in the picture nearly always, feet when the player looks down', async ({ game }) => {
+const FINGERS: readonly Bone[] = ['left:finger10', 'right:finger10']
+
+test('hands and feet are in the picture when the player looks down, and nothing is in the way of who looks ahead', async ({ game }) => {
   await game.open('&season=lateAutumn&weather=overcast&wind=0')
   await game.openGround()
-  for (const pitch of [0.3, 0, -0.4, -0.8, -1.3]) {
+  for (const pitch of [0.3, 0, -0.3]) {
     await look(game, pitch)
-    await expect.poll(() => inPicture(game, ['left:finger10', 'right:finger10']), { message: `hands at ${pitch}` }).toBe(true)
+    for (const finger of FINGERS) await expect.poll(() => inPicture(game, [finger]), { message: `${finger} at ${pitch}` }).toBe(false)
+  }
+  for (const pitch of [-1, -1.3]) {
+    await look(game, pitch)
+    await expect.poll(() => inPicture(game, FINGERS), { message: `hands at ${pitch}` }).toBe(true)
   }
   await expect.poll(() => inPicture(game, [...FEET, 'left:shin', 'right:shin'])).toBe(true)
   const [left, right] = await onScreen(game, FEET)
@@ -57,7 +63,9 @@ test('the picture is seen from the head: nodding moves the eyes ahead and down, 
   await look(game, 0)
   await game.page.keyboard.down('KeyC')
   await expect.poll(async () => (await eyes()).y).toBeLessThan(level.y - 0.5)
-  expect(await inPicture(game, ['left:finger10', 'right:finger10'])).toBe(true)
+  // The hands lie on the thighs.
+  await look(game, -0.9)
+  await expect.poll(() => inPicture(game, FINGERS)).toBe(true)
   await game.page.keyboard.up('KeyC')
 })
 
