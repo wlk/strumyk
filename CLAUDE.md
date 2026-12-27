@@ -143,6 +143,7 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 - Browser tests use the `game` fixture from `e2e/game.ts`; any console error fails them. Press real keys for what is
   being tested, and use `window.__strumyk` (`game/testApi.ts`) only to set up the scene and read the state. Let time
   pass with `game.advance(seconds)` rather than by waiting. Find elements by `data-testid`.
+- Development versions are silent until a box is ticked. Tests that need sound ask for it: `?effectsOn=true&musicOn=true`.
 - `__strumyk` exists on the development server, and in a build with `?test=1`. For pictures of one look, use the
   address: `?season=winter&weather=snow&quality=high`.
 - On a busy computer browser tests can fail for lack of time. Run the test alone, and compare with `main`, before you
