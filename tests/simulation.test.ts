@@ -5,6 +5,7 @@ import { IDLE } from '../src/player/player'
 import { MAX_SLOTS } from '../src/sim/blockage'
 import { createLayout } from '../src/world/layout'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { START } from '../src/world/places'
 import { streamDistance, zAt } from '../src/world/stream'
 
 const layout = createLayout(7)
@@ -33,6 +34,15 @@ describe('a play session', () => {
     // Room for at least as many blocked cells again, for dams of any size.
     expect(sim.water.sim.blockage.overflow).toBe(0)
     expect(sim.water.sim.blockage.size).toBeLessThan(MAX_SLOTS / 2)
+  })
+
+  it('begins with a deer in view, before anything has moved', () => {
+    expect(sim.wildlife.animals).toHaveLength(0)
+    sim.welcome('lateAutumn', START.yaw)
+    const [deer] = sim.wildlife.animals
+    expect(deer!.action).toBe('graze')
+    const { feet } = sim.player
+    expect(Math.hypot(deer!.position.x - feet.x, deer!.position.z - feet.z)).toBeLessThan(18)
   })
 
   it('is quiet when nothing happens: things wedged in the banks do not rattle', () => {

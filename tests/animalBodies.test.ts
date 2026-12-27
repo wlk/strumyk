@@ -1,9 +1,10 @@
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { LOOKS, type Look } from '../src/config/fauna'
 import { createRandom } from '../src/core/random'
 import { MODELS } from '../src/render/animals/models'
 import { disposeOwn, ownGeometry } from '../src/render/animals/ownGeometry'
+import { Puppet } from '../src/render/animals/puppet'
 import { ball, buildBody, type Tube } from '../src/render/animals/shells'
 import { individual } from '../src/sim/fauna/individual'
 
@@ -52,6 +53,21 @@ describe('bodies of animals', () => {
       return rows(valuesOf(geometry, 'position'), 3).reduce((sum, [x, y, z]) => sum + Math.hypot(x!, y!, z!), 0)
     }
     expect(volume(0.08)).toBeGreaterThan(volume(0))
+  })
+
+  it.each([[1.3, 1.3], [-1.3, -1.3], [0.2, 0.2], [3.1, 2.1]])('a deer that watches turns its head to the player: %s radians to the left', (toward, expected) => {
+    const { joints } = MODELS.roeDoe.body()
+    const puppet = new Puppet(ownGeometry(bodyOf('roeDoe'), individual(createRandom(3), 'roeDoe')), new THREE.MeshBasicMaterial(), joints)
+    puppet.rest()
+    MODELS.roeDoe.pose(puppet, { action: 'watch', speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward })
+    puppet.settle(1, () => false)
+    puppet.mesh.updateMatrixWorld(true)
+    const head = puppet.mesh.skeleton.bones[joints.findIndex(({ name }) => name === 'head')]!
+    // Bodies look along +x, and +z is their right side.
+    const { x, y, z } = new THREE.Vector3(1, 0, 0).transformDirection(head.matrixWorld)
+    expect(Math.abs(Math.atan2(-z, x) - expected)).toBeLessThan(0.15)
+    expect(Math.abs(y)).toBeLessThan(0.35)
+    puppet.dispose()
   })
 
   it('shares its points with others of its kind, and survives them', () => {

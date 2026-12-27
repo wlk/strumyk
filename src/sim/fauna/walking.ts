@@ -53,7 +53,7 @@ export const WALKERS: Readonly<Record<Runner, Walker>> = {
 }
 
 /** Ways are looked for step by step, metres, turning as little as possible, radians. */
-const STEP = 0.8
+export const STEP = 0.8
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6] as const
 
 export const toward = (from: Place, to: Place): number => Math.atan2(to.z - from.z, to.x - from.x)
