@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { STEP } from '../src/physics/physicsWorld'
 import { zAt } from '../src/world/stream'
 import { ofType, startSession, type Session } from './session'
 
@@ -21,6 +22,15 @@ const plunge = (speed: number) => {
   rock.body.setLinvel({ x: 0, y: -speed, z: 0 }, true)
   const splash = ofType(run(0.5), 'splash').find(({ itemId }) => itemId === rock.id)
   return { splash: splash!, x, z }
+}
+
+/** Time passes for what a splash left behind, and for nothing else: two minutes of the whole forest took longer than any other test. */
+const settle = (seconds: number): void => {
+  const { sim } = session
+  for (let t = 0; t < seconds; t += STEP) {
+    sim.wetMarks.update(sim.environment, STEP)
+    sim.silt.update(STEP)
+  }
 }
 
 describe('a rock that falls into the stream in dry summer weather', () => {
@@ -72,7 +82,7 @@ describe('a rock that falls into the stream in dry summer weather', () => {
     expect(before.marks).toBeGreaterThan(3)
     run(5)
     expect(wet()).toBeLessThan(before.wet * 0.9)
-    run(120)
+    settle(120)
     expect(sim.wetMarks.all).toHaveLength(0)
   })
 
