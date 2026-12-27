@@ -1,0 +1,58 @@
+import RAPIER from '@dimforge/rapier3d-compat'
+import { vec3, type Vec3 } from '../core/math'
+import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
+import { isIndoors, TOWER } from '../world/site'
+import { SITE_LEVEL } from '../world/terrain'
+
+/** What lies deeper below the feet than this is a fall and no step down, metres. Nobody walks or jumps into one in the tower. */
+export const DEEPEST_STEP = 1
+/** The middle of the body stays this far from an edge, metres: less than its radius, so the boots still reach the edge. */
+const MARGIN = 0.15
+/** A boot finds hold this far around: gaps between planks that are narrower than twice this are stepped over, metres. */
+const FOOT = 0.15
+/**
+ * Whoever hangs over an edge already may still go back: only a probe that had hold before counts. But right at an edge the
+ * same place has hold in one step and none in the next, and the body would creep on. So "before" is asked this much wider, metres.
+ */
+const SLACK = 0.03
+/** A sill or the next step still counts as ground: the search begins this far above the feet, metres. */
+const ABOVE = 0.4
+const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
+const [COS, SIN] = [Math.cos(TOWER.yaw), Math.sin(TOWER.yaw)]
+const beside = (a: number, b: number): readonly [x: number, z: number] => [(a * COS - b * SIN) * (MARGIN + FOOT), (a * SIN + b * COS) * (MARGIN + FOOT)]
+/** Below the middle of the body and to its four sides, along the walls: all edges of the tower run along them. */
+const PROBES = [[0, 0], beside(1, 0), beside(-1, 0), beside(0, 1), beside(0, -1)] as const
+
+/** Whether a level movement of the body from where it is leads over an edge. */
+export type Brink = (dx: number, dz: number) => boolean
+
+/**
+ * The edges around somebody in the tower: floors that end, the open side of the stairs, walls that are broken down
+ * to a sill. It is no wall: things fly over it, and a step down is still a step. `feet` is where the body is,
+ * `hold` where it last stood firmly: a jump is measured from where it began. Null where there is nothing to fall from.
+ */
+export const brinkAround = (world: PhysicsWorld, feet: Vec3, hold: Vec3): Brink | null => {
+  if (hold.y < SITE_LEVEL + DEEPEST_STEP || !isIndoors(feet.x, feet.z)) return null
+  const [top, bottom] = [Math.max(feet.y, hold.y) + ABOVE, hold.y - DEEPEST_STEP]
+  const half = (top - bottom) / 2
+  const [foot, wider] = [new RAPIER.Cylinder(half, FOOT), new RAPIER.Cylinder(half, FOOT + SLACK)]
+  const carries = (x: number, z: number, reach: RAPIER.Cylinder): boolean => {
+    let found = false
+    // Floors and walls carry. The sapling that grows up through the hole in the floor does not, nor do the stubs of broken beams.
+    world.rapier.intersectionsWithShape(vec3(x, bottom + half, z), LEVEL, reach, (collider) => {
+      const { type } = world.ownerOf(collider.handle)
+      found = type !== 'tree' && type !== 'wood'
+      return !found
+    }, undefined, FILTER.walk)
+    return found
+  }
+  const before = PROBES.map(([x, z]) => carries(feet.x + x, feet.z + z, wider))
+  return (dx, dz) => PROBES.some(([x, z], n) => before[n] && !carries(feet.x + dx + x, feet.z + dz + z, foot))
+}
+
+/** The parts of a level movement along the walls of the tower, the bigger one first: that is how the body goes on along an edge. */
+export const alongWalls = (dx: number, dz: number): readonly (readonly [dx: number, dz: number])[] => {
+  const [a, b] = [dx * COS + dz * SIN, dz * COS - dx * SIN]
+  const [alongA, alongB] = [[a * COS, a * SIN], [-b * SIN, b * COS]] as const
+  return Math.abs(a) >= Math.abs(b) ? [alongA, alongB] : [alongB, alongA]
+}
