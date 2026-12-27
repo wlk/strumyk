@@ -26,8 +26,13 @@ export const SAVED_SOIL = 1e-3
 export interface Area { readonly i0: number; readonly i1: number; readonly k0: number; readonly k1: number }
 /** What changed in some cells, metres: for players who share the ground. */
 export interface GroundEdits { readonly cells: Uint32Array; readonly deltas: Float32Array }
+/** Cells from one bank to the other. */
+const ACROSS = Math.round((WORLD.halfZ * 2) / WORLD.cell)
 /** Edits from somewhere else are announced in stretches of this many columns, so that one far cell does not rebuild the whole way. */
 const STRETCH = 80
+const stretchAt = (column: number): number => Math.floor(column / STRETCH)
+/** How many stretches of the ground have to be built again for such edits, which is most of the work with them. */
+export const stretchesOf = ({ cells }: GroundEdits): number => new Set(Array.from(cells, (cell) => stretchAt(Math.floor(cell / ACROSS)))).size
 /**
  * How far beyond the limits of digging the ground may get through other players, metres. Two who dig at one spot in the
  * same moment each kept to the limit, and both scoops have to be gone for everybody. Further than this nobody is believed.
@@ -46,7 +51,7 @@ export class Ground {
   readonly minX: number
   readonly minZ = -WORLD.halfZ
   readonly nx: number
-  readonly nz: number
+  readonly nz = ACROSS
   readonly base: Float32Array
   /** Metres above (+) or below (-) the original ground. */
   readonly change: Float32Array
@@ -66,7 +71,6 @@ export class Ground {
     const { cell } = this
     this.minX = stretch.minX
     this.nx = Math.round((stretch.maxX - stretch.minX) / cell)
-    this.nz = Math.round((WORLD.halfZ * 2) / cell)
     this.base = new Float32Array(this.nx * this.nz)
     this.change = new Float32Array(this.nx * this.nz)
     this.known = new Uint8Array(this.nx)
@@ -251,11 +255,8 @@ export class Ground {
     return { cells: Uint32Array.from(cells), deltas: Float32Array.from(cells, (c) => this.change[c]!) }
   }
 
-  /**
-   * What another player did to the ground. Changes add up, so two who dig at the same spot both count.
-   * Returns how many stretches had to be announced.
-   */
-  applyEdits({ cells, deltas }: GroundEdits): number {
+  /** What another player did to the ground. Changes add up, so two who dig at the same spot both count. */
+  applyEdits({ cells, deltas }: GroundEdits): void {
     const { nz } = this
     const stretches = new Map<number, { i0: number; i1: number; k0: number; k1: number }>()
     for (let n = 0; n < Math.min(cells.length, deltas.length); n++) {
@@ -268,12 +269,11 @@ export class Ground {
       if (own !== undefined) this.journal.set(c, own + this.change[c]! - before)
       const i = Math.floor(c / nz)
       const k = c - i * nz
-      const area = stretches.get(Math.floor(i / STRETCH))
+      const area = stretches.get(stretchAt(i))
       if (area) [area.i0, area.i1, area.k0, area.k1] = [Math.min(area.i0, i), Math.max(area.i1, i), Math.min(area.k0, k), Math.max(area.k1, k)]
-      else stretches.set(Math.floor(i / STRETCH), { i0: i, i1: i, k0: k, k1: k })
+      else stretches.set(stretchAt(i), { i0: i, i1: i, k0: k, k1: k })
     }
     for (const area of stretches.values()) this.announce(area)
-    return stretches.size
   }
 
   /** Slopes steeper than loose soil can hold slide down. Banks the player never touched stay. */

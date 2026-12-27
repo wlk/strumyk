@@ -318,7 +318,7 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Somebody arrives while others dig and carry | Their question travels in the same order as everything else; what came before it is in the answer, what came after is applied on top; soil and broken ice are numbered so nothing counts twice |
 | A player with other code walks in another forest | The build time is part of the hello; a room takes only one build |
 | Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
-| Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost |
+| Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost. What others do happens a moment after it is heard, so the whole price is taken at once, and no more waits to be seen than can happen in one step |
 | Things that do not exist fill the book | Only the loose things of the forest and the shovel can be in it |
 | An answer about the forest that never ends | Each player is told once; the newcomer waits 5 seconds for the next piece and 90 for all of it, then asks somebody else |
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |

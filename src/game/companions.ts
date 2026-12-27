@@ -13,8 +13,6 @@ export type { WalkerPose } from './walkerPose'
 export const BEHIND = 6
 /** Poses older than this are of no use, steps. */
 const KEPT = 60
-/** While the game stands still, in a hidden tab, time does not pass: no more than these are kept. */
-const MOST_KEPT = 60
 /** Steps since the beginning. The clock itself adds up small errors. */
 export const stepAt = (clock: number): number => Math.round(clock / STEP)
 
@@ -26,6 +24,8 @@ const speedOf = ({ motion }: WalkerPose): number => Math.hypot(motion.x, motion.
 export class Companion {
   private samples: readonly Sample[]
   private shown: readonly [now: WalkerPose, before: WalkerPose]
+  /** The step in which it was as it is shown now. */
+  private showing: number
   /** How their body swings with their steps, now and one step ago. */
   private swinging: readonly [now: Swinging, before: Swinging]
   /** Onto a trunk. What follows from the plan is worked out once. */
@@ -34,6 +34,7 @@ export class Companion {
   constructor(readonly id: number, pose: WalkerPose, clock: number) {
     this.samples = [{ at: stepAt(clock), pose }]
     this.shown = [pose, pose]
+    this.showing = stepAt(clock) - BEHIND
     const swinging = swingingAt(speedOf(pose))
     this.swinging = [swinging, swinging]
   }
@@ -43,9 +44,12 @@ export class Companion {
   /** The last pose that arrived, not smoothed: all players have the same one. */
   get last(): WalkerPose { return this.samples.at(-1)!.pose }
 
-  /** Where their hands have a thing first, that they are not seen with yet. */
+  /** Where their hands have a thing first, that they are not seen with yet. They may have held it before, somewhere else. */
   firstWith(id: number): Held | null {
-    for (const { pose } of this.samples) for (const held of pose.held) if (held.id === id) return held
+    for (const { at, pose } of this.samples) {
+      const held = at >= this.showing && pose.held.find((thing) => thing.id === id)
+      if (held) return held
+    }
     return null
   }
 
@@ -67,11 +71,12 @@ export class Companion {
 
   receive(pose: WalkerPose, clock: number): void {
     const now = stepAt(clock)
-    this.samples = [...this.samples.filter(({ at }) => now - at < KEPT), { at: now, pose }].slice(-MOST_KEPT)
+    // What arrives last happened last, also if the network passed on several at once. In a hidden tab no time passes, and one is enough.
+    this.samples = [...this.samples.filter(({ at }) => at < now && now - at < KEPT), { at: now, pose }]
   }
 
   step(clock: number): void {
-    const time = stepAt(clock) - BEHIND
+    const time = this.showing = stepAt(clock) - BEHIND
     const later = this.samples.findIndex(({ at }) => at >= time)
     const [a, b] = later < 0 ? [this.samples.at(-1)!, this.samples.at(-1)!] : [this.samples[Math.max(0, later - 1)]!, this.samples[later]!]
     const pose = a === b ? b.pose : poseBetween(a.pose, b.pose, (time - a.at) / (b.at - a.at))
