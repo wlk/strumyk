@@ -14,3 +14,5 @@ export const leavesAhead = (game: GamePage, distance: number) => game.page.evalu
   const { x, z } = g.state().feet
   return g.leavesAt(x + ahead, z)
 }, distance)
+/** Leaves that came from the trees: in the air, on the ground, on the water, and all that have let go. */
+export const fallingLeaves = (game: GamePage) => game.page.evaluate(() => window.__strumyk!.fallingLeaves())

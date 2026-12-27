@@ -6,6 +6,7 @@ import { kindOf } from '../sim/litter/leafTile'
 import { leafShare } from '../world/site'
 import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
+import { GLSL_LEAF } from './leafShader'
 import { layOnGround } from './onGround'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_SPILLED } from './wetMap'
@@ -42,15 +43,14 @@ export const createLeafMaterial = (texture: THREE.Texture, reach: number, { key,
   material.alphaToCoverage = true
   patchMaterial(material, key, {
     uniforms: { uLeaves: { value: texture }, uReach: { value: reach } },
-    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${vertexHead}`,
+    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${GLSL_LEAF}\n${vertexHead}`,
     vertexLocal: /* glsl */ `
       float curl = aLeaf.y, light = 1.0;
-      transformed.y += curl * (position.x * position.x * 1.6 + position.z * position.z * 0.55) + 0.05 * sin(position.z * 5.0 + aLeaf.w * 6.0);
+      transformed.y += leafBend(position.xz, curl, aLeaf.w);
       transformed *= 1.0 - smoothstep(aLeaf.w * 0.75, aLeaf.w * 0.75 + 0.2, uSnow);
       ${vertexLocal}`,
     vertexWorld: /* glsl */ `
-      float cell = aLeaf.x;
-      vLeafUv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + vec2(uv.x, uv.y) * vec2(0.96, 0.96) + 0.02) / vec2(4.0, 2.0);
+      vLeafUv = leafUv(aLeaf.x, uv);
       vLeaf = vec3(aLeaf.z, aLeaf.w, light);`,
     fragmentHead: `uniform sampler2D uLeaves; uniform float uWet, uSnow; uniform vec3 uLitterTint; varying vec2 vLeafUv; varying vec3 vLeaf;\n${GLSL_NOISE}\n${GLSL_SPILLED}`,
     surface: /* glsl */ `

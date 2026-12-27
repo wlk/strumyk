@@ -148,6 +148,11 @@ keep your balance along the trunk and your feet stay dry.
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
 
+**Watch the leaves fall.** In autumn they come down all the time, more in gusts of wind and in rain: some swing from side
+to side, some turn over and over, some circle down. They come to rest on those that lie there, on rocks and trunks, or drift
+away on the stream. In late autumn the trees lose their last ones; in the other seasons one falls only now and then. Shake a
+tree in autumn, and more come down.
+
 **Walk through fallen leaves.** They lie all over the forest, up to 15 centimetres deep in hollows and at the foot of banks.
 Your boots sink in, push them aside with every step and leave a trail behind you. Kick them, and a whole armful flies up and
 tumbles down again, or floats away if it lands in the stream. Wet leaves stick together and fly less far. Under snow they
@@ -400,7 +405,7 @@ src/
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
-  sim/          water, dams, ice, boot marks, wet and snowy trees, fallen and drifting leaves
+  sim/          water, dams, ice, boot marks, wet and snowy trees, falling, fallen and drifting leaves
   physics/      Rapier world, floating and drag
   player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
   game/         ties everything together: simulation, tools, saved walks, main loop

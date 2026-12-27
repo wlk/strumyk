@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
+import { clamp01 } from '../core/math'
 import type { Simulation } from '../game/simulation'
 import type { Sole } from '../player/soles'
 import { LeafLitter, type LeafPlan } from '../sim/litter/leafLitter'
@@ -23,14 +24,13 @@ const AIR = 1
 const MOVABLE: LeafPlacing = {
   key: 'moved-leaf',
   vertexHead: /* glsl */ `
-attribute vec4 aSpot, aTurn; attribute float aSize, aRank;
-vec3 turnedLeaf(vec3 v){ return v + 2.0 * cross(aTurn.xyz, cross(aTurn.xyz, v) + aTurn.w * v); }`,
+attribute vec4 aSpot, aTurn; attribute float aSize, aRank;`,
   vertexLocal: /* glsl */ `
       float away = distance(cameraPosition.xz, aSpot.xz) / uReach;
       bool moved = aSpot.w > ${MOVED.toFixed(1)};
       float gone = mix(${FADE.lowest.toFixed(3)}, ${FADE.highest.toFixed(3)}, moved ? 0.0 : aRank);
-      transformed = aSpot.xyz + turnedLeaf(transformed * aSize * (1.0 - smoothstep(gone - ${FADE.over.toFixed(3)}, gone, away)));
-      transformedNormal = normalMatrix * turnedLeaf(normalize(vec3(-3.2 * curl * position.x, 1.0, -1.1 * curl * position.z - 0.25 * cos(position.z * 5.0 + aLeaf.w * 6.0))));
+      transformed = aSpot.xyz + turnedBy(aTurn, transformed * aSize * (1.0 - smoothstep(gone - ${FADE.over.toFixed(3)}, gone, away)));
+      transformedNormal = normalMatrix * turnedBy(aTurn, leafNormal(position.xz, curl, aLeaf.w));
       // Where the higher ones are missing, the lower ones are what one sees.
       light = mix(moved ? aSpot.w - ${MOVED.toFixed(1)} : aSpot.w, 1.0, smoothstep(0.3, 0.8, away));`,
 }
@@ -60,6 +60,9 @@ export class LitterView {
   private readonly things: ThingsInLeaves
   /** Time of the simulation in the last picture, seconds. */
   private seen = 0
+  /** From where the leaves were looked at last, and the share of them that snow does not hide. */
+  private readonly eye = new THREE.Vector3()
+  private bare = 1
   private readonly material: THREE.MeshStandardMaterial
   private readonly shape = leafGeometry(2, 2)
   private readonly drawn = new Map<LeafTile, Drawn>()
@@ -74,6 +77,8 @@ export class LitterView {
 
   update(dt: number, eye: THREE.Vector3, soles: readonly Sole[], env: EnvironmentState): void {
     this.group.visible = env.snowCover < SNOWED_UNDER
+    this.eye.copy(eye)
+    this.bare = clamp01(1 - env.snowCover / SNOWED_UNDER)
     if (!this.group.visible) return this.map.follow(eye.x, eye.z, 1, 0)
     const { litter, sim } = this
     litter.follow(eye.x, eye.z)
@@ -89,6 +94,14 @@ export class LitterView {
       if (tile.touched && !litter.holds(tile)) this.drop(tile, mesh)
     }
     for (const tile of litter.tiles) this.show(tile, eye)
+  }
+
+  /** How high the leaves at a place look, metres: piles are drawn lower with the distance, and in snow. */
+  loftSeen(x: number, z: number): number {
+    const loft = this.litter.loftAt(x, z)
+    if (loft === 0) return 0
+    const away = Math.hypot(x - this.eye.x, z - this.eye.z) / this.litter.plan.reach
+    return loft * this.bare * clamp01((FADE.lowest - away) / (FADE.lowest - FADE.highest))
   }
 
   /** For pictures without these leaves, like the mirror image: the ground below them is not dark there. */

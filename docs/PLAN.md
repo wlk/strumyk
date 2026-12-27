@@ -58,6 +58,10 @@ overgrown with ivy.
   and things push it, it flies, comes to rest on the others or floats away. The boots are those of the picture, so leaves
   move once per picture, like the drifting ones on the water, and belong to the view. The rest of the simulation knows only
   how deep they lie (`looseDepth`), for the sound and for the kick.
+- `sim/leafFall` brings new leaves down from the trees around the player. How many let go follows the season
+  (`EnvironmentState.leafFall`), the leaves that a tree still has, gusts and rain. Every leaf swings, tumbles or circles
+  (`manners.ts`), lands on what is really there, and boots throw it up like the others. Like those it belongs to the view, so
+  in a room everybody sees leaves of their own.
 - A splash is worked out by the simulation, drop by drop (`sim/spatter.ts`): where each one leaves the water, how it
   flies and where it comes down. The picture draws exactly these drops, so a wet mark appears where a drop was seen to
   land. The splash event carries them. Only the fine spray around them belongs to the picture alone.
@@ -104,6 +108,9 @@ overgrown with ivy.
 | Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
 | One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
 | Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
+| Falling leaves are too far away to be noticed | Trees nearby lose more than those at the edge of the 26 m; the air is full of them already when the player arrives |
+| Leaves that came down vanish, or fill the forest | They lie until their room is needed; the one that lies longest and furthest away goes first, and their colour turns into that of the others |
+| A fallen leaf hangs in the air when boots sweep away what is below it | It looks for its bed about ten times a second, and falls again |
 | Sticks get lost in deep leaves | Whatever lies there has pressed the leaves around it flat, over a wider strip where they are deeper |
 | Wet marks are smaller than the cells of the ground, and hundreds dry at once | A map of 2 cm cells around the player holds for each cell the reading of `dried` at which it is dry. Drying is one number for the shaders; the oldest of 2048 marks goes first |
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
@@ -142,7 +149,7 @@ overgrown with ivy.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
+  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, falling and fallen leaves, backpack, digging, landmarks, saved walks, map, posture of the body (feet, limbs, grips, eyes), shape of the body,
   animals and their ways, insects, bodies of animals, songs.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
   crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.

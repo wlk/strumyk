@@ -22,6 +22,7 @@ import { Boulders } from './boulders'
 import { riseAbove, THIN } from './mist'
 import { createFallenWood, ItemRenderer } from './objects'
 import { Particles, Precipitation } from './particles'
+import { LeafFallView } from './leafFallView'
 import { LitterView } from './litterView'
 import { PlayerView } from './playerView'
 import { PostPipeline } from './post'
@@ -44,6 +45,8 @@ const SETTLED = 0.002
 /** Leaves on the water, up to this far up and down the stream, metres. */
 const LEAF_COUNT = 300
 const LEAF_REACH = 45
+/** The ring around a leaf that comes down on the water. */
+const LEAF_RING = 0.16
 /** Time for new pieces of the surroundings in one picture, milliseconds. */
 const MAKING = 2.5
 /** After a jump over more than this many metres everything is made at once. */
@@ -84,6 +87,7 @@ export class GameView {
   private readonly trees: TreeRenderer
   private readonly ground: GroundCover
   readonly litter: LitterView
+  readonly leafFall: LeafFallView
   private readonly items: ItemRenderer
   readonly body = new PlayerView()
   private readonly ruins: RuinsView
@@ -135,11 +139,12 @@ export class GameView {
     this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
     this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre, preset.litter.reach)
     this.litter = new LitterView(textures.leaves, sim, preset.litter)
+    this.leafFall = new LeafFallView(textures.leaves, sim, preset.leafFall, (x, z) => this.litter.loftSeen(x, z), (x, z) => this.surface.addRing(x, z, LEAF_RING))
     this.rows = [...this.terrain.rows, ...this.ground.rows]
     this.items = new ItemRenderer(layout.items)
     this.animals = new AnimalRenderer(preset.furLayers)
     this.insects = new InsectRenderer((x, z) => Math.max(sim.water.sim.surfaceAt(x, z) ?? -Infinity, sim.ground.heightAt(x, z)))
-    this.particles = new Particles(Math.floor(5000 * preset.particles), textures.leaves)
+    this.particles = new Particles(Math.floor(5000 * preset.particles))
     const random = createRandom(12)
     const spawn = () => {
       const x = clamp(this.camera.position.x + (random() * 2 - 1) * LEAF_REACH, WORLD.minX + 6, WORLD.maxX - 6)
@@ -148,16 +153,16 @@ export class GameView {
     this.drift = new DriftingLeaves(LEAF_COUNT, spawn, random)
     this.floating = new FloatingLeaves(textures.leaves, this.drift.poses)
     this.weather = new Precipitation(preset.particles)
-    this.effects = new Effects(layout.trees, this.particles, sim.water.sim, sim.ground, this.surface, preset.particles)
+    this.effects = new Effects(layout.trees, this.particles, this.leafFall.fall, sim.water.sim, sim.ground, this.surface, preset.particles)
     this.post = new PostPipeline(renderer, preset.samples, preset.occlusion)
     this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
     this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
     this.scene.add(
       this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.boulders.group, this.trees.group, this.ground.group, this.litter.group,
-      this.items.group, this.body.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
+      this.items.group, this.body.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
     )
     this.hiddenInMirror = [
-      this.surface.mesh, this.floating.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
+      this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.litter.group, this.items.group,
       this.ruins.details, this.body.group, this.animals.group, this.insects.group,
     ]
     this.camera.rotation.order = 'YXZ'
@@ -231,6 +236,7 @@ export class GameView {
     this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
     this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
     this.litter.update(dt, pose.eye, this.body.soles, env)
+    this.leafFall.update(dt, pose.eye, this.body.soles, env)
     this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
     this.animals.update(sim.wildlife.animals, alpha, dt, pose.eye)
     this.insects.update(Math.min(dt, 0.05), pose.eye, sim.insects)
