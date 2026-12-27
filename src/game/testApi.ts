@@ -30,6 +30,10 @@ export const createTestApi = (game: Game) => {
     /** For measuring: lets a script switch parts of the picture off. */
     view: () => game.gameView,
     particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,
+    /** Fallen leaves that move at the moment. They only do so in pictures, not while time passes without drawing. */
+    leavesInMotion: () => game.gameView?.litter.litter.flying ?? 0,
+    /** How high loose leaves lie at world x, z, metres. */
+    leavesAt: (x: number, z: number) => game.gameView?.litter.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },

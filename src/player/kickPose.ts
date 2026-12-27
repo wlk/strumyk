@@ -16,8 +16,8 @@ export interface Swing {
   /** Where the middle of the sole lands, and how far above the ground that is. */
   readonly at: Vec3
   readonly over: number
-  /** People swing at things from behind, and stamp on ice from above. */
-  readonly from: 'behind' | 'above'
+  /** People swing at things from behind, sweep through leaves along the ground, and stamp on ice from above. */
+  readonly from: 'behind' | 'along' | 'above'
   /** How fast the boot goes on after that, compared with one that meets nothing: 0 if it is stopped. */
   readonly goesOn: number
   /** 0..1: less than 1 for a moment if something else ends the kick early. */
@@ -37,6 +37,7 @@ interface Leg { readonly thigh: number; readonly knee: number; readonly ankle: n
  */
 const DRAWN = {
   behind: { thigh: 0, knee: 1.1, ankle: -0.25, turns: 0.12, bends: 0.2 },
+  along: { thigh: 0, knee: 0.75, ankle: -0.25, turns: 0.12, bends: 0.18 },
   above: { thigh: 1.15, knee: 1.45, ankle: 0, turns: 0.19, bends: 0.19 },
 } as const
 /**
@@ -91,7 +92,7 @@ const above = (at: Vec3, yaw: number): Vec3 => {
 
 /** From rest to rest with the speed `left` at the end. */
 const hurled = (s: number, left: number): number => s * s * (3 - left - (2 - left) * s)
-const isSwungThrough = ({ walking, from }: Swing): boolean => walking && from === 'behind'
+const isSwungThrough = ({ walking, from }: Swing): boolean => walking && from !== 'above'
 /** The leg between the moment in which the key was pressed and the one in which the boot lands. */
 const forward = (legs: Legs, rest: Leg, goal: Leg, swing: Swing): Leg => {
   const { time, from } = swing
@@ -110,8 +111,9 @@ const forward = (legs: Legs, rest: Leg, goal: Leg, swing: Swing): Leg => {
   }
 }
 /** The leg slows down after the boot has landed. `goesOn` is the speed that it is left with, compared with the one before, `share` the part of the time that this takes. `thigh`: where that came from. */
-const beyond = (goal: Leg, thigh: number, goesOn: number, share: number): Leg => {
-  const [{ lands, leaves }, { knee, turns, bends }] = [KICK, DRAWN.behind]
+const beyond = (goal: Leg, thigh: number, { goesOn, from }: Swing, share: number): Leg => {
+  // A stamp that meets no ice any more goes on like a kick.
+  const [{ lands, leaves }, { knee, turns, bends }] = [KICK, DRAWN[from === 'above' ? 'behind' : from]]
   const on = goesOn * ((leaves - lands) / 2) * share * (2 - share)
   return {
     ...goal, thigh: goal.thigh + ((THIGH_LEFT * (goal.thigh - thigh)) / (lands - turns)) * on,
@@ -139,7 +141,7 @@ const sunk = (ankle: Vec3, tilt: number, foot: FootPose, { at, over, time }: Swi
 export interface KickedFoot { readonly ankle: Vec3; readonly yaw: number; readonly tilt: number; readonly slope: number }
 /** The foot of the leg that kicks. `foot` is where it would be without the kick, `hip` the joint above it, `yaw` the direction of the kick. */
 export const kickedFoot = (foot: FootPose & { readonly ankle: Vec3 }, hip: Vec3, swing: Swing, yaw: number): KickedFoot => {
-  const { time, at, goesOn } = swing
+  const { time, at } = swing
   const { swings, lands, leaves, seconds } = KICK
   const legs = legsFrom(hip, yaw)
   const flat = foot.tilt - foot.slope
@@ -147,7 +149,7 @@ export const kickedFoot = (foot: FootPose & { readonly ankle: Vec3 }, hip: Vec3,
   const walked = isSwungThrough(swing) ? legs.toward(foot.ankle, flat) : null
   const share = swing.share * (walked ? smoothstep(WALKED.from, WALKED.until, time) : 1)
   const back = minimumJerk((time - leaves) / (seconds - leaves))
-  const end = beyond(goal, walked?.thigh ?? DRAWN.behind.thigh, goesOn, clamp01((time - lands) / (leaves - lands)))
+  const end = beyond(goal, walked?.thigh ?? DRAWN.behind.thigh, swing, clamp01((time - lands) / (leaves - lands)))
   const leg = time < lands ? forward(legs, walked ?? rest, goal, swing) : back > 0 ? backward(legs, rest, end, back) : end
   const [ankle, tilt] = [legs.ankle(leg), tiltOf(leg)]
   return {
@@ -169,7 +171,7 @@ export interface Kicking {
 }
 export const NOT_KICKING: Kicking = Object.freeze({ sign: 1, leg: 0, onOther: 0, along: NOWHERE })
 /** How far the leg is ahead when it is drawn back or lifted. */
-const LEG = { behind: -0.3, above: 0.3 } as const
+const LEG = { behind: -0.3, along: -0.3, above: 0.3 } as const
 /** The body still goes on a little when the boot lands: so much of its way is behind it then. */
 const GONE = minimumJerk(KICK.lands / KICK.leaves)
 /** What the leg does not reach from here. */

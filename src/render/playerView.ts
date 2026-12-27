@@ -7,6 +7,7 @@ import { footingAround } from '../player/footing'
 import { handlingOf, type Drawn } from '../player/handling'
 import { aheadOf } from '../player/head'
 import type { Bone } from '../player/skeleton'
+import { solesOf, type Sole } from '../player/soles'
 import type { Pose } from './gameView'
 import { PlayerBody } from './playerBody'
 
@@ -16,6 +17,8 @@ const HANDS = { below: 0.28, ahead: 0.75 } as const
 export class PlayerView {
   private readonly figure = new Figure()
   private readonly body = new PlayerBody()
+  /** Both boots as they are drawn. */
+  soles: readonly Sole[] = []
 
   get group(): THREE.Group { return this.body.group }
   placeOf(bone: Bone): THREE.Vector3 { return this.body.placeOf(bone) }
@@ -25,12 +28,14 @@ export class PlayerView {
     const { player, physics, hands } = sim
     const [feet, climb] = [player.feetAt(alpha), player.climbAt(alpha)]
     const free = physics.castRay(vec3(level.x, level.y - HANDS.below, level.z), aheadOf(yaw), HANDS.ahead, FILTER.solid)
-    this.body.update(this.figure.update({
+    const figure = this.figure.update({
       feet, level, yaw, pitch, motion: player.motion, grounded: player.isGrounded, stride: sim.strideAt(alpha), lunge: hands.lunge, climb, crouch: player.crouchAt(alpha),
       footing: footingAround(physics, feet), kick: sim.footwork.swingAt(alpha), free: free?.distance ?? HANDS.ahead,
       ...handlingOf(hands, { eye, direction: viewDirection(yaw, pitch) }, drawn, (1 - alpha) * STEP, climb),
       twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load,
-    }, dt), shadow)
+    }, dt)
+    this.body.update(figure, shadow)
+    this.soles = solesOf(figure)
   }
 
   dispose(): void { this.body.dispose() }

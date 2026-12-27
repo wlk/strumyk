@@ -54,6 +54,10 @@ overgrown with ivy.
 - `BootMarks` records how deep a boot went into snow, earth and leaves. The ground shader shows each of them only where
   that material really is, so a mark on the edge of a snow patch is right on both sides. `Footwork` runs a `Gait` like
   the one that moves the visible boots, so every mark lies under a boot.
+- `world/litter.ts` says how deep fallen leaves lie at every place. `sim/litter` keeps each leaf around the player: boots
+  and things push it, it flies, comes to rest on the others or floats away. The boots are those of the picture, so leaves
+  move once per picture, like the drifting ones on the water, and belong to the view. The rest of the simulation knows only
+  how deep they lie (`looseDepth`), for the sound and for the kick.
 - A splash is worked out by the simulation, drop by drop (`sim/spatter.ts`): where each one leaves the water, how it
   flies and where it comes down. The picture draws exactly these drops, so a wet mark appears where a drop was seen to
   land. The splash event carries them. Only the fine spray around them belongs to the picture alone.
@@ -119,9 +123,9 @@ Everything follows from what the player does at the moment, so a new action need
 - **Crouching** (`trunk.ts`) bends knees and back. The feet stand further behind, below the weight of the bent body, and the knees
   go outward instead of into the ground.
 - **A kick is a whip** (`kickPose.ts`). The thigh goes ahead and slows down before the boot lands, so the shin comes last and is
-  the fastest. On ice the knee goes up and the boot stamps down in a straight line. The back leans away, the other arm swings
-  ahead, and the whole body goes along to what is further away. The toe cap stops at the surface of the thing, and goes on only as
-  fast as the thing flies off.
+  the fastest. On ice the knee goes up and the boot stamps down in a straight line. Through leaves it sweeps close to the ground
+  and swings up behind them. The back leans away, the other arm swings ahead, and the whole body goes along to what is further
+  away. The toe cap stops at the surface of the thing, and goes on only as fast as the thing flies off.
 - **Whoever kicks stands on one leg.** Somebody who walks makes one last quick step, pushes off with the foot that is behind the
   body then, and swings it through. Until it is back they get no further than the other leg allows, whatever keys are pressed.
   Steps are only heard when a foot comes down.
@@ -183,6 +187,10 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
+| Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
+| One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
+| Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
+| Sticks get lost in deep leaves | Whatever lies there has pressed the leaves around it flat, over a wider strip where they are deeper |
 | Wet marks are smaller than the cells of the ground, and hundreds dry at once | A map of 2 cm cells around the player holds for each cell the reading of `dried` at which it is dry. Drying is one number for the shaders; the oldest of 2048 marks goes first |
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
 | Silt would have to be moved in every cell of a stream of 1.1 km | Only the cells between the first and last muddy one of each column are looked at, 15 times a second, and none while the water is clear |
@@ -241,15 +249,15 @@ the head and how quickly somebody changes from walking to running are estimates.
 ## Tests
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
-  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, backpack, digging, landmarks, saved
-  walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs.
+  broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, fallen leaves, backpack, digging,
+  landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs.
 - The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
   branches and steps, hands in the picture, grips on every shape, wrists within human limits, weight above the feet, boots on slopes
   and stairs and against trees and trunks, jumping, climbing, crouching, kicking, picking up, throwing, dragging, shaking, digging,
   several numbers of pictures per second, and random players for everything at once.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
-  tracks in snow, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body.
+  tracks in snow, fallen leaves, ruins, map, animals, saved walks, settings, all looks, body in the picture, shadows of the body.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.

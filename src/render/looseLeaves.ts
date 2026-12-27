@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { fbm2 } from '../core/noise'
 import { between, createRandom, type Random } from '../core/random'
 import { Rolling } from '../core/rolling'
+import { kindOf } from '../sim/litter/leafTile'
 import { leafShare } from '../world/site'
 import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
@@ -14,37 +15,49 @@ const CHUNK = 8
 const REACH = 7.5
 const VIEW = 30
 /** With this much snow no loose leaf can be seen. */
-const SNOWED_UNDER = 0.92
+export const SNOWED_UNDER = 0.92
 const AT_ONCE = 60
 
-/** A leaf as a bent 2 x 3 sheet lying in the xz plane, stem at -z. */
-const leafGeometry = (): THREE.BufferGeometry => {
-  const geometry = new THREE.PlaneGeometry(0.62, 1, 2, 3)
+/** A leaf as a bent sheet lying in the xz plane, stem at -z. */
+export const leafGeometry = (across: number, along: number): THREE.BufferGeometry => {
+  const geometry = new THREE.PlaneGeometry(0.62, 1, across, along)
   geometry.rotateX(-Math.PI / 2)
   return geometry
 }
 
-const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
+/** The part of the shader that puts a leaf in its place. It may set `light`, the share of the light that reaches the leaf. */
+export interface LeafPlacing { readonly key: string; readonly vertexHead: string; readonly vertexLocal: string }
+
+/** Leaves that lie still. Within `uReach` of the player those that boots can move are there instead, except in the stream. */
+const STILL: LeafPlacing = {
+  key: 'ground-leaf',
+  vertexHead: `attribute float aStays;\n${GLSL_DUG}`,
+  vertexLocal: /* glsl */ `
+      transformed *= step(abs(dugAt(instanceMatrix[3].xz)), 0.006);
+      transformed *= max(aStays, smoothstep(0.72, 0.98, distance(cameraPosition.xz, instanceMatrix[3].xz) / uReach));`,
+}
+
+export const createLeafMaterial = (texture: THREE.Texture, reach: number, { key, vertexHead, vertexLocal }: LeafPlacing): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
   material.alphaToCoverage = true
-  patchMaterial(material, 'ground-leaf', {
-    uniforms: { uLeaves: { value: texture } },
-    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uTime;\n${GLSL_DUG}`,
+  patchMaterial(material, key, {
+    uniforms: { uLeaves: { value: texture }, uReach: { value: reach } },
+    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${vertexHead}`,
     vertexLocal: /* glsl */ `
-      float curl = aLeaf.y;
+      float curl = aLeaf.y, light = 1.0;
       transformed.y += curl * (position.x * position.x * 1.6 + position.z * position.z * 0.55) + 0.05 * sin(position.z * 5.0 + aLeaf.w * 6.0);
       transformed *= 1.0 - smoothstep(aLeaf.w * 0.75, aLeaf.w * 0.75 + 0.2, uSnow);
-      transformed *= step(abs(dugAt(instanceMatrix[3].xz)), 0.006);`,
+      ${vertexLocal}`,
     vertexWorld: /* glsl */ `
       float cell = aLeaf.x;
       vLeafUv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + vec2(uv.x, uv.y) * vec2(0.96, 0.96) + 0.02) / vec2(4.0, 2.0);
-      vLeaf = vec3(aLeaf.z, aLeaf.w, uv.y);`,
+      vLeaf = vec3(aLeaf.z, aLeaf.w, light);`,
     fragmentHead: `uniform sampler2D uLeaves; uniform float uWet, uSnow; uniform vec3 uLitterTint; varying vec2 vLeafUv; varying vec3 vLeaf;\n${GLSL_NOISE}\n${GLSL_SPILLED}`,
     surface: /* glsl */ `
       vec4 tex = texture2D(uLeaves, vLeafUv);
       sAlpha = clamp((tex.a - 0.5) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0);
       if (sAlpha < 0.1) discard;
-      vec3 tone = mix(vec3(0.78, 0.66, 0.6), vec3(1.12, 0.98, 0.82), vLeaf.x);
+      vec3 tone = mix(vec3(0.78, 0.66, 0.6), vec3(1.12, 0.98, 0.82), vLeaf.x) * vLeaf.z;
       vec3 color = tex.rgb * tone * uLitterTint * (0.62 + 0.5 * vLeaf.y);
       // A leaf in a splash of water is as wet as the ground around it.
       float spill = spilledAt(vWorldPos.xz), spilled = 0.0;
@@ -58,10 +71,6 @@ const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
   return material
 }
 
-/** Mostly brown beech leaves, some orange, a few grey undersides and oak. */
-const KINDS = [0.3, 0.52, 0.62, 0.76, 0.8, 0.85, 0.9] as const
-const kindOf = (roll: number): number => KINDS.filter((until) => roll >= until).length
-
 /** Whether a leaf stays where it fell: few do in the stream, in the meadow, and where people walk to the tower. */
 const settles = (x: number, z: number, inBed: boolean, random: Random): boolean => {
   if ((inBed && random() > 0.07) || random() < meadowWeight(x) * 0.9 || (fbm2(x * 0.9, z * 0.9, 2) < -0.28 && random() < 0.7)) return false
@@ -70,15 +79,16 @@ const settles = (x: number, z: number, inBed: boolean, random: Random): boolean 
   return share === 1 || random() < share
 }
 
-/** Loose leaves on top of the litter texture: they give the forest floor its depth. Only lie around the player. */
+/** Loose leaves on top of the litter texture: they give the forest floor its depth where the player cannot reach it. */
 export class LooseLeaves {
   readonly group = new THREE.Group()
   readonly rows: readonly [Rolling<THREE.InstancedMesh>]
   private readonly material: THREE.MeshStandardMaterial
-  private readonly shape = leafGeometry()
+  private readonly shape = leafGeometry(2, 3)
 
-  constructor(texture: THREE.Texture, private readonly density: number) {
-    this.material = createMaterial(texture)
+  /** Closer than `reach` to the player lie leaves that boots can move. */
+  constructor(texture: THREE.Texture, private readonly density: number, reach: number) {
+    this.material = createLeafMaterial(texture, reach, STILL)
     const from = WORLD.playMinX - 12
     this.rows = [new Rolling<THREE.InstancedMesh>({
       from, size: CHUNK, count: Math.ceil((WORLD.playMaxX + 12 - from) / CHUNK), reach: VIEW, keep: VIEW + 16,
@@ -91,6 +101,7 @@ export class LooseLeaves {
     const tries = Math.floor(CHUNK * REACH * 2 * this.density)
     const geometry = this.shape.clone()
     const look = new Float32Array(tries * 4)
+    const stays = new Float32Array(tries)
     const mesh = new THREE.InstancedMesh(geometry, this.material, tries)
     const [matrix, place, scale] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()]
     let n = 0
@@ -104,11 +115,13 @@ export class LooseLeaves {
       const lift = inBed ? 0.004 : between(random, 0.004, 0.022)
       place.set(x, terrainHeight(x, z) + lift, z)
       mesh.setMatrixAt(n, matrix.compose(place, layOnGround(x, z, random, inBed ? 0.05 : 0.38), scale.setScalar(between(random, 0.065, 0.115))))
+      stays[n] = inBed ? 1 : 0
       look.set([kindOf(random()), between(random, -0.35, 0.75), Math.min(1, random() * (1.2 - ravineWeight(x) * 0.5)), random()], n * 4)
       n++
     }
     mesh.count = n
     geometry.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(look, 4))
+    geometry.setAttribute('aStays', new THREE.InstancedBufferAttribute(stays, 1))
     mesh.receiveShadow = true
     mesh.computeBoundingSphere()
     this.group.add(mesh)

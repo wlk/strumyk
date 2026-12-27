@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { Fingers } from './fingers'
 import { expect, test, type GamePage } from './game'
 import { besideIce, iceAt } from './ice'
+import { intoLeaves, leavesInMotion } from './leaves'
 
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
 /** Upright and lying, from the smallest phones to a tablet. */
@@ -137,6 +138,17 @@ test('kicks the ice open, with empty and with full hands', async ({ game }) => {
   const cracked = await iceAt(game, spot)
   await kick.tap()
   await expect.poll(() => iceAt(game, spot)).toBeLessThan(cracked)
+})
+
+test('kicks fallen leaves, where there are any', async ({ game }) => {
+  const kick = game.page.getByTestId('touch-kick')
+  await game.open(LOOK)
+  await intoLeaves(game)
+  await expect(kick).toHaveText('Kick')
+  await kick.tap()
+  await expect.poll(() => leavesInMotion(game), { intervals: [30] }).toBeGreaterThan(8)
+  await game.page.evaluate(() => window.__strumyk!.teleport(66, 0))
+  await expect(kick).toBeHidden()
 })
 
 test('jumps and crouches', async ({ game }) => {

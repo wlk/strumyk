@@ -12,6 +12,7 @@ import { SIDES, SOLE, type Side } from '../player/skeleton'
 import type { DrivenStep } from '../player/steps'
 import { FLOODED, imprint, type BootMarks } from '../sim/bootMarks'
 import type { IceSheet } from '../sim/iceSheet'
+import { looseDepth } from '../sim/litter/looseDepth'
 import type { WaterSim } from '../sim/waterSim'
 import { isSheltered } from '../world/daylight'
 import type { Ground } from '../world/ground'
@@ -20,7 +21,9 @@ import type { Strike } from './gear'
 
 /** What boots, blows and falling things do to the ice. `strength` 0..1; `opened` says that water shows. */
 export interface IceEvent { readonly type: 'ice'; readonly position: Vec3; readonly strength: number; readonly opened: boolean }
-export type FootworkEvent = IceEvent | { readonly type: 'swing' } | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
+/** A boot sweeps through fallen leaves that are so deep, metres. */
+export interface LeavesEvent { readonly type: 'leaves'; readonly position: Vec3; readonly depth: number }
+export type FootworkEvent = IceEvent | LeavesEvent | { readonly type: 'swing' } | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
 
 export interface Terrain { readonly physics: PhysicsWorld; readonly ground: Ground; readonly water: WaterSim; readonly ice: IceSheet; readonly marks: BootMarks }
 
@@ -40,6 +43,8 @@ const SLOPE = 0.12
 const SAME_PLACE = { metres: 0.03, radians: 0.1 } as const
 /** Where the middle of the sole goes in a kick when there is nothing to hit, seen from the feet. */
 const AIR = { ahead: 0.75, up: 0.3 } as const
+/** The same with leaves ahead, above the ground there: the boot goes `through` them where they are counted. Fewer than this are not worth a kick, metres. */
+const SWEEP = { ahead: 0.7, up: 0.2, through: 0.5, least: 0.015 } as const
 /** The toe cap hits a thing: seen from it, the middle of the sole is this far behind and below, but above the ground. Metres. */
 const TOE_CAP = { ahead: 0.125, up: 0.07, clear: 0.02 } as const
 /** It goes this far into the ice, metres. */
@@ -75,6 +80,7 @@ export class Footwork {
   /** Steps of a walk go on with the legs during a kick, and not with the way: this part of what was left of the step was done just now. Null while nobody kicks. */
   private stepped: number | null = null
   private airborne = 0
+  private env: EnvironmentState | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
 
   constructor(
@@ -112,13 +118,24 @@ export class Footwork {
 
   private get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching }
 
+  /** Where a boot that does not hit anything goes through the leaves. */
+  private get leafy(): Vec3 { return add(this.player.feet, scale(aheadOf(this.yaw), SWEEP.through)) }
+
+  /** How deep the leaves are that a kick at nothing else would throw up, metres. */
+  leavesAhead(): number {
+    if (!this.env || !this.canKick || !this.player.isGrounded) return 0
+    const { x, z } = this.leafy
+    const depth = looseDepth(x, z, this.terrain, this.env)
+    return depth < SWEEP.least ? 0 : depth
+  }
+
   /** Swing a leg at whatever is ahead. */
   kick(): void {
     if (!this.canKick || !this.leg.start()) return
     const target = this.kickTarget()
     const aim = this.aimAt(target)
     this.aim = [aim, aim]
-    this.manner = { ...this.legFor(target), walking: this.player.speed >= PACE.standing, from: target?.type === 'ice' ? 'above' : 'behind', goesOn: 1 }
+    this.manner = { ...this.legFor(target), walking: this.player.speed >= PACE.standing, from: this.sweepsAt(target) ? 'along' : target?.type === 'ice' ? 'above' : 'behind', goesOn: 1 }
   }
 
   /**
@@ -149,15 +166,25 @@ export class Footwork {
     this.aim = [kick.time < KICK.lands ? moveToward(aim, this.aimAt(this.kickTarget()), FOLLOWS * STEP) : aim, aim]
     this.over = this.manner.from === 'above' ? INTO_ICE : Math.max(0, this.aim[0].y - this.terrain.ground.heightAt(this.aim[0].x, this.aim[0].z))
     const moment = this.leg.step(STEP)
-    if (moment === 'swings') this.emit({ type: 'swing' })
+    if (moment === 'swings') this.whirl()
     if (moment === 'lands') this.land()
   }
 
-  /** Where the middle of the sole goes: on top of ice, and up to a thing with the toes. */
+  /** The boot is on its way: it can be heard, and so can the leaves that it goes through. */
+  private whirl(): void {
+    this.emit({ type: 'swing' })
+    if (this.sweepsAt(this.kickTarget())) this.emit({ type: 'leaves', position: this.leafy, depth: this.leavesAhead() })
+  }
+
+  /** Whoever meets nothing else kicks through the leaves. */
+  private sweepsAt(target: KickTarget | null): boolean { return !target && this.leavesAhead() > 0 }
+
+  /** Where the middle of the sole goes: on top of ice, up to a thing with the toes, or through leaves and up again. */
   private aimAt(target: KickTarget | null): Vec3 {
-    const [{ ground }, { feet }, ahead] = [this.terrain, this.player, aheadOf(this.yaw)]
+    const [{ ground }, { feet }, ahead, sweeps] = [this.terrain, this.player, aheadOf(this.yaw), this.sweepsAt(target)]
     if (target?.type === 'ice') return target.position
-    const { x, y, z } = target ? sub(target.position, scale(ahead, TOE_CAP.ahead)) : add(feet, scale(ahead, AIR.ahead))
+    const { x, y, z } = target ? sub(target.position, scale(ahead, TOE_CAP.ahead)) : add(feet, scale(ahead, sweeps ? SWEEP.ahead : AIR.ahead))
+    if (sweeps) return vec3(x, ground.heightAt(x, z) + SWEEP.up, z)
     return vec3(x, target ? Math.max(y - TOE_CAP.up, ground.heightAt(x, z) + TOE_CAP.clear) : Math.max(y, ground.heightAt(x, z)) + AIR.up, z)
   }
 
@@ -165,13 +192,16 @@ export class Footwork {
   kickTarget(): KickTarget | null {
     if (!this.canKick) return null
     const { physics, water, ice } = this.terrain
-    return findKickTarget(physics, { direction: this.view.direction, eye: this.player.eye(), feet: this.player.feet }, (x, z) => (ice.coverAt(x, z) > SOLID ? water.surfaceAt(x, z) : null))
+    const target = findKickTarget(physics, { direction: this.view.direction, eye: this.player.eye(), feet: this.player.feet }, (x, z) => (ice.coverAt(x, z) > SOLID ? water.surfaceAt(x, z) : null))
+    // A bank full of leaves is not in the way: the boot goes up along it.
+    return target?.type === 'thing' && target.owner.type === 'ground' && this.leavesAhead() > 0 ? null : target
   }
 
   /** `lunge` puts one foot forward while the player bends down for something. */
   step(view: View, env: EnvironmentState, stride: Stride, lunge: Lunge | null = null): void {
     const { ice, marks, water } = this.terrain
     this.view = view
+    this.env = env
     ice.update(env.ice, STEP)
     marks.update(env, (x, z) => water.depthAt(x, z), STEP)
     this.walk(env, stride, lunge)

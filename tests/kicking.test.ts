@@ -14,7 +14,7 @@ const standing: Posture = {
   feet: vec3(0, 0, 0), level: vec3(0, 1.64, 0), yaw: 0, pitch: -0.4, motion: vec3(0, 0, 0), grounded: true,
   stride: { count: 0, progress: 0, length: 0.75 }, footing: () => 0, ...HANDS_FREE,
 }
-/** Where the middle of the sole goes: up to a stone, a trunk, and down on a sheet of ice next to the bank. */
+/** Where the middle of the sole goes: up to a stone, a trunk, down on a sheet of ice next to the bank, and through leaves and up again. */
 type Kick = Omit<Swing, 'time'>
 const STONE: Kick = { side: 'right', onto: null, walking: false, from: 'behind', goesOn: 1, share: 1, at: vec3(0.08, 0.07, -0.55), over: 0.07 }
 const TRUNK: Kick = { ...STONE, goesOn: 0, at: vec3(0.08, 0.13, -0.5), over: 0.13 }
@@ -22,7 +22,8 @@ const ICE: Kick = { ...STONE, from: 'above', goesOn: 0, at: vec3(0.05, -0.05, -0
 const FAR: Kick = { ...STONE, at: vec3(0.05, 0.07, -0.78) }
 const LOW: Kick = { ...ICE, at: vec3(0.05, -0.15, -0.45) }
 const LEFT: Kick = { ...STONE, side: 'left', at: vec3(-0.08, 0.07, -0.55) }
-const ALL = { STONE, TRUNK, ICE, FAR, LOW, LEFT }
+const LEAVES: Kick = { ...STONE, from: 'along', at: vec3(0.08, 0.2, -0.7), over: 0.2 }
+const ALL = { STONE, TRUNK, ICE, FAR, LOW, LEFT, LEAVES }
 type Name = keyof typeof ALL
 const NAMES = Object.keys(ALL) as Name[]
 
@@ -68,6 +69,15 @@ describe('a kick', () => {
     }
   })
 
+  it('through leaves stays close to the ground until the boot is well ahead, and swings up then', () => {
+    const pictures = kick(LEAVES)
+    const soles = pictures.filter(({ time }) => time > 0.18 && time < 0.4).map(({ pose }) => soleOf(pose, 'right'))
+    const low = soles.filter(({ z }) => z < 0.1 && z > -0.4)
+    expect(low.length).toBeGreaterThan(3)
+    for (const { y } of low) expect(y).toBeLessThan(0.08)
+    expect(Math.max(...soles.map(({ y }) => y))).toBeGreaterThan(0.22)
+  })
+
   it('on ice begins with a lifted knee, and the boot comes from above', () => {
     const pictures = kick(ICE)
     const lifted = at(pictures, 0.2).pose
@@ -84,8 +94,10 @@ describe('a kick', () => {
     expect(kneeOf(landed, side)).toBeGreaterThan(0.45)
     const all = speeds(pictures, moving(`${side}:foot`))
     const { time, speed } = fastest(all)
-    expect(Math.abs(time - KICK.lands)).toBeLessThan(0.06)
-    expect(all.find((now) => Math.abs(now.time - KICK.lands) < STEP / 2)!.speed).toBeGreaterThan(speed * 0.8)
+    // Through leaves it is fastest on the way there.
+    const counts = name === 'LEAVES' ? KICK.lands - 0.06 : KICK.lands
+    expect(Math.abs(time - counts)).toBeLessThan(0.06)
+    expect(all.reduce((best, now) => (Math.abs(now.time - counts) < Math.abs(best.time - counts) ? now : best)).speed).toBeGreaterThan(speed * 0.8)
     expect(speed).toBeGreaterThan(4)
     expect(speed).toBeLessThan(11)
     // Nobody is that fast from the first moment on.
