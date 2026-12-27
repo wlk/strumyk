@@ -149,7 +149,8 @@ test.describe('shaking trees', () => {
     await expect(game.page.getByTestId('prompt')).toContainText('Shake the tree')
     const before = { drop: await game.particles('drop'), snow: await game.particles('snow') }
     await game.page.keyboard.press('KeyE')
-    await game.page.waitForTimeout(150)
+    // Nothing falls before the hands have reached the trunk.
+    await game.advance(0.5)
     return { tree, drop: (await game.particles('drop')) - before.drop, snow: (await game.particles('snow')) - before.snow }
   }
 

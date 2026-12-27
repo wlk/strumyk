@@ -129,8 +129,11 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 15. a lake with reeds and a jetty
 
 **See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
-close around what you hold, pull or push. Look down to see your legs and boots step over the ground. In the sun you throw
-a shadow; under clouds and in fog the ground is only a little darker around your feet.
+close around what you hold, pull or push. Look down to see your legs and boots step over the ground, heel first and off
+the toes again. The body keeps its balance: it bends its knees for a load, puts a foot forward for something far away
+and leans back against a heavy stone. Your eyes go along: down when you bend, a little deeper when you land after a
+jump, ahead over a trunk that you climb onto. In the sun you throw a shadow; under clouds and in fog the ground is only
+a little darker around your feet.
 
 **Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
 where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such
@@ -143,8 +146,9 @@ stands what is left of a tower, deep in ivy. Its door is open. Two flights of st
 most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
 good look around from the top: one sees the stream and the pond over the mist. The jackdaws up there do not expect visitors.
 
-**Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one. On top you
-keep your balance along the trunk and your feet stay dry.
+**Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one: you put your
+hands on the bark, one foot up and the other one after it. On top you keep your balance along the trunk and your feet stay
+dry.
 
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
@@ -154,8 +158,11 @@ Your boots sink in, push them aside with every step and leave a trail behind you
 tumbles down again, or floats away if it lands in the stream. Wet leaves stick together and fly less far. Under snow they
 lie still.
 
-**Pick up and throw.** Rocks and sticks can be thrown. The longer you hold the key, the harder the throw; heavy rocks
-fly less far. They bounce off trees, and a good hit shakes the tree.
+**Pick up and throw.** Go up to a thing: you reach what lies up to a metre and a half in front of you. You bend down,
+take hold of it and lift it, which takes about a second, a little longer for a heavy rock. That one needs both hands.
+Until then you only walk slowly, and if you walk away you leave it there. Rocks and sticks can be thrown: while you hold
+the key the arm is drawn back, and when you let go it swings forward and the hand opens. The longer you hold the key,
+the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree.
 
 **Splashes.** Whatever goes into the stream throws up water: a rock that falls into it more than one that is laid
 down, a big one more than a small one, and a flat throw sends most of it ahead. Where the drops and lumps come down
@@ -164,10 +171,13 @@ minute or two in the summer sun, after several minutes in cold mist. The rock al
 water is muddy there, and the stream takes the cloud along until it has settled.
 
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
-the tree, the ground, the water, or something lying there to knock it away.
+the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
+follows.
 
-**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a tree shakes, ice breaks,
-and leaves whirl up. `X`, or **Kick** on a touch screen, does the same when your hands are full.
+**Kick.** With empty hands `F` kicks what is in front of you: a rock or stick flies off, a heavy rock hardly moves, a
+tree shakes, ice breaks, and leaves whirl up. `X`, or **Kick** on a touch screen, does the same when your hands are full.
+The leg swings back first, or up to stamp on ice, so the boot lands about a third of a second later. One leg has to carry
+you meanwhile: if you walk, you make one more quick step and go slowly until the other foot is back on the ground.
 
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
@@ -181,19 +191,23 @@ shovel break it as well. Light things drift where the ice is gone, and in the fr
   and springs back within a minute.
 - Rocks, trunks and the bed under water keep nothing.
 
-**Shake trees.** Stand close to a trunk and press `E`. A wet tree drops water, a snowy one drops snow. It needs new
-rain or snow before it works again.
+**Shake trees.** Stand close enough to put your hands on a trunk and press `E`. A wet tree drops water, a snowy one
+drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
+with both hands full you lean against the trunk.
 
-**Drag branches.** Broken branches are too long to carry. Hold `E` and walk: it comes along until you release the key,
-and it slows you down.
+**Drag branches and logs.** They are too long for one hand. Hold `E` and both hands take hold of one, where it is balanced
+if that is close to the place you look at. Keep the key down and walk: it comes along and slows you down, and it stays
+where you release the key. What is too heavy to be lifted holds you back: pull it by one end, or let go.
 
-**Collect.** While your hand is full, `E` puts the next rock or stick into the backpack. It has 8 slots (4 rocks or
-8 sticks each) and holds 40 kg. A heavy backpack makes you slower. After a throw, the next one from the same slot is
-in your hand.
+**Collect.** While your hand is full, `E` lets the other one put the next rock or stick into the backpack. It has 8
+slots (4 rocks or 8 sticks each) and holds 40 kg. A heavy backpack makes you slower. After a throw, the next one from
+the same slot is in your hand. A rock above 15 kg keeps both hands: pack it or put it down before you take something
+else.
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
-one in each new walk. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere.
-Tree roots stop the shovel.
+one in each new walk. You bend down for the first scoop; hold the key and the next ones follow twice a second. Digging
+takes both hands. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere. Tree roots stop the
+shovel.
 
 **Change the stream.** The water is simulated, not animated:
 

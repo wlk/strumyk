@@ -125,8 +125,8 @@ const makeLog = (variant: number, random: Random): WoodShape => {
   return { kind: 'log', limbs: length > 1 ? [main, stub] : [main], capsules: toCapsules(main) }
 }
 
-/** Handle along +X with the blade at the far end. */
-export const SHOVEL = { grip: -0.5, neck: 0.34, tip: 0.72, halfBlade: 0.12, handle: 0.017 } as const
+/** Handle along +X with the blade at the far end, and a bar across the near one for the upper hand. */
+export const SHOVEL = { grip: -0.5, neck: 0.34, tip: 0.72, halfBlade: 0.12, handle: 0.017, bar: { radius: 0.0195, half: 0.07 } } as const
 const makeShovel = (): WoodShape => {
   const node = (x: number, z = 0): BranchNode => ({ x, y: 0, z, r: SHOVEL.handle })
   const blade = [-1, 0, 1].map((side): CapsuleSegment => ({

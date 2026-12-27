@@ -5,12 +5,12 @@ import { choirIn } from '../config/fauna'
 import { ROOMS_ADDRESS } from '../config/rooms'
 import { saveSettings, SEASONS, updateSettings, weathersOf, type Quality, type Settings } from '../config/settings'
 import { BUILD } from '../config/version'
-import { vec3 } from '../core/math'
+import { add } from '../core/math'
 import { addressWith, invitationIn, type Invitation } from '../net/invitation'
 import { openWire } from '../net/room'
 import { STEP } from '../physics/physicsWorld'
+import { kickedBody } from '../player/kickPose'
 import { sightThrough } from '../sim/fauna/watcher'
-import { eyesAt } from '../player/head'
 import { Input, type Action } from '../player/input'
 import { GameView, type Pose } from '../render/gameView'
 import { presetOf } from '../render/quality'
@@ -29,6 +29,7 @@ import { noticeFor, ROOM_EVENTS, WALK_TROUBLES, welcomeFor } from '../ui/message
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
 import { nameTags } from './nameTags'
+import { gazeOf } from './ownPosture'
 import { Rooms, type Door, type RoomState } from './rooms'
 import type { Climate } from './shared/messages'
 import type { GameEvent, Simulation } from './simulation'
@@ -41,9 +42,10 @@ import { START } from '../world/places'
 const MAX_STEPS = 4
 /** On phones the simulation is the slow part: catching up only delays the next picture. Slow ones get twice the pictures this way. */
 const HANDHELD_STEPS = 2
-const BOB = { height: 0.022, side: 0.014, roll: 0.0022, stride: 0.78 } as const
-/** The body goes down on one knee a little and leans back while the other leg kicks. */
-const KICK_LEAN = { down: 0.07, back: 0.03, roll: 0.012 } as const
+/** The head tilts this much toward the leg that carries the body, radians. */
+const ROLL = 0.0022
+/** And in a kick. */
+const KICK_ROLL = 0.012
 const FPS_WINDOW = 60
 const WELCOME_SECONDS = 12
 /** Milliseconds. Screens of phones with 120 pictures a second get every other one: more only heats the phone up. */
@@ -459,7 +461,7 @@ export class Game {
     if (others.length === 0) return this.names.update(NO_NAMES)
     const named = others.map((other) => {
       const { feet, eyes } = other.poseAt(alpha)
-      return { id: other.id, name: companions.nameOf(other.id), feet, eyes }
+      return { id: other.id, name: companions.nameOf(other.id), eyes: add(feet, eyes) }
     })
     const tags = nameTags(view.camera.position, named, sightThrough(view.fogDensity), (x, z) => ground.heightAt(x, z))
     this.names.update(tags.flatMap(({ id, name, at, strength }) => {
@@ -482,19 +484,12 @@ export class Game {
 
   private pose(alpha: number): Pose {
     const { player, footwork } = this.sim!
-    const eye = player.eye(alpha)
-    const lean = footwork.swing?.stretch ?? 0
-    const phase = (player.distanceWalked / BOB.stride) * Math.PI
-    const size = Math.min(1, player.speed / 2) * (player.isGrounded ? 1 : 0)
-    const sway = Math.sin(phase) * size
+    const kick = footwork.swingAt(alpha)
+    const sway = this.sim!.swayAt(alpha)
     const { yaw, pitch } = this.input
-    const level = vec3(
-      eye.x + Math.cos(yaw) * sway * BOB.side + Math.sin(yaw) * lean * KICK_LEAN.back,
-      eye.y - Math.abs(Math.sin(phase)) * size * BOB.height + BOB.height * 0.5 * size - lean * KICK_LEAN.down,
-      eye.z - Math.sin(yaw) * sway * BOB.side + Math.cos(yaw) * lean * KICK_LEAN.back,
-    )
-    const { x, y, z } = eyesAt(level, yaw, pitch)
-    return { eye: new THREE.Vector3(x, y, z), level, yaw, pitch, roll: sway * BOB.roll + lean * KICK_LEAN.roll }
+    const kicking = kick && kickedBody(kick, player.feetAt(alpha), yaw)
+    const gaze = gazeOf(this.sim!, yaw, pitch, alpha)
+    return { ...gaze, eye: new THREE.Vector3(gaze.eye.x, gaze.eye.y, gaze.eye.z), roll: sway.weight * ROLL + (kicking ? kicking.sign * kicking.onOther * KICK_ROLL : 0) }
   }
 
   private get situation(): Situation {
@@ -505,7 +500,7 @@ export class Game {
       held: gear.hands.item?.kind ?? null, dragging: gear.hands.state.mode === 'dragging',
       target: target?.type === 'item' ? physics.items.get(target.id)?.kind ?? null : target ? 'tree' : null,
       climbable: player.climbable(this.input.yaw), canDig: gear.digSpot() !== null, hasSoil: gear.hasSoil, icy: kick?.type === 'ice',
-      kickable: kick ? kick.type === 'ice' || kick.owner.type === 'tree' || kick.owner.type === 'item' : footwork.leavesAhead() > 0,
+      kickable: kick ? kick.type === 'ice' || kick.owner.type === 'tree' || kick.owner.type === 'item' : footwork.leavesAhead() > 0, bothHands: !gear.canCollect,
     }
   }
 

@@ -3,13 +3,13 @@ import { hints, type Situation } from '../src/ui/hints'
 import { NOTICES, noticeFor, TOUCH_WELCOME } from '../src/ui/messages'
 import { explanation, touchButtons } from '../src/ui/touchButtons'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, bothHands: false, ...patch })
 const shown = (patch: Partial<Situation>): Record<string, string> =>
   Object.fromEntries(Object.entries(touchButtons(situation(patch))).filter((entry): entry is [string, string] => entry[1] !== null))
 
 const ALL: readonly Situation[] = ([null, 'rock', 'stick', 'shovel'] as const).flatMap((held) => ([null, 'tree', 'rock', 'stick', 'branch', 'log', 'shovel'] as const).flatMap((target) =>
   [false, true].flatMap((climbable) => [false, true].flatMap((canDig) => [false, true].flatMap((hasSoil) => [false, true].map((icy) =>
-    situation({ held, target, climbable, canDig, hasSoil, icy, kickable: icy })))))))
+    situation({ held, target, climbable, canDig, hasSoil, icy, kickable: icy, bothHands: held === 'rock' && icy })))))))
 
 describe('buttons on the screen', () => {
   it('always offer to jump and to crouch, and nothing else without a reason', () => {
@@ -25,6 +25,7 @@ describe('buttons on the screen', () => {
     expect(shown({ target: 'tree' }).use).toBe('Shake')
     expect(shown({ held: 'rock', target: 'stick' }).use).toBe('Collect')
     expect(shown({ held: 'rock', target: 'log' }).use).toBeUndefined()
+    expect(shown({ held: 'rock', target: 'stick', bothHands: true }).use).toBeUndefined()
   })
 
   it('offer everything that the thing in the hand can do', () => {
@@ -67,6 +68,7 @@ describe('texts on a touch screen', () => {
   it('still explain what no button can do', () => {
     expect(explanation(situation({ held: 'rock', target: 'branch' }))).toBe('To drag the branch, put the rock down first')
     expect(explanation(situation({ held: 'rock', target: 'log' }))).toBe('To drag the log, put the rock down first')
+    expect(explanation(situation({ held: 'rock', target: 'stick', bothHands: true }))).toBe('To pack the stick, put the rock down first')
     expect(explanation(situation({ target: 'rock' }))).toBe('')
   })
 

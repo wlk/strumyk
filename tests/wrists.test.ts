@@ -1,0 +1,127 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { quatFromYaw, vec3 } from '../src/core/math'
+import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { SIDES } from '../src/player/skeleton'
+import { beyondHuman, handScene, type Lying, type Picture } from './handScene'
+
+beforeAll(loadRapier)
+
+type Scene = ReturnType<typeof handScene>
+const THINGS: Readonly<Record<string, Lying>> = {
+  'a small stone': { kind: 'rock', size: 0.5, at: vec3(0, 0.1, -0.8) },
+  'a stone for one hand': { kind: 'rock', size: 0.75, variant: 1, at: vec3(0.1, 0.1, -0.7), turn: quatFromYaw(1) },
+  'a stone for two hands': { kind: 'rock', size: 1.2, at: vec3(0, 0.2, -0.8) },
+  'a heavy stone': { kind: 'rock', size: 1.8, variant: 2, at: vec3(0, 0.3, -0.85) },
+  'a stick that points ahead': { kind: 'stick', size: 1, at: vec3(0, 0.1, -0.8), turn: quatFromYaw(1.5) },
+  'a stick that lies across': { kind: 'stick', size: 1, variant: 1, at: vec3(0, 0.1, -0.8) },
+}
+
+/** Looks at every picture and remembers by how much the worst one goes beyond what people can do. */
+const watch = () => {
+  let worst = { beyond: -Infinity, at: '' }
+  const hands = new Map<string, number>()
+  return {
+    seen: (what: string) => ({ pose, handling }: Picture): void => SIDES.forEach((side) => {
+      const isThere = handling.grips[side] !== null || what === 'afterwards'
+      hands.set(what, (hands.get(what) ?? 0) + (isThere ? 1 : 0))
+      if (!isThere) return
+      const arm = beyondHuman(pose, side)
+      if (arm.beyond > worst.beyond) worst = { beyond: arm.beyond, at: `${what}, ${side}: ${arm.what}` }
+    }),
+    worst: () => {
+      // Hands that hold nothing would pass every test.
+      for (const [what, count] of hands) expect(count, `hands ${what}`).toBeGreaterThan(0)
+      return worst
+    },
+  }
+}
+const take = (scene: Scene): void => { scene.hands.take(1, scene.item.body.translation()) }
+const draw = (scene: Scene, seen: (picture: Picture) => void, charge = 1): void => {
+  for (let t = 0; t < charge * 0.9; t += STEP) {
+    scene.player.charge = t / 0.9
+    seen(scene.step())
+  }
+}
+
+describe.each(Object.entries(THINGS))('no wrist is bent further than a person can: %s', (_, lying) => {
+  it('is picked up and carried, whatever the player looks at', () => {
+    const scene = handScene(lying)
+    const { seen, worst } = watch()
+    take(scene)
+    scene.go(1.8, seen('picked up'))
+    for (const pitch of [0.5, 0.2, 0, -0.4, -0.8, -1.2]) {
+      scene.player.pitch = pitch
+      scene.go(0.4, seen(`carried at ${pitch}`))
+    }
+    expect(worst().beyond, worst().at).toBeLessThan(0)
+  })
+
+  it.each([0, -0.4, 0.35])('is thrown at a pitch of %s', (pitch) => {
+    for (const charge of [1, 0.35, 0]) {
+      const scene = handScene(lying)
+      const { seen, worst } = watch()
+      take(scene)
+      scene.go(1.8)
+      scene.player.pitch = pitch
+      scene.go(0.4)
+      draw(scene, seen('drawn back'), charge)
+      scene.hands.throwHeld(scene.view(), charge)
+      scene.player.charge = 0
+      while (scene.hands.work.launch) seen('thrown')(scene.step())
+      scene.go(0.8, seen('afterwards'))
+      expect(worst().beyond, `charge ${charge}, ${worst().at}`).toBeLessThan(0)
+    }
+  })
+
+  it('comes down on something', () => {
+    for (const pitch of [0, -0.6]) {
+      const scene = handScene(lying)
+      const { seen, worst } = watch()
+      take(scene)
+      scene.go(1.8)
+      scene.player.pitch = pitch
+      scene.go(0.4)
+      scene.hands.startSwing()
+      scene.go(0.6, seen('brought down'))
+      expect(worst().beyond, `pitch ${pitch}, ${worst().at}`).toBeLessThan(0)
+    }
+  })
+})
+
+describe('no wrist is bent further than a person can: wood is dragged', () => {
+  const drag = (lying: Lying) => {
+    const scene = handScene(lying)
+    const { seen, worst } = watch()
+    take(scene)
+    scene.go(2, seen('taken'))
+    scene.go(2, (picture) => {
+      scene.player.feet = vec3(0, 0, scene.player.feet.z + 0.9 * scene.hands.slowdown(vec3(0, 0, 1)) * STEP)
+      seen('pulled')(picture)
+    })
+    return worst()
+  }
+
+  it.each([{ variant: 1, size: 1 }, { variant: 2, size: 0.9 }, { variant: 4, size: 0.8 }])('log $variant, in every direction', (log) => {
+    for (let turn = 0; turn < Math.PI * 2; turn += 0.4) {
+      const { beyond, at } = drag({ ...log, kind: 'log', at: vec3(0, 0.2, -0.9), turn: quatFromYaw(turn) })
+      expect(beyond, `turned ${turn.toFixed(1)}, ${at}`).toBeLessThan(0)
+    }
+  })
+
+  it.each([0, 1, 2, 3, 4])('branch %i, in every direction: two hands keep it level although twigs are in the way at the middle', (variant) => {
+    for (let turn = 0; turn < Math.PI * 2; turn += 0.4) {
+      const { beyond, at } = drag({ kind: 'branch', size: 1.1, variant, at: vec3(0, 0.2, -0.9), turn: quatFromYaw(turn) })
+      // Just when it comes up a wrist may do a little more.
+      expect(beyond, `turned ${turn.toFixed(1)}, ${at}`).toBeLessThan(6)
+    }
+  })
+
+  it('a branch that lies across', () => {
+    for (const variant of [0, 1, 2, 3]) {
+      for (const turn of [-0.4, 0, 0.4]) {
+        const { beyond, at } = drag({ kind: 'branch', size: 0.9, variant, at: vec3(0, 0.2, -0.9), turn: quatFromYaw(turn) })
+        expect(beyond, `branch ${variant}, turned ${turn}, ${at}`).toBeLessThan(0)
+      }
+    }
+  })
+})

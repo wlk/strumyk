@@ -1,13 +1,13 @@
-import { isPlayerName } from '../../config/playerName'
 import { RANGES, SEASONS, WEATHERS, type Season, type Weather } from '../../config/settings'
-import { clamp, type Quat, type Vec3 } from '../../core/math'
+import type { Quat, Vec3 } from '../../core/math'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
-import { BACKPACK } from '../../player/backpack'
 import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
-import type { WalkerPose } from '../companions'
 import type { Deed, Told } from '../simulation'
+import type { WalkerPose } from '../walkerPose'
 import { OP_TYPES, type ThingOp } from './ledger'
+import { encodePose, PACES, parsePose, SIDES } from './poseMessage'
+import { bit, FASTEST, fine, mm, MOST_ID, Row, spot, three, turn } from './row'
 
 /** Where a thing is and how it moves, as the player who looks after it tells the others. */
 export interface ThingState {
@@ -30,7 +30,8 @@ export interface Climate { readonly season: Season; readonly weather: Weather; r
  * somebody who arrives later must not apply those twice.
  */
 export type Message =
-  | { readonly type: 'pose'; readonly pose: WalkerPose }
+  /** `ago`: 0 for now, 1 for how it was one step before something changed all of a sudden. */
+  | { readonly type: 'pose'; readonly pose: WalkerPose; readonly ago: number }
   | { readonly type: 'things'; readonly things: readonly ThingState[] }
   | { readonly type: 'ground'; readonly count: number; readonly edits: GroundEdits }
   | { readonly type: 'deed'; readonly count: number; readonly deed: Deed }
@@ -45,47 +46,19 @@ export type Message =
   | { readonly type: 'name'; readonly name: string }
 
 /** Most things in one message, cells in one edit of the ground, and pieces of an answer. A message has to fit into a frame of the relay. */
-export const MOST = { things: 300, cells: 2000, parts: 400, id: 1_000_000, count: 1e12, together: 64 } as const
+export const MOST = { things: 300, cells: 2000, parts: 400, id: MOST_ID, count: 1e12, together: 64 } as const
 /** Letters of messages that travel in one frame: the relay takes 64,000. */
 export const FRAME_ROOM = 48_000
 const SURFACES = ['wood', 'ground', 'stone'] as const
 const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone'] as const
-const PACES = ['quiet', 'walk', 'run'] as const
-const SIDES = ['left', 'right'] as const
 const ACTIONS = ['dig', 'heap'] as const
-/** Nothing in the forest is faster than this, m/s or radians per second. */
-const FASTEST = 300
 /** No thing that splashes is smaller than this, metres. */
 const SMALLEST = 0.01
 /** And none goes into the water faster than this, m/s: the water it throws up flies as far as the thing was fast. */
 const PLUNGE = 40
-/** What a walker can be: how far up and down they look, radians, how high their eyes are and how long their steps, metres. */
-const LOOK = 1.6
-const EYES = [0.3, 2.2] as const
-const STRIDE = [0.1, 3] as const
-/** Steps are counted up to here and then from the start again. */
-const STRIDES = 1_000_000
-
-const mm = (value: number): number => Math.round(value * 1000) / 1000
-const fine = (value: number): number => Math.round(value * 1e5) / 1e5
-const point = ({ x, y, z }: Vec3): readonly number[] => [mm(x), mm(y), mm(z)]
-/** Deepest and highest that anything is told to be, metres: what falls out of the world falls no further for the others. */
-const DEEPEST = 400
-/** A place, kept inside what the others take for one. */
-const spot = ({ x, y, z }: Vec3): readonly number[] => [mm(clamp(x, WORLD.farMinX, WORLD.farMaxX)), mm(clamp(y, -DEEPEST, DEEPEST)), mm(clamp(z, -WORLD.farHalfZ, WORLD.farHalfZ))]
-const speed = ({ x, y, z }: Vec3, most = FASTEST): readonly number[] => [mm(clamp(x, -most, most)), mm(clamp(y, -most, most)), mm(clamp(z, -most, most))]
-const turn = ({ x, y, z, w }: Quat): readonly number[] => [fine(x), fine(y), fine(z), fine(w)]
-const bit = (on: boolean): number => (on ? 1 : 0)
 
 export const encodeThing = ({ id, position, rotation, velocity, spin, resting, fixed }: ThingState): readonly number[] =>
-  [id, bit(resting) + 2 * bit(fixed), ...spot(position), ...turn(rotation), ...speed(velocity), ...speed(spin)]
-
-const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, held, drag, kick, shaking, thrown, soil }: WalkerPose): readonly unknown[] => [
-  ...spot(feet), fine(Math.atan2(Math.sin(yaw), Math.cos(yaw))), fine(clamp(pitch, -LOOK, LOOK)), mm(clamp(eyes, EYES[0], EYES[1])), ...speed(motion), bit(grounded),
-  stride.count % STRIDES, mm(clamp(stride.progress, 0, 1)), mm(clamp(stride.length, STRIDE[0], STRIDE[1])), PACES.indexOf(pace), bit(thrown), fine(clamp(soil, 0, BACKPACK.maxSoil)),
-  held ? [held.id, ...spot(held.position), ...turn(held.rotation)] : 0, drag ? [drag.id, ...point(drag.anchor)] : 0,
-  kick ? [mm(clamp(kick.stretch, 0, 1)), ...spot(kick.at), bit(kick.sweeps)] : 0, shaking ? [...spot(shaking.point), fine(clamp(shaking.push, -1, 1))] : 0,
-]
+  [id, bit(resting) + 2 * bit(fixed), ...spot(position), ...turn(rotation), ...three(velocity), ...three(spin)]
 
 const encodeDeed = (deed: Deed): readonly unknown[] => {
   if (deed.type === 'ice') return ['ice', mm(deed.x), mm(deed.z), mm(deed.radius), mm(deed.force)]
@@ -97,7 +70,7 @@ const encodeDeed = (deed: Deed): readonly unknown[] => {
 const encodeTold = (event: Told): readonly unknown[] => {
   const at = spot(event.position)
   if (event.type === 'impact') return ['impact', SURFACES.indexOf(event.surface), ...at, mm(event.strength)]
-  if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...speed(event.velocity, PLUNGE)]
+  if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...three(event.velocity, PLUNGE)]
   if (event.type === 'soil') return ['soil', ACTIONS.indexOf(event.action), ...at, fine(event.volume)]
   if (event.type === 'leaves') return ['leaves', ...at]
   return ['step', STEP_SURFACES.indexOf(event.surface), PACES.indexOf(event.pace), ...at]
@@ -105,7 +78,7 @@ const encodeTold = (event: Told): readonly unknown[] => {
 
 export const encode = (message: Message): string => {
   switch (message.type) {
-    case 'pose': return JSON.stringify(['p', ...encodePose(message.pose)])
+    case 'pose': return JSON.stringify(['p', ...encodePose(message.pose), message.ago])
     case 'things': return JSON.stringify(['i', ...message.things.map(encodeThing)])
     case 'ground': return JSON.stringify(['g', message.count, packCells(message.edits.cells), packFloats(message.edits.deltas)])
     case 'deed': return JSON.stringify(['d', message.count, ...encodeDeed(message.deed)])
@@ -116,89 +89,6 @@ export const encode = (message: Message): string => {
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
     case 'name': return JSON.stringify(['n', message.name])
   }
-}
-
-/** Reads a row of values one after the other and remembers whether all of them were what they should be. */
-export class Row {
-  ok = true
-  private at = 0
-  constructor(private readonly values: readonly unknown[]) {}
-
-  get left(): number { return this.values.length - this.at }
-  next(): unknown { return this.values[this.at++] }
-
-  number(lowest: number, highest: number): number {
-    const value = this.next()
-    if (typeof value === 'number' && Number.isFinite(value) && value >= lowest && value <= highest) return value
-    this.ok = false
-    return lowest
-  }
-
-  whole(lowest: number, highest: number): number {
-    const value = this.number(lowest, highest)
-    if (!Number.isInteger(value)) this.ok = false
-    return value
-  }
-
-  flag(): boolean { return this.whole(0, 1) === 1 }
-  oneOf<T>(options: readonly T[]): T { return options[this.whole(0, options.length - 1)]! }
-  named<T extends string>(options: readonly T[]): T {
-    const value = this.next()
-    if (options.includes(value as T)) return value as T
-    this.ok = false
-    return options[0]!
-  }
-
-  text(longest: number): string {
-    const value = this.next()
-    if (typeof value === 'string' && value.length <= longest) return value
-    this.ok = false
-    return ''
-  }
-
-  /** What a player calls themselves, exactly as it is shown: it ends up on the screens of the others. */
-  name(): string {
-    const value = this.next()
-    if (isPlayerName(value)) return value
-    this.ok = false
-    return ''
-  }
-
-  /** A place in or around the forest. */
-  place(): Vec3 { return { x: this.number(WORLD.farMinX, WORLD.farMaxX), y: this.number(-500, 500), z: this.number(-WORLD.farHalfZ, WORLD.farHalfZ) } }
-  /** Any three numbers of a sensible size: a speed, or a point in the space of a thing. */
-  three(most: number): Vec3 { return { x: this.number(-most, most), y: this.number(-most, most), z: this.number(-most, most) } }
-
-  turn(): Quat {
-    const [x, y, z, w] = [this.number(-1.01, 1.01), this.number(-1.01, 1.01), this.number(-1.01, 1.01), this.number(-1.01, 1.01)]
-    const length = Math.hypot(x, y, z, w)
-    if (length < 0.5) this.ok = false
-    return this.ok ? { x: x / length, y: y / length, z: z / length, w: w / length } : { x: 0, y: 0, z: 0, w: 1 }
-  }
-
-  /** A row inside the row, or null where a 0 says that there is none. */
-  inner(): Row | null {
-    const value = this.next()
-    if (Array.isArray(value)) return new Row(value)
-    if (value !== 0) this.ok = false
-    return null
-  }
-}
-
-const parsePose = (row: Row): WalkerPose => {
-  const pose = {
-    feet: row.place(), yaw: row.number(-4, 4), pitch: row.number(-LOOK, LOOK), eyes: row.number(...EYES), motion: row.three(FASTEST), grounded: row.flag(),
-    stride: { count: row.whole(0, STRIDES), progress: row.number(0, 1), length: row.number(...STRIDE) }, pace: row.oneOf(PACES), thrown: row.flag(), soil: row.number(0, BACKPACK.maxSoil),
-  }
-  const [held, drag, kick, shaking] = [row.inner(), row.inner(), row.inner(), row.inner()]
-  const parts = {
-    held: held && { id: held.whole(0, MOST.id), position: held.place(), rotation: held.turn() },
-    drag: drag && { id: drag.whole(0, MOST.id), anchor: drag.three(20) },
-    kick: kick && { stretch: kick.number(0, 1), at: kick.place(), sweeps: kick.flag() },
-    shaking: shaking && { point: shaking.place(), push: shaking.number(-1, 1) },
-  }
-  if ([held, drag, kick, shaking].some((inner) => inner && !inner.ok)) row.ok = false
-  return { ...pose, ...parts }
 }
 
 export const parseThing = (values: unknown): ThingState | null => {
@@ -247,7 +137,7 @@ const parseOp = (row: Row): ThingOp => {
 
 const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message | null => {
   switch (kind) {
-    case 'p': return { type: 'pose', pose: parsePose(row) }
+    case 'p': return { type: 'pose', pose: parsePose(row), ago: row.whole(0, 1) }
     case 'i': {
       const things = values.slice(1).map(parseThing)
       return things.length <= MOST.things && things.every((thing) => thing !== null) ? { type: 'things', things } : null

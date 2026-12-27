@@ -3,7 +3,7 @@ import { NAME_TAGS, nameTags } from '../src/game/nameTags'
 
 const EYE = { x: 0, y: 1.64, z: 0 }
 const flat = (): number => 0
-const walker = (x: number, name = 'Anna', eyes = 1.64) => ({ id: 1, name, feet: { x, y: 0, z: 0 }, eyes })
+const walker = (x: number, name = 'Anna', y = 1.64) => ({ id: 1, name, eyes: { x, y, z: 0 } })
 const CLEAR = 200
 
 describe('names over the heads of the others', () => {
@@ -40,6 +40,6 @@ describe('names over the heads of the others', () => {
     expect(nameTags(EYE, [walker(20)], CLEAR, rise)).toHaveLength(0)
     expect(nameTags(EYE, [walker(6)], CLEAR, rise)).toHaveLength(1)
     // From above, the same rise hides nothing.
-    expect(nameTags({ ...EYE, y: 9 }, [{ ...walker(20), feet: { x: 20, y: 6, z: 0 } }], CLEAR, rise)).toHaveLength(1)
+    expect(nameTags({ ...EYE, y: 9 }, [walker(20, 'Anna', 7.64)], CLEAR, rise)).toHaveLength(1)
   })
 })
