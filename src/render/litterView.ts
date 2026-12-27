@@ -4,6 +4,7 @@ import type { Simulation } from '../game/simulation'
 import type { Sole } from '../player/soles'
 import { LeafLitter, type LeafPlan } from '../sim/litter/leafLitter'
 import { MOVED, TILE, type LeafTile } from '../sim/litter/leafTile'
+import { OthersInLeaves, type Booted } from '../sim/litter/othersInLeaves'
 import { ThingsInLeaves } from '../sim/litter/thingsInLeaves'
 import { litterDepth } from '../world/litter'
 import { LitterMap } from './litterMap'
@@ -58,6 +59,7 @@ export class LitterView {
   readonly group = new THREE.Group()
   readonly litter: LeafLitter
   private readonly things: ThingsInLeaves
+  private readonly others: OthersInLeaves
   /** Time of the simulation in the last picture, seconds. */
   private seen = 0
   private readonly material: THREE.MeshStandardMaterial
@@ -69,16 +71,19 @@ export class LitterView {
   constructor(texture: THREE.Texture, private readonly sim: Simulation, plan: LeafPlan) {
     this.litter = new LeafLitter({ ground: sim.ground, water: sim.water.sim, depthAt: litterDepth }, plan)
     this.things = new ThingsInLeaves(this.litter)
+    this.others = new OthersInLeaves(this.litter)
     this.material = createLeafMaterial(texture, plan.reach, MOVABLE)
   }
 
-  update(dt: number, eye: THREE.Vector3, soles: readonly Sole[], env: EnvironmentState): void {
+  /** `soles` are the own boots, `walkers` the other players of the room. */
+  update(dt: number, eye: THREE.Vector3, soles: readonly Sole[], walkers: ReadonlyMap<number, Booted>, env: EnvironmentState): void {
     this.group.visible = env.snowCover < SNOWED_UNDER
     if (!this.group.visible) return this.map.follow(eye.x, eye.z, 1, 0)
     const { litter, sim } = this
     litter.follow(eye.x, eye.z)
     this.things.update(sim.time - this.seen, sim.physics.nearby, eye, env)
     this.seen = sim.time
+    this.others.update(dt, walkers, env)
     litter.update(dt, soles, env)
     this.map.follow(eye.x, eye.z, litter.plan.reach, litter.share)
     if (this.mapped !== litter.arrivals) this.map.draw(litter.tiles)
