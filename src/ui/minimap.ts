@@ -1,6 +1,6 @@
 import type { Landmark } from '../world/landmarks'
 import { facing, onDial, placeMarks, type Walker } from './dial'
-import { el } from './dom'
+import { el, show } from './dom'
 import { drawSign } from './mapSigns'
 import { ReliefTiles } from './reliefTiles'
 
@@ -44,12 +44,20 @@ export class Minimap {
     new ResizeObserver(([entry]) => { this.width = entry!.contentRect.width }).observe(this.canvas)
   }
 
+  /** News do not wait for a map that is switched off: they would be old when it comes back. */
+  switchOn(on: boolean): void {
+    show(this.root, on)
+    if (!on) this.news = []
+  }
+
   announce(name: string): void {
+    if (this.root.hidden) return
     this.news = [...this.news, name].slice(-MOST_NEWS)
     this.newsLeft = NEWS_SECONDS
   }
 
   update(walker: Walker, marks: readonly Landmark[]): void {
+    if (this.root.hidden) return
     this.describe(walker, marks)
     const size = Math.round(this.width * devicePixelRatio)
     if (size === 0) return

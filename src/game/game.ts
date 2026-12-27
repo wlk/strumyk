@@ -100,6 +100,7 @@ export class Game {
       onSteer: (steering) => this.input.steer(steering), onLook: (dx, dy) => this.input.drag(dx, dy),
       onJump: () => this.input.jump(), onCrouch: (on) => this.input.crouch(on), onAction: (action) => this.act(action),
     })
+    this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
     ui.append(this.input.catcher, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
@@ -275,6 +276,7 @@ export class Game {
     this.current = next
     saveSettings(this.storage, next)
     this.menu.sync(next)
+    this.map.switchOn(next.mapOn)
     this.sim?.configure(next)
     this.input.sensitivity = next.sensitivity
     this.audio.apply(next)
