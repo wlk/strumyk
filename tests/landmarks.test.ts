@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { discover, LANDMARKS, type Landmark, type LandmarkKind } from '../src/world/landmarks'
 import { createLayout } from '../src/world/layout'
 import { START } from '../src/world/places'
+import { BROOK } from '../src/world/spots/brook'
+import { wornAt } from '../src/world/spots/path'
 import { bedHeight, halfWidth, limitToCorridor, pondWeight, streamDistance, zAt } from '../src/world/stream'
 import { SPECIES } from '../src/world/treeSkeleton'
 
@@ -14,10 +16,14 @@ const woodNear = ({ x, z }: Landmark, within: number) =>
 /** What has to be in the forest where the map shows a sign. */
 const PROOF: Readonly<Record<Exclude<LandmarkKind, 'shovel'>, (mark: Landmark) => boolean>> = {
   falls: ({ x }) => bedHeight(x - 0.6) - bedHeight(x + 0.4) > 0.15,
-  trunk: (mark) => woodNear(mark, 1.5).some(({ nodes, solid }) => solid && nodes[0]!.r > 0.12),
+  trunk: (mark) => woodNear(mark, 1.5).some(({ nodes, solid }) => solid && nodes.some(({ r }) => r > 0.12)),
   roots: (mark) => woodNear(mark, 2).filter(({ solid }) => !solid).length > 8,
   tangle: (mark) => woodNear(mark, 3).filter(({ solid }) => !solid).length > 8,
-  tree: ({ x, z }) => layout.trees.filter((t) => SPECIES[t.species]!.name === 'oak' && Math.hypot(t.x - x, t.z - z) < 4).length > 1,
+  tree: ({ x, z }) => layout.trees.filter((t) => /oak|beech/i.test(SPECIES[t.species]!.name) && Math.hypot(t.x - x, t.z - z) < 4).length > 1,
+  path: ({ x, z }) => wornAt(x, z) > 0.6,
+  brook: ({ x, z }) => Math.min(...BROOK.map((p) => Math.hypot(p.x - x, p.z - z))) < 1,
+  shelter: (mark) => woodNear(mark, 2).filter(({ nodes }) => nodes.length === 4 && nodes.at(-1)!.y - nodes[0]!.y > 1.2).length > 15,
+  pile: (mark) => woodNear(mark, 2).filter(({ solid, nodes }) => solid && nodes[0]!.r > 0.045).length > 12,
   pond: ({ x, z }) => pondWeight(x) > 0.9 && Math.abs(streamDistance(x, z)) < 3,
 }
 

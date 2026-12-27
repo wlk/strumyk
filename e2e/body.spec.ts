@@ -84,7 +84,7 @@ test('a hand reaches for a rock where it lies, closes around it and lifts it', a
 test('both hands take hold of a branch, and stay on it while it is dragged', async ({ game }) => {
   await game.open('&season=lateAutumn&weather=overcast&wind=0')
   const id = await game.presentItem('branch')
-  await game.page.keyboard.press('KeyE')
+  await game.page.keyboard.down('KeyE')
   await game.advance(1.5)
   await game.hold('KeyS', 800)
   for (const hand of HANDS) expect((await fromHand(game, hand, id)).apart, hand).toBeLessThan(0.6)

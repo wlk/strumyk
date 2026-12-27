@@ -2,7 +2,8 @@
 
 A first-person walk through a small forest stream, rebuilt from photos of two spots:
 location 1 is a ravine with eroded banks and a pale sand bed, location 2 is a flat
-floodplain with a meandering muddy stream. Invented places continue the walk in the same style in both
+floodplain with a meandering muddy stream. Locations 3 to 11 are single places beside the stream (see *Places from
+photos*). Invented places continue the walk in the same style in both
 directions, from the source between rocks to a lake, 1.1 km in all. On the floodplain stand the ruins of a tower,
 overgrown with ivy.
 
@@ -19,6 +20,22 @@ overgrown with ivy.
   the flow the stream has there.
 - Positions are computed relative to the camera on the graphics card. With absolute ones, 32-bit numbers
   are too coarse 600 m away from the origin and fine patterns flicker.
+
+## Places from photos
+
+- `world/spots/` holds the places of locations 3 to 11. Each has a frame of its own (`places.ts`): one axis leads away
+  from the stream, the other runs along it, so a place is described in the metres that were estimated from its photos.
+- They are built from the parts the forest already has: `FallenWood` for everything of wood or torn earth, trees with a
+  species of their own, and shapes of the ground. So picture, collider and water agree without further work.
+- Models made from the photos by photogrammetry were tried and are not used: too few photos, thin branches and mist gave
+  smeared ground with holes. They served as plans to measure from.
+- `shapeGround` changes the natural ground before anything is dug, so `terrainHeight` stays the only source of heights.
+- The side brook has a spring of its own in the water solver, and what lies in it holds it back like anything else. It
+  brings `SPRING.share` of the flow, and the stream above its mouth has so much less: below it nothing changes.
+- The rest of the forest stays as it was. Loose things are strewn over the ground as it was before
+  (`unshapedHeight`). Trees and boulders in the way are left out, things are moved aside and keep their numbers
+  (`world/aside.ts`).
+- Heights are asked for many thousand times per step, so `createWay` looks up only the near parts of a path or a brook.
 
 ## Rules
 
@@ -77,7 +94,12 @@ overgrown with ivy.
 - The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
   Large folds are part of the shape. Creases, seams and grain are drawn in `bodyMaterial.ts`, and how much light reaches a
   gap is worked out once from the same shapes.
-- The first pictures are drawn behind the loading text, because the graphics card builds its programs then.
+- The first pictures are drawn behind the loading screen, because the graphics card builds its programs then.
+- The loading screen is not drawn by the game. Growing the forest blocks the page for up to three seconds at a time, so
+  nothing that needs JavaScript can move then. The seasons are ready pictures from one place, and the browser gets their
+  whole year at once as animations of opacity and size, which it plays without the page (`ui/loading.ts`).
+- `opening.ts` is the small start of the page: it shows the loading screen, and only then asks for the game with its
+  physics engine, several megabytes. It must not import anything that brings in three.js, Rapier or `game/`.
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
 - A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,
@@ -357,6 +379,10 @@ the head and how quickly somebody changes from walking to running are estimates.
 | Whoever loads the page again in their own room, with a guest in it, loses map and time | The walk of a room remembers places, sights and time; only the forest is told by the others |
 | What was done alone after a lost connection is written over on coming back | With the first change alone the walk is no longer that of the room, and the room becomes another walk |
 | Two open the address at the same moment; the first is still growing their forest when the second asks | The last one who could tell is waited for 30 seconds, not 5 |
+| A place lies beyond the thickets, or where the ground has no collider | `CLEARINGS` widens the way there, up to a limit inside the outer colliders. Tests check it for every place and walk through most of them |
+| The nearest part of a path or a brook changes in its bends, and the ground gets a step there | `createWay` blends all parts that are almost as near; a test looks for steps |
+| A root plate gets a collider as thick as it is wide | The earth is not solid, thin spokes inside it are |
+| Things that were left out renumber all others, and piles elsewhere begin to rattle | Things in the way move to the nearest free place instead |
 | Personal data in photos | Textures are new images without EXIF; `resources/` is ignored by git |
 
 ## Tests

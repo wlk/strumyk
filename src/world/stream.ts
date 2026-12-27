@@ -181,12 +181,28 @@ export const bedHeight = tabled(
 /** The same for the ground beside the water, where steps are worn down and nothing holds the water back. */
 export const valleyHeight = tabled((x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_BESIDE) - hollowAt(x), 0.25)
 
-/** The thickets leave room around the ruins on the right bank, see site.ts. */
-const CLEARING = { from: 82, wide: 87, narrow: 98, to: 105, room: 6.5 } as const
+/** Where the thickets leave more room: how much, and where that begins, is reached, ends. Metres. */
+interface Clearing { readonly side: 1 | -1; readonly from: number; readonly wide: number; readonly narrow: number; readonly to: number; readonly room: number }
+const CLEARINGS: readonly Clearing[] = [
+  // Around the ruins, see site.ts.
+  { side: 1, from: 82, wide: 87, narrow: 98, to: 105, room: 6.5 },
+  // The places of the photos 3, 7, 6 and 8, see spots/places.ts.
+  { side: 1, from: 151, wide: 155, narrow: 168, to: 173, room: 6 },
+  { side: 1, from: 263, wide: 268, narrow: 290, to: 295, room: 9 },
+  { side: -1, from: 551, wide: 556, narrow: 571, to: 576, room: 4 },
+  { side: 1, from: 579, wide: 583, narrow: 598, to: 602, room: 3 },
+]
+/** Further from the axis of the world there is no ground to walk on in the clearings, metres. */
+const OUTERMOST = 21.5
 
 /** How far from the stream the player gets: to the left (side -1) or to the right (side 1). */
-export const corridorWidth = (x: number, side: number): number =>
-  WORLD.corridor + (side > 0 ? CLEARING.room * smoothstep(CLEARING.from, CLEARING.wide, x) * (1 - smoothstep(CLEARING.narrow, CLEARING.to, x)) : 0)
+export const corridorWidth = (x: number, side: number): number => {
+  const room = CLEARINGS.reduce((most, c) => (c.side * side > 0 && x > c.from && x < c.to
+    ? Math.max(most, c.room * smoothstep(c.from, c.wide, x) * (1 - smoothstep(c.narrow, c.to, x))) : most), 0)
+  if (room === 0) return WORLD.corridor
+  const m = centerSlope(x)
+  return Math.max(WORLD.corridor, Math.min(WORLD.corridor + room, (OUTERMOST - side * centerZ(x)) / Math.sqrt(1 + m * m)))
+}
 
 export interface CorridorPoint { readonly x: number; readonly z: number; readonly limited: boolean }
 

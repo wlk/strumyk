@@ -6,10 +6,11 @@ export type TouchButton = 'use' | 'primary' | 'secondary' | 'kick' | 'drop' | 's
 /** What is written on a button; null hides it. */
 export type TouchLabels = Readonly<Record<TouchButton, string | null>>
 
-const PICK_UP = { rock: 'Pick up', stick: 'Pick up', branch: 'Drag', log: 'Drag', shovel: 'Take' } as const satisfies Readonly<Record<ItemKind, string>>
+const PICK_UP = { rock: 'Pick up', stick: 'Pick up', branch: 'Hold to drag', log: 'Hold to drag', shovel: 'Take' } as const satisfies Readonly<Record<ItemKind, string>>
 
 const use = ({ held, dragging, target, bothHands }: Situation): string | null => {
-  if (dragging) return 'Let go'
+  // The thumb is on the button all the while: its text must not change below it.
+  if (dragging) return PICK_UP.branch
   if (target === null) return null
   if (target === 'tree') return 'Shake'
   if (held === null) return PICK_UP[target]

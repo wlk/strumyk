@@ -42,7 +42,7 @@ export class TouchControls {
   constructor(private readonly picture: HTMLElement, private readonly callbacks: TouchCallbacks) {
     const { onAction, onJump } = callbacks
     this.buttons = {
-      use: this.button('use', () => onAction('use')),
+      use: this.button('use', () => onAction('use'), () => onAction('useEnd')),
       primary: this.button('primary', () => onAction('primaryStart'), () => onAction('primaryEnd')),
       secondary: this.button('secondary', () => onAction('secondary')),
       kick: this.button('kick', () => onAction('kick')),
@@ -102,7 +102,7 @@ export class TouchControls {
       button.classList.add('down')
       onDown()
     })
-    // The thumb that digs or aims a throw can look around at the same time.
+    // The thumb that digs, drags or aims a throw can look around at the same time.
     button.addEventListener('pointermove', (event) => {
       const last = this.pressing.get(name)
       if (!onUp || last?.id !== event.pointerId) return

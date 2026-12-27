@@ -4,6 +4,8 @@ import { countBelow } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { Rolling } from '../core/rolling'
 import { isIndoors, onTrail } from '../world/site'
+import { barrenAt } from '../world/spots/ground'
+import { wornAt } from '../world/spots/path'
 import { halfWidth, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { layOnGround } from './onGround'
@@ -13,7 +15,7 @@ import { GLSL_DUG, patchMaterial } from './shaderKit'
 const STRIP = 16
 const MARGIN = 10
 const AT_ONCE = 80
-/** Where the trail to the tower is trodden more than this, nothing grows. */
+/** Where a trail is trodden more than this, nothing grows; nor in the side brook and on bare sand. */
 const TRODDEN = 0.5
 /** Further away than this fewer plants of the dense kinds will do. */
 const THIN_FROM = 26
@@ -72,7 +74,7 @@ function* scatter({ tries, reach, wading = 0, scale, accept }: Kind, from: numbe
     const d = between(random, -reach, reach)
     if (Math.abs(d) < halfWidth(x) + 0.12 - wading || !accept(x, d, random)) continue
     const z = zAt(x, d)
-    if (isIndoors(x, z) || onTrail(x, z) > TRODDEN) continue
+    if (isIndoors(x, z) || Math.max(onTrail(x, z), wornAt(x, z), barrenAt(x, z)) > TRODDEN) continue
     plants.push({
       rank: random() * 0.88,
       matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.005, z), layOnGround(x, z, random, 0.12), new THREE.Vector3().setScalar(between(random, ...scale))),

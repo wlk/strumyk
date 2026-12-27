@@ -17,6 +17,10 @@ const SIGNS: Readonly<Record<LandmarkKind, readonly Stroke[]>> = {
   tangle: [line('M3 17 21 8M4 7 20 18M10 3 14 21', 2.2)],
   tree: [area('M12 2.5A6.8 6.8 0 1 1 12 16A6.8 6.8 0 1 1 12 2.5Z'), line('M12 14V21.5', 3)],
   pond: [line('M3 8Q6 4.5 9 8T15 8T21 8M3 13Q6 9.5 9 13T15 13T21 13M6 18Q8.5 15 11 18T17 18')],
+  path: [line('M5 21Q5 15 11 14T19 4', 2.6), line('M4 9H8M15 19H20', 2)],
+  brook: [line('M4 4Q6 10 12 12T20 21', 2.8), line('M20 4Q18 10 12 12', 2)],
+  shelter: [line('M4 20 13.5 3M20 20 10.5 3M9 20 12.6 5M15 20 11.4 5', 2)],
+  pile: [line('M3 19H21M3 14.5H19M5 10H21M7 5.5H18', 2.8)],
   shovel: [line('M12 3V13M8.5 3H15.5'), area('M7.5 12.5H16.5V17Q12 24 7.5 17Z')],
 }
 
