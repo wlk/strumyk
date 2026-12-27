@@ -69,6 +69,17 @@ describe('the body of a walker in the picture', () => {
     other.dispose()
   })
 
+  it('is always drawn for the player who looks out of it, wherever that is', () => {
+    const own = new PlayerBody()
+    own.update(posed({ feet: vec3(40, 3, -7), level: vec3(40, 3 + EYE.y, -7), footing: () => 3 }), true)
+    for (const mesh of meshesOf(own.group)) {
+      expect(mesh.frustumCulled).toBe(false)
+      // What is close is drawn first, and hides the rest.
+      expect(mesh.boundingSphere!.center.distanceTo(new THREE.Vector3(40, 4, -7))).toBeLessThan(0.5)
+    }
+    own.dispose()
+  })
+
   it('is not drawn where nobody can see it: a ball around it says where it is', () => {
     const other = new PlayerBody(faceOf(3))
     const hand = { position: vec3(0.3, 2.1, -0.2), rotation: { x: 0, y: 0, z: 0, w: 1 } }
@@ -113,11 +124,13 @@ describe('the others in the picture', () => {
   it('stand where they are, each with a body of their own, and are gone when they leave', () => {
     const { companions, draw, drawn, view } = room()
     companions.receive(4, pose, 0)
-    companions.receive(5, { ...pose, feet: vec3(-2, 0, 0) }, 0)
-    draw()
+    companions.receive(5, { ...pose, feet: vec3(-2, 0, 0), yaw: 0 }, 0)
+    draw(60)
     const [first, second] = view.group.children.map((body) => cornersOf(meshesOf(body), 50))
     for (const { x } of first!) expect(Math.abs(x - 2)).toBeLessThan(1)
     for (const { x } of second!) expect(Math.abs(x + 2)).toBeLessThan(1)
+    // Their arms hang. Only of their own hands players see more: those are held up in front of the chest.
+    expect(Math.min(...second!.map(({ z }) => z))).toBeGreaterThan(-0.3)
     companions.remove(4)
     companions.remove(5)
     draw()

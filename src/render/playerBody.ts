@@ -124,6 +124,8 @@ export class PlayerBody {
     this.meshes = this.layers.map(({ geometry, material }) => {
       const mesh = new THREE.SkinnedMesh(geometry, material)
       mesh.bind(skeleton, new THREE.Matrix4())
+      // Without a ball of its own three.js would look at every corner to find one.
+      mesh.boundingSphere = this.around
       mesh.frustumCulled = false
       mesh.receiveShadow = true
       this.group.add(mesh)
@@ -137,21 +139,17 @@ export class PlayerBody {
       const { position: p, rotation: q } = pose.get(name)!
       this.bones[i]!.matrixWorld.compose(this.place.set(p.x, p.y, p.z), this.turn.set(q.x, q.y, q.z, q.w), this.size)
     })
-    this.meshes.forEach((mesh, i) => { mesh.castShadow = shadow && this.layers[i]!.castsShadow })
-    if (this.face) return this.cull(pose)
-    // Only one body can darken the ground under an open sky: the one that is always in the picture.
-    if (this.group.visible) castSkyShade(pose)
-    else clearSkyShade()
-  }
-
-  /** Others are often behind the player: then neither the picture nor the mirror image has to draw them. */
-  private cull(pose: FigurePose): void {
     const { x, y, z } = pose.get('chest')!.position
     this.around.center.set(x, y, z)
-    for (const mesh of this.meshes) {
-      mesh.boundingSphere = this.around
-      mesh.frustumCulled = true
-    }
+    this.meshes.forEach((mesh, i) => {
+      mesh.castShadow = shadow && this.layers[i]!.castsShadow
+      // Others are often behind the player: then neither the picture nor the mirror image has to draw them.
+      mesh.frustumCulled = this.face !== null
+    })
+    // Only one body can darken the ground under an open sky: the one that is always in the picture.
+    if (this.face) return
+    if (this.group.visible) castSkyShade(pose)
+    else clearSkyShade()
   }
 
   placeOf(bone: Bone): THREE.Vector3 { return new THREE.Vector3().setFromMatrixPosition(this.bones[BONES.indexOf(bone)]!.matrixWorld) }

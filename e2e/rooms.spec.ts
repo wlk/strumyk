@@ -64,9 +64,9 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   const [here, there] = [await game.item(rock), await other.item(rock)]
   expect(Math.hypot(here.x - there.x, here.y - there.y, here.z - there.z)).toBeLessThan(0.1)
 
-  // The second player looks the first one in the face: there is somebody in the picture, whole. Behind the player nobody is drawn.
+  // The second player looks the first one in the face: there is a body, a backpack, a head and what throws its shadow. Behind the player nobody is drawn.
   await other.page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y! + 1.6, z!); g.advance(0.1) }, [mine.feet.x, mine.feet.y, mine.feet.z] as const)
-  await expect.poll(() => othersInPicture(other)).toBeGreaterThan(2)
+  await expect.poll(() => othersInPicture(other)).toBe(4)
   await other.page.screenshot({ path: 'test-results/rooms-other-walker.png' })
   await other.page.evaluate(() => { const g = window.__strumyk!; g.look(g.state().yaw + Math.PI, 0) })
   await expect.poll(() => othersInPicture(other)).toBe(0)

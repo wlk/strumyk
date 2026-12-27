@@ -22,7 +22,7 @@ float near(float size){ return smoothstep(size * 0.5, size * 0.2, length(fwidth(
 
 /** Reddened by cold air where the blood is close: cheeks, nose, ears and chin. Lips and eyebrows are painted on. */
 const SKIN = /* glsl */ `
-void lips(inout Cloth c, vec3 p){
+void lips(inout Cloth c, vec3 p, float close){
   float wide = p.x / 0.0255, t = min(1.0, wide), round = sqrt(1.0 - t * t);
   // The corners are as high as the middle: neither sad nor amused.
   float middle = -0.0678 + 0.0008 * cos(t * 4.4);
@@ -30,15 +30,15 @@ void lips(inout Cloth c, vec3 p){
   float lip = smoothstep(low - 0.0009, low + 0.0009, p.y) * smoothstep(top + 0.0009, top - 0.0009, p.y) * step(wide, 1.0);
   c.color = mix(c.color, uSkin * vec3(0.8, 0.52, 0.55), lip * 0.72);
   c.rough = mix(c.rough, 0.42, lip);
-  c.height -= 0.0003 * lip * vnoise(vec2(p.x * 900.0, p.y * 120.0)) * near(0.0012);
+  c.height -= 0.0003 * lip * vnoise(vec2(p.x * 900.0, p.y * 120.0)) * close;
   float closed = smoothstep(1.05, 0.93, wide) * line(p.y - middle, 0.0009);
   c.color = mix(c.color, uSkin * vec3(0.17, 0.09, 0.09), closed * 0.85);
 }
-void brows(inout Cloth c, vec3 p){
+void brows(inout Cloth c, vec3 p, float close){
   float along = (p.x - 0.0105) / 0.0365, b = clamp(along, 0.0, 1.0);
   float middle = 0.0158 + 0.0062 * sin(b * 2.3) - 0.0035 * b;
   float thick = 0.0046 * (1.0 - 0.55 * b) * smoothstep(-0.08, 0.1, along) * smoothstep(1.06, 0.8, along);
-  float hairs = mix(0.85, vnoise(vec2(p.x * 900.0 - p.y * 500.0, p.y * 300.0)) * 1.3 + 0.25, near(0.0014));
+  float hairs = mix(0.85, vnoise(vec2(p.x * 900.0 - p.y * 500.0, p.y * 300.0)) * 1.3 + 0.25, close);
   float brow = thick > 0.0002 ? smoothstep(thick, thick * 0.35, abs(p.y - middle)) * min(hairs, 1.0) : 0.0;
   c.color = mix(c.color, uHair * 1.05, brow * 0.9);
   c.rough = mix(c.rough, 0.7, brow);
@@ -53,7 +53,9 @@ Cloth skin(){
   // Thin and darker around the eyes.
   c.color = mix(c.color, uSkin * vec3(0.76, 0.64, 0.65), 0.3 * front * spot(vec2((p.x - 0.03) / 1.5, p.y + 0.004), 0.0115));
   c.rough = mix(c.rough, 0.46, front * spot(p.xy, 0.03));
-  if (p.z > 0.06) { lips(c, p); brows(c, p); }
+  // How large a pixel is can only be asked outside of a branch that its neighbours may not take.
+  float close = near(0.0013);
+  if (p.z > 0.06) { lips(c, p, close); brows(c, p, close); }
   return c;
 }
 /** Lids are skin with a dark line of lashes along the edge. */
@@ -95,12 +97,12 @@ Cloth knitted(vec3 color, vec2 at, float size){
   return Cloth(color * deep * (0.85 + 0.4 * cloth(210.0)) * 1.2, 0.95, height);
 }
 /** The fibres that stand out from wool catch the light where one looks along it. */
-vec3 fluffy(vec3 color, vec3 n){ return color * (1.0 + 0.55 * pow(1.0 - abs(dot(n, normalize(vFromEye))), 3.0)); }
+vec3 fluffy(vec3 color, vec3 n){ return color * (1.0 + 0.55 * pow(max(0.0, 1.0 - abs(dot(n, normalize(vFromEye)))), 3.0)); }
 /** 0..1 around the head, with the ends of the knitting at the back. */
 float around(){ return atan(vRest.x, -vRest.z) / 6.28319; }
 Cloth hat(){
   // The ribs meet at the top, and the rows are counted along the wool: down the sides, and then level toward the middle.
-  float out_ = length(vRest.xz), down = atan(out_, vRest.y - ${number(EYE.y + 0.045)}) * 0.098;
+  float out_ = max(length(vRest.xz), 0.0001), down = atan(out_, vRest.y - ${number(EYE.y + 0.045)}) * 0.098;
   return knitted(uHat, vec2(around() * ${KNIT.ribs}.0, (down + 0.2 * vRest.z * smoothstep(0.05, 0.09, out_)) / ${number(KNIT.row)}), min(${number(KNIT.row)}, out_ * ${number((2 * Math.PI) / KNIT.ribs)}));
 }
 Cloth scarf(){ return knitted(uScarf, vec2((vRest.y - 0.25 * vRest.z) / ${number(KNIT.rib)}, around() * ${KNIT.rows}.0), 0.0058); }`
