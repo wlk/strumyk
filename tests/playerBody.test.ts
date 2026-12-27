@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { vec3 } from '../src/core/math'
 import { Companions, type WalkerPose } from '../src/game/companions'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
-import { faceOf } from '../src/player/face'
 import { Figure, type Posture } from '../src/player/figure'
 import { HALF_CLOSED } from '../src/player/handPose'
+import { lookOf, type Look } from '../src/player/look'
 import { poseOf } from '../src/player/pickUp'
 import { BODY, EYE, type FigurePose } from '../src/player/skeleton'
 import { CompanionsView } from '../src/render/companionsView'
@@ -34,6 +34,16 @@ const cornersOf = (meshes: readonly THREE.SkinnedMesh[], every = 5): readonly TH
   meshes.flatMap((mesh) => Array.from({ length: Math.floor(mesh.geometry.getAttribute('position').count / every) }, (_, n) => mesh.getVertexPosition(n * every, new THREE.Vector3())))
 const top = (corners: readonly THREE.Vector3[]): number => Math.max(...corners.map(({ y }) => y))
 const back = (corners: readonly THREE.Vector3[]): number => Math.max(...corners.map(({ z }) => z))
+/** The colours that the shaders of a body are given when the graphics card asks for them. */
+const coloursOf = (group: THREE.Object3D) => {
+  const uniforms: Record<string, THREE.IUniform> = {}
+  const shader = { uniforms, vertexShader: '', fragmentShader: '' }
+  for (const { material } of meshesOf(group)) (material as THREE.Material).onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!)
+  const colour = (name: string): readonly number[] | undefined => (uniforms[name]?.value as THREE.Vector3 | undefined)?.toArray()
+  return { jacket: colour('uJacket'), trousers: colour('uTrousers'), hat: colour('uHat'), scarf: colour('uScarf'), skin: colour('uSkin'), hair: colour('uHair'), eyes: colour('uEyes') }
+}
+const clothesOf = ({ jacket, trousers }: Look) => ({ jacket, trousers })
+const allOf = (look: Look) => ({ ...clothesOf(look), ...look.wool, ...look.face })
 
 describe('the body of a walker in the picture', () => {
   it('has no head and no backpack for the one who looks out of it, but both are in its shadow', () => {
@@ -49,7 +59,7 @@ describe('the body of a walker in the picture', () => {
   })
 
   it('has both for everybody else, and the face does not lie in its own shadow', () => {
-    const other = new PlayerBody(faceOf(2))
+    const other = new PlayerBody(false)
     other.update(posed(), true)
     const meshes = meshesOf(other.group)
     const [seen, shadow] = [cornersOf(meshes.filter(isSeen)), cornersOf(meshes.filter(throwsShadow))]
@@ -62,8 +72,22 @@ describe('the body of a walker in the picture', () => {
     other.dispose()
   })
 
+  it('gets the colours of a look: of their own, players see no more than jacket and trousers', () => {
+    const [own, other] = [new PlayerBody(), new PlayerBody(false)]
+    for (const name of ['Anna', 'Bob']) {
+      const look = lookOf(name)
+      own.wear(look)
+      other.wear(look)
+      expect(coloursOf(own.group)).toEqual({ ...clothesOf(look), hat: undefined, scarf: undefined, skin: undefined, hair: undefined, eyes: undefined })
+      expect(coloursOf(other.group)).toEqual(allOf(look))
+    }
+    expect(allOf(lookOf('Anna'))).not.toEqual(allOf(lookOf('Bob')))
+    own.dispose()
+    other.dispose()
+  })
+
   it('throws no shadow of the sun while there is none', () => {
-    const other = new PlayerBody(faceOf(1))
+    const other = new PlayerBody(false)
     other.update(posed(), false)
     expect(meshesOf(other.group).filter(throwsShadow)).toEqual([])
     other.dispose()
@@ -81,7 +105,7 @@ describe('the body of a walker in the picture', () => {
   })
 
   it('is not drawn where nobody can see it: a ball around it says where it is', () => {
-    const other = new PlayerBody(faceOf(3))
+    const other = new PlayerBody(false)
     const hand = { position: vec3(0.3, 2.1, -0.2), rotation: { x: 0, y: 0, z: 0, w: 1 } }
     const postures: readonly Partial<Posture>[] = [
       {}, { level: vec3(0, 0.86, 0), crouch: 1 }, { drawn: 1, twist: -0.6 }, { grounded: false, pitch: -1.3 },
@@ -135,6 +159,24 @@ describe('the others in the picture', () => {
     companions.remove(5)
     draw()
     expect(drawn()).toEqual([])
+  })
+
+  it('look the way their names say, each in colours of their own', () => {
+    const { companions, view, draw } = room()
+    const colours = () => view.group.children.map(coloursOf)
+    companions.receive(4, pose, 0)
+    companions.receive(5, pose, 0)
+    companions.name(4, 'Anna')
+    companions.name(5, 'Anna')
+    draw()
+    const [anna, other] = [companions.lookOf(4), companions.lookOf(5)]
+    expect(colours()).toEqual([allOf(anna), allOf(other)])
+    expect(other.jacket).not.toBe(anna.jacket)
+    companions.name(5, 'Bob')
+    draw()
+    expect(colours()).toEqual([allOf(anna), allOf(companions.lookOf(5))])
+    expect(companions.lookOf(5).face).toBe(lookOf('Bob').face)
+    view.dispose()
   })
 
   it('come without a stop of the picture: shapes and shaders are made as soon as there is a room', () => {

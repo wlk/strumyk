@@ -1,10 +1,11 @@
+import { clamp } from '../../core/math'
 import { noise2 } from '../../core/noise'
 import type { Animal } from '../../sim/fauna/route'
 import { legJoints, LEGS, TAIL } from './quadruped'
 import type { Puppet } from './puppet'
 
 /** An animal at one moment. Seconds since it came; `seed` keeps those of a herd out of step; `carriage` is how much higher it carries its head, radians. */
-export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> { readonly time: number; readonly seed: number; readonly carriage: number }
+export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> { readonly time: number; readonly seed: number; readonly carriage: number; /** Where the player is: radians to the left of straight ahead. */ readonly toward: number }
 
 export interface MammalShape {
   /** Height of the hips, metres. Everything else is in parts of it. */
@@ -138,6 +139,21 @@ const lookAround = (puppet: Puppet, { action, time, seed, carriage }: Moment): v
   if (action === 'cling') puppet.bend(TAIL[1], 0.35 * Math.max(0, Math.sin(time * 9)) * (Math.sin(time * 1.1 + seed) > 0.3 ? 1 : 0))
 }
 
+/** Shares of the turn to the player that neck, throat and head take on, and the most of all three, radians: over the shoulder, but not all the way back. */
+const WATCH = { neck: 0.3, throat: 0.3, head: 0.4, most: 2.1, rise: 0.2 } as const
+
+/** Still, with the head up, eyes and ears on the player. Only the ears twitch. */
+const watchPlayer = (puppet: Puppet, { toward, time, seed, carriage }: Moment): void => {
+  const turn = clamp(toward, -WATCH.most, WATCH.most)
+  puppet.bend('neck', WATCH.rise + carriage + 0.015 * breathOf(time, seed), turn * WATCH.neck)
+  puppet.bend('throat', 0, turn * WATCH.throat)
+  puppet.bend('head', -WATCH.rise * 0.8 - carriage * 0.7, turn * WATCH.head)
+  puppet.bend('earRight', 0, glance(time, seed + 3, 1.3, 0.12))
+  puppet.bend('earLeft', 0, glance(time, seed + 5, 1.7, 0.12))
+  puppet.bend('hindLeft1', 0.1)
+  puppet.bend('frontRight1', -0.06)
+}
+
 export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape): void => {
   const { action, time, seed } = moment
   const { leg, leap, sits, tail: [tailAngle, tailSwing] } = shape
@@ -151,6 +167,7 @@ export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape): 
   }
   puppet.bend('chest', 0.008 * breathOf(time, seed))
   if (action === 'graze') feedOn(puppet, moment, shape)
+  else if (action === 'watch') watchPlayer(puppet, moment)
   else if (action !== 'sit') lookAround(puppet, moment)
   else if (sits === 'rolled up') rollUp(puppet, leg)
   else sitDown(puppet, moment, leg, sits)

@@ -1,9 +1,12 @@
 import * as THREE from 'three'
+import type { Look } from '../player/look'
 import { BODY } from '../player/skeleton'
 import { CLOTH } from './bodyShape'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 const number = (value: number): string => value.toFixed(4)
+/** Cloth is this much darker in its folds than where it is worn. */
+const IN_FOLDS = 0.44
 
 /** What all parts of a body share. Patterns are drawn on the place in the upright body, `vRest`, and so stick to it. */
 export const GLSL_CLOTH = /* glsl */ `
@@ -27,9 +30,10 @@ struct Cloth { vec3 color; float rough; float height; };
 
 /** Waxed cotton: crumpled, lighter where it is worn, with a hemmed cuff that closes with a press stud. */
 const JACKET = /* glsl */ `
+uniform vec3 uJacket;
 Cloth jacket(float worn){
   float crumpled = cloth(52.0), fine = cloth(150.0);
-  Cloth c = Cloth(mix(vec3(0.062, 0.066, 0.036), vec3(0.142, 0.142, 0.084), worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
+  Cloth c = Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
   float cuff = vRest.y - ${number(BODY.wrist + 0.012)};
   bool sleeve = abs(vRest.x) > 0.115 && vRest.y < ${number(BODY.shoulder.y - 0.1)};
   if (sleeve) {
@@ -54,9 +58,10 @@ Cloth jacket(float worn){
 
 /** Heavy cotton trousers with a seam down the outside, muddy from the knees downward. */
 const TROUSERS = /* glsl */ `
+uniform vec3 uTrousers;
 Cloth trousers(float worn){
   float crumpled = cloth(46.0), twill = sin((vRest.y + (abs(vRest.x) + vRest.z) * 0.9) * 1500.0);
-  Cloth c = Cloth(mix(vec3(0.07, 0.054, 0.037), vec3(0.155, 0.124, 0.088), worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
+  Cloth c = Cloth(mix(uTrousers * ${number(IN_FOLDS)}, uTrousers, worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
   float near = smoothstep(0.0016, 0.0006, length(fwidth(vRest)));
   c.color *= 1.0 + 0.1 * twill * near;
   float seam = line(vRest.z - 0.004, 0.0016) * step(${number(BODY.hip.x)}, abs(vRest.x));
@@ -118,10 +123,18 @@ Cloth straps(){
   return Cloth(vec3(0.03, 0.028, 0.026) * (0.9 + 0.3 * woven), 0.86, woven * 0.00025);
 }`
 
-/** Waxed jacket, brown trousers, rubber boots and leather gloves. All patterns stick to the upright shape. */
-export const createClothMaterial = (): THREE.MeshStandardMaterial =>
-  patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'body', {
+/** The material of a part of a walker, and a way to give it the colours of a look. */
+export interface Clothes { readonly material: THREE.MeshStandardMaterial; readonly wear: (look: Look) => void }
+
+/**
+ * Waxed jacket, cotton trousers, rubber boots and leather gloves. All patterns stick to the upright shape.
+ * Every walker has a material of their own: the colours are theirs, the program is the same for all.
+ */
+export const createClothes = (look: Look): Clothes => {
+  const [jacket, trousers] = [new THREE.Vector3(...look.jacket), new THREE.Vector3(...look.trousers)]
+  const material = patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'body', {
     unshaded: true,
+    uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers } },
     vertexHead: 'attribute float aCloth, aOpen; attribute vec4 aDetail; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = aDetail;',
     fragmentHead: `${GLSL_CLOTH}${JACKET}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
@@ -144,3 +157,5 @@ export const createClothMaterial = (): THREE.MeshStandardMaterial =>
       sAlbedo *= mix(1.0, 0.68, soaked);
       sRough *= mix(1.0, 0.72, soaked);`,
   })
+  return { material, wear: (next) => { jacket.set(...next.jacket); trousers.set(...next.trousers) } }
+}

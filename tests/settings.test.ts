@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SETTINGS, defaultsFor, loadSettings, loudness, parseSettings, saveSettings, SEASONS, STORAGE_KEY, updateSettings, weathersOf,
+  DEFAULT_SETTINGS, defaultsFor, keepSettings, loadSettings, loudness, parseSettings, saveSettings, SEASONS, STORAGE_KEY, updateSettings, weathersOf,
 } from '../src/config/settings'
 
 const memoryStorage = (initial: Record<string, string> = {}) => {
@@ -120,6 +120,38 @@ describe('settings', () => {
     expect(loadSettings(storage, '?mapOn=true').mapOn).toBe(true)
     expect(loadSettings(memoryStorage(), '?mapOn=false').mapOn).toBe(false)
     expect(parseSettings({ mapOn: 'maybe' }).mapOn).toBe(true)
+  })
+
+  it('keeps the name of the player, and takes nothing for a name that is none', () => {
+    expect(DEFAULT_SETTINGS.name).toBe('')
+    expect(parseSettings({ name: '  Anna   B. ' }).name).toBe('Anna B.')
+    const named = updateSettings(DEFAULT_SETTINGS, { name: 'Anna' })
+    expect(named.name).toBe('Anna')
+    for (const bad of ['<b>Anna</b>', '', '   ', 'x'.repeat(40)]) expect(updateSettings(named, { name: bad }).name, bad).toBe('Anna')
+    expect(parseSettings({ name: 7 }).name).toBe('')
+    const storage = memoryStorage()
+    saveSettings(storage, named)
+    expect(loadSettings(storage, '').name).toBe('Anna')
+    expect(loadSettings(storage, '?name=Quiet%20Heron').name).toBe('Quiet Heron')
+    expect(loadSettings(storage, '?name=%3Cscript%3E').name).toBe('Anna')
+  })
+
+  it('keeps a name that was made up at the first start, and nothing else: what was never chosen follows the defaults', () => {
+    const storage = memoryStorage()
+    expect(keepSettings(storage, { name: 'Quiet Heron' })).toBe(true)
+    const onPhone = defaultsFor({ handheld: true, development: false })
+    expect(loadSettings(storage, '', onPhone)).toEqual({ ...onPhone, name: 'Quiet Heron' })
+    expect(loadSettings(storage, '', DEFAULT_SETTINGS)).toEqual({ ...DEFAULT_SETTINGS, name: 'Quiet Heron' })
+    // What is stored already stays.
+    saveSettings(storage, { ...DEFAULT_SETTINGS, season: 'winter', weather: 'snow' })
+    keepSettings(storage, { name: 'Slow Otter' })
+    expect(loadSettings(storage, '')).toMatchObject({ season: 'winter', weather: 'snow', name: 'Slow Otter' })
+    // Nonsense in the storage is no reason to forget the name again.
+    const broken = memoryStorage({ [STORAGE_KEY]: '{oops' })
+    expect(keepSettings(broken, { name: 'Shy Wren' })).toBe(true)
+    expect(loadSettings(broken, '').name).toBe('Shy Wren')
+    expect(keepSettings(null, { name: 'Shy Wren' })).toBe(false)
+    expect(keepSettings({ getItem: () => null, setItem: () => { throw new Error('full') } }, { name: 'Shy Wren' })).toBe(false)
   })
 
   it('never mutates the previous settings', () => {

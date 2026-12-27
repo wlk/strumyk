@@ -21,6 +21,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
 /* The texts use three spaces between keys and line breaks: keep both. */
 .hud p { margin: 0; white-space: pre; }
+/* Names over the heads of the others. They belong to the forest: everything else on the page lies above them. */
+.name-tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+/* The dark ground is for snow and bright sky, where light letters are lost. */
+.name-tag { position: absolute; transform: translate(-50%, -100%); max-width: 16em; padding: 0 6px; border-radius: 6px; background: rgb(20 18 16 / 0.38); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; font-size: clamp(13px, 1.7vh, 18px); font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / 0.85), 0 0 2px rgb(0 0 0 / 0.85); }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgb(255 255 255 / 0.8); box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
 /* Help and bar at the bottom. The bar grows with the window, so it stays readable on large screens. */
 .below { --slot: clamp(44px, min(6.6vmin, 8.2vw), 92px); position: absolute; left: 0; right: 0; bottom: calc(var(--slot) * 0.45); display: grid; justify-items: center; gap: 8px; font-size: calc(var(--slot) * 0.28); }
@@ -104,6 +108,10 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 /* 16 pixels and more: smaller letters make phones zoom into the field. */
 .room-enter input { font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
 .room-enter button { justify-self: start; }
+.room-naming { display: grid; gap: 6px; margin-bottom: 12px; color: var(--dim); }
+.room-naming input { font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.room-naming output { color: var(--ink); font-weight: 600; }
+.room-naming button { justify-self: start; }
 .room-qr { display: block; width: min(220px, 100%); margin: 2px 0 10px; border-radius: 6px; image-rendering: pixelated; }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 22px 0 0; font-size: 13.5px; color: var(--dim); }
 .controls dt { color: var(--ink); }

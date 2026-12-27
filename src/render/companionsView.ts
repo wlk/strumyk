@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { postureOf } from '../game/companionPosture'
 import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
-import { faceOf, type Face } from '../player/face'
 import { Figure } from '../player/figure'
 import type { Drawn } from '../player/handling'
 import { PlayerBody } from './playerBody'
@@ -30,13 +29,14 @@ export class CompanionsView {
     this.keep(here)
     for (const companion of here) {
       const { figure, body } = this.walkers.get(companion.id)!
+      body.wear(companions.lookOf(companion.id))
       body.update(figure.update(postureOf(companion, physics, drawn, alpha), dt), shadow)
     }
   }
 
   private rehearse(): void {
     if (this.rehearsed > REHEARSAL) return
-    this.spare ??= this.bodyWith(faceOf(0))
+    this.spare ??= this.addBody()
     this.spare.group.visible = this.rehearsed++ < REHEARSAL
   }
 
@@ -45,11 +45,11 @@ export class CompanionsView {
     const ids = new Set(here.map(({ id }) => id))
     if (ids.size === this.walkers.size && [...ids].every((id) => this.walkers.has(id))) return
     for (const [id, { body }] of this.walkers) if (!ids.has(id)) this.remove(body)
-    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? { figure: new Figure(id, 'hanging'), body: this.bodyWith(faceOf(id)) }]))
+    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? { figure: new Figure(id, 'hanging'), body: this.addBody() }]))
   }
 
-  private bodyWith(face: Face): PlayerBody {
-    const body = new PlayerBody(face)
+  private addBody(): PlayerBody {
+    const body = new PlayerBody(false)
     this.group.add(body.group)
     return body
   }

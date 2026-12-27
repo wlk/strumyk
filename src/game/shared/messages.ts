@@ -42,6 +42,8 @@ export type Message =
   | { readonly type: 'ask'; readonly of: number }
   /** The answer, in pieces that fit into a frame. */
   | { readonly type: 'state'; readonly part: number; readonly of: number; readonly text: string }
+  /** What a player calls themselves: told to whoever comes, and again when it changes. */
+  | { readonly type: 'name'; readonly name: string }
 
 /** Most things in one message, cells in one edit of the ground, and pieces of an answer. A message has to fit into a frame of the relay. */
 export const MOST = { things: 300, cells: 2000, parts: 400, id: MOST_ID, count: 1e12, together: 64 } as const
@@ -84,6 +86,7 @@ export const encode = (message: Message): string => {
     case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate)])
     case 'ask': return JSON.stringify(['a', message.of])
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
+    case 'name': return JSON.stringify(['n', message.name])
   }
 }
 
@@ -144,6 +147,7 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
     case 'w': return { type: 'climate', climate: parseClimate(row) }
     case 'a': return { type: 'ask', of: row.whole(0, 9) }
     case 's': return { type: 'state', part: row.whole(0, MOST.parts), of: row.whole(1, MOST.parts), text: row.text(60_000) }
+    case 'n': return { type: 'name', name: row.name() }
     default: return null
   }
 }

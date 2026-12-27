@@ -44,6 +44,35 @@ for (const [season, kinds] of Object.entries(VISITORS)) {
   })
 }
 
+/** What the deer does that is there from the beginning. */
+const firstDeer = (game: GamePage) => game.page.evaluate(() => window.__strumyk!.animals().find(({ look }) => look.startsWith('roe')) ?? null)
+
+test('a deer is there when the walk begins, looks up and walks on', async ({ game }) => {
+  await game.open('&season=lateAutumn&weather=fog')
+  const deer = await firstDeer(game)
+  const { feet } = await game.state()
+  expect(['graze', 'watch']).toContain(deer?.action)
+  expect(Math.hypot(deer!.x - feet.x, deer!.z - feet.z)).toBeLessThan(18)
+  const seen = await game.page.evaluate(() => {
+    const api = window.__strumyk!
+    return Array.from({ length: 40 }, () => {
+      api.advance(0.5)
+      return api.animals().find(({ look }) => look.startsWith('roe'))?.action
+    })
+  })
+  expect(seen).toContain('watch')
+  expect(seen).toContain('walk')
+})
+
+test('the first deer looks up as soon as the player walks', async ({ game }) => {
+  await game.open('&season=lateAutumn&weather=fog')
+  expect((await firstDeer(game))?.action).toBe('graze')
+  // Backwards: toward it, it would run away.
+  await game.page.keyboard.down('KeyS')
+  await expect.poll(async () => (await firstDeer(game))?.action, { timeout: 2500 }).toBe('watch')
+  await game.page.keyboard.up('KeyS')
+})
+
 test('butterflies fly in the summer sun and nobody in winter', async ({ game }) => {
   await game.open('&season=summer&weather=clear')
   await expect.poll(() => game.page.evaluate(() => window.__strumyk!.insects())).toBeGreaterThan(10)
@@ -55,12 +84,13 @@ test('butterflies fly in the summer sun and nobody in winter', async ({ game }) 
 
 test('a deer runs away from somebody who comes too close', async ({ game }) => {
   await game.open('&season=summer&weather=clear')
+  const known = (await game.page.evaluate(() => window.__strumyk!.animals())).map(({ id }) => id)
   expect(await invite(game, 'roeDeer')).toBe(true)
-  const seen = await game.page.evaluate(() => {
+  const seen = await game.page.evaluate((others) => {
     const api = window.__strumyk!
     const actions = new Set<string>()
     for (let n = 0; n < 120; n++) {
-      const deer = api.animals().find(({ look }) => look.startsWith('roe'))
+      const deer = api.animals().find(({ look, id }) => look.startsWith('roe') && !others.includes(id))
       if (!deer) break
       // Always a few steps behind it.
       if (n > 10) api.standAt(deer.x - 5, deer.z)
@@ -68,6 +98,6 @@ test('a deer runs away from somebody who comes too close', async ({ game }) => {
       api.animals().filter(({ look }) => look.startsWith('roe')).forEach(({ action }) => actions.add(action))
     }
     return [...actions]
-  })
+  }, known)
   expect(seen).toContain('run')
 })

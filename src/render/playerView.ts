@@ -19,6 +19,7 @@ export class PlayerView {
 
   /** `drawn` tells where a thing appears in this picture. */
   update(sim: Simulation, gaze: Gaze, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+    this.body.wear(sim.companions.ownLook)
     const figure = this.figure.update(ownPosture(sim, gaze, drawn, alpha), dt)
     this.body.update(figure, shadow)
     this.soles = solesOf(figure)
