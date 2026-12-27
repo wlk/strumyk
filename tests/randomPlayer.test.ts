@@ -17,7 +17,7 @@ const MOST = { head: 6, foot: 16, hand: 12, apart: 0.25 } as const
 const USUALLY = { head: 4, foot: 9, hand: 3, apart: 0.13 } as const
 const RARE = 0.02
 /** Those out of 96 who pick up, throw, pack and dig the most. */
-const PLAYERS = [29, 41, 43, 67, 76, 90] as const
+const PLAYERS = [8, 29, 41, 43, 67, 90] as const
 const SECONDS = 20
 type Measure = keyof typeof MOST
 

@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { add, cross, dot, length, sub, vec3 } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
-import { STEP } from '../src/physics/physicsWorld'
+import { STEP, type Item } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import { KICK } from '../src/player/kick'
 import { PUSH } from '../src/player/kickedThing'
-import { gapTo, growForest, kicked, landing, PITCH, stoneOf, tipOf, YAW, type Moment } from './kickScene'
+import { gapTo, growForest, kicked, landing, logOf, PITCH, stoneOf, tipOf, YAW, type Moment } from './kickScene'
 import { ofType } from './session'
 
 let sim: Simulation
@@ -92,5 +92,23 @@ describe('things that are kicked away', () => {
     const moments = kicked({ stone: stoneOf(5) })
     expect(sim.footwork.leavesAhead()).toBeGreaterThan(0)
     expect(moments.flatMap(({ events }) => ofType(events, 'leaves'))).toHaveLength(1)
+  })
+
+  // The last one here: what lies about after it would send the kicks of the other tests to other places.
+  it('a piece of a thick trunk rolls a good step, and a trunk as thick and twice as long hardly gives way at the same place', () => {
+    /** Afterwards the log is back where it lay in the forest, and the place is free for the next one. */
+    const wayAndBack = (log: Item): number => {
+      const [at, rotation] = [log.body.translation(), log.body.rotation()]
+      const way = wayOfThing(kicked({ stone: log, turned: YAW, after: 2 }))
+      sim.physics.layStill(log, at, rotation)
+      return way
+    }
+    const [piece, trunk] = [logOf(9), logOf(4)]
+    expect(piece.mass).toBeLessThan(45)
+    expect(trunk.mass).toBeGreaterThan(piece.mass * 1.5)
+    const [far, near] = [wayAndBack(piece), wayAndBack(trunk)]
+    expect(far).toBeGreaterThan(0.25)
+    expect(near).toBeLessThan(far * 0.5)
+    expect(near).toBeLessThan(0.3)
   })
 })
