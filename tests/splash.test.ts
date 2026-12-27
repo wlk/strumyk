@@ -103,4 +103,23 @@ describe('a rock that falls into the stream in dry summer weather', () => {
     expect(downstream()).toBeGreaterThan(0.02)
     expect(sim.silt.at(x, z)).toBeLessThan(muddy * 0.8)
   })
+
+  it('flat stones splash in shallow water as well, whatever side they come down on', () => {
+    const { sim, run } = session
+    const flat = [...sim.physics.items.values()].filter(({ kind, shape, mass, body }) => kind === 'rock' && shape.kind === 'rock' && mass < 5 && body.isEnabled() && shape.radii.y < Math.min(shape.radii.x, shape.radii.z) * 0.45).slice(0, 3)
+    expect(flat).toHaveLength(3)
+    const x = sim.player.feet.x + 1.5
+    const z = zAt(x, 0)
+    expect(sim.water.sim.depthAt(x, z)).toBeLessThan(0.12)
+    for (const { id, body } of flat) for (const tilt of [0, 0.5, 1, 1.5]) {
+      body.setTranslation({ x, y: sim.water.sim.surfaceAt(x, z)! + 0.5, z }, true)
+      body.setRotation({ x: Math.sin(tilt / 2), y: 0, z: 0, w: Math.cos(tilt / 2) }, true)
+      body.setLinvel({ x: 2, y: -6, z: 0 }, true)
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      expect(ofType(run(0.15), 'splash').map(({ itemId }) => itemId), `stone ${id}, tilted by ${tilt}`).toContain(id)
+      // Out of the water again, so that the next throw is a new one.
+      body.setTranslation({ x, y: sim.water.sim.surfaceAt(x, z)! + 3, z }, true)
+      run(0.05)
+    }
+  })
 })

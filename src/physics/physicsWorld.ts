@@ -114,11 +114,21 @@ const colliderDescs = (shape: ItemShape, size: number): readonly RAPIER.Collider
   })
 }
 
+/**
+ * A stone thinner than `below` times its width is flat. The water finds it at four points, `out` of the way from its middle to its rim.
+ * With one point in the middle it came down on its edge in the shallow stream, and the water never noticed.
+ */
+const FLAT = { below: 0.45, out: 0.65 } as const
+
+const lumpPoints = (r: Vec3): readonly FloatPoint[] => {
+  const volume = 4.19 * r.x * r.y * r.z * 0.8
+  if (r.y > FLAT.below * Math.min(r.x, r.z)) return [{ local: vec3(0, 0, 0), volume, radius: r.y }]
+  const [x, z] = [r.x * FLAT.out, r.z * FLAT.out]
+  return [vec3(x, 0, 0), vec3(-x, 0, 0), vec3(0, 0, z), vec3(0, 0, -z)].map((local) => ({ local, volume: volume / 4, radius: r.y }))
+}
+
 const floatPoints = (shape: ItemShape, size: number): readonly FloatPoint[] => {
-  if (shape.kind === 'rock') {
-    const r = scale(shape.radii, size)
-    return [{ local: vec3(0, 0, 0), volume: 4.19 * r.x * r.y * r.z * 0.8, radius: r.y }]
-  }
+  if (shape.kind === 'rock') return lumpPoints(scale(shape.radii, size))
   return shape.capsules.flatMap(({ a, b, radius }) => {
     const r = radius * size
     const volume = Math.PI * r * r * length(sub(b, a)) * size
