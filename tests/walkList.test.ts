@@ -13,11 +13,11 @@ describe('what the player reads about saved walks', () => {
   })
 
   it('says how the walk begins, and always which keys there are', () => {
-    expect(welcomeFor('new', false)).toBe(WELCOME)
-    expect(welcomeFor('new', true)).toBe(TOUCH_WELCOME)
+    expect(welcomeFor('new', 'keys')).toBe(WELCOME)
+    expect(welcomeFor('new', 'touch')).toBe(TOUCH_WELCOME)
     for (const start of ['resumed', 'changedForest', 'unreadable'] as const) {
-      expect(welcomeFor(start, true)).toMatch(/^.+\nLeft thumb/)
-      expect(welcomeFor(start, true)).not.toContain('[')
+      expect(welcomeFor(start, 'touch')).toMatch(/^.+\nLeft thumb/)
+      expect(welcomeFor(start, 'touch')).not.toContain('[')
     }
   })
 })

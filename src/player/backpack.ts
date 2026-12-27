@@ -58,6 +58,14 @@ export const takeFrom = (pack: Backpack, index: number): { readonly pack: Backpa
   return { id: item.id, pack: withSlot(pack, index, left.length > 0 ? { ...slot, items: left } : null) }
 }
 
+/** The next slot with something in it, to the right (1) or to the left (-1), and on from the other end. */
+export const nextSlot = ({ slots }: Backpack, from: number | null, step: 1 | -1): number | null => {
+  const { length } = slots
+  const start = from ?? (step === 1 ? -1 : length)
+  const inOrder = slots.map((_, n) => (start + step * (n + 1) + 2 * length) % length)
+  return inOrder.find((index) => index !== from && slots[index]) ?? null
+}
+
 /** The backpack without one thing, wherever it was: no hand could take it, or another player was faster. */
 export const without = (pack: Backpack, id: number): Backpack => {
   const index = pack.slots.findIndex((slot) => slot?.items.some((item) => item.id === id))

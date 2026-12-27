@@ -42,6 +42,9 @@ overgrown with ivy.
 - `core`, `config`, `world`, `sim`, `physics` and `player` have no DOM or renderer code, so they run in Vitest.
   The one exception is `player/input.ts`, which listens to keyboard and mouse and is covered by the browser tests.
   Fingers are handled in `ui/touchControls.ts`.
+- **Controllers.** `ui/controllers.ts` asks the browser for them, once per picture. Every kind becomes the same `PadState`
+  (`player/standardPad.ts`, `player/steamController.ts`), all of them together act as one, and `player/padControls.ts`
+  decides what a button does. It ends in the same actions as keys and touch.
 - All randomness is seeded: the same forest grows on every load.
 - Settings, layout and environment state are immutable. Solver, physics and instance buffers are the
   exception: they are updated in place, inside their own module only.
@@ -361,6 +364,13 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | New things to find move all the old ones | Bark, fungi and moss have a seed of their own and come after everything else in the list |
 | Round stones and sawn logs let banks slide and change the falls | Boulders, and everything on slopes and in the stream, keep the shapes they always had (`OLD_SHAPES`); new shapes lie on level, dry ground |
 | A finger is lost, for example behind a panel or a phone call, and the player walks on | Losing the window, opening a panel and changing the device all end in `TouchControls.release()` |
+| A controller loses its connection while a throw is charged, and the rock flies | A controller that is gone has not let go: everything is cancelled, nothing is released |
+| One controller appears twice, for example through Steam, and every button acts twice | All controllers are merged into one state first; a press counts when that state changes |
+| Controllers unknown to the browser have their triggers where others have a stick, and the view turns for ever | Only the standard layout is used; for others there is a message |
+| A button that closes a panel also acts in the forest | Only new presses count, and what is held stays held across the change |
+| Browsers do not see a Steam Controller | It is read through WebHID after one click. The page tells it to stop being mouse and keyboard, and to be them again when it loses the focus |
+| The receiver of a Steam Controller refuses orders while its radio is busy | Orders are repeated for a quarter of a second, and those out of date are dropped |
+| The screen goes dark in the middle of a walk, because nobody touches mouse or keyboard | The page keeps it on until the controller has not been used for three minutes |
 | Phones cannot filter 32-bit textures: shore and dug ground show the cells | `smoothTexel` does it in the shader where the graphics card does not |
 | Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
 | Every new surface takes graphics memory, and phones close pages that take too much | Phones and tablets load all surfaces at 768 pixels at most; `tests/quality.test.ts` adds them up |
@@ -432,3 +442,5 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
   a saved walk as the forest of a room, the saved walk of a visitor, steps and kicks of the other in fallen leaves.
 - On imitated phones (Chrome, Safari, Firefox): walking and looking with two thumbs, all buttons, panels, layout on every
   screen, loss of the graphics card, missing texture filtering, keyboard and fingers in turn.
+- With imitated controllers: an Xbox controller through a replaced `navigator.getGamepads`, a Steam Controller through a
+  replaced `navigator.hid` with reports in the format of a real one. Neither shows how a real one feels: try that by hand.

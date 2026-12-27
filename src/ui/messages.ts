@@ -2,13 +2,35 @@ import type { Notice } from '../game/gear'
 import type { RoomEvent, RoomProblem } from '../game/rooms'
 import type { WalkTrouble } from '../game/walkKeeper'
 import type { WalkStart } from '../game/walkShelf'
+import type { Device } from './device'
+import { withButtons } from './padTexts'
+import type { SteamState } from './steamLink'
 
 /** Shown while loading and in the settings. */
-export const DEVICES = 'Plays on computers, phones and tablets, with keyboard and mouse or by touch.'
+export const DEVICES = 'Plays on computers, phones and tablets, with keyboard and mouse, by touch or with a controller.'
 
 /** Shown when the walk begins. */
 export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
 export const TOUCH_WELCOME = 'Left thumb: walk, pull further to run. Right thumb: look around. More buttons appear when there is something to do.'
+export const PAD_WELCOME = '[Left stick] walk   [Right stick or pad] look   [X] use   [Menu] settings and all buttons'
+
+/** Shown when a controller is used for the first time. Browsers do not count every controller as somebody who is there. */
+export const padWelcome = (silent: boolean): string => (silent ? `${PAD_WELCOME}\nClick or press a key once: the browser allows sound only after that.` : PAD_WELCOME)
+const WELCOMES: Readonly<Record<Device, string>> = { keys: WELCOME, touch: TOUCH_WELCOME, pad: PAD_WELCOME }
+
+const MOST_CONTROLLERS = 'Xbox and similar controllers work at once: press any button.'
+/** `unsupported`: the browser cannot talk to a Steam Controller. `refused`: it wants a click first. */
+export type SteamNote = SteamState | 'unsupported' | 'refused'
+/** What the settings say about controllers. */
+export const STEAM_TEXTS: Readonly<Record<SteamNote, string>> = {
+  unsupported: `This browser cannot use a Steam Controller. Open the game in Chrome or Edge on a computer for that. ${MOST_CONTROLLERS}`,
+  none: `${MOST_CONTROLLERS} A Steam Controller has to be connected here once.`,
+  refused: 'The browser did not ask which controller to use. Press the button with the mouse or with Enter.',
+  asleep: 'The receiver of the Steam Controller is ready. Switch the controller on with its Steam button.',
+  ready: 'The Steam Controller is connected.',
+  failed: 'The Steam Controller could not be opened. Close Steam and other programs that use it, and try again.',
+}
+export const UNKNOWN_CONTROLLER = 'This browser does not know the buttons of this controller. Another browser may.'
 
 /** How the walk begins, before the keys. Nothing for somebody who is here for the first time. */
 const STARTS: Readonly<Record<WalkStart, string>> = {
@@ -17,8 +39,8 @@ const STARTS: Readonly<Record<WalkStart, string>> = {
   changedForest: 'The forest has changed since your last walk, so a new one begins.',
   unreadable: 'Your last walk could not be read, so a new one begins.',
 }
-export const welcomeFor = (start: WalkStart, touch: boolean): string => {
-  const keys = touch ? TOUCH_WELCOME : WELCOME
+export const welcomeFor = (start: WalkStart, device: Device): string => {
+  const keys = WELCOMES[device]
   return STARTS[start] ? `${STARTS[start]}\n${keys}` : keys
 }
 
@@ -47,15 +69,16 @@ export const NOTICES: Readonly<Record<Notice, string>> = {
   view: 'From up here one sees the stream, all the way down to the pond.',
 }
 
-/** For players without keys. All other texts fit both. */
+/** For players without keys. All other texts fit both. For a controller the keys get the names of its buttons. */
 const TOUCH_NOTICES: Partial<Readonly<Record<Notice, string>>> = {
   tooLong: 'You need both hands for a branch. Put down what you hold first.',
   bothHands: 'You need both hands for this rock. Put it down or into the backpack first.',
 }
 
-export const noticeFor = (notice: Notice, touch: boolean): string => (touch ? TOUCH_NOTICES[notice] : undefined) ?? NOTICES[notice]
+export const noticeFor = (notice: Notice, device: Device): string =>
+  (device === 'touch' ? TOUCH_NOTICES[notice] : device === 'pad' ? withButtons(NOTICES[notice]) : undefined) ?? NOTICES[notice]
 
-/** What the player reads about the room they walk in. None of these names a key: they fit keyboard and touch alike. */
+/** What the player reads about the room they walk in. None of these names a key: they fit every device. */
 export const ROOM_EVENTS: Readonly<Record<RoomEvent, string>> = {
   started: 'The room is open. Its address is in the settings: send it to those who should come.',
   entered: 'You walk with others now. The forest is as they left it.',

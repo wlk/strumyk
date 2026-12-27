@@ -1,3 +1,6 @@
+/** What the player uses at the moment. Texts and the help on the screen follow it. */
+export type Device = 'keys' | 'touch' | 'pad'
+
 /** The main way to point is a finger: a phone or a tablet. */
 export const isHandheld = (): boolean => matchMedia('(pointer: coarse)').matches
 
