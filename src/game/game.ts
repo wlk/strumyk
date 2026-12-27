@@ -191,6 +191,7 @@ export class Game {
       this.input.yaw = walk.player.yaw
       this.input.pitch = walk.player.pitch
     }
+    sim.welcome(this.current.season, this.input.yaw)
     this.rebuilding = true
     try {
       await this.buildView(sim, layout)

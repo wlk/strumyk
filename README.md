@@ -209,6 +209,8 @@ Tree roots stop the shovel.
 **Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
 flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 
+- When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
+  goes on feeding and wanders off; walk up to it, and it is gone.
 - A squirrel comes by every one or two minutes. Roe deer are less common, and wild boar hardly ever show up.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
