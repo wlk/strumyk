@@ -73,6 +73,8 @@ export const createTestApi = (game: Game) => {
     },
     animals: () => sim().wildlife.animals.map(({ id, look, action, position: { x, y, z }, up, speed }) => ({ id, look, action, x, y, z, upY: up.y, speed })),
     insects: () => game.gameView?.insectCount ?? 0,
+    /** Mushrooms that are up in this season. */
+    mushrooms: () => (game.gameView?.mushrooms.standing ?? []).map(({ kind, at: { x, y, z }, size, soil }) => ({ kind, x, y, z, size, soil })),
     /** Let somebody come now instead of waiting for them. Returns false if this is no place for them. */
     summon(kind: AnimalKind): boolean {
       const { wildlife, player: { feet: { x, z } }, environment } = sim()
