@@ -65,6 +65,18 @@ describe('leaves that let go', () => {
     expect(fall.leaves.count).toBe(0)
   })
 
+  it('are those of oaks below every kind of oak, and never below a beech', () => {
+    const OAK_LEAF = 7
+    const kindsBelow = (species: string): readonly number[] => {
+      const fall = wood({}, 500, [tree(0, species, 3, 0)])
+      watch(fall, 20, season('autumn', { wind: 1 }))
+      expect(fall.leaves.count).toBeGreaterThan(5)
+      return Array.from({ length: fall.leaves.count }, (_, n) => fall.leaves.looks[n * 4]!)
+    }
+    for (const oak of ['oak', 'twinOak']) expect(new Set(kindsBelow(oak)), oak).toEqual(new Set([OAK_LEAF]))
+    expect(kindsBelow('twinBeech')).not.toContain(OAK_LEAF)
+  })
+
   it('are in the air already when the player arrives, here and after a jump to another place', () => {
     const far = 300
     const fall = wood({}, 1500, [...WOOD, ...WOOD.map((t) => ({ ...t, id: t.id + WOOD.length, x: t.x + far }))])

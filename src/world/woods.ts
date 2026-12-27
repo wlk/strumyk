@@ -55,7 +55,7 @@ const chooseSpecies = (mix: Mix, roll: number): string => {
 }
 
 /** Lowest ground under the foot of a tree, so nothing hangs in the air on a slope. */
-const footing = (name: string, x: number, z: number, scale: number): number => {
+export const footing = (name: string, x: number, z: number, scale: number): number => {
   const species = SPECIES[speciesIndex(name)]!
   const reach = (species.footprint + species.radius * 1.3) * scale
   return Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => terrainHeight(x + a! * reach, z + b! * reach))) - 0.03

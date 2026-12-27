@@ -23,11 +23,18 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
     return page.evaluate(() => Boolean(window.__strumyk?.ready && window.__strumyk.state().playing))
   }, { message: 'the walk begins', timeout: START }).toBe(true)
 
+  // Otherwise the picture below would show the loading screen, and pass with an empty canvas behind it.
+  await expect(page.getByTestId('loading')).toBeHidden({ timeout: START })
+
   const begun = await page.evaluate(() => window.__strumyk!.state())
   expect(begun.draw!.triangles).toBeGreaterThan(100_000)
   await page.evaluate(() => window.__strumyk!.advance(1))
   const later = await page.evaluate(() => window.__strumyk!.state())
   expect(later.time - begun.time).toBeGreaterThan(0.9)
+
+  // Nobody can come in here, but the shader of their faces has to work in every engine.
+  await page.evaluate(() => window.__strumyk!.expectOthers())
+  await expect.poll(() => page.evaluate(() => window.__strumyk!.view()!.renderer.info.programs!.some(({ cacheKey }) => cacheKey.includes('face'))), { message: 'faces can be drawn', timeout: START }).toBe(true)
 
   // Kept with the results of the run: CI offers the pictures of all engines for download.
   const picture = await page.locator('#view').screenshot({ path: report.outputPath('picture.png') })

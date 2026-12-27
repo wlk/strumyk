@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { vec3, type Vec3 } from '../src/core/math'
 import { BODY, BONES } from '../src/player/skeleton'
-import { bodyParts, CLOTH, shadowParts, type Part } from '../src/render/bodyShape'
+import { backpack, bodyParts, CLOTH, type Part } from '../src/render/bodyShape'
 import { openness, surfaceNet, type Surface } from '../src/render/surfaceNets'
 
 /** Every edge belongs to exactly two triangles that run through it in opposite directions. */
@@ -64,7 +64,7 @@ describe('shape of the body', () => {
   const trousers = parts.filter(({ cloth }) => cloth === CLOTH.trousers)
 
   it('is closed everywhere and faces outward, also on the mirrored side', () => {
-    for (const { surface, cloth } of [...parts, ...shadowParts()]) {
+    for (const { surface, cloth } of [...parts, backpack()]) {
       expect(surface.index.length, `cloth ${cloth}`).toBeGreaterThan(300)
       expect(openEdges(surface), `cloth ${cloth}`).toBe(0)
       expect(volume(surface), `cloth ${cloth}`).toBeGreaterThan(0)

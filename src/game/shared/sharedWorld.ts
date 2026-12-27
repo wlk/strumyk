@@ -125,6 +125,7 @@ export class SharedWorld {
     this.leave()
     this.link = link
     this.me = this.sim.companions.self = you
+    this.sim.companions.expected = true
     this.things.renumber(you)
     this.others = players.filter((id) => id !== you)
     // Said in every room anew: those of the last one are not here.

@@ -5,7 +5,7 @@ import { IDLE, type MoveIntent } from './player'
 import { NO_STEERING, type Steering } from './touchStick'
 
 export type Action =
-  | 'use' | 'kick' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
+  | 'use' | 'useEnd' | 'kick' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
 
 const MOVE_KEYS: Record<string, readonly [forward: number, right: number]> = {
   KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], KeyD: [0, 1],
@@ -14,6 +14,8 @@ const TURN_KEYS: Record<string, number> = { ArrowLeft: 1, ArrowRight: -1 }
 const PRESS: Readonly<Record<string, Action>> = {
   KeyE: 'use', KeyX: 'kick', KeyF: 'primaryStart', KeyG: 'secondary', KeyQ: 'drop', KeyR: 'stow', KeyN: 'nextSeason', KeyB: 'nextWeather',
 }
+/** What ends when its key is let go. */
+const LET_GO: Readonly<Record<string, Action>> = { KeyE: 'useEnd', KeyF: 'primaryEnd' }
 /** These also work while a panel is open. */
 const PANEL_KEYS: Readonly<Record<string, Action>> = { Escape: 'menu', Tab: 'menu', KeyM: 'menu', KeyI: 'backpack' }
 const SLOT_KEY = /^Digit([1-8])$/
@@ -169,7 +171,8 @@ export class Input {
     // macOS does not report keys that are let go while Command is down.
     if (event.code.startsWith('Meta')) this.release()
     if (MOVE_KEYS[event.code]?.[0] === 1) this.dash.release()
-    if (this.held.delete(event.code) && event.code === 'KeyF') this.onAction('primaryEnd')
+    const ended = LET_GO[event.code]
+    if (this.held.delete(event.code) && ended) this.onAction(ended)
   }
 
   private readonly mouseMove = (event: MouseEvent): void => {

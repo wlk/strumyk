@@ -43,7 +43,7 @@ const SEED = 4217
 
 /** Beech and lime in the picture of all kinds of leaves; oaks have their own. */
 const KINDS = [0, 1, 2, 4, 5] as const
-const OAK = { species: speciesIndex('oak'), kind: 7 } as const
+const OAK = { species: ['oak', 'twinOak'].map(speciesIndex), kind: 7 } as const
 /** As large as those on the twigs, metres. */
 const LOOK = { curl: [-0.35, 0.75], size: [0.085, 0.135] } as const
 
@@ -179,6 +179,6 @@ export class LeafFall {
 
   private lookOf({ species }: TreePlacement): LeafLook {
     const { random } = this
-    return { kind: species === OAK.species ? OAK.kind : pick(random, KINDS), curl: between(random, ...LOOK.curl), tone: random(), size: between(random, ...LOOK.size) }
+    return { kind: OAK.species.includes(species) ? OAK.kind : pick(random, KINDS), curl: between(random, ...LOOK.curl), tone: random(), size: between(random, ...LOOK.size) }
   }
 }

@@ -92,6 +92,8 @@ export class Companion {
  */
 export class Companions {
   private walkers: ReadonlyMap<number, Companion> = new Map()
+  /** The player has entered a room: from now on somebody can appear in any picture. */
+  expected = false
   private number = 0
   private called = ''
   /** What the others call themselves. A name can be known before its walker is seen. */

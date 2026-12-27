@@ -21,7 +21,7 @@ import { isHandheld } from '../ui/device'
 import { Hotbar, type Belongings } from '../ui/hotbar'
 import { hints, NO_HINTS, type Situation } from '../ui/hints'
 import { Hud } from '../ui/hud'
-import { Loading } from '../ui/loading'
+import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { Minimap } from '../ui/minimap'
 import { NameTags, type ShownName } from '../ui/nameTags'
@@ -83,7 +83,6 @@ export class Game {
   private readonly names = new NameTags()
   private readonly bag: BackpackPanel
   private readonly menu: Menu
-  private readonly loading = new Loading()
   private readonly touch: TouchControls
   private readonly handheld = isHandheld()
   /** The player uses fingers at the moment. A tablet can have a keyboard as well: the last thing used counts. */
@@ -99,7 +98,7 @@ export class Game {
   private readonly frameTimes: number[] = []
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, private current: Settings,
-    private readonly storage: Storage | null) {
+    private readonly storage: Storage | null, private readonly loading: Loading) {
     this.input = new Input(canvas, (action) => this.act(action), (slot) => this.selectSlot(slot), () => this.useTouch(false))
     this.input.yaw = START.yaw
     this.menu = new Menu(current, {
@@ -125,7 +124,8 @@ export class Game {
     })
     this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
-    ui.append(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
+    // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
+    ui.prepend(this.input.catcher, this.names.root, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
     document.addEventListener('pointerlockchange', () => {
       // The mouse was captured only after a panel had opened.
@@ -424,6 +424,7 @@ export class Game {
     // Empty hands have nothing to hit with, but there are still the boots.
     if (action === 'kick' || (action === 'primaryStart' && gear.isEmptyHanded)) footwork.kick()
     else if (action === 'use') gear.use()
+    else if (action === 'useEnd') gear.useEnd()
     else if (action === 'primaryStart') gear.primaryStart()
     else if (action === 'primaryEnd') gear.primaryEnd(player.motion)
     else if (action === 'cancel') gear.cancel()

@@ -1,10 +1,11 @@
 import { createRandom, pick, seedOf } from '../core/random'
+import { FACES, WOOL, type Face, type Wool } from './face'
 
 /** A colour of cloth as the light finds it where it is worn most: red, green and blue, 0..1, before any light. */
 export type Cloth = readonly [red: number, green: number, blue: number]
 
-/** What tells one walker from another at a distance. */
-export interface Look { readonly jacket: Cloth; readonly trousers: Cloth }
+/** What tells one walker from another. Of their own look players see jacket and trousers. */
+export interface Look { readonly jacket: Cloth; readonly trousers: Cloth; readonly wool: Wool; readonly face: Face }
 
 /**
  * Waxed jackets as they are worn in a forest. The first is the olive one of the photos. They are few and far apart,
@@ -23,26 +24,34 @@ export const TROUSERS: readonly Cloth[] = [
 /** Looks are their own sequence: another use of names must not change what anybody wears. */
 const LOOK_SEED = 5179
 
-/** What somebody of this name wears. Without a name it is what the photos show. */
+/** What somebody of this name looks like. Without a name it is what the photos show. */
 export const lookOf = (name: string): Look => {
-  if (name === '') return { jacket: JACKETS[0]!, trousers: TROUSERS[0]! }
+  if (name === '') return { jacket: JACKETS[0]!, trousers: TROUSERS[0]!, wool: WOOL[0]!, face: FACES[0]! }
   const random = createRandom(seedOf(name) ^ LOOK_SEED)
-  return { jacket: pick(random, JACKETS), trousers: pick(random, TROUSERS) }
+  // What is new is picked last: everybody keeps what they wore before.
+  return { jacket: pick(random, JACKETS), trousers: pick(random, TROUSERS), wool: pick(random, WOOL), face: pick(random, FACES) }
+}
+
+/** The one that is wanted, or else the next one that nobody has taken. */
+const freeOf = <T>(all: readonly T[], wanted: T, taken: ReadonlySet<T>): T => {
+  const from = all.indexOf(wanted)
+  // More walkers than jackets do not fit into a room. If they ever do, some look alike.
+  return all.map((_, n) => all[(from + n) % all.length]!).find((one) => !taken.has(one)) ?? wanted
 }
 
 /**
- * What everybody in a room wears. The jacket is what others know a walker by, so no two wear the same: whoever has
- * the lower number keeps that of their name, the other takes the next one that is free. All computers of a room find
- * the same, because they know the same numbers and names.
+ * What everybody in a room looks like. Others know a walker by the jacket and by the hat, so no two wear the same:
+ * whoever has the lower number keeps those of their name, the other takes the next ones that are free. All computers
+ * of a room find the same, because they know the same numbers and names. A face is that of the name, whoever is there:
+ * clothes can be changed on the way.
  */
 export const looksOf = (walkers: readonly { readonly id: number; readonly name: string }[]): ReadonlyMap<number, Look> => {
-  const taken = new Set<Cloth>()
+  const [jackets, hats] = [new Set<Cloth>(), new Set<Wool>()]
   return new Map([...walkers].sort((a, b) => a.id - b.id).map(({ id, name }) => {
-    const { jacket, trousers } = lookOf(name)
-    const from = JACKETS.indexOf(jacket)
-    // More walkers than jackets do not fit into a room. If they ever do, some look alike.
-    const worn = JACKETS.map((_, n) => JACKETS[(from + n) % JACKETS.length]!).find((cloth) => !taken.has(cloth)) ?? jacket
-    taken.add(worn)
-    return [id, { jacket: worn, trousers }] as const
+    const own = lookOf(name)
+    const look = { ...own, jacket: freeOf(JACKETS, own.jacket, jackets), wool: freeOf(WOOL, own.wool, hats) }
+    jackets.add(look.jacket)
+    hats.add(look.wool)
+    return [id, look] as const
   }))
 }
