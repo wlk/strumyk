@@ -235,7 +235,9 @@ lie still.
 take hold of it and lift it, which takes about a second, a little longer for a heavy rock. That one needs both hands.
 Until then you only walk slowly, and if you walk away you leave it there. Rocks and sticks can be thrown: while you hold
 the key the arm is drawn back, and when you let go it swings forward and the hand opens. The longer you hold the key,
-the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree.
+the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree. What you put down
+does not fall at your feet: it goes a little toward the spot in the middle of the picture, about half a metre, a heavy
+rock less.
 
 **Look what lies around.** There are flat stones for a wall and round ones that roll, forked sticks and long straight
 ones, and firewood that somebody sawed and forgot. Beside fallen trunks and below old trees lie slabs of bark, tinder
