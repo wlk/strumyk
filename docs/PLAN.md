@@ -114,6 +114,14 @@ overgrown with ivy.
   whole year at once as animations of opacity and size, which it plays without the page (`ui/loading.ts`).
 - `opening.ts` is the small start of the page: it shows the loading screen, and only then asks for the game with its
   physics engine, several megabytes. It must not import anything that brings in three.js, Rapier or `game/`.
+- **The start screen** asks how to begin once the forest stands, over the forest itself: pictures are drawn and time
+  passes, but the walk has not begun (`Game.started`), so no key walks and nothing of the walk is shown. It knows a list
+  of choices and nothing of what they do (`ui/startChoices.ts`, `Game.beginnings`). One click has to be enough: a
+  choice that needs more, like the address of a room, opens what is there for it already. Nothing is asked where the
+  answer is known: a room in the address, `?walk=`, one choice alone, or a walk that was chosen in the settings a
+  moment ago (`game/chosenWalk.ts`: the page loads again for it).
+- Walking together can be chosen after the forest is built because it opens a room around that forest. Entering the
+  room of somebody else cannot: their forest replaces the own one, so it stays with the address of the page (`knockAt`).
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
 - A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,

@@ -4,6 +4,12 @@ import type {} from '../src/game/testApi'
 /** Firefox tells how it could be faster. That is no mistake of the game. */
 const ADVICE = /incurring lazy initialization|no further warnings will be reported/
 
+/**
+ * The game as the tests open it. `walk=alone` answers how to begin, so that the walk begins by itself: only tests of
+ * the start screen leave it out. An address with a room in it needs neither.
+ */
+export const TEST_PAGE = '/?test=1&walk=alone'
+
 /** One loaded game per test. Any console error fails the test. */
 export class GamePage {
   readonly errors: string[] = []
@@ -18,7 +24,7 @@ export class GamePage {
 
   /** The walk begins by itself once the forest has grown. */
   async open(query = ''): Promise<void> {
-    await this.page.goto(`/?test=1&quality=low${query}`)
+    await this.page.goto(`${TEST_PAGE}&quality=low${query}`)
     await this.started()
   }
 
