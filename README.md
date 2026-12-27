@@ -9,9 +9,9 @@
 
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
-A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of two real
-places: a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream runs
-1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
+A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of eleven real
+places, above all a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream
+runs 1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
 dig, and build dams that really hold back the water.
 
 ![The pond in autumn: low sun on the water, rushes and orange trees](docs/screenshots/autumn-pond.webp)
@@ -65,7 +65,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Shift` | hold to walk slowly |
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
-| `E` | pick up, take the shovel, grab or release a branch, shake a tree |
+| `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
 | `X` | kick, also with something in your hands |
 | `G` or right button | put down; with the shovel: heap up soil |
@@ -89,7 +89,8 @@ counts: a key hides them, a touch brings them back.
 | Rest of the screen | drag to look around |
 | **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
 | **Crouch** | crouch, tap again to stand up |
-| **Pick up**, **Take**, **Drag**, **Shake**, **Collect**, **Let go** | what you can do with the thing in the middle of the picture |
+| **Pick up**, **Take**, **Shake**, **Collect** | what you can do with the thing in the middle of the picture |
+| **Hold to drag** | a branch comes along until you let go; move the thumb to look around while you do |
 | **Hit / throw** | tap to hit, hold and let go to throw |
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
@@ -109,7 +110,7 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 ## What you can do
 
 **Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
-12 metres of the water, a little more around the tower. From upstream to downstream:
+12 metres of the water, more around the tower and where there is something to see. From upstream to downstream:
 
 1. the source, where the water comes out between rocks
 2. a narrow brook through wet ground with ferns
@@ -126,6 +127,17 @@ itself. Recent devices may manage *medium*. The sound stops when you switch to a
 13. a wide stretch with islands
 14. an old forest with fallen giants
 15. a lake with reeds and a jetty
+
+Beside the stream lie more places from the photos, from upstream to downstream:
+
+- a side brook that joins the stream between low banks (location 10)
+- a trodden path along a slope under leaning beeches (location 11)
+- an undercut sandy bank with hanging roots, and a pale trunk across the water (location 9)
+- a clearing under beeches with a mossy stump, a small root plate and a shelter of sticks to crawl into (location 3)
+- a wide bowl between ridges with a bent, pale bough (location 7)
+- a pile of dark poles on a sawn stump, and a stump under a cap of moss (locations 4 and 5)
+- a hollow between mounds, with a beech of two stems (location 6)
+- a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
 **See yourself.** You look out of the eyes of a person with a body. Hands and arms are nearly always in the picture and
 close around what you hold, pull or push. Look down to see your legs and boots step over the ground, heel first and off
@@ -195,9 +207,9 @@ shovel break it as well. Light things drift where the ice is gone, and in the fr
 drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
 with both hands full you lean against the trunk.
 
-**Drag branches and logs.** They are too long for one hand. Grab one with `E` and both hands take hold of it, where it is
-balanced if that is close to the place you look at. Then walk; it slows you down. What is too heavy to be lifted holds you
-back: pull it by one end, or let go.
+**Drag branches and logs.** They are too long for one hand. Hold `E` and both hands take hold of one, where it is balanced
+if that is close to the place you look at. Keep the key down and walk: it comes along and slows you down, and it stays
+where you release the key. What is too heavy to be lifted holds you back: pull it by one end, or let go.
 
 **Collect.** While your hand is full, `E` lets the other one put the next rock or stick into the backpack. It has 8
 slots (4 rocks or 8 sticks each) and holds 40 kg. A heavy backpack makes you slower. After a throw, the next one from
@@ -449,6 +461,18 @@ npm run textures
 `tools/build_textures.py` names the photo and the region for each texture. The results contain no photo metadata;
 `tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
 
+## Loading screen
+
+While the game loads, the seasons pass over the footbridge, beginning with the season of the walk. The pictures in
+`public/seasons/` were taken in the game itself. After a change of how the forest looks, take them again. You need
+[uv](https://docs.astral.sh/uv/), Google Chrome and a graphics card, and the game has to run (`npm run dev`):
+
+```sh
+npm run seasons
+```
+
+If the game runs on another port, put it in front: `PORT=5190 npm run seasons`.
+
 ## Problems
 
 **"Found another Vite dev process for this project".** The game is already running; the message says where. Open that
@@ -488,7 +512,8 @@ Deleting that entry restores the defaults. The walks are beside it, under `strum
 
 ```
 src/
-  main.ts       start-up
+  opening.ts    loading screen, before anything else
+  main.ts       start-up of the game
   config/       settings, and what a season and a weather mean in numbers
   core/         vectors, random numbers, noise
   world/        shape of the land, diggable ground, trees, where everything lies
@@ -503,8 +528,8 @@ src/
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 server/         the relay for rooms: a Cloudflare Worker with one Durable Object per room, a package of its own
-tools/          texture builder (Python), publishing script
-public/         textures and icons, copied into the build as they are
+tools/          builders of the textures and of the loading pictures (Python), publishing script
+public/         textures, loading pictures and icons, copied into the build as they are
 docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file
 ```
 

@@ -38,6 +38,7 @@ npm run dev -- --host   # to open the game on a real phone in the same network
 npm run build           # type check and dist/
 npm run test:built      # builds the game and starts it in Chrome, Firefox and WebKit; CI runs it without a graphics card
 tools/check_rules.sh    # layers, seeded randomness, no markup strings, named exports only; CI runs it
+npm run seasons         # takes the pictures of the loading screen again; the game must be running; needs uv
 tools/check_metadata.sh # no picture carries photo metadata; CI runs it; needs exiftool
 npm install --prefix server       # once: the relay for rooms is a package of its own
 npm run dev --prefix server       # the relay on http://localhost:8787; the browser tests start it themselves
@@ -64,6 +65,9 @@ game/simulation.ts   the whole game without picture or sound: step(intent, pitch
 game/game.ts         main loop; connects the simulation with render/, audio/ and ui/
 ```
 
+- **Start.** `opening.ts` shows the loading screen and then loads `main.ts` with the rest of the game. It stays small: what
+  it imports delays the first picture. While the forest grows the page is blocked for seconds, so the loading screen may
+  only move by `opacity` and `transform`, given to the browser beforehand.
 - **Layers.** The first six folders must not import from `game`, `render`, `audio` or `ui`. The one exception is
   `player/input.ts`, which listens to the browser.
 - **Fixed steps.** `Simulation.step` always advances 1/60 s (`STEP`). The picture is interpolated between two steps.
@@ -206,6 +210,7 @@ change anything that more than one player can touch.
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
 | Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers; if it is saved: told to late players after a reload, `tests/togetherSaved.test.ts` |
 | Something new that the body does | `ownPosture`, `WalkerPose` with its checks in `shared/poseMessage.ts`, `OwnPose`, `postureOf`, a scene in `tests/seenByOthers.test.ts` |
+| Look of the forest, or the ground near the footbridge | `npm run seasons`: the loading screen shows it |
 | Design rule or new risk | `docs/PLAN.md` |
 
 ## Git and pull requests

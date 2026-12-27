@@ -2,8 +2,9 @@ import { between, pick, type Random } from '../core/random'
 import { lerp } from '../core/math'
 import { LOG_SIZES, VARIANTS, type ItemKind } from './kinds'
 import type { ItemSpawn, TreePlacement } from './layout'
+import type { Height } from './site'
 import { halfWidth, SOURCE_X, WORLD, zAt } from './stream'
-import { terrainHeight } from './terrain'
+import { unshapedHeight } from './terrain'
 import { TreeIndex } from './woods'
 
 interface ItemPlan {
@@ -23,11 +24,14 @@ const ITEM_PLANS: readonly ItemPlan[] = [
   { kind: 'branch', dense: 1.4, reach: [1.4, 6], scale: [0.8, 1.15], room: 1.1, steepest: 0.45 },
   { kind: 'log', dense: 0.9, reach: [1.2, 7], scale: [0.9, 1.12], room: 1.2, steepest: 0.22 },
 ]
+const steepestOf = (kind: ItemKind): number => ITEM_PLANS.find((plan) => plan.kind === kind)?.steepest ?? Infinity
+/** The same as a table. */
+export const STEEPEST: Readonly<Record<ItemKind, number>> = { rock: steepestOf('rock'), stick: steepestOf('stick'), branch: steepestOf('branch'), log: steepestOf('log'), shovel: Infinity }
 /** Half of the stretch over which the slope counts, metres. */
 const LIE = 0.9
 
-const slopeAt = (x: number, z: number): number =>
-  Math.hypot(terrainHeight(x + LIE, z) - terrainHeight(x - LIE, z), terrainHeight(x, z + LIE) - terrainHeight(x, z - LIE)) / (LIE * 2)
+export const slopeAt = (height: Height, x: number, z: number): number =>
+  Math.hypot(height(x + LIE, z) - height(x - LIE, z), height(x, z + LIE) - height(x, z - LIE)) / (LIE * 2)
 
 const SECTION = 10
 
@@ -56,7 +60,7 @@ export const scatterItems = (trees: readonly TreePlacement[], random: Random): r
       // Where the water is wide, things lie along the shore.
       const distance = kind === 'rock' && random() < 0.3 ? aside : aside + Math.max(0, halfWidth(x) - 1.3)
       const z = zAt(x, distance * (random() < 0.5 ? -1 : 1))
-      if (!index.isFree(x, z, room) || (steepest < Infinity && slopeAt(x, z) > steepest)) continue
+      if (!index.isFree(x, z, room) || (steepest < Infinity && slopeAt(unshapedHeight, x, z) > steepest)) continue
       items.push({
         id: items.length, kind, variant: Math.floor(random() * VARIANTS[kind]), x, z,
         yaw: pick(random, [0, 1.3, 2.2, 3.6, 4.4, 5.5]) + between(random, -0.5, 0.5), scale: between(random, ...scale),

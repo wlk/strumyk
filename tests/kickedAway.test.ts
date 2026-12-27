@@ -50,8 +50,8 @@ describe('things that are kicked away', () => {
 
   it('whoever takes the thing away in the middle of the push has it', () => {
     const stone = stoneOf(5)
-    const top = Math.max(...kicked({ stone }).map(speedOf))
-    const moments = kicked({ stone }, (time) => {
+    const top = Math.max(...kicked({ stone, turned: YAW }).map(speedOf))
+    const moments = kicked({ stone, turned: YAW }, (time) => {
       if (time > KICK.lands + 1.5 * STEP) sim.physics.setTaken(stone, 'pulled', 2)
       return {}
     })

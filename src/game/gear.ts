@@ -120,9 +120,8 @@ export class Gear {
     return hit?.owner.type === 'ground' && length(sub(hit.point, eye)) < DIG_REACH ? hit.point : null
   }
 
-  /** The action key: pick up, collect, grab or shake, and let go of a branch. */
+  /** The action key goes down: pick up, collect, shake, or grab a branch, which comes along until `useEnd`. */
   use(): void {
-    if (this.hands.state.mode === 'dragging') { this.putDown(); return }
     const target = this.aim()
     if (target?.type === 'tree') {
       if (this.hands.shaking) return
@@ -130,6 +129,9 @@ export class Gear {
       this.shaken = target.id
     } else if (target?.type === 'item') this.grab(target.id, target.point)
   }
+
+  /** The action key is let go, and with it a branch. What can be carried stays in the hand. */
+  useEnd(): void { if (this.hands.state.mode === 'dragging') this.putDown() }
 
   private grab(id: number, point: Vec3): void {
     const item = this.world.items.get(id)
@@ -258,8 +260,13 @@ export class Gear {
     other.body.applyImpulseAtPoint(scale(this.view.direction, Math.min(mass * BLOW.speed, other.mass * BLOW.most)), at, true)
   }
 
-  /** Keys were lost, for example behind a menu: stop what a held key was doing. The hand keeps its thing. */
+  /** Keys were lost, for example behind a menu: stop what a held key was doing. The hand keeps what it carries, but not a branch. */
   cancel(): void {
+    this.forgetKeys()
+    this.useEnd()
+  }
+
+  private forgetKeys(): void {
     this.digging = this.blowNext = false
     this.next = this.chargeStart = this.blow = null
   }
@@ -278,7 +285,7 @@ export class Gear {
 
   /** What the thing in the hand was meant for is over when the thing is gone. */
   private dropPlans(): void {
-    this.cancel()
+    this.forgetKeys()
     this.stroke = null
   }
 

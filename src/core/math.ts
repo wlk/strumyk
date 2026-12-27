@@ -7,6 +7,11 @@ export const smoothstep = (lo: number, hi: number, v: number): number => {
   const t = clamp01((v - lo) / (hi - lo))
   return t * t * (3 - 2 * t)
 }
+/** The place on the line from a to b that is closest to x, z: 0 at a, 1 at b. */
+export const shareAlong = (ax: number, az: number, bx: number, bz: number, x: number, z: number): number => {
+  const [dx, dz] = [bx - ax, bz - az]
+  return clamp01(((x - ax) * dx + (z - az) * dz) / Math.max(1e-9, dx * dx + dz * dz))
+}
 /** The way of a hand from rest to rest, 0..1: people move with the least jerk, slow at both ends and fastest in the middle. */
 export const minimumJerk = (t: number): number => {
   const x = clamp01(t)

@@ -76,4 +76,12 @@ describe('StreamProfile', () => {
     expect(rise(128)).toBeCloseTo(rise(134), 2)
     expect(rise(128)).toBeLessThan(0.12)
   })
+
+  it('is lower above the mouth of a side brook, and below it as without one', () => {
+    const joined = new StreamProfile({ ...columns, brooks: [{ mouth: 40, share: 0.3 }] }).levels(0.02)
+    const alone = profile.levels(0.02)
+    const at = (x: number): number => Math.round((x - columns.minX) / columns.cell)
+    expect(alone[at(20)]! - joined[at(20)]!).toBeGreaterThan(0.005)
+    expect(joined[at(60)]!).toBe(alone[at(60)]!)
+  })
 })

@@ -1,6 +1,8 @@
 import { clamp, smoothstep } from '../core/math'
 import { fbm2 } from '../core/noise'
 import { isIndoors, leafShare } from './site'
+import { brookAt } from './spots/brook'
+import { wornAt } from './spots/path'
 import { halfWidth, meadowWeight, streamDistance } from './stream'
 import { terrainHeight, terrainMasks } from './terrain'
 
@@ -38,6 +40,11 @@ const lyingAt = (x: number, z: number): number => {
   return clamp(LITTER.usual + LITTER.drifts * drift + LITTER.hollows * hollow, LITTER.usual * 0.35, DEEPEST)
 }
 
+/** Shares of the leaves that go where people walk along the slope, and where the side brook runs. */
+const GONE = { path: 0.85, brook: 0.93 } as const
+/** Share of the loose leaves that stay where they fell. */
+export const stayingShare = (x: number, z: number): number => leafShare(x, z) * (1 - GONE.path * wornAt(x, z)) * (1 - GONE.brook * brookAt(x, z))
+
 /** How deep fallen leaves lie at the end of autumn where nobody has disturbed them, metres. */
 export const litterDepth = (x: number, z: number): number => {
   const fromWater = Math.abs(streamDistance(x, z)) - halfWidth(x)
@@ -45,5 +52,5 @@ export const litterDepth = (x: number, z: number): number => {
   const { sand, soil, moss } = terrainMasks(x, z)
   const covered = smoothstep(SHORE.edge, SHORE.full, fromWater) * (1 - smoothstep(BARE.from, BARE.to, Math.max(sand, soil)))
   const depth = Math.max(LITTER.single, covered === 0 ? 0 : covered * lyingAt(x, z))
-  return depth * leafShare(x, z) * (1 - (1 - MOSS_KEEPS) * moss) * (1 - (1 - MEADOW_KEEPS) * meadowWeight(x))
+  return depth * stayingShare(x, z) * (1 - (1 - MOSS_KEEPS) * moss) * (1 - (1 - MEADOW_KEEPS) * meadowWeight(x))
 }

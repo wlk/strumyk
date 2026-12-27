@@ -4,6 +4,7 @@ import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { solidOf, type Item } from '../physics/physicsWorld'
 import type { FallenWood } from '../world/layout'
 import type { Area, Current, Ground } from '../world/ground'
+import { BROOK_AREA, BROOK_DEPTH, brookAt, isNearBrook, SPRING } from '../world/spots/brook'
 import { centerZ, halfWidth, SOURCE_X, streamDistance } from '../world/stream'
 import { rasterizeSolids, type Solid } from './rasterize'
 import { StreamProfile } from './streamProfile'
@@ -57,7 +58,13 @@ export const SAVED_WATER = 0.001
 
 /** Things up on the slopes never meet the water, not even above a dam. */
 const FLOOD_REACH = 4
-const nearWater = (x: number, z: number): boolean => Math.abs(streamDistance(x, z)) < halfWidth(x) + FLOOD_REACH
+const nearWater = (x: number, z: number): boolean => Math.abs(streamDistance(x, z)) < halfWidth(x) + FLOOD_REACH || isNearBrook(x, z)
+
+/** From here on a place is under the water of the brook, 0 to 1. */
+const IN_BROOK = 0.9
+/** Whether a stretch of ground reaches this far to both sides of x, metres. */
+const AROUND_SPRING = 1
+const isWithin = ({ minX, nx, cell }: Ground, x: number): boolean => x > minX + AROUND_SPRING && x < minX + nx * cell - AROUND_SPRING
 
 /** The real stream: the solver on the real terrain, plus everything lying in it. */
 export class StreamWater {
@@ -87,10 +94,11 @@ export class StreamWater {
   constructor(private readonly ground: Ground, wood: readonly FallenWood[] = [], boulders: readonly Solid[] = []) {
     const { nx, nz, cell, minX, minZ } = ground
     // Same grid for ground and water: cell c of one is cell c of the other.
+    const springs = isWithin(ground, SPRING.x) ? [SPRING] : []
     this.sim = new WaterSim({
-      nx, nz, cell, minX, minZ, ...(minX < SOURCE_X ? { source: { x: SOURCE_X, z: centerZ(SOURCE_X), radius: SOURCE_RADIUS } } : {}),
+      nx, nz, cell, minX, minZ, springs, ...(minX < SOURCE_X ? { source: { x: SOURCE_X, z: centerZ(SOURCE_X), radius: SOURCE_RADIUS } } : {}),
     })
-    this.profile = new StreamProfile(this.sim)
+    this.profile = new StreamProfile({ nx, minX, cell, brooks: springs })
     this.flowOf = new Float32Array(nx)
     this.levelOf = new Float32Array(nx)
     this.fixed = [...wood.filter((w) => w.solid).map(solidOfWood), ...boulders.filter((b) => b.kind === 'capsules' || nearWater(b.center.x, b.center.z))].map(fixtureOf)
@@ -106,6 +114,7 @@ export class StreamWater {
     for (let i = from; i < Math.min(to, sim.nx); i++) {
       this.fillColumn(i, this.levels[i]! + (this.heldBack.get(i) ?? 0))
       this.heldBack.delete(i)
+      this.fillBrook(i)
       this.flowOf[i] = this.flow
       this.levelOf[i] = this.levels[i]!
     }
@@ -156,6 +165,17 @@ export class StreamWater {
     for (let k = from; k <= to; k++) {
       const c = i * sim.nz + k
       sim.addWater(c, Math.max(0, level - sim.bed[c]!) - sim.depth[c]!)
+    }
+  }
+
+  /** The side brook runs when somebody comes, it does not begin to. */
+  private fillBrook(i: number): void {
+    const { nz, minX, minZ, cell, depth } = this.sim
+    const x = minX + (i + 0.5) * cell
+    if (x < BROOK_AREA.minX || x > BROOK_AREA.maxX) return
+    for (let k = 0; k < nz; k++) {
+      const c = i * nz + k
+      if (brookAt(x, minZ + (k + 0.5) * cell) > IN_BROOK) this.sim.addWater(c, BROOK_DEPTH - depth[c]!)
     }
   }
 

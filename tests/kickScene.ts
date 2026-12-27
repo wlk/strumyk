@@ -50,10 +50,10 @@ export const stoneOf = (mass: number, wanted: Item['kind'] = 'rock'): Item => [.
 /** One picture after a step. `lying`: where the thing was before the kick could move it in this step. */
 interface Motion { readonly speed: Vec3; readonly turning: Vec3 }
 export interface Moment { readonly motion: Motion | null; readonly time: number; readonly feet: Vec3; readonly swing: Swing | null; readonly pose: FigurePose; readonly lying: { readonly at: Vec3; readonly rotation: ReturnType<Item['body']['rotation']> } | null; readonly events: readonly GameEvent[]; readonly pace: number }
-interface Scene { /** Any loose thing. `turned`: laid down like this, radians, and not as it lay before. `after`: how long to look at it when the leg is back, seconds. */ readonly stone?: Item; readonly turned?: number; readonly after?: number; readonly ahead?: number; readonly aside?: number; readonly walk?: Partial<MoveIntent>; readonly before?: number }
+interface Scene { /** Any loose thing. `turned`: how it lies, radians. `after`: how long to look at it when the leg is back, seconds. */ readonly stone?: Item; readonly turned?: number; readonly after?: number; readonly ahead?: number; readonly aside?: number; readonly walk?: Partial<MoveIntent>; readonly before?: number }
 
 /** Somebody stands, or has walked for some time, and kicks. `during` may change what they do after so many seconds. */
-export const kicked = ({ stone, turned, after = 0.2, ahead = 0.6, aside = 0.08, walk = {}, before = 0.4 }: Scene, during: (time: number) => Partial<MoveIntent> = () => walk): readonly Moment[] => {
+export const kicked = ({ stone, turned = 0, after = 0.2, ahead = 0.6, aside = 0.08, walk = {}, before = 0.4 }: Scene, during: (time: number) => Partial<MoveIntent> = () => walk): readonly Moment[] => {
   const spot = openPlace()
   // Feet that are close to where they were go on with their last step. From further away they begin anew, like those of the figure.
   sim.teleport(spot.x + FAR_AWAY, spot.z)
@@ -69,7 +69,8 @@ export const kicked = ({ stone, turned, after = 0.2, ahead = 0.6, aside = 0.08, 
   if (stone) {
     const { x, z } = add(spot, add(scale(aheadOf(YAW), ahead), scale(rightOf(YAW), aside)))
     stone.body.setTranslation({ x, y: sim.ground.heightAt(x, z) + 0.15, z }, true)
-    if (turned !== undefined) stone.body.setRotation(quatFromYaw(turned), true)
+    // Not as it happened to lie in the forest: from some sides it rolls out of reach.
+    stone.body.setRotation(quatFromYaw(turned), true)
     stone.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     stone.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     for (let time = 0; time < 1; time += STEP) step(time, {})
