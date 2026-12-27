@@ -5,10 +5,11 @@ import { createRandom } from '../../core/random'
 import { individual, type Individual } from '../../sim/fauna/individual'
 import type { Animal } from '../../sim/fauna/route'
 import { createCoat, FUR_UNTIL } from './coatShader'
-import { MODELS } from './models'
+import { MODELS, type Pose } from './models'
 import { ownGeometry } from './ownGeometry'
 import { Puppet } from './puppet'
 import { buildBody, type Joint } from './shells'
+import { Trail } from './trail'
 
 /** Beyond this distance shadows of animals are not worth their time, metres. */
 const SHADOW_UNTIL = 26
@@ -18,7 +19,7 @@ const TURN = 9
 const REHEARSAL = { look: 'squirrel', frames: 3, below: 40 } as const
 
 interface Shape { readonly geometry: THREE.InstancedBufferGeometry; readonly joints: readonly Joint[] }
-interface Shown { readonly puppet: Puppet; readonly look: Look; readonly turn: THREE.Quaternion; time: number }
+interface Shown { readonly puppet: Puppet; readonly pose: Pose; readonly look: Look; readonly turn: THREE.Quaternion; readonly trail: Trail; time: number }
 
 /** Draws whoever is around at the moment. */
 export class AnimalRenderer {
@@ -33,6 +34,7 @@ export class AnimalRenderer {
   private readonly wanted = new THREE.Quaternion()
   private readonly back = new THREE.Quaternion()
   private readonly toEye = new THREE.Vector3()
+  private readonly size: [long: number, tall: number, wide: number] = [1, 1, 1]
 
   /** All bodies are built at once while the game loads: building one takes longer than a picture may. */
   constructor(private readonly layers: number) {
@@ -76,24 +78,31 @@ export class AnimalRenderer {
     let shown = this.shown.get(id)
     this.direct(animal)
     if (!shown) {
-      shown = { look, puppet: this.create(look, self), turn: this.wanted.clone(), time: 0 }
+      const puppet = this.create(look, self)
+      shown = { look, puppet, pose: MODELS[look].actor(this.shapes.get(look)!.joints, self.seed), turn: this.wanted.clone(), trail: new Trail(), time: 0 }
       this.shown.set(id, shown)
-      this.group.add(shown.puppet.mesh)
+      this.group.add(puppet.mesh)
     }
     const { puppet, turn } = shown
     const { mesh } = puppet
+    const { size } = this
     shown.time += dt * self.tempo
     turn.slerp(this.wanted, ease(TURN, dt))
     mesh.quaternion.copy(turn)
     mesh.position.set(before.x + (position.x - before.x) * alpha, before.y + (position.y - before.y) * alpha, before.z + (position.z - before.z) * alpha)
-    mesh.scale.set(scale * self.long, scale * self.tall, scale * self.wide)
+    size[0] = scale * self.long
+    size[1] = scale * self.tall
+    size[2] = scale * self.wide
+    mesh.scale.set(size[0], size[1], size[2])
     const away = mesh.position.distanceTo(eye)
     puppet.layers = away < FUR_UNTIL * Math.max(1, scale) ? this.layers : 1
     mesh.castShadow = away < SHADOW_UNTIL
-    const { pose, isQuick } = MODELS[look]
     puppet.rest()
-    pose(puppet, { action: animal.action, speed: animal.speed, travelled: animal.travelled / scale, time: shown.time, seed: self.seed, carriage: self.carriage, toward: this.toward(mesh, eye) })
-    puppet.settle(dt, isQuick)
+    shown.pose(puppet, {
+      action: animal.action, speed: animal.speed, travelled: animal.travelled / scale, time: shown.time, seed: self.seed, carriage: self.carriage, toward: this.toward(mesh, eye),
+      dt, step: shown.trail.follow(mesh.position, turn), size,
+    })
+    puppet.settle(dt, MODELS[look].isQuick)
   }
 
   /** Radians from the direction of the body to the player, to the left. */

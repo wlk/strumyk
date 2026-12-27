@@ -26,24 +26,27 @@ export type InsectKind = (typeof INSECTS)[number]
 
 type PerSeason = Readonly<Partial<Record<Season, number>>>
 
-/** Mean minutes between two visits. A season that is missing: asleep, in the south, or hidden. */
+/**
+ * Mean minutes between two visits. A season that is missing: asleep, in the south, or hidden.
+ * All of them together make one visit every two minutes or so: meeting somebody stays a small event.
+ */
 const MINUTES: Readonly<Record<AnimalKind, PerSeason>> = {
-  squirrel: { spring: 1.5, summer: 1.5, autumn: 1.2, lateAutumn: 1.5, winter: 1.8 },
-  roeDeer: { spring: 6, summer: 6, autumn: 6, lateAutumn: 5, winter: 5 },
-  wildBoar: { spring: 18, summer: 22, autumn: 16, lateAutumn: 18, winter: 20 },
-  fox: { spring: 13, summer: 14, autumn: 12, lateAutumn: 12, winter: 9 },
-  hare: { spring: 7, summer: 10, autumn: 12, lateAutumn: 12, winter: 9 },
-  hedgehog: { spring: 11, summer: 9, autumn: 9 },
-  tits: { spring: 3, summer: 4, autumn: 3, lateAutumn: 2.5, winter: 2 },
-  blackbird: { spring: 3, summer: 4, autumn: 5, lateAutumn: 6, winter: 9 },
-  jay: { spring: 9, summer: 9, autumn: 3.5, lateAutumn: 4.5, winter: 7 },
-  woodpecker: { spring: 5, summer: 8, autumn: 7, lateAutumn: 7, winter: 5 },
-  bullfinches: { lateAutumn: 6, winter: 3 },
-  kingfisher: { spring: 7, summer: 6, autumn: 7, lateAutumn: 10 },
-  mallards: { spring: 2, summer: 2.5, autumn: 2, lateAutumn: 3 },
-  cranes: { spring: 8, autumn: 7 },
-  geese: { spring: 14, lateAutumn: 7 },
-  buzzard: { spring: 8, summer: 6, autumn: 10 },
+  squirrel: { spring: 12, summer: 12, autumn: 10, lateAutumn: 12, winter: 15 },
+  roeDeer: { spring: 25, summer: 25, autumn: 25, lateAutumn: 22, winter: 22 },
+  wildBoar: { spring: 90, summer: 100, autumn: 80, lateAutumn: 90, winter: 90 },
+  fox: { spring: 60, summer: 70, autumn: 60, lateAutumn: 60, winter: 50 },
+  hare: { spring: 35, summer: 45, autumn: 55, lateAutumn: 55, winter: 40 },
+  hedgehog: { spring: 50, summer: 40, autumn: 40 },
+  tits: { spring: 16, summer: 20, autumn: 16, lateAutumn: 14, winter: 12 },
+  blackbird: { spring: 16, summer: 20, autumn: 25, lateAutumn: 30, winter: 40 },
+  jay: { spring: 45, summer: 45, autumn: 18, lateAutumn: 22, winter: 35 },
+  woodpecker: { spring: 25, summer: 40, autumn: 35, lateAutumn: 35, winter: 25 },
+  bullfinches: { lateAutumn: 30, winter: 16 },
+  kingfisher: { spring: 35, summer: 30, autumn: 35, lateAutumn: 50 },
+  mallards: { spring: 14, summer: 16, autumn: 14, lateAutumn: 18 },
+  cranes: { spring: 40, autumn: 35 },
+  geese: { spring: 60, lateAutumn: 35 },
+  buzzard: { spring: 40, summer: 30, autumn: 50 },
 }
 
 /** Rain and snow keep animals under cover. */

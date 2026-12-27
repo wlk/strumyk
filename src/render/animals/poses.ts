@@ -1,20 +1,38 @@
-import { clamp } from '../../core/math'
+import { clamp, lerp } from '../../core/math'
 import { noise2 } from '../../core/noise'
 import type { Animal } from '../../sim/fauna/route'
+import type { Gait } from './gait'
 import { legJoints, LEGS, TAIL } from './quadruped'
 import type { Puppet } from './puppet'
 
+/** Where a body went since the last picture, in its own directions: metres ahead and to its right, and radians turned to the left. */
+export interface Step { readonly along: number; readonly aside: number; readonly turn: number }
+
 /** An animal at one moment. Seconds since it came; `seed` keeps those of a herd out of step; `carriage` is how much higher it carries its head, radians. */
-export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> { readonly time: number; readonly seed: number; readonly carriage: number; /** Where the player is: radians to the left of straight ahead. */ readonly toward: number }
+export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> {
+  readonly time: number
+  readonly seed: number
+  readonly carriage: number
+  /** Where the player is: radians to the left of straight ahead. */
+  readonly toward: number
+  /** Seconds since the last picture. */
+  readonly dt: number
+  readonly step: Step
+  /** Metres that one unit of its body is long, tall and wide. */
+  readonly size: readonly [long: number, tall: number, wide: number]
+}
 
 export interface MammalShape {
   /** Height of the hips, metres. Everything else is in parts of it. */
   readonly leg: number
-  /** Way of one full cycle of the legs. */
-  readonly walk: number
-  readonly run: number
-  /** Both hind legs push at once, as squirrels, hares and fleeing deer do. How high it leaps. */
+  /** Length of its strides, compared to other animals with legs of this length. */
+  readonly stride: number
+  /** Running, both hind legs push at once, as squirrels, hares and fleeing deer do: how high it leaps then. 0 for those that never do more than trot. */
   readonly leap: number
+  /** In a leap: how long after each other the two feet of a pair land, and the front feet after the hind feet, in parts of a cycle. */
+  readonly bound: readonly [apart: number, flight: number]
+  /** How much the back arches in a leap: radians for one length of the leg that hind and front feet come together. */
+  readonly spine: number
   /** Radians by which chest, neck, throat and head go down to feed. */
   readonly feed: readonly [chest: number, neck: number, throat: number, head: number]
   readonly sits: 'upright' | 'low' | 'rolled up'
@@ -34,26 +52,6 @@ const TURN = Math.PI * 2
 const part = (value: number): number => value - Math.floor(value)
 const breathOf = (time: number, seed: number): number => Math.sin(time * 2.1 + seed * 9)
 
-/** Of one cycle: when each foot touches the ground, how long it stays there, how far legs reach and how much they fold, radians. */
-interface Gait { readonly starts: readonly [number, number, number, number]; readonly down: number; readonly reach: number; readonly fold: number }
-const WALK: Gait = { starts: [0.25, 0.75, 0, 0.5], down: 0.62, reach: 0.42, fold: 0.62 }
-const TROT: Gait = { starts: [0, 0.5, 0.5, 0], down: 0.46, reach: 0.52, fold: 0.95 }
-const LEAP: Gait = { starts: [0.46, 0.54, 0, 0.06], down: 0.3, reach: 0.78, fold: 1.25 }
-
-const stepLegs = (puppet: Puppet, { starts, down, reach, fold }: Gait, cycle: number, much = 1): void => LEGS.forEach((leg, n) => {
-  const [upper, middle, lower, foot] = legJoints(leg)
-  const p = part(cycle + starts[n]!)
-  const inAir = Math.max(0, (p - down) / (1 - down))
-  const swing = (p < down ? 1 - (2 * p) / down : -Math.cos(Math.PI * inAir)) * reach * much
-  const bent = Math.sin(Math.PI * inAir) * fold * much
-  puppet.bend(upper, swing)
-  // Elbow and knee bend in opposite directions.
-  puppet.bend(middle, n < 2 ? bent * 0.55 : -bent * 0.75)
-  puppet.bend(lower, n < 2 ? -bent * 1.3 : bent * 0.8)
-  // The foot hangs down while it is in the air.
-  puppet.bend(foot, -bent * 0.9)
-})
-
 /** Now and then to another side, and still in between. */
 const glance = (time: number, seed: number, seconds: number, much: number): number => {
   const now = time / seconds + seed * 17
@@ -65,28 +63,20 @@ const glance = (time: number, seed: number, seconds: number, much: number): numb
 
 const MOVING = new Set<Animal['action']>(['walk', 'trot', 'run', 'hop', 'climb'])
 
-/** Hind legs push together, front legs land together, the back bends in between. */
-const leapAlong = (puppet: Puppet, { action, travelled, seed }: Moment, { leg, run, leap }: MammalShape): void => {
-  const isFast = action === 'run'
-  const cycle = travelled / (leg * run * (isFast ? 1 : 0.62)) + seed
-  const flight = Math.sin(TURN * (cycle - 0.02))
-  stepLegs(puppet, LEAP, cycle, isFast ? 1 : 0.75)
-  puppet.lift = action === 'climb' ? 0 : leg * leap * Math.max(0, flight) * (isFast ? 1 : 0.6)
-  puppet.bend('rump', 0.2 * Math.sin(TURN * (cycle + 0.12)))
-  puppet.bend('chest', -0.3 * Math.sin(TURN * (cycle + 0.05)))
-  puppet.bend('neck', 0.12 - 0.1 * flight)
-  puppet.bend(TAIL[1], 0.22 * Math.sin(TURN * (cycle - 0.2)))
-  puppet.bend(TAIL[2], 0.25 * Math.sin(TURN * (cycle - 0.35)))
-}
+/** How the head is carried on the way, radians: low and loose at a walk, up when leaping. Neck and head take back this much of what the body tips. */
+const HEAD = { walking: -0.1, leaping: 0.14, level: 0.06, steady: [0.55, 0.35], looks: 0.2, leads: [0.7, 0.5] } as const
 
-const stepAlong = (puppet: Puppet, { action, travelled, time, seed, carriage }: Moment, { leg, walk }: MammalShape): void => {
-  const isWalk = action === 'walk'
-  const cycle = travelled / (leg * walk * (isWalk ? 1 : 1.6)) + seed
-  stepLegs(puppet, isWalk ? WALK : TROT, cycle)
-  puppet.lift = leg * (isWalk ? 0.012 : 0.05) * Math.cos(TURN * 2 * cycle)
-  // The head nods against the steps.
-  puppet.bend('neck', -0.1 + carriage + 0.05 * Math.sin(TURN * 2 * cycle))
-  puppet.bend('head', 0.06 - carriage * 0.7, glance(time, seed, 2.6, 0.2))
+const ALONG = ['neck', 'head', TAIL[1], TAIL[2]] as const
+/** Head and tail of somebody on its way: the legs work, the head stays calm above them and turns first into a bend, the tail comes after. */
+const goAlong = (puppet: Puppet, { time, seed, carriage }: Moment, { go, haste, front, bend, tail }: Gait): void => {
+  if (go < 1e-3) return
+  puppet.mix('neck', go, lerp(HEAD.walking, HEAD.leaping, haste) + carriage - front * HEAD.steady[0], bend * HEAD.leads[0])
+  // Who walks looks around, who flees looks ahead.
+  puppet.mix('head', go, HEAD.level - carriage * 0.7 - front * HEAD.steady[1], bend * HEAD.leads[1] + glance(time, seed, 2.6, HEAD.looks * (1 - haste)))
+  puppet.mix(TAIL[1], go, tail[0])
+  puppet.mix(TAIL[2], go, tail[1])
+  // All of them answer the body, which does not follow softly while it goes.
+  for (const joint of ALONG) puppet.keepUp(joint, go)
 }
 
 const feedOn = (puppet: Puppet, { time, seed }: Moment, { feed }: MammalShape): void => {
@@ -95,10 +85,6 @@ const feedOn = (puppet: Puppet, { time, seed }: Moment, { feed }: MammalShape): 
   puppet.bend('neck', feed[1], glance(time, seed, 3.4, 0.12))
   puppet.bend('throat', feed[2])
   puppet.bend('head', feed[3] + nibble)
-  // One foot in front: both legs side by side look like a toy.
-  puppet.bend('frontRight1', 0.24)
-  puppet.bend('frontLeft1', -0.16)
-  puppet.bend('hindLeft1', 0.12)
 }
 
 /** Only spines are left to be seen. */
@@ -134,8 +120,6 @@ const lookAround = (puppet: Puppet, { action, time, seed, carriage }: Moment): v
   const alert = action === 'cling' ? 0.3 : 0.12
   puppet.bend('neck', alert + carriage + 0.02 * breathOf(time, seed), glance(time, seed, 2.2, 0.35))
   puppet.bend('head', -alert * 0.6 - carriage * 0.7, glance(time, seed + 1, 1.7, 0.45))
-  puppet.bend('hindLeft1', 0.1)
-  puppet.bend('frontRight1', -0.06)
   if (action === 'cling') puppet.bend(TAIL[1], 0.35 * Math.max(0, Math.sin(time * 9)) * (Math.sin(time * 1.1 + seed) > 0.3 ? 1 : 0))
 }
 
@@ -150,27 +134,27 @@ const watchPlayer = (puppet: Puppet, { toward, time, seed, carriage }: Moment): 
   puppet.bend('head', -WATCH.rise * 0.8 - carriage * 0.7, turn * WATCH.head)
   puppet.bend('earRight', 0, glance(time, seed + 3, 1.3, 0.12))
   puppet.bend('earLeft', 0, glance(time, seed + 5, 1.7, 0.12))
-  puppet.bend('hindLeft1', 0.1)
-  puppet.bend('frontRight1', -0.06)
 }
 
-export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape): void => {
+/** `gait` belongs to this one animal: it knows where its feet stand. */
+export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape, gait: Gait): void => {
   const { action, time, seed } = moment
-  const { leg, leap, sits, tail: [tailAngle, tailSwing] } = shape
+  const { leg, sits, tail: [tailAngle, tailSwing] } = shape
   puppet.bend('earRight', 0, glance(time, seed + 3, 1.3, 0.5))
   puppet.bend('earLeft', 0, glance(time, seed + 5, 1.7, 0.5))
   puppet.bend(TAIL[0], tailAngle, tailSwing * Math.sin(time * 1.3 + seed))
-  if (MOVING.has(action)) {
-    if (leap > 0 && action !== 'walk' && action !== 'trot') leapAlong(puppet, moment, shape)
-    else stepAlong(puppet, moment, shape)
-    return
+  if (!MOVING.has(action)) {
+    puppet.bend('chest', 0.008 * breathOf(time, seed))
+    if (action === 'graze') feedOn(puppet, moment, shape)
+    else if (action === 'watch') watchPlayer(puppet, moment)
+    else if (action !== 'sit') lookAround(puppet, moment)
+    else if (sits === 'rolled up') rollUp(puppet, leg)
+    else sitDown(puppet, moment, leg, sits)
   }
-  puppet.bend('chest', 0.008 * breathOf(time, seed))
-  if (action === 'graze') feedOn(puppet, moment, shape)
-  else if (action === 'watch') watchPlayer(puppet, moment)
-  else if (action !== 'sit') lookAround(puppet, moment)
-  else if (sits === 'rolled up') rollUp(puppet, leg)
-  else sitDown(puppet, moment, leg, sits)
+  // The gait goes on for a moment after the last step and takes over before the first one, so nothing jumps.
+  gait.carry(puppet, moment)
+  gait.plant(puppet, moment)
+  goAlong(puppet, moment, gait)
 }
 
 export interface BirdShape {

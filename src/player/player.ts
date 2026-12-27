@@ -1,9 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { add, clamp, dot, ease, length, lerp, lerp3, pulled, smoothstep, sub, vec3, type Moving, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
+import { isOnFallenTree } from '../world/ruins'
 import { isIndoors } from '../world/site'
 import { limitToCorridor } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
+import { alongWalls, brinkAround, type Brink } from './brink'
 import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
 import { HALF_STEP, levelledOut, UNBENT, type Flight, type Way } from './knees'
 import { leanDuring, placeDuring, startClimb, type Climb } from './ontoTrunk'
@@ -72,6 +74,8 @@ const STEP_HEIGHT = 0.45
 const STEEPEST = 0.6
 /** The controller keeps the capsule this far away from everything, metres. */
 const SKIN = 0.02
+/** Ground this far below the feet still holds them: the body goes down a slope and does not hop, metres. */
+const SNAP = 0.35
 /** Feet that are no deeper below the ice than this step up onto it, metres. From deeper water nobody gets up: there the legs push the ice apart. */
 export const ONTO_ICE = 0.3
 /** The legs of a walker are never both straight, and a runner lands on bent knees: the eyes are lower by this, metres, from this speed on, m/s. */
@@ -149,7 +153,7 @@ export class Player {
     this.hold = this.feet
     this.controller = world.rapier.createCharacterController(SKIN)
     this.controller.enableAutostep(0.38, 0.12, true)
-    this.controller.enableSnapToGround(0.35)
+    this.controller.enableSnapToGround(SNAP)
     this.controller.setMaxSlopeClimbAngle(MAX_SLOPE)
     this.controller.setMinSlopeSlideAngle(MAX_SLOPE)
     this.controller.setApplyImpulsesToDynamicBodies(false)
@@ -369,6 +373,35 @@ export class Player {
     this.progress = lerp(this.progress, this.wantedSpeed > STANDING ? dot(by, this.push) / this.wantedSpeed ** 2 : 1, ease(STOPPED.rate, dt))
   }
 
+  /** How far the body gets when it wants to go this way: walls, trunks and slopes are in it. */
+  private wayPast(wanted: Vec3, jumping: boolean): Vec3 {
+    if (jumping) this.controller.disableSnapToGround()
+    this.controller.computeColliderMovement(this.collider, wanted, undefined, FILTER.walk)
+    if (jumping) this.controller.enableSnapToGround(SNAP)
+    const { x, y, z } = this.controller.computedMovement()
+    return vec3(x, y, z)
+  }
+
+  /** The edges of the tower around the body. The fallen tree is the other way out of it: whoever balances there may fall. */
+  private get brink(): Brink | null {
+    const onFallenTree = this.footing?.owner.type === 'wood' && isOnFallenTree(this.position.x, this.position.z)
+    return onFallenTree ? null : brinkAround(this.world, this.feet, this.hold)
+  }
+
+  /** The same, but never over an edge of the tower: the body goes on along the edge, or else only up and down. */
+  private wayFor(wanted: Vec3, jumping: boolean): Vec3 {
+    const way = this.wayPast(wanted, jumping)
+    const { brink } = this
+    if (!brink?.(way.x, way.z)) return way
+    for (const [x, z] of alongWalls(wanted.x, wanted.z)) {
+      const along = this.wayPast(vec3(x, wanted.y, z), jumping)
+      if (!brink(along.x, along.z)) return along
+    }
+    const { x, y, z } = this.wayPast(vec3(0, wanted.y, 0), jumping)
+    // On a slope the controller lets the body slide even then.
+    return brink(x, z) ? vec3(0, y, 0) : vec3(x, y, z)
+  }
+
   step(intent: MoveIntent, dt: number, around: Surroundings = { waterDepth: 0, load: 1 }): void {
     if (this.climb) return this.continueClimb(this.climb, dt)
     this.lean = [STRAIGHT, this.lean[0]]
@@ -388,12 +421,7 @@ export class Player {
     const vy = jumping ? JUMP : this.grounded ? (isIndoors(this.position.x, this.position.z) ? PRESS.tower : PRESS.forest) : this.velocity.y + GRAVITY * dt
     this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
 
-    if (jumping) this.controller.disableSnapToGround()
-    this.controller.computeColliderMovement(
-      this.collider, { x: this.velocity.x * dt, y: vy * dt, z: this.velocity.z * dt }, undefined, FILTER.walk,
-    )
-    if (jumping) this.controller.enableSnapToGround(0.35)
-    const move = this.controller.computedMovement()
+    const move = this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
     this.grounded = this.controller.computedGrounded() && !jumping
 
     const firm = this.grounded && this.standsFirm(intent)

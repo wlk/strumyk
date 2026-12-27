@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { lerp, vec3, type Vec3 } from '../core/math'
-import { FILTER, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
+import { FILTER, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 
 export const CLIMB = {
   /** Lower things are simply stepped on, metres. */
@@ -22,7 +22,17 @@ const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
 
 export interface Body { readonly radius: number; readonly half: number }
 
-/** Finds the top of a trunk right ahead, with room to stand on it: `point` is the place for the feet. */
+/**
+ * What somebody gets onto: a trunk, or a loose stone that is too thick for the boots alone. No leg pushes one of those out of the way,
+ * and against its round side the body stood still for a second or two before it got up by itself. `height`: of its top above the
+ * feet, metres. A stone that is higher than a walker gets is not climbed at all: the hint for the jump key speaks of a trunk.
+ */
+const isClimbed = (world: PhysicsWorld, owner: Owner, height: number): boolean =>
+  owner.type === 'wood' || (owner.type === 'item' && height <= CLIMB.walking && world.items.get(owner.id)?.kind === 'rock')
+
+const isSameThing = (a: Owner, b: Owner): boolean => a.type === 'item' && b.type === 'item' && a.id === b.id
+
+/** Finds the top of a trunk or of a stone right ahead, with room to stand on it: `point` is the place for the feet. */
 export const findTrunkTop = (world: PhysicsWorld, feet: Vec3, yaw: number, reach: number, body: Body, isStuck = false): RayHit | null => {
   const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)]
   let best: RayHit | null = null
@@ -34,7 +44,11 @@ export const findTrunkTop = (world: PhysicsWorld, feet: Vec3, yaw: number, reach
     // a tree or a stone, to a trunk behind it. Rising ground in front of a trunk is not in the way.
     const isInside = hit !== null && hit.distance < 0.015
     if (!hit || (hit.owner.type === 'ground' && !isInside)) continue
-    if (hit.owner.type !== 'wood' || isInside) break
+    if (!isClimbed(world, hit.owner, hit.point.y - feet.y) || isInside) {
+      // The round side of a stone whose top is too high is no place to stand.
+      if (best && isSameThing(best.owner, hit.owner)) best = null
+      break
+    }
     if (!best || hit.point.y > best.point.y) best = hit
   }
   return best && isFree(world, feet, best.point, body) ? best : null

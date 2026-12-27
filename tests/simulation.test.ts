@@ -170,6 +170,21 @@ describe('a play session', () => {
     }
   })
 
+  it('a rock in the forest stays where it lies when somebody walks into it', () => {
+    const { body, mass } = [...sim.physics.items.values()].filter((i) => i.kind === 'rock').sort((a, b) => a.mass - b.mass).find((i) => i.mass > 10)!
+    const x = Array.from({ length: 60 }, (_, i) => 52 + i * 0.5).find((at) => layout.trees.every((t) => Math.hypot(t.x - at - 1.5, t.z - zAt(at, -4)) > 3))!
+    sim.teleport(x, zAt(x, -4))
+    const { feet } = sim.player
+    body.setTranslation({ x: feet.x + 1.4, y: feet.y + 0.4, z: feet.z }, true)
+    body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    run(1.5)
+    const from = { ...body.translation() }
+    run(2.5, { ...IDLE, forward: 1, yaw: -Math.PI / 2 })
+    const to = body.translation()
+    expect(Math.hypot(to.x - from.x, to.z - from.z), `${mass.toFixed(1)} kg`).toBeLessThan(0.05)
+    expect(sim.player.feet.x).toBeGreaterThan(from.x + 0.5)
+  })
+
   it('changes smoothly to winter', () => {
     sim.configure({ ...DEFAULT_SETTINGS, season: 'winter', weather: 'snow' })
     const before = sim.environment.snowCover
