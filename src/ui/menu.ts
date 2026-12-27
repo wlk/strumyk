@@ -66,6 +66,8 @@ export class Menu {
 
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
     this.play.addEventListener('click', () => callbacks.onPlay())
+    // The panel opens with the focus here. Enter that is still held from what opened it must not close it again.
+    this.play.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault() })
     this.room = new RoomPanel(callbacks.room)
     this.walks = new WalkList(callbacks.walks)
     this.controller = new ControllerPanel(callbacks.onSteam)
@@ -134,6 +136,9 @@ export class Menu {
 
   /** How the player walks: alone or in a room, and the address that brings others there. */
   syncRoom(state: RoomState, url: string | null): void { this.room.sync(state, url) }
+
+  /** Bring the part about walking together into view, in the open panel. No further than needed: the way back into the forest stands above it. */
+  showRoom(): void { this.room.root.scrollIntoView({ block: 'nearest' }) }
 
   /** Whether a Steam Controller is there, or whether the browser can use one at all. */
   syncSteam(state: SteamNote): void { this.controller.sync(state) }

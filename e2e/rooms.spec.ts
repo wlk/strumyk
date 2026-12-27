@@ -1,4 +1,4 @@
-import { expect, GamePage, test } from './game'
+import { expect, GamePage, test, TEST_PAGE } from './game'
 
 /** Rooms need the relay: Playwright starts it, see playwright.config.ts. */
 const LOOK = '&season=lateAutumn&weather=overcast'
@@ -228,7 +228,7 @@ test('a saved walk is the forest of its room, and a visitor keeps the walk they 
   // The visitor has a walk of their own, with soil on the other side of the stream.
   const context = await browser.newContext({ viewport: { width: 1000, height: 640 } })
   const other = new GamePage(await context.newPage())
-  await other.page.goto(`${new URL(address).origin}/?test=1&quality=low${LOOK}`)
+  await other.page.goto(`${new URL(address).origin}${TEST_PAGE}&quality=low${LOOK}`)
   await other.started()
   const own = await heapUp(other, 4)
   expect(own.height).toBeGreaterThan(0.05)

@@ -1,10 +1,10 @@
-import { expect, test } from './game'
+import { expect, test, TEST_PAGE } from './game'
 
 test('a computer says that phones work too, but never shows the controls for fingers', async ({ game }) => {
   let load = (): void => undefined
   const wait = new Promise<void>((resolve) => { load = resolve })
   await game.page.route('**/textures/leaves.webp', async (route) => { await wait; await route.continue() })
-  await game.page.goto('/?test=1&quality=low')
+  await game.page.goto(`${TEST_PAGE}&quality=low`)
   await expect(game.page.getByTestId('status')).toBeVisible()
   await expect(game.page.getByTestId('touch')).toBeHidden()
   await expect(game.page.getByTestId('loading-devices')).toContainText('phones and tablets')
