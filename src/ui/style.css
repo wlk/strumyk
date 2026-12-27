@@ -105,16 +105,17 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .start { position: fixed; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; padding: 22vmin calc(10px + var(--right, 14px)) calc(6vmin + env(safe-area-inset-bottom)) calc(10px + var(--left, 14px)); text-align: center; background: linear-gradient(transparent, rgb(20 18 16 / 0.4) 50%, rgb(20 18 16 / 0.74)); animation: appear 0.9s ease-out; }
 @keyframes appear { from { opacity: 0; } }
 .start h1 { margin: 0; font-size: clamp(38px, 9vmin, 84px); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
-/* All in one row and equally wide, however many there are. On a narrow screen they share what there is. */
-.start-choices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 280px); justify-content: center; gap: 12px; width: 100%; margin-top: 14px; }
-.start button { display: grid; align-content: start; gap: 3px; min-height: 56px; padding: 12px 16px; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(14px); }
-.start button:only-child { align-content: center; }
-.start button strong { font-size: 18px; font-weight: 600; }
-.start button small { font-size: 13.5px; color: var(--dim); }
-.start button:hover, .start button:focus-visible { border-color: var(--leaf); background: rgb(44 38 31 / 0.9); }
+/* All in one row and equally wide, however many there are. On a narrow screen they share what there is. They grow with the window, like the bar of the walk. */
+.start-choices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 19em); justify-content: center; gap: 0.8em; width: 100%; margin-top: 14px; font-size: clamp(15px, 1.6vmin, 24px); }
+.start button { display: grid; align-content: start; gap: 0.2em; min-height: 56px; padding: 0.8em 1.1em; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(14px); }
+.start button strong { font-size: 1.2em; font-weight: 600; }
+.start button small { font-size: 0.9em; color: var(--dim); }
+.start button:hover { border-color: var(--leaf); background: rgb(44 38 31 / 0.9); }
+/* The first one is ready for Enter. A finger needs no such mark, and would take it for a choice that is made already. */
 .start button:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+[data-device='touch'] .start button:focus-visible { outline: none; }
 /* Upright phones: one below the other. */
-@media (max-width: 560px) and (orientation: portrait) { .start-choices { grid-auto-flow: row; grid-template-columns: minmax(0, 340px); } }
+@media (max-width: 560px) and (orientation: portrait) { .start-choices { grid-auto-flow: row; grid-template-columns: minmax(0, 23em); } }
 fieldset { border: 0; margin: 18px 0 0; padding: 0; }
 legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 .options { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -146,7 +147,7 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 [data-device='keys'] :is(.touch-only, .pad-only):not(.keys-only), [data-device='touch'] :is(.keys-only, .pad-only):not(.touch-only), [data-device='pad'] :is(.keys-only, .touch-only):not(.pad-only) { display: none; }
 /* With a controller there is no pointer to aim with, and the focus is the only thing that shows where one is. */
 body:has([data-device='pad']) #view { cursor: none; }
-[data-device='pad'] :is(.menu, .bag) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
+[data-device='pad'] :is(.menu, .bag, .start) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
 
 /* Touch screens. Notches and rounded corners take their part of the edges. */
 [data-device='touch'] {
@@ -186,6 +187,10 @@ body:has([data-device='pad']) #view { cursor: none; }
 [data-device='touch'] .notice { max-width: min(480px, 100vw - 2 * (var(--map) + var(--right) + 12px)); padding: 6px 14px; border-radius: 10px; font-size: 15px; background: rgb(20 18 16 / 0.55); }
 [data-device='touch'] .menu { padding: calc(16px + env(safe-area-inset-top)) 26px calc(28px + env(safe-area-inset-bottom)) calc(26px + env(safe-area-inset-left)); width: min(360px + env(safe-area-inset-left), 100vw); }
 [data-device='touch'] :is(.menu, .bag) button { min-height: 44px; }
+/* By touch this button is the only way back into the forest: it stays within reach, however far down the panel was scrolled. It stops 10 pixels below the notch: `top` counts from the end of the panel's padding. With keys or a controller it scrolls away: they have a key for it, and a controller finds its way by where things are on the screen. */
+[data-device='touch'] .menu .play { position: sticky; top: -6px; z-index: 1; box-shadow: 0 2px 10px rgb(0 0 0 / 0.45); }
+/* What is brought into view stays clear of it. */
+[data-device='touch'] .menu { scroll-padding-top: calc(70px + env(safe-area-inset-top)); }
 [data-device='touch'] :is(.slider, .switch) { min-height: 36px; }
 [data-device='touch'] .slider input[type='range'] { height: 32px; margin: 0; }
 [data-device='touch'] .switch input { width: 22px; height: 22px; }

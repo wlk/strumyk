@@ -283,6 +283,49 @@ test('everything fits on every screen, lying and upright', async ({ game }) => {
   }
 })
 
+test('the ways to begin fit on every screen, and a tap begins the walk', async ({ game }) => {
+  const { page } = game
+  // Without `walk=`: the player is asked.
+  await page.goto(`/?test=1&quality=low${LOOK}`)
+  const choices = page.getByTestId('start').getByRole('button')
+  await expect(choices.first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('loading')).toBeHidden()
+  expect(await choices.count()).toBeGreaterThan(1)
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    const boxes = await choices.evaluateAll((buttons) => buttons.map((button) => {
+      const { left, top, right, bottom } = button.getBoundingClientRect()
+      // Text that does not fit into its button is cut off or runs out of it.
+      return { name: button.textContent, left, top, right, bottom, fits: button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight }
+    }))
+    const title = (await page.getByTestId('start').getByRole('heading').boundingBox())!
+    for (const box of boxes) {
+      const where = `${box.name} at ${width} × ${height}`
+      expect(box.fits, where).toBe(true)
+      expect(box.left, where).toBeGreaterThanOrEqual(0)
+      expect(box.right, where).toBeLessThanOrEqual(width)
+      expect(box.bottom, where).toBeLessThanOrEqual(height)
+      // Below the name of the game, which is still on the screen.
+      expect(title.y, where).toBeGreaterThanOrEqual(0)
+      expect(box.top, where).toBeGreaterThanOrEqual(title.y + title.height)
+      // Large enough for a thumb.
+      expect(box.bottom - box.top, where).toBeGreaterThanOrEqual(44)
+      expect(box.right - box.left, where).toBeGreaterThanOrEqual(120)
+      for (const other of boxes) {
+        if (other === box) continue
+        const apart = box.right <= other.left || other.right <= box.left || box.bottom <= other.top || other.bottom <= box.top
+        expect(apart, `${where} and ${other.name}`).toBe(true)
+      }
+    }
+  }
+  await expect(page.getByTestId('touch')).toBeHidden()
+  await page.getByTestId('start-alone').tap()
+  await game.started()
+  await expect(page.getByTestId('start')).toBeHidden()
+  await expect(page.getByTestId('touch')).toBeVisible()
+  await expect(page.getByTestId('notice')).toContainText('Left thumb')
+})
+
 test('the picture comes back after the phone took the graphics card away', async ({ game }) => {
   const { page } = game
   await game.open(LOOK)

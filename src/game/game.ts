@@ -36,6 +36,7 @@ import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
 import { explanation, touchButtons } from '../ui/touchButtons'
 import { TouchControls } from '../ui/touchControls'
+import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
 import { nameTags } from './nameTags'
 import { gazeOf } from './ownPosture'
 import { Rooms, type Door, type RoomState } from './rooms'
@@ -91,7 +92,7 @@ export class Game {
   private readonly names = new NameTags()
   private readonly bag: BackpackPanel
   private readonly menu: Menu
-  private readonly startScreen = new StartScreen(startChoices(), (id) => this.choose(id, true))
+  private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.choose(id, true))
   private readonly touch: TouchControls
   private readonly handheld = isHandheld()
   /** What the player uses at the moment. A tablet can have a keyboard and a controller as well: the last thing used counts. */
@@ -296,10 +297,13 @@ export class Game {
     // Not earlier: a walk that could not be shown must not replace the saved one.
     this.keeper = new WalkKeeper({
       shelf, remember: () => sim.remember(this.input, this.rooms?.shared.farThings), onTrouble: (trouble) => this.hud.notify(WALK_TROUBLES[trouble], WELCOME_SECONDS),
-      // Another walk is another forest: the address must not lead back into the room of this one.
-      onLeave: () => this.rooms?.leave(),
+      // Another walk is another forest: the address must not lead back into the room of this one. And the walk is chosen: nothing is asked.
+      onLeave: () => {
+        this.rooms?.leave()
+        noteChosenWalk()
+      },
     })
-    const step = firstStep(this.startScreen.choices, location.search, door !== null)
+    const step = firstStep(this.startScreen.choices, location.search, door !== null, takeChosenWalk())
     if (step === 'ask') this.startScreen.open()
     else if (step === 'invited') this.enter()
     else this.choose(step, false)
@@ -308,6 +312,20 @@ export class Game {
   /** What each way to begin does. `byHand`: with a click, a tap or a key, which is what browsers want to see before they give the mouse away. */
   private readonly beginnings: Readonly<Record<StartId, (byHand: boolean) => void>> = {
     alone: (byHand) => (byHand ? this.play() : this.enter()),
+    together: () => this.invite(),
+  }
+
+  /**
+   * A room is opened around the forest as it is. The walk waits with the settings open, where the address of the room
+   * appears: that is what the others need, and nobody would look for it there. Without a room, the reason stands in its place.
+   */
+  private invite(): void {
+    this.started = true
+    if (navigator.userActivation?.hasBeenActive) this.audio.start(this.current)
+    this.pause()
+    this.menu.showRoom()
+    // Once more when the room is there, or the reason why not: both are longer than the wait for them.
+    void this.rooms?.start().then(() => { if (this.menu.isOpen) this.menu.showRoom() })
   }
 
   /** The player has chosen how to begin, or the address has. */
