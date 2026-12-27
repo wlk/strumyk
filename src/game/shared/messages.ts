@@ -52,6 +52,8 @@ const SIDES = ['left', 'right'] as const
 const ACTIONS = ['dig', 'heap'] as const
 /** Nothing in the forest is faster than this, m/s or radians per second. */
 const FASTEST = 300
+/** No thing that splashes is smaller than this, metres. */
+const SMALLEST = 0.01
 /** What a walker can be: how far up and down they look, radians, how high their eyes are and how long their steps, metres. */
 const LOOK = 1.6
 const EYES = [0.3, 2.2] as const
@@ -90,7 +92,7 @@ const encodeDeed = (deed: Deed): readonly unknown[] => {
 const encodeTold = (event: Told): readonly unknown[] => {
   const at = spot(event.position)
   if (event.type === 'impact') return ['impact', SURFACES.indexOf(event.surface), ...at, mm(event.strength)]
-  if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size)]
+  if (event.type === 'splash') return ['splash', event.itemId ?? -1, ...at, mm(event.strength), mm(event.size), ...speed(event.velocity)]
   if (event.type === 'soil') return ['soil', ACTIONS.indexOf(event.action), ...at, fine(event.volume)]
   return ['step', STEP_SURFACES.indexOf(event.surface), PACES.indexOf(event.pace), ...at]
 }
@@ -205,7 +207,8 @@ const parseTold = (row: Row): Told => {
   if (type === 'impact') return { type, surface: row.oneOf(SURFACES), position: row.place(), strength: row.number(0, 100) }
   if (type === 'splash') {
     const itemId = row.whole(-1, MOST.id)
-    return { type, itemId: itemId < 0 ? null : itemId, position: row.place(), strength: row.number(0, 1), size: row.number(0, 1) }
+    // A thing of no size has no splash: the depth of the water is measured in sizes of the thing.
+    return { type, itemId: itemId < 0 ? null : itemId, position: row.place(), strength: row.number(0, 1), size: row.number(SMALLEST, 1), velocity: row.three(FASTEST) }
   }
   if (type === 'soil') return { type, action: row.oneOf(ACTIONS), position: row.place(), volume: row.number(0, 1) }
   return { type, surface: row.oneOf(STEP_SURFACES), pace: row.oneOf(PACES), position: row.place() }

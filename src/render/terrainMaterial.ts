@@ -2,9 +2,16 @@ import * as THREE from 'three'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { layerIndex } from './textures'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_SPILLED, SOAK } from './wetMap'
 
 /** How deep a boot goes in, metres. */
 const PRINT_DEPTH = { snow: 0.03, earth: 0.02 } as const
+/**
+ * Water that splashed onto the ground, by the millimetres of film that lie there: between `shine` it glistens.
+ * Water on top of the ground is darker than ground that is merely damp, by the share `dark`, and `deep` of it
+ * loses its pale tones altogether: bleached leaves turn brown when they are wet.
+ */
+const SPILL = { shine: [0.12, 0.4], dark: 0.4, deep: 0.55, rough: 0.2 } as const
 
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec4 vMask;
@@ -17,6 +24,7 @@ uniform vec4 uWaterRect;
 ${GLSL_DUG}
 ${GLSL_NOISE}
 ${GLSL_BOOT_MARKS}
+${GLSL_SPILLED}
 struct Ground { vec3 color; vec3 relief; };
 Ground groundLayer(vec2 uv, vec2 dx, vec2 dy, float layer){
   return Ground(textureGrad(uAlbedo, vec3(uv, layer), dx, dy).rgb, textureGrad(uRelief, vec3(uv, layer), dx, dy).rgb);
@@ -145,9 +153,18 @@ const SURFACE = /* glsl */ `
   color = mix(color, vec3(0.05, 0.029, 0.018) + tone * 0.13, min(1.0, flattened * 1.1));
   color *= 1.0 - 0.55 * min(1.0, length(dent) / 90.0);
 
-  float wet = max(max(uWet, damp), under);
-  color *= mix(1.0, 1.0 - porous * 0.75, wet);
+  // Water that splashed out of the stream: each mark is thin at its rim, and ragged like the ground it lies on.
+  float spill = spilledAt(p.xz), spilled = 0.0, glisten = 0.0;
+  if (spill > 0.0) {
+    spill -= SPILL_RAGGED * vnoise(p.xz * SPILL_GRAIN);
+    spilled = smoothstep(0.0, SPILL_SOAKED, spill) * (1.0 - under);
+    glisten = smoothstep(SPILL_SHINE, spill) * (1.0 - under);
+  }
+  float wet = max(max(uWet, damp), max(under, spilled));
+  color = mix(color, color * color, SPILL_DEEP * spilled);
+  color *= mix(1.0, 1.0 - porous * 0.75, wet) * (1.0 - SPILL_DARK * spilled);
   rough = mix(rough, 0.36 + 0.3 * (1.0 - relief.z), wet * 0.85);
+  rough = mix(rough, SPILL_ROUGH, glisten * 0.85);
 
   // Water gathers in the prints.
   rough = mix(rough, 0.22, pressed * wet * 0.8);
@@ -171,6 +188,9 @@ const SURFACE = /* glsl */ `
     hollow = trodden.snow * snow;
     bumped = normalize(mix(bumped, soft - vec3(trodden.snowSlope.x, 0.0, trodden.snowSlope.y) * SNOW_DEPTH, snow));
     color *= mix(vec3(1.0), vec3(0.66, 0.73, 0.84), hollow);
+    // Water makes snow grey and glassy.
+    color *= mix(vec3(1.0), vec3(0.6, 0.67, 0.78), spilled * snow);
+    rough = mix(rough, 0.4, spilled * snow);
   }
 
   if (under > 0.0) {
@@ -193,7 +213,7 @@ export const createTerrainMaterial = (): THREE.MeshStandardMaterial =>
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;
       if (dot(tilt, tilt) > 0.0) transformedNormal = (viewMatrix * vec4(normalize(vec3(objectNormal.xz / objectNormal.y - tilt, 1.0).xzy), 0.0)).xyz;`,
     fragmentHead: FRAGMENT_HEAD
-      .replace('struct Ground', `#define SNOW_DEPTH ${PRINT_DEPTH.snow}\n#define EARTH_DEPTH ${PRINT_DEPTH.earth}\n#define LITTER_A ${layerIndex('litter_a')}.0\n#define LITTER_B ${layerIndex('litter_b')}.0\n#define SOIL ${layerIndex('soil')}.0\n#define SAND ${layerIndex('sand')}.0\n#define MOSS ${layerIndex('moss')}.0\nstruct Ground`),
+      .replace('struct Ground', `#define SNOW_DEPTH ${PRINT_DEPTH.snow}\n#define EARTH_DEPTH ${PRINT_DEPTH.earth}\n#define SPILL_SOAKED ${SOAK.soaked}\n#define SPILL_RAGGED ${SOAK.ragged}\n#define SPILL_GRAIN ${SOAK.grain.toFixed(1)}\n#define SPILL_SHINE ${SPILL.shine[0]}, ${SPILL.shine[1]}\n#define SPILL_DARK ${SPILL.dark}\n#define SPILL_DEEP ${SPILL.deep}\n#define SPILL_ROUGH ${SPILL.rough}\n#define LITTER_A ${layerIndex('litter_a')}.0\n#define LITTER_B ${layerIndex('litter_b')}.0\n#define SOIL ${layerIndex('soil')}.0\n#define SAND ${layerIndex('sand')}.0\n#define MOSS ${layerIndex('moss')}.0\nstruct Ground`),
     surface: SURFACE,
   })
 

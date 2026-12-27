@@ -31,8 +31,8 @@ describe('what players tell each other', () => {
       { type: 'deed', count: 5, deed: { type: 'shake', treeId: 17, strength: 0.5, x: 1, z: 0 } },
       { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left' }, print: { snow: 0.5, earth: 0.25, leaves: 0 } } },
       { type: 'told', event: { type: 'impact', surface: 'stone', position: { x: 1, y: 2, z: 3 }, strength: 4 } },
-      { type: 'told', event: { type: 'splash', itemId: null, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25 } },
-      { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25 } },
+      { type: 'told', event: { type: 'splash', itemId: null, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 0, y: -4, z: 0 } } },
+      { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
       { type: 'told', event: { type: 'soil', action: 'heap', position: { x: 1, y: 2, z: 3 }, volume: 0.015 } },
       { type: 'told', event: { type: 'step', surface: 'water', pace: 'quiet', position: { x: 1, y: 2, z: 3 } } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
@@ -68,6 +68,10 @@ describe('what players tell each other', () => {
       '["i",[7,0,1,2,3]]', '["i",7]', '["i",[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]', '["e","step",0,0,null,0,0]',
     ]
     for (const text of nonsense) expect(parse(text), text).toBeNull()
+    // A splash of a thing without a size: the depth of the water is counted in sizes of the thing.
+    const splash = { type: 'splash', itemId: 3, position: { x: 1, y: 2, z: 3 }, strength: 0.5, velocity: { x: 0, y: -4, z: 0 } } as const
+    expect(there({ type: 'told', event: { ...splash, size: 0.05 } })).not.toBeNull()
+    expect(there({ type: 'told', event: { ...splash, size: 0 } })).toBeNull()
     const bad = (change: (values: unknown[]) => void): string => {
       const values = JSON.parse(encode({ type: 'pose', pose })) as unknown[]
       change(values)

@@ -34,6 +34,8 @@ export interface Settings {
   readonly music: number
   readonly musicOn: boolean
   readonly sensitivity: number
+  /** The round map in the corner, with the compass. */
+  readonly mapOn: boolean
 }
 
 /** Late autumn in fog is what the photos show. */
@@ -49,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   music: 0.5,
   musicOn: true,
   sensitivity: 1,
+  mapOn: true,
 })
 
 /** Most phones and tablets could not draw more smoothly. */
@@ -68,7 +71,7 @@ export const RANGES = {
   sensitivity: [0.2, 3],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-export const SWITCHES = ['effectsOn', 'musicOn'] as const satisfies readonly (keyof Settings)[]
+export const SWITCHES = ['effectsOn', 'musicOn', 'mapOn'] as const satisfies readonly (keyof Settings)[]
 export type Switch = (typeof SWITCHES)[number]
 
 /** Development has its own: what it stored while sound was still on by default would switch the sound on again. */
@@ -102,6 +105,7 @@ export const parseSettings = (input: unknown, fallback: Settings = DEFAULT_SETTI
     music: numberIn(raw.music, RANGES.music, fallback.music),
     musicOn: booleanOf(raw.musicOn, fallback.musicOn),
     sensitivity: numberIn(raw.sensitivity, RANGES.sensitivity, fallback.sensitivity),
+    mapOn: booleanOf(raw.mapOn, fallback.mapOn),
   }
 }
 

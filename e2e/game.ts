@@ -40,7 +40,9 @@ export class GamePage {
   }
 
   advance(seconds: number) { return this.page.evaluate((s) => window.__strumyk!.advance(s), seconds) }
-  particles(kind: 'drop' | 'snow' | 'leaf' | 'ice') { return this.page.evaluate((k) => window.__strumyk!.particles(k), kind) }
+  particles(kind: 'drop' | 'snow' | 'leaf' | 'ice' | 'spray') { return this.page.evaluate((k) => window.__strumyk!.particles(k), kind) }
+  /** Water that splashed onto dry ground and has not dried yet. */
+  async wetMarks() { return (await this.page.evaluate(() => window.__strumyk!.wetMarks())).marks }
 
   /** Stand on level ground at location 2 with no tree in the way. */
   openGround(): Promise<void> {

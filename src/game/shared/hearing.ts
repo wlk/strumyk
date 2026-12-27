@@ -5,12 +5,12 @@ import type { Message } from './messages'
  * more than a walker causes; `seconds` is for how long it can be saved up, for a computer that stood still for a while.
  */
 export const HEARING = { perSecond: 1000, seconds: 15 } as const
-/** What a frame costs that makes no sense, and one stretch of ground that has to be built again. */
-export const WORK = { nonsense: 100, stretch: 6 } as const
+/** What a frame costs that makes no sense, one stretch of ground that has to be built again, and a splash with all its drops and marks. */
+export const WORK = { nonsense: 100, stretch: 6, splash: 30 } as const
 
 const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { readonly type: T }>) => number } = {
   pose: () => 1,
-  told: () => 1,
+  told: ({ event }) => (event.type === 'splash' ? WORK.splash : 1),
   deed: () => 2,
   op: () => 1,
   ask: () => 1,

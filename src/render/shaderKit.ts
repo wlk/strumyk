@@ -36,6 +36,10 @@ export const shared = {
   /** Boot marks: which ones touch a small piece of ground, and the list of them. */
   uMarkCells: { value: null as THREE.DataTexture | null },
   uMarks: { value: null as THREE.DataTexture | null },
+  /** Water that splashed onto the ground around the player: when each small piece of it is dry, where the map begins (x, z), and how much has dried. */
+  uWetMap: { value: null as THREE.DataTexture | null },
+  uWetCorner: { value: new THREE.Vector2() },
+  uWetDried: { value: 0 },
   ...shadeUniforms,
 }
 

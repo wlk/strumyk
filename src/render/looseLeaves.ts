@@ -7,6 +7,7 @@ import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stre
 import { terrainHeight } from '../world/terrain'
 import { layOnGround } from './onGround'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_SPILLED } from './wetMap'
 
 const CHUNK = 8
 /** Leaves lie this far to both sides of the stream, and are drawn this far along it, metres. */
@@ -38,16 +39,20 @@ const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
       float cell = aLeaf.x;
       vLeafUv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + vec2(uv.x, uv.y) * vec2(0.96, 0.96) + 0.02) / vec2(4.0, 2.0);
       vLeaf = vec3(aLeaf.z, aLeaf.w, uv.y);`,
-    fragmentHead: `uniform sampler2D uLeaves; uniform float uWet, uSnow; uniform vec3 uLitterTint; varying vec2 vLeafUv; varying vec3 vLeaf;\n${GLSL_NOISE}`,
+    fragmentHead: `uniform sampler2D uLeaves; uniform float uWet, uSnow; uniform vec3 uLitterTint; varying vec2 vLeafUv; varying vec3 vLeaf;\n${GLSL_NOISE}\n${GLSL_SPILLED}`,
     surface: /* glsl */ `
       vec4 tex = texture2D(uLeaves, vLeafUv);
       sAlpha = clamp((tex.a - 0.5) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0);
       if (sAlpha < 0.1) discard;
       vec3 tone = mix(vec3(0.78, 0.66, 0.6), vec3(1.12, 0.98, 0.82), vLeaf.x);
       vec3 color = tex.rgb * tone * uLitterTint * (0.62 + 0.5 * vLeaf.y);
-      color *= mix(1.0, 0.72, uWet);
+      // A leaf in a splash of water is as wet as the ground around it.
+      float spill = spilledAt(vWorldPos.xz), spilled = 0.0;
+      if (spill > 0.0) spilled = soakedBy(spill, vWorldPos.xz);
+      float wet = max(uWet, spilled);
+      color *= mix(1.0, 0.72, wet) * (1.0 - 0.3 * spilled);
       sAlbedo = mix(color, vec3(0.82, 0.86, 0.91), uSnow * 0.55 * smoothstep(0.3, 0.8, vnoise(vWorldPos.xz * 40.0) * gNormal.y + 0.2));
-      sRough = mix(0.82, 0.3, uWet);
+      sRough = mix(0.82, mix(0.3, 0.16, spilled), wet);
       sOcclusion = 0.72 + 0.28 * vLeaf.y;`,
   })
   return material

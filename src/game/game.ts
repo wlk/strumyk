@@ -116,6 +116,7 @@ export class Game {
       onSteer: (steering) => this.input.steer(steering), onLook: (dx, dy) => this.input.drag(dx, dy),
       onJump: () => this.input.jump(), onCrouch: (on) => this.input.crouch(on), onAction: (action) => this.act(action),
     })
+    this.map.switchOn(current.mapOn)
     this.hud.root.append(this.map.root)
     ui.append(this.input.catcher, this.hud.root, this.touch.root, this.bag.root, this.hud.notice, this.menu.root, this.loading.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
@@ -357,6 +358,7 @@ export class Game {
     saveSettings(this.storage, this.ownClimate ? { ...next, ...this.ownClimate } : next)
     if (ofRoom) this.rooms?.shared.changeClimate(climateOf(next))
     this.menu.sync(next)
+    this.map.switchOn(next.mapOn)
     this.sim?.configure(next)
     this.input.sensitivity = next.sensitivity
     this.audio.apply(next)
@@ -530,7 +532,7 @@ export class Game {
     const eye = this.sim!.player.feet
     const distance = 'position' in event ? Math.hypot(event.position.x - eye.x, event.position.z - eye.z) : 0
     if (event.type === 'impact') ambience.knock(event.surface, event.strength, distance)
-    else if (event.type === 'splash') ambience.knock('water', event.strength * 9, distance)
+    else if (event.type === 'splash') ambience.splash(event.strength, event.size, distance, event.drops)
     else if (event.type === 'step') ambience.step(event.surface, event.pace, distance)
     else if (event.type === 'soil') ambience.soil(event.action)
     else if (event.type === 'ice') ambience.ice(event.strength, event.opened, distance)

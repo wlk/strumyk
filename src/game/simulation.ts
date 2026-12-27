@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { approachEnvironment, targetEnvironment, type EnvironmentState } from '../config/environment'
 import { insectsIn, type InsectKind, type Voice } from '../config/fauna'
 import type { Settings } from '../config/settings'
-import { clamp01, quatFromYaw, quatMultiply, vec3, type Vec3 } from '../core/math'
+import { clamp01, length, quatFromYaw, quatMultiply, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import { applyWater, type WaterField } from '../physics/buoyancy'
 import { PhysicsWorld, STEP, type Impact, type ItemSpec } from '../physics/physicsWorld'
@@ -19,8 +19,11 @@ import { SEATS, startle } from '../sim/jackdaws'
 import { Forest } from '../sim/forest'
 import { SnowCaps } from '../sim/snowCaps'
 import type { Solid } from '../sim/rasterize'
+import { fall, spatter, splashStrength, type Drop, type FloorAt } from '../sim/spatter'
 import { StreamWater } from '../sim/streamWater'
+import { Silt } from '../sim/silt'
 import { FAR } from '../sim/waterSim'
+import { splatter, WetMarks } from '../sim/wetMarks'
 import { DIG, Ground, type Current } from '../world/ground'
 import { ITEM_SHAPES } from '../world/itemShapes'
 import { daylightAt, isSheltered } from '../world/daylight'
@@ -36,7 +39,7 @@ import { branchOnRay, CROWN } from '../world/branches'
 import { TreeIndex } from '../world/woods'
 import { Legs } from '../player/legs'
 import { Companions } from './companions'
-import { Footwork, type FootDeed, type IceEvent } from './footwork'
+import { Footwork, type FootDeed, type FootworkEvent, type IceEvent } from './footwork'
 import { Gear, type GearEvent, type Strike } from './gear'
 import type { Carried, LyingThing, SavedWalk } from './savedWalk'
 import { Surroundings } from './surroundings'
@@ -49,7 +52,11 @@ export type GameEvent =
   /** Birds were startled. */
   | { readonly type: 'flush'; readonly position: Vec3 }
   | { readonly type: 'impact'; readonly surface: Surface; readonly position: Vec3; readonly strength: number }
-  | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number }
+  /**
+   * Something went into the water. `drops` is what it threw into the air, with the places where they come down.
+   * `velocity` is how it went in, m/s: whoever is told of the splash throws up drops of their own from that.
+   */
+  | { readonly type: 'splash'; readonly itemId: number | null; readonly position: Vec3; readonly strength: number; readonly size: number; readonly velocity: Vec3; readonly drops: readonly Drop[] }
   | { readonly type: 'shake'; readonly treeId: number; readonly drops: number; readonly snow: number; readonly strength: number }
   /** An animal lets itself be heard. */
   | { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
@@ -58,8 +65,10 @@ export type GameEvent =
 
 /** What this player did to the forest that the others in the room cannot see for themselves. */
 export type Deed = FootDeed | { readonly type: 'shake'; readonly treeId: number; readonly strength: number; readonly x: number; readonly z: number }
-/** What happened where another player is, told by them. */
-export type Told = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' }>
+/** What a player tells the others of what happened where they are. */
+export type Telling = Extract<GameEvent, { readonly type: 'impact' | 'splash' | 'soil' | 'step' }>
+/** The same as it is told. A splash comes without its drops: they are thrown up again by everybody who hears of it. */
+export type Told = Exclude<Telling, { readonly type: 'splash' }> | Omit<Extract<Telling, { readonly type: 'splash' }>, 'drops'>
 
 export interface WarmUp { readonly settleSeconds: number; readonly waterSeconds: number }
 const WARM_UP: WarmUp = { settleSeconds: 2.5, waterSeconds: 9 }
@@ -99,6 +108,22 @@ const WILDLIFE_SEED = 4711
 /** From here on the stream is no place for ducks and kingfishers. */
 const FROZEN = 0.2
 const OUT_OF_SIGHT = 14
+/** Splashes have a sequence of their own as well. */
+const SPRAY_SEED = 2718
+/**
+ * What a splash stirs up from the bed: as muddy as `most` under a strong one, in a cloud `around` metres wide and
+ * `wider` per metre of the thing. Water deeper than `depth` sizes of the thing keeps it off the bed, from the first
+ * number a little, from the second altogether.
+ */
+const STIR = { most: 0.85, around: 0.15, wider: 2.2, depth: [1.5, 5] } as const
+/** Under more ice than this no water comes out. */
+const CLOSED = 0.5
+/** Height of the water surface, or null where there is none, and the metres of water below it. */
+interface Pool { readonly surface: number | null; readonly depth: number }
+/** A boot that goes through the ice, m/s forward and down. */
+const BOOT_PLUNGE = { ahead: 3, down: 1 } as const
+/** Share of the speed of a blow that is left when it reaches the bed of the stream. */
+const BLOW_PLUNGE = 0.5
 
 const solidOfBoulder = ({ variant, x, y, z, yaw, scale }: BoulderPlacement): Solid => {
   const shape = ITEM_SHAPES.rock[variant]!
@@ -122,7 +147,11 @@ export class Simulation {
   readonly trees: TreeIndex
   readonly snow = new SnowCaps()
   readonly ice: IceSheet
+  /** What makes the water muddy where something went in. */
+  readonly silt: Silt
   readonly marks = new BootMarks()
+  /** Water that splashed onto dry ground. */
+  readonly wetMarks = new WetMarks()
   readonly player: Player
   readonly gear: Gear
   readonly footwork: Footwork
@@ -155,6 +184,7 @@ export class Simulation {
   private shovelSpot = 0
   private flushedAt: number | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
+  private readonly spray = createRandom(SPRAY_SEED)
 
   /** `shovelSpot` picks the hiding place of the shovel. A saved walk goes on where it stopped, also with the shovel. */
   constructor(readonly layout: Layout, settings: Settings, warmUp: WarmUp = WARM_UP, shovelSpot = 0, walk: SavedWalk | null = null) {
@@ -187,8 +217,9 @@ export class Simulation {
     this.wildlife.configure(settings)
     this.insects = insectsIn(settings)
     this.ice = new IceSheet(this.water.sim)
+    this.silt = new Silt(this.water.sim)
     this.footwork = new Footwork({ physics: this.physics, ground: this.ground, water: this.water.sim, ice: this.ice, marks: this.marks }, this.player,
-      (event) => this.emit(event), (strike) => this.hearGear(strike), (deed) => this.tell(deed))
+      (event) => this.hearFeet(event), (strike) => this.hearGear(strike), (deed) => this.tell(deed))
     if (walk) this.resume(walk)
   }
 
@@ -274,9 +305,49 @@ export class Simulation {
     }
   }
 
+  private hearFeet(event: FootworkEvent): void {
+    if (event.type !== 'splash') return this.emit(event)
+    const { x, z } = this.view.direction
+    const flat = Math.max(1e-6, Math.hypot(x, z))
+    this.splash(null, event.position, vec3((x / flat) * BOOT_PLUNGE.ahead, -BOOT_PLUNGE.down, (z / flat) * BOOT_PLUNGE.ahead), event.size, event.strength)
+  }
+
+  /** The highest of ground and water: where a drop comes down. */
+  private readonly floorAt: FloorAt = (x, z) => {
+    const ground = this.ground.heightAt(x, z)
+    const surface = this.water.sim.surfaceAt(x, z)
+    return surface !== null && surface > ground ? { height: surface, water: true } : { height: ground, water: false }
+  }
+
+  /** The water at one place, as a splash finds it. */
+  private poolAt(x: number, z: number): Pool {
+    const { sim } = this.water
+    return { surface: sim.surfaceAt(x, z), depth: sim.depthAt(x, z) }
+  }
+
+  /**
+   * Something went into the stream: water flies up, and where it comes down on dry ground it leaves a mark that dries.
+   * `pool` is the water as it was before the thing pushed it aside, for those who have done that already.
+   */
+  private splash(itemId: number | null, position: Vec3, velocity: Vec3, size: number, strength: number, pool = this.poolAt(position.x, position.z)): GameEvent {
+    const { x, z } = position
+    const { surface, depth } = pool
+    const open = surface !== null && this.ice.coverAt(x, z) <= CLOSED
+    const drops = open ? spatter({ position: vec3(x, surface, z), velocity, size, depth }, this.spray).map((launch) => fall(launch, this.floorAt)) : []
+    if (open) this.silt.stir(x, z, STIR.around + size * STIR.wider, strength * STIR.most * (1 - smoothstep(...STIR.depth, depth / size)))
+    for (const { landing, radius, vx, vz, delay, flight, inWater } of drops) {
+      if (inWater) continue
+      for (const stain of splatter(landing.x, landing.z, radius, Math.atan2(vz, vx), this.spray)) this.wetMarks.add(stain, delay + flight)
+    }
+    const event = { type: 'splash', itemId, position, strength, size, velocity, drops } as const
+    this.emit(event)
+    return event
+  }
+
   /** Digging and heaping leave no old marks and no ice behind. */
   private turnOver({ x, z }: Vec3): void {
     this.marks.erase(x, z, DIG.radius)
+    this.wetMarks.erase(x, z, DIG.radius)
     this.footwork.breakIce(x, z, DIG.radius, THROUGH)
   }
 
@@ -289,8 +360,8 @@ export class Simulation {
     // Whatever was hit below the water, the ice above it was in the way.
     if (underWater) this.footwork.breakIce(position.x, position.z, ICE_BLOW.radius + size, strength * ICE_BLOW.force)
     if (target.type === 'ground' && underWater) {
+      this.splash(null, vec3(position.x, surface, position.z), scale(this.view.direction, strength * BLOW_PLUNGE), size, Math.min(1, strength / 9))
       this.water.sim.disturb(position.x, position.z, 0.12 + size, strength * 0.004)
-      this.emit({ type: 'splash', itemId: null, position: vec3(position.x, surface, position.z), strength: Math.min(1, strength / 9), size })
       return
     }
     this.emit({ type: 'impact', surface: target.type === 'ground' || (target.type === 'stone' && tool === 'boot') ? 'ground' : target.type === 'stone' && tool === 'rock' ? 'stone' : 'wood', position, strength })
@@ -352,13 +423,24 @@ export class Simulation {
     else this.shake(deed.treeId, deed.strength, deed.x, deed.z)
   }
 
-  /** Something happened where another player is: it is seen and heard here too, and the water feels it. */
-  hear(event: Told): void {
+  /**
+   * Something happened where another player is: it is seen and heard here too, and the water feels it.
+   * Returns what this simulation reports of it, which must not be told to the others again.
+   */
+  hear(event: Told): GameEvent {
     const { x, z } = event.position
-    if (event.type === 'soil') this.marks.erase(x, z, DIG.radius)
-    else if (event.type === 'splash') this.water.sim.disturb(x, z, 0.12 + event.size, event.strength * 0.07)
-    else if (event.type === 'step' && event.surface === 'water') this.water.sim.disturb(x, z, 0.18, 0.012)
+    if (event.type === 'splash') {
+      // As where a thing falls in here: the splash is made of the water that lies there before it is pushed aside.
+      const pool = this.poolAt(x, z)
+      this.water.sim.disturb(x, z, 0.12 + event.size, event.strength * 0.07)
+      return this.splash(event.itemId, event.position, event.velocity, event.size, event.strength, pool)
+    }
+    if (event.type === 'soil') {
+      this.marks.erase(x, z, DIG.radius)
+      this.wetMarks.erase(x, z, DIG.radius)
+    } else if (event.type === 'step' && event.surface === 'water') this.water.sim.disturb(x, z, 0.18, 0.012)
     this.emit(event)
+    return event
   }
 
   /** The jackdaws flew up this many seconds ago, or sit on the tower: told by somebody who was here before. */
@@ -382,6 +464,7 @@ export class Simulation {
     this.reportSteps(waterDepth)
     this.forest.update(STEP, { ...this.env, settling: false })
     this.snow.update(this.physics.nearby, this.submerged, this.env, STEP, isSheltered)
+    this.wetMarks.update(this.env, STEP)
     this.washSoil()
     this.lookAround()
     this.moveAnimals(intent.yaw)
@@ -504,14 +587,19 @@ export class Simulation {
       // What another player threw splashes where they play, and they tell.
       if (!item || before > 0.02 || contact.speed < 0.9 || this.physics.led.has(item.id)) continue
       const size = Math.min(0.35, Math.cbrt(item.mass / 2450))
-      const strength = Math.min(1, contact.speed * size * 1.4)
+      const strength = splashStrength(contact.speed, size)
+      // The splash is made of the water that lies here now, before it is pushed aside.
+      const pool = this.poolAt(contact.position.x, contact.position.z)
       sim.disturb(contact.position.x, contact.position.z, 0.12 + size, strength * 0.07)
       this.footwork.breakIce(contact.position.x, contact.position.z, ICE_FALL.radius + size, strength * ICE_FALL.force)
-      this.emit({ type: 'splash', itemId: item.id, position: contact.position, strength, size })
+      // The water has begun to brake it: the direction is the one it has now, the speed the one it came with.
+      const velocity = item.body.linvel()
+      this.splash(item.id, contact.position, scale(velocity, contact.speed / Math.max(1e-6, length(velocity))), size, strength, pool)
     }
     this.submerged = wet
     this.water.focusOn(this.player.feet.x)
     this.water.update(this.physics.nearby, STEP, this.env.inflow)
+    this.silt.update(STEP)
   }
 
   private reportImpacts(impacts: readonly Impact[]): void {

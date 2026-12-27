@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadRapier, type Item } from '../src/physics/physicsWorld'
 import type { Simulation } from '../src/game/simulation'
+import { zAt } from '../src/world/stream'
 import { TestRelay, together, walker, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
@@ -179,6 +180,30 @@ describe('two players in one room', () => {
     expect(steps.length).toBeGreaterThan(1)
     // What is heard from the other is not told back to them.
     expect(a.heard.filter((event) => event.type === 'step').length).toBeLessThan(steps.length + 3)
+  })
+
+  it('what one throws into the stream splashes for the other too: drops, wet banks and muddy water', () => {
+    const { sim } = a
+    const { feet } = sim.player
+    // The deepest water within a few steps.
+    const places = Array.from({ length: 30 }, (_, i) => feet.x - 3 + i * 0.2).flatMap((x) => Array.from({ length: 30 }, (_, k) => ({ x, z: zAt(x, -1.5 + k * 0.1) })))
+    const { x, z } = places.reduce((best, at) => (sim.water.sim.depthAt(at.x, at.z) > sim.water.sim.depthAt(best.x, best.z) ? at : best))
+    const rock = [...sim.physics.nearby].filter((item) => item.kind === 'rock' && item.body.isEnabled() && !sim.physics.isTaken(item.id)).sort((p, q) => q.mass - p.mass)[0]!
+    a.heard.length = b.heard.length = 0
+    const landed = b.sim.wetMarks.landed
+    rock.body.setTranslation({ x, y: sim.water.sim.surfaceAt(x, z)! + 0.6, z }, true)
+    rock.body.setLinvel({ x: 0, y: -6, z: 0 }, true)
+    pass(2.5)
+    const splashes = (walker: Walker) => walker.heard.flatMap((event) => (event.type === 'splash' && event.itemId === rock.id ? [event] : []))
+    const [mine, theirs] = [splashes(a), splashes(b)]
+    expect(mine.length).toBeGreaterThan(0)
+    // The one who leads the rock tells of its splash, and hears nothing of it back.
+    expect(theirs).toHaveLength(mine.length)
+    expect(theirs[0]!.drops.length).toBeGreaterThan(8)
+    expect(Math.hypot(theirs[0]!.position.x - x, theirs[0]!.position.z - z)).toBeLessThan(0.5)
+    expect(theirs[0]!.velocity.y).toBeLessThan(-1)
+    expect(b.sim.silt.murky).toBe(true)
+    expect(b.sim.wetMarks.landed).toBeGreaterThan(landed)
   })
 
   it('a tree that one shakes drops its load for the other', () => {

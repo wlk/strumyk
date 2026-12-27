@@ -111,6 +111,17 @@ describe('settings', () => {
     expect(loadSettings(storage, '?musicOn=&effectsOn=loud')).toMatchObject({ musicOn: false, effectsOn: true })
   })
 
+  it('shows the map until it is switched off, and remembers that', () => {
+    expect(DEFAULT_SETTINGS.mapOn).toBe(true)
+    const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ music: 0.2 }) })
+    expect(loadSettings(storage, '').mapOn, 'stored before the switch existed').toBe(true)
+    saveSettings(storage, updateSettings(loadSettings(storage, ''), { mapOn: false }))
+    expect(loadSettings(storage, '').mapOn).toBe(false)
+    expect(loadSettings(storage, '?mapOn=true').mapOn).toBe(true)
+    expect(loadSettings(memoryStorage(), '?mapOn=false').mapOn).toBe(false)
+    expect(parseSettings({ mapOn: 'maybe' }).mapOn).toBe(true)
+  })
+
   it('never mutates the previous settings', () => {
     const before = Object.freeze({ ...DEFAULT_SETTINGS })
     const after = updateSettings(before, { season: 'winter' })

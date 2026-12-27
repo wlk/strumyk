@@ -1,7 +1,7 @@
 import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import type { WalkerPose } from '../companions'
-import type { GameEvent, Simulation, Told } from '../simulation'
+import type { GameEvent, Simulation, Telling, Told } from '../simulation'
 import { charge, fullCredit, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
 import { encode, MOST, parseAll, together, type Climate, type Message } from './messages'
@@ -50,7 +50,7 @@ export interface SharedHooks {
   readonly now?: () => number
 }
 
-const isTold = (event: GameEvent): event is Told => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step'
+const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step'
 
 /**
  * Keeps one forest for all players of a room, although each of them simulates their own. What a player does is told
@@ -312,8 +312,7 @@ export class SharedWorld {
 
   private repeat(event: Told): void {
     if (this.waiting) return
-    this.repeated.add(event)
-    this.sim.hear(event)
+    this.repeated.add(this.sim.hear(event))
   }
 
   private asked(from: number, of: number): void {

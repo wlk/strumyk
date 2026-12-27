@@ -36,6 +36,7 @@ import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
 import { loadTextures, type GameTextures } from './textures'
 import { TreeRenderer } from './treeRenderer'
 import { WaterSurface } from './waterSurface'
+import { WetMap } from './wetMap'
 
 const NEAR = 0.08
 const FAR = 190
@@ -92,6 +93,7 @@ export class GameView {
   private readonly surface: WaterSurface
   private readonly dug: DugMap
   private readonly bootMarks: BootMarkMap
+  private readonly wetMarks: WetMap
   /** Pieces of the surroundings that are made while the player walks, the most important ones first. */
   private readonly rows: readonly AnyRow[]
   private madeFor = Infinity
@@ -127,7 +129,8 @@ export class GameView {
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
     this.dug = new DugMap(sim.ground)
     this.bootMarks = new BootMarkMap(sim.marks)
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, preset.reflectionSize)
+    this.wetMarks = new WetMap(sim.wetMarks)
+    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, preset.reflectionSize)
     this.terrain = new Terrain(sim.trees, preset.terrainCell)
     this.boulders = new Boulders(layout.boulders)
     this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
@@ -233,6 +236,7 @@ export class GameView {
     this.insects.update(Math.min(dt, 0.05), pose.eye, sim.insects)
     this.surface.update(dt, pose.eye.x)
     this.bootMarks.update(pose.eye.x)
+    this.wetMarks.update(pose.eye.x, pose.eye.z, dt)
     this.drift.update(Math.min(dt, 0.05), sim.water.sim, pose.eye.x, LEAF_REACH + 3)
     this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
     if (this.frame % 20 === 1) this.near = treesNear(sim.trees, pose.eye.x, pose.eye.z)
@@ -319,6 +323,7 @@ export class GameView {
     this.surface.dispose()
     this.dug.dispose()
     this.bootMarks.dispose()
+    this.wetMarks.dispose()
     for (const texture of [...Object.values(this.textures), ...Object.values(this.noise)] as THREE.Texture[]) texture.dispose()
     this.post.dispose()
     this.sky.dispose()

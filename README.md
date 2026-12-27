@@ -134,7 +134,8 @@ a shadow; under clouds and in fog the ground is only a little darker around your
 **Find places.** The round map in the upper right corner is also a compass: the way ahead is always up, and the letters show
 where north is. At first it only shows the land: slopes, lines of equal height (one metre apart) and the stream. Places such
 as falls, fallen trunks, old oaks or the pond get a sign once you have been there; so does the shovel, wherever you leave it.
-Signs at the edge point to found places up to 90 metres away.
+Signs at the edge point to found places up to 90 metres away. Who would rather walk without it can switch the map off in the
+settings; places are still found and have their signs when it comes back.
 
 **Explore the tower.** On the right bank of the floodplain, a little more than 80 metres downstream of where you start,
 stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
@@ -149,6 +150,12 @@ run; big ones move only a little and slow you down, and you can step onto them.
 
 **Pick up and throw.** Rocks and sticks can be thrown. The longer you hold the key, the harder the throw; heavy rocks
 fly less far. They bounce off trees, and a good hit shakes the tree.
+
+**Splashes.** Whatever goes into the stream throws up water: a rock that falls into it more than one that is laid
+down, a big one more than a small one, and a flat throw sends most of it ahead. Where the drops and lumps come down
+on dry ground they leave wet marks, dark on leaves and earth, grey on snow. The marks dry from the rim: within a
+minute or two in the summer sun, after several minutes in cold mist. The rock also churns up the bed: for a while the
+water is muddy there, and the stream takes the cloud along until it has settled.
 
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away.
@@ -280,6 +287,8 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
 With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
 
+*Map* shows or hides the round map with the compass.
+
 The loading screen and the top of the settings show which version is running: the date and time when it was built, in
 your time zone. With `npm run dev` they say *Development version*.
 
@@ -306,6 +315,7 @@ The same works for the hosted version, for example
 | `effectsOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `volume` | 0 to 1, volume of the sound effects | 0.7 |
 | `sensitivity` | 0.2 to 3, how fast the mouse or the finger turns the view | 1 |
+| `mapOn` | `true` `false`, the round map in the corner | `true` |
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |

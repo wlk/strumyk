@@ -48,7 +48,8 @@ export class Menu {
   private readonly walks: WalkList
   private readonly choices = new Map<string, HTMLButtonElement>()
   private readonly sliders = new Map<RangeKey, HTMLInputElement>()
-  private readonly switches = new Map<Switch, { readonly box: HTMLInputElement; readonly slider: HTMLInputElement }>()
+  /** The check boxes, each with the volume it switches, if there is one. */
+  private readonly switches = new Map<Switch, { readonly box: HTMLInputElement; readonly slider: HTMLInputElement | null }>()
   private readonly room: RoomPanel
 
   constructor(settings: Settings, private readonly callbacks: MenuCallbacks) {
@@ -61,7 +62,7 @@ export class Menu {
       this.play, this.status, this.walks.root, this.room.root,
       this.choice('Season', 'season', SEASONS), this.choice('Weather', 'weather', WEATHERS),
       ...(['intensity', 'wind', 'flow'] as const).map((key) => this.slider(key)),
-      this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'),
+      this.sound('music', 'musicOn'), this.sound('volume', 'effectsOn'), this.slider('sensitivity'), this.toggle('mapOn', 'Map'),
       this.choice('Picture quality', 'quality', QUALITIES),
       controls('keys-only', CONTROLS), controls('touch-only', TOUCH_CONTROLS),
     )
@@ -84,12 +85,16 @@ export class Menu {
 
   /** A volume with a switch in front of its name. */
   private sound(key: RangeKey, flag: Switch): HTMLElement {
-    const box = el('input', { type: 'checkbox', 'data-testid': flag })
     const slider = this.range(key)
     slider.setAttribute('aria-label', `${RANGE_LABELS[key]}: volume`)
+    return this.toggle(flag, RANGE_LABELS[key], slider)
+  }
+
+  private toggle(flag: Switch, label: string, slider: HTMLInputElement | null = null): HTMLElement {
+    const box = el('input', { type: 'checkbox', 'data-testid': flag })
     box.addEventListener('change', () => this.callbacks.onChange({ [flag]: box.checked } as Partial<Settings>))
     this.switches.set(flag, { box, slider })
-    return el('div', { class: 'slider' }, el('label', { class: 'switch' }, box, el('span', {}, RANGE_LABELS[key])), slider)
+    return el('div', { class: 'slider' }, el('label', { class: 'switch' }, box, el('span', {}, label)), ...(slider ? [slider] : []))
   }
 
   private range(key: RangeKey): HTMLInputElement {
@@ -109,7 +114,7 @@ export class Menu {
     for (const [key, input] of this.sliders) if (Number(input.value) !== settings[key]) input.value = String(settings[key])
     for (const [flag, { box, slider }] of this.switches) {
       box.checked = settings[flag]
-      slider.disabled = !settings[flag]
+      if (slider) slider.disabled = !settings[flag]
     }
   }
 
