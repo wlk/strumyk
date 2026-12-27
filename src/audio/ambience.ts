@@ -1,5 +1,6 @@
 import type { EnvironmentState } from '../config/environment'
 import type { Choir, Voice } from '../config/fauna'
+import { refilled } from '../core/allowance'
 import { clamp01, lerp } from '../core/math'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
@@ -9,11 +10,21 @@ import { noiseGrain, toneGrain, type Tone } from './grains'
 
 export type Knock = 'wood' | 'ground' | 'stone'
 
+/**
+ * Short sounds that may begin: so many a second, and `most` saved up. Ten rocks into the stream at once stay below
+ * that. More come only from another player who tells of what no walker does, and thousands of sounds at once hold
+ * up the picture: those are left out.
+ */
+const SOUNDS = { perSecond: 150, most: 300 } as const
+
 /** Bubbles are written ahead of time, so an uneven picture does not make the stream stutter. */
 const LOOKAHEAD = 0.3
 const FADE_EVERY = 0.1
 const VARIANTS = 4
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
+/** Steps of others get quieter with every metre, and beyond some distance nobody hears them. */
+const STEP_FADE = 0.3
+const STEP_UNHEARD = 0.05
 /** Leaves of this depth rustle as loudly as they can, metres. */
 const LOUD_LEAVES = 0.12
 /**
@@ -48,6 +59,8 @@ export class Ambience {
   private nextBubble = 0
   private readonly birds: Birds
   private nextGust = 0
+  /** Short sounds that may still begin, and when that was counted, seconds of the audio clock. */
+  private sounds = { left: SOUNDS.most as number, at: 0 }
 
   constructor(private readonly context: AudioContext, destination: AudioNode) {
     this.output = context.createGain()
@@ -124,13 +137,21 @@ export class Ambience {
     if (!this.silent) this.birds.call(voice, at, listener)
   }
 
+  /** Whether one more short sound may begin, which is then counted. */
+  private mayBegin(): boolean {
+    const now = this.context.currentTime
+    const left = refilled(this.sounds.left, now - this.sounds.at, SOUNDS)
+    this.sounds = { left: left >= 1 ? left - 1 : left, at: now }
+    return left >= 1
+  }
+
   private tone(from: number, to: number, seconds: number, level: number, shape: Tone['shape'], delay = 0): void {
-    if (this.silent) return
+    if (this.silent || !this.mayBegin()) return
     this.play(this.bufferOf(toneGrain(this.context.sampleRate, { from, to, seconds, shape })), level, delay)
   }
 
   private burst(type: BiquadFilterType, frequency: number, q: number, seconds: number, level: number, attack = 0.003, delay = 0): void {
-    if (this.silent) return
+    if (this.silent || !this.mayBegin()) return
     const filter = this.context.createBiquadFilter()
     filter.type = type
     filter.frequency.value = frequency
@@ -163,9 +184,10 @@ export class Ambience {
     return buffer
   }
 
-  /** `leaves` is how deep fallen leaves lie there, metres. */
-  step(surface: StepSurface, pace: Pace, leaves: number): void {
-    const level = STEP_LEVEL[pace]
+  /** `leaves` is how deep fallen leaves lie there, `distance` how far away the one who walks is, metres: 0 for the player's own steps. */
+  step(surface: StepSurface, pace: Pace, leaves: number, distance = 0): void {
+    const level = STEP_LEVEL[pace] / (1 + distance * STEP_FADE)
+    if (level < STEP_UNHEARD) return
     if (surface === 'water') {
       this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.28, 0.16 * level, 0.02)
       this.bubble(3)

@@ -1,4 +1,5 @@
-import { clamp01, lerp, pulled, smoothstep, type Moving } from '../core/math'
+import { add, clamp01, lerp, pulled, scale, smoothstep, vec3, type Moving, type Vec3 } from '../core/math'
+import { rightOf } from './head'
 
 /** The step that is being made: how many were made before, how much of it is done, and its length in metres. */
 export interface Stride { readonly count: number; readonly progress: number; readonly length: number }
@@ -77,3 +78,6 @@ export const swayOf = ({ count, progress }: Stride, { speed: { at: speed }, size
     aside: weight * lerp(ASIDE.walking, ASIDE.running, running), ahead, weight, running, size,
   }
 }
+
+/** Where the eyes are that the steps carry up and down, and from side to side. */
+export const swayed = (eyes: Vec3, yaw: number, { up, aside }: Sway): Vec3 => add(eyes, add(scale(rightOf(yaw), aside), vec3(0, up, 0)))

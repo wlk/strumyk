@@ -242,7 +242,7 @@ export class Player {
     if (this.isCrouching) return false
     const top = findTrunkTop(this.world, this.feet, way, reach, UPRIGHT, this.blocked > STUCK.seconds)
     if (!top) return false
-    this.climb = startClimb(this.feet, top.point, yaw, top.segment)
+    this.climb = startClimb({ from: this.feet, to: top.point, yaw, wood: top.segment })
     this.blocked = 0
     return true
   }

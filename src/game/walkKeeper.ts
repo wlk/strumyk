@@ -13,6 +13,8 @@ export interface WalkKeeperOptions {
   readonly remember: () => SavedWalk
   /** The walk is not saved any more. Said once, not every time. */
   readonly onTrouble: (trouble: WalkTrouble) => void
+  /** The page is about to be loaded again with another walk: whatever would lead back into this one has to go first. */
+  readonly onLeave?: () => void
 }
 
 /** Saves the walk by itself, and changes to another one by loading the page again. */
@@ -85,6 +87,7 @@ export class WalkKeeper {
     this.isLeaving = true
     this.listening.abort()
     clearInterval(this.timer)
+    this.options.onLeave?.()
     prepare(this.options.shelf)
     location.reload()
     return null

@@ -145,6 +145,13 @@ export class Hands {
   get item(): Item | null {
     return this.current.mode === 'empty' ? null : (this.world.items.get(this.current.itemId) ?? null)
   }
+  /** All that these hands have, or are about to take: held, pulled, just being thrown, or on its way into the backpack. */
+  get things(): readonly Item[] { return [this.item, this.launch?.item, ...this.packing.items].flatMap((item) => item ?? []) }
+  /** The same without wood that is pulled, which stays on the ground, and without what no hand has taken out of the backpack yet. */
+  get carrying(): readonly Item[] {
+    const { current } = this
+    return this.things.filter(({ id, body }) => body.isEnabled() && !(current.mode === 'dragging' && current.itemId === id))
+  }
   /** The thing is in front of the body, and no hand is missing: nobody strikes with what still lies on the ground. */
   get isReady(): boolean {
     const { taken, packing } = this
@@ -159,14 +166,13 @@ export class Hands {
 
   /** The thing that would react to the action key. */
   aim(view: View): AimTarget | null {
-    const busy = new Set([this.item, this.launch?.item, ...this.packing.items].flatMap((item) => (item ? [item.id] : [])))
-    return aimAt(this.world, { eye: add(view.eye, this.bends[0]), view, busy })
+    return aimAt(this.world, { eye: add(view.eye, this.bends[0]), view, busy: new Set(this.things.map(({ id }) => id)) })
   }
 
   /** Reach for a rock or a stick, or for a branch or a log at the given world point. Without a point it comes from the backpack. */
   take(id: number, point?: Vec3): 'held' | 'dragging' | null {
     const item = this.world.items.get(id)
-    if (!item || this.current.mode !== 'empty' || this.launch?.item === item) return null
+    if (!item || this.current.mode !== 'empty' || this.launch?.item === item || this.world.isTaken(id)) return null
     this.taken = this.dragged = null
     if (item.shape.kind === 'branch' || item.shape.kind === 'log') {
       this.grabbed = point ?? item.body.translation()
@@ -198,6 +204,17 @@ export class Hands {
     else if (!this.packing.has(item)) this.world.setStored(item, true)
     this.letGo()
     return item
+  }
+
+  /** Another player was faster and has the thing: let go of it without moving it. */
+  forget(id: number): void {
+    const item = this.world.items.get(id)
+    if (!item) return
+    if (this.item === item) this.letGo()
+    if (this.launch?.item === item) this.launch = null
+    this.packing.takeOut(item)
+    // Unless that player carries it, it is a thing of the world again.
+    if (item.body.isKinematic() && !this.world.isCarried(id)) this.setLoose(item)
   }
 
   /** Hands move on a shovel while they carry it, and on nothing else. */
@@ -458,10 +475,14 @@ export class Hands {
     this.release(launch.item, launch.item.body.translation(), velocity, spinOf(this.world, launch, view, twist))
   }
 
+  private setLoose(item: Item): void {
+    item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
+    this.world.setItemCollisions(item, true)
+  }
+
   private release(item: Item, position: Vec3, velocity: Vec3, turning: Vec3): void {
     const { body } = item
-    body.setBodyType(RAPIER.RigidBodyType.Dynamic, true)
-    this.world.setItemCollisions(item, true)
+    this.setLoose(item)
     body.setTranslation(position, true)
     body.setLinvel(velocity, true)
     body.setAngvel(turning, true)

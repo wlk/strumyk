@@ -11,7 +11,7 @@ const handAt = (position: Vec3): HandPose => ({ position, rotation: UPRIGHT, fin
 /** Seen from the eyes: hanging beside the hip, at the backpack, and on a stone in front of the feet. */
 const [HANGING, AT_PACK, ON_STONE] = [handAt(vec3(-0.25, -0.8, 0)), handAt(vec3(-0.2, -0.5, 0.05)), handAt(vec3(-0.1, -0.7, -0.7))]
 const somewhere: BonePose = { position: vec3(0, 0, 0), rotation: UPRIGHT }
-const [PACK, STONE]: readonly Thing[] = [{ what: {}, at: somewhere }, { what: {}, at: somewhere }]
+const [PACK, STONE]: readonly Thing[] = [{ what: {}, at: somewhere, id: 1 }, { what: {}, at: somewhere, id: 2 }]
 
 /** What the left hand has to do at a time. */
 type Task = Pick<HandGoal, 'grip' | 'thing' | 'reach'>
@@ -71,7 +71,7 @@ describe('a hand', () => {
     for (let t = 0; t < 1; t += STEP) {
       const thing = vec3(-0.3 + 1.5 * t, -0.6, -0.9 + 1.5 * t)
       const grip: HandPose = t < 0.5 ? handAt(add(thing, vec3(0, 0.05, 0))) : { ...handAt(add(thing, vec3(0, -0.1, 0))), rotation: turned }
-      const { hand } = motion.update({ side: 'left', free: HANGING, alone: true, eyes: vec3(0, 0, 0), camera: UPRIGHT, thing: { what, at: { position: thing, rotation: UPRIGHT } }, reach: 1, grip }, STEP)
+      const { hand } = motion.update({ side: 'left', free: HANGING, alone: true, eyes: vec3(0, 0, 0), camera: UPRIGHT, thing: { what, at: { position: thing, rotation: UPRIGHT }, id: 1 }, reach: 1, grip }, STEP)
       const speed: Vec3 = scale(sub(hand.position, before?.hand ?? hand.position), 1 / STEP)
       if (before && t > 0.45) {
         expect(length(sub(hand.position, thing)), `after ${t.toFixed(2)} s`).toBeLessThan(0.11)
@@ -91,7 +91,7 @@ describe('a hand', () => {
         const holds = time < 0.4
         const { hand } = motion.update({
           side: 'left', alone: false, eyes, camera: UPRIGHT, reach: 1, free: { ...HANGING, position: add(eyes, vec3(-0.2, -0.3, -0.3)) },
-          grip: holds ? handAt(at) : null, thing: holds ? { what, at: { position: at, rotation: UPRIGHT } } : null,
+          grip: holds ? handAt(at) : null, thing: holds ? { what, at: { position: at, rotation: UPRIGHT }, id: 1 } : null,
         }, STEP)
         return holds ? Infinity : hand.position.y - eyes.y
       })
@@ -107,7 +107,7 @@ describe('a hand', () => {
     const motion = new HandMotion()
     for (let t = 0; t < 1; t += STEP) {
       const turn = quatFromAxis(vec3(1, 0, 0), t < 0.6 ? 0 : (t - 0.6) * 45)
-      const thing: Thing = { what: STONE!.what, at: { position: vec3(0, -0.3, -0.4), rotation: turn } }
+      const thing: Thing = { ...STONE!, at: { position: vec3(0, -0.3, -0.4), rotation: turn } }
       const grip = { ...ON_STONE, position: add(thing.at.position, rotate(turn, vec3(0.05, 0.1, 0.3))), rotation: quatMultiply(turn, ON_STONE.rotation) }
       const { hand } = motion.update({ side: 'right', free: HANGING, alone: true, eyes: vec3(0, 0, 0), camera: UPRIGHT, thing, reach: 1, grip }, STEP)
       if (t > 0.55) expect(length(sub(hand.position, grip.position)), t.toFixed(2)).toBeLessThan(1e-9)

@@ -12,3 +12,6 @@ export const versionText = (builtAt: string, timeZone?: string): string => {
 }
 
 export const VERSION = versionText(__BUILD_TIME__)
+
+/** Players in one room need the same forest: builds are told apart by this. */
+export const BUILD = __BUILD_TIME__ || 'development'

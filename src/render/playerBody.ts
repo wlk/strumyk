@@ -62,24 +62,35 @@ const buildGeometry = (parts: readonly Part[]): THREE.BufferGeometry => {
   return geometry
 }
 
-/** The body of the player: one skinned mesh that is posed bone by bone, and the shadow of what they cannot see. */
+/** The shapes take long to make and are the same for everybody: they are made once, and never given back. */
+let shapes: readonly [body: THREE.BufferGeometry, rest: THREE.BufferGeometry] | null = null
+const shapesOfBody = (): NonNullable<typeof shapes> => (shapes ??= [buildGeometry(bodyParts()), buildGeometry(shadowParts())])
+
+/**
+ * The body of a walker: one skinned mesh that is posed bone by bone. Of their own body players never see head and
+ * backpack, only the shadow of them. Other walkers are seen whole.
+ */
 export class PlayerBody {
   readonly group = new THREE.Group()
   private readonly bones = BONES.map(() => new THREE.Bone())
   private readonly meshes: readonly THREE.SkinnedMesh[]
+  private readonly materials: readonly THREE.Material[]
   private readonly turn = new THREE.Quaternion()
   private readonly place = new THREE.Vector3()
   private readonly size = new THREE.Vector3(1, 1, 1)
 
-  constructor() {
+  /** `own` is the body that the camera sits in. */
+  constructor(private readonly own = true) {
     const places = jointPlaces()
     const inverses = BONES.map((bone) => { const { x, y, z } = places.get(bone)!; return new THREE.Matrix4().makeTranslation(-x, -y, -z) })
     // The bones are placed in the world one by one: there is no chain of parents to follow.
     for (const bone of this.bones) bone.matrixAutoUpdate = bone.matrixWorldAutoUpdate = false
     const skeleton = new THREE.Skeleton(this.bones, inverses)
-    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
-    this.meshes = [[bodyParts(), createClothMaterial()], [shadowParts(), unseen]].map(([parts, material]) => {
-      const mesh = new THREE.SkinnedMesh(buildGeometry(parts as readonly Part[]), material as THREE.Material)
+    const cloth = createClothMaterial()
+    const [body, rest] = shapesOfBody()
+    this.materials = [cloth, own ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : cloth]
+    this.meshes = [body, rest].map((geometry, n) => {
+      const mesh = new THREE.SkinnedMesh(geometry, this.materials[n])
       mesh.bind(skeleton, new THREE.Matrix4())
       mesh.frustumCulled = false
       mesh.receiveShadow = true
@@ -95,6 +106,8 @@ export class PlayerBody {
       this.bones[i]!.matrixWorld.compose(this.place.set(p.x, p.y, p.z), this.turn.set(q.x, q.y, q.z, q.w), this.size)
     })
     for (const mesh of this.meshes) mesh.castShadow = shadow
+    // Only one body can darken the ground under an open sky: the one that is always in the picture.
+    if (!this.own) return
     if (this.group.visible) castSkyShade(pose)
     else clearSkyShade()
   }
@@ -102,7 +115,8 @@ export class PlayerBody {
   placeOf(bone: Bone): THREE.Vector3 { return new THREE.Vector3().setFromMatrixPosition(this.bones[BONES.indexOf(bone)]!.matrixWorld) }
 
   dispose(): void {
-    clearSkyShade()
+    if (this.own) clearSkyShade()
     this.meshes[0]!.skeleton.dispose()
+    for (const material of new Set(this.materials)) material.dispose()
   }
 }

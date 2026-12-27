@@ -47,7 +47,7 @@ export interface HandNow {
 }
 
 interface Motion {
-  readonly what: object | null
+  readonly what: Thing['what'] | null
   /** The last grip and the hand as it was drawn last, seen from the thing. */
   readonly on: HandPose | null
   readonly shownOn: HandPose | null

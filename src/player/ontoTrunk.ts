@@ -8,13 +8,10 @@ import { closedOn, laidOn, roundSurface } from './touch'
 
 /** The piece of a trunk below somebody who stands on it. `up` and `across` have right angles to its axis. */
 interface Crest { readonly middle: Vec3; readonly axis: Vec3; readonly up: Vec3; readonly across: Vec3; readonly radius: number }
-/**
- * Somebody climbs onto a trunk: hands on it if it is high, one foot up, then the body over that foot, and the other foot follows.
- * `from` and `to` are the places of the feet of the player.
- */
-export interface Climb {
-  readonly from: Vec3
-  readonly to: Vec3
+/** All that a climb follows from: the places of the feet of the player, where they look when it begins, and what they are going to stand on. */
+export interface ClimbPlan { readonly from: Vec3; readonly to: Vec3; readonly yaw: number; readonly wood: Segment | null }
+/** Somebody climbs onto a trunk: hands on it if it is high, one foot up, then the body over that foot, and the other foot follows. */
+export interface Climb extends ClimbPlan {
   readonly seconds: number
   readonly time: number
   /** The share of the time at which the body begins to rise. */
@@ -111,15 +108,14 @@ const risesOnFeet = (height: number, seconds: number): number => {
   return clamp((lands - tiptoe * RISE.to) / (1 - tiptoe), 0, RISE.to / 2)
 }
 
-/** `yaw` is where the player looks, `wood` what they are going to stand on. */
-export const startClimb = (from: Vec3, to: Vec3, yaw: number, wood: Segment | null): Climb => {
+export const startClimb = ({ from, to, yaw, wood }: ClimbPlan): Climb => {
   const crest = wood && crestAt(to, wood)
   const [height, way] = [to.y - from.y, normalize(vec3(to.x - from.x, 0, to.z - from.z))]
   const [facing, seconds] = [Math.max(0, dot(way, aheadOf(yaw))), SECONDS.least + height * SECONDS.perMetre]
   const spot = (side: Side): Vec3 => { const off = offBy(yaw, side, FEET); return crest ? barkAt(crest, off, FEET.steepest).at : add(to, off) }
   const grips = crest && height >= HANDS_FROM.height && facing > HANDS_FROM.facing ? { left: pressOn('left', crest, yaw), right: pressOn('right', crest, yaw) } : NO_GRIPS
   return {
-    from, to, seconds, crest, time: 0, over: scale(way, facing), rises: grips === NO_GRIPS ? risesOnFeet(height, seconds) : RISE.from,
+    from, to, yaw, wood, seconds, crest, time: 0, over: scale(way, facing), rises: grips === NO_GRIPS ? risesOnFeet(height, seconds) : RISE.from,
     spots: { left: spot('left'), right: spot('right') }, grips,
   }
 }

@@ -165,7 +165,7 @@ export class Gear {
     if (!this.stow(item, this.slot)) return false
     this.hands.putAway()
     this.slot = this.refill = null
-    this.forget()
+    this.dropPlans()
     return true
   }
 
@@ -194,6 +194,16 @@ export class Gear {
     if (!item) return
     this.pack = pack
     this.hands.setFree(item, this.view)
+  }
+
+  /** Another player took the thing a moment earlier: it is neither in these hands nor in this backpack. */
+  forget(id: number): void {
+    if (this.hands.item?.id === id) {
+      this.slot = this.refill = null
+      this.dropPlans()
+    }
+    this.hands.forget(id)
+    this.pack = without(this.pack, id)
   }
 
   /** Nothing in the hands, and nothing on its way from the backpack. */
@@ -262,12 +272,12 @@ export class Gear {
 
   putDown(): void {
     this.slot = this.refill = null
-    this.forget()
+    this.dropPlans()
     this.hands.drop(this.view)
   }
 
   /** What the thing in the hand was meant for is over when the thing is gone. */
-  private forget(): void {
+  private dropPlans(): void {
     this.cancel()
     this.stroke = null
   }

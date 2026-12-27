@@ -189,6 +189,32 @@ test('settings and backpack open and close with a tap, and a held thumb does not
   await expect(page.getByTestId('keyboard')).not.toBeFocused()
 })
 
+test('a room is opened, shown as a code, locked and left again with taps alone', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await page.getByTestId('touch-menu').tap()
+  // Nothing to type into: that would bring up the keyboard of the phone and move the page.
+  await expect(page.getByTestId('room-name')).toBeHidden()
+  await page.getByTestId('room-start').tap()
+  await expect(page.getByTestId('room-current')).toContainText('you are alone in it')
+  await page.getByTestId('room-code').tap()
+  await expect(page.getByTestId('room-qr')).toBeVisible()
+  await page.getByTestId('room-lock').tap()
+  await expect(page.getByTestId('room-password')).toContainText(/[a-z]+-[a-z]+-[a-z]+/)
+  await expect(page.getByTestId('room-address')).toContainText('#key=')
+  const { width } = page.viewportSize()!
+  for (const name of ['room-address', 'room-copy', 'room-code', 'room-qr', 'room-password', 'room-lock', 'room-leave']) {
+    await page.getByTestId(name).scrollIntoViewIfNeeded()
+    const box = (await page.getByTestId(name).boundingBox())!
+    expect(box.x, name).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width, name).toBeLessThanOrEqual(width)
+  }
+  await page.getByTestId('room-leave').tap()
+  await expect(page.getByTestId('room-start')).toBeVisible()
+  expect((await game.state()).room?.status).toBe('alone')
+  await expect(page.getByTestId('keyboard')).not.toBeFocused()
+})
+
 test('everything fits on every screen, lying and upright', async ({ game }) => {
   const { page } = game
   await game.open(LOOK)
