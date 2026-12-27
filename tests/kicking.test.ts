@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { add, cross, dot, length, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
-import { KICK } from '../src/player/kick'
+import { KICK, kickTimes } from '../src/player/kick'
 import { headDuring, kickedBody, kickedFoot, type Swing } from '../src/player/kickPose'
 import { BODY, SIDES, signOf, SOLE, type Bone, type FigurePose } from '../src/player/skeleton'
 import { HANDS_FREE } from './handScene'
@@ -26,18 +26,21 @@ const LEAVES: Kick = { ...STONE, from: 'along', at: vec3(0.08, 0.2, -0.7), over:
 const ALL = { STONE, TRUNK, ICE, FAR, LOW, LEFT, LEAVES }
 type Name = keyof typeof ALL
 const NAMES = Object.keys(ALL) as Name[]
+/** A piece of wood of 5 kg takes this much of the speed that the boot has. */
+const WOOD: Kick = { ...STONE, goesOn: 0.45 }
 
 interface Picture { readonly time: number; readonly pose: FigurePose }
 /** One picture for every step, from the last one before the kick until the leg stands again. */
 const kick = (swing: Kick, dt = STEP): readonly Picture[] => {
+  const { seconds } = kickTimes(swing.goesOn)
   const figure = new Figure()
   for (let time = 0; time < 0.8; time += dt) figure.update(standing, dt)
   const pictures: Picture[] = [{ time: 0, pose: figure.update(standing, dt) }]
-  for (let time = dt; time < KICK.seconds; time += dt) {
+  for (let time = dt; time < seconds; time += dt) {
     const now = { ...swing, time }
     pictures.push({ time, pose: figure.update({ ...standing, level: add(standing.level, headDuring(kickedBody(now, standing.feet, 0), 0)), kick: now }, dt) })
   }
-  for (let time = KICK.seconds; time < KICK.seconds + 0.2; time += dt) pictures.push({ time, pose: figure.update(standing, dt) })
+  for (let time = seconds; time < seconds + 0.2; time += dt) pictures.push({ time, pose: figure.update(standing, dt) })
   return pictures
 }
 const at = (pictures: readonly Picture[], time: number): Picture => pictures.reduce((best, now) => (Math.abs(now.time - time) < Math.abs(best.time - time) ? now : best))
@@ -82,7 +85,7 @@ describe('a kick', () => {
   it('of a walker goes through leaves just as low, from behind the body on, and up at the end', () => {
     const ankle = vec3(0.095, 0.17, 0.33)
     const behind = { at: sub(ankle, vec3(0, BODY.ankle, 0)), yaw: 0, tilt: -0.5, slope: 0, lifted: 0, ankle }
-    const soles = Array.from({ length: Math.round(KICK.leaves / STEP) }, (_, n) => {
+    const soles = Array.from({ length: Math.round(kickTimes(1).leaves / STEP) }, (_, n) => {
       const foot = kickedFoot(behind, vec3(0.095, 0.93, 0), { ...LEAVES, walking: true, time: n * STEP }, 0)
       return soleBelow(foot.ankle, foot.tilt)
     })
@@ -91,6 +94,38 @@ describe('a kick', () => {
     for (const { y, z } of low) expect(y, `at ${z.toFixed(2)}`).toBeLessThan(0.1)
     for (const { y, z } of soles) expect(y, `at ${z.toFixed(2)}`).toBeGreaterThan(0)
     expect(Math.max(...soles.map(({ y }) => y))).toBeGreaterThan(0.2)
+  })
+
+  it('pushes on until the leg is nearly straight and well up in the air, waits there for a moment, and comes back slowly', () => {
+    for (const swing of [WOOD, STONE, { ...WOOD, ...LEFT, goesOn: 0.45 }]) {
+      const { highest, leaves, seconds } = kickTimes(swing.goesOn)
+      const [pictures, bone] = [kick(swing), `${swing.side}:foot` as const]
+      const [landed, up, still] = [KICK.lands, highest, leaves].map((time) => place(at(pictures, time).pose, bone)) as [Vec3, Vec3, Vec3]
+      // As in the film: up for a fifth of a second, and back for a third.
+      expect(highest - KICK.lands).toBeGreaterThan(0.15)
+      expect(seconds - leaves).toBeGreaterThan(0.3)
+      expect(up.y).toBeGreaterThan(0.4)
+      expect(up.y).toBeLessThan(0.75)
+      expect(up.z).toBeLessThan(landed.z - 0.1)
+      expect(kneeOf(at(pictures, highest).pose, swing.side)).toBeLessThan(0.35)
+      expect(length(sub(still, up))).toBeLessThan(0.02)
+      expect(Math.max(...pictures.map(({ pose }) => place(pose, bone).y))).toBeLessThan(up.y + 0.02)
+      // The toes point ahead and up, and nobody looks at the whole sole.
+      const toes = along(at(pictures, highest).pose, bone, `${swing.side}:toes`)
+      expect(Math.atan2(toes.y, -toes.z)).toBeLessThan(0.3)
+      expect(Math.atan2(toes.y, -toes.z)).toBeGreaterThan(-0.3)
+    }
+  })
+
+  it('goes less far the heavier the thing is, and no further than to a trunk', () => {
+    const heights = [0.45, 0.2, 0.15, 0].map((goesOn) => {
+      const pictures = kick({ ...STONE, goesOn })
+      return Math.max(...pictures.filter(({ time }) => time >= KICK.lands).map(({ pose }) => place(pose, 'right:foot').y)) - place(at(pictures, KICK.lands).pose, 'right:foot').y
+    })
+    expect(heights).toEqual(heights.toSorted((a, b) => b - a))
+    // The boot is only lifted a little on its way back.
+    expect(heights.at(-1)).toBeLessThan(0.08)
+    expect(kickTimes(0).seconds).toBeLessThan(kickTimes(0.45).seconds)
   })
 
   it('on ice begins with a lifted knee, and the boot comes from above', () => {

@@ -192,9 +192,16 @@ Everything follows from what the player does at the moment, so a new action need
 - **A kick is a whip** (`kickPose.ts`). The thigh goes ahead and slows down before the boot lands, so the shin comes last and is
   the fastest. On ice the knee goes up and the boot stamps down in a straight line. Through leaves it sweeps close to the ground
   and swings up behind them. The back leans away, the other arm swings ahead, and the whole body goes along to what is further
-  away. The toe cap stops at the surface of the thing, and goes on only as fast as the thing flies off.
+  away.
+- **A kick at a loose thing is a push** (`kickedThing.ts`), as in a film of somebody who kicks a piece of wood through leaves. The
+  toe cap meets the surface of the thing and stays on it for a tenth of a second. The thing gets half of the push at once and the
+  rest meanwhile, and the toes lift its near edge, so it rolls over instead of sliding. What it gets follows from its mass, from
+  where it is hit and from the mass of a leg.
+- **The leg goes on as far as the thing lets it** (`goesOn`, `kickTimes`). With a thing of up to about 8 kg it swings through until
+  it is nearly straight and well up in the air, waits there for a moment and comes back in a third of a second. A heavy stone or a
+  trunk stops it, and it is back sooner. A long log that is hit near its end gives way like a lighter one.
 - **Whoever kicks stands on one leg.** Somebody who walks makes one last quick step, pushes off with the foot that is behind the
-  body then, and swings it through. Until it is back they get no further than the other leg allows, whatever keys are pressed.
+  body then, and swings it through. Until it is back they get no further than the other leg reaches, whatever keys are pressed.
   Steps are only heard when a foot comes down.
 - **Hands touch what they hold.** `touch.ts` lays the palm on the real surface of a stone, of bark or of a shaft and closes each
   finger until it is there. Shapes of the fingers are worked out when they are needed for the first time and kept. A grip belongs
@@ -232,9 +239,10 @@ Everything follows from what the player does at the moment, so a new action need
   the trunk, soil comes out when the blade is in the ground.
 
 The angles of hip, knee, ankle, shoulder and elbow, the times of a throw, the order of thigh and shin in a kick and the way hands
-open before they grasp come from published studies. The limits of wrist, forearm, knee and ankle, the shares of the body weight,
-the times of a kick, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry
-the head and how quickly somebody changes from walking to running are estimates.
+open before they grasp come from published studies. How long a boot stays on a thing, how high the leg goes behind it and how long
+that takes were read from the pictures of a film. The limits of wrist, forearm, knee and ankle, the shares of the body weight,
+the time until a boot lands and the mass behind it, how heavy wood is best pulled, how the body moves over a trunk and through a
+jump, how softly the knees carry the head and how quickly somebody changes from walking to running are estimates.
 
 ## Risks that shaped the design
 
