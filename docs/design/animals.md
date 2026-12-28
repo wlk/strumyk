@@ -1,6 +1,7 @@
 # Animals and birds
 
 `sim/fauna` moves them, `render/animals` draws them, `audio/birdsong.ts` lets them be heard.
+Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 
 ## Rules
 
@@ -25,6 +26,26 @@
 - Songs are lists of notes (`audio/birdsong.ts`), written so that they can be tested without a browser.
   `audio/concert.ts` decides who sings when.
 
+### Frogs
+
+- `config/frogs.ts` says who is there: moor frogs in spring, with some of the males blue, green water frogs in summer, now and then a brown one in a wet autumn, nobody in late autumn and winter.
+  Rain brings more of them.
+- They belong to this player alone, like all animals, with three sequences of random numbers of their own: nothing of them is saved or sent, and a frog that leaps into the water is an event of its own (`plop`), because a `splash` would be told to the others.
+- They sit at the edge of water that stands still and is deep enough to hide in, a few steps around the player (`shore.ts`).
+  That is the pond, the beaver pond and the lake today; every other water that `WaterSim` knows will do, also a hollow full of rain.
+  The slow brook is no home for them, they are only heard there: it is 5 cm deep and runs with 0.2 m/s, so nobody could hide in it.
+- `habits.ts` is what one frog does: it sits, leaps, swims down, hides in the mud, comes up, looks out of the water, swims to the bank and climbs out.
+  `pondlife.ts` keeps as many of them around the player as the season has.
+- Nobody appears in view: a frog is already there when its place comes into view, or it hides in the water and comes up after a while.
+- How near somebody may come depends on how they move (`alarm.ts`): five metres when they run, one when they stand, less when they crouch.
+  Whatever splashes into the water scares them as well.
+- Most of the chorus is only heard (`chorus.ts`): singers sit at fixed places of the still waters and of the slow brook, sing in bouts, and fall silent when somebody walks near them.
+  They begin again one by one, each after a patience of its own.
+- Spawn lies in the same shallows for everybody: every three metres of the stream have a sequence of their own (`spawn.ts`), and the water decides whether there is a place for it.
+- In the picture a frog sits on the ground as it is drawn, not as it is reckoned (`drawnGround.ts`), and on flat leaves: loose ones are as large as a frog and would cover it.
+- Its body has stiff limbs on joints of their own, placed one behind the other (`frogFigure.ts`): a soft skin cannot follow legs that fold together completely.
+  Poses are lists of directions (`frogPoses.ts`), and the body goes softly from one to the next.
+
 ## Risks
 
 | Risk | Answer |
@@ -37,8 +58,14 @@
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
+| Frogs in the brook look out of place, and spawn would be washed away | Only water below 6 cm/s counts for frogs, and for spawn only such that is slow all around, because behind every stone in the brook there is a quiet spot |
+| The chorus gets on the nerves of somebody who stays at the pond | It is soft, sings in bouts with rests between them, and stops when somebody walks about |
+| Nobody ever sees a frog, because all are gone before one is near enough | They stay for somebody who comes slowly or crouches, come up again after less than a minute, and are large ones of their kind |
+| The colour of the water hides the spawn just below its surface | It is drawn after the water and has a sheen of its own |
+| The seams of a body as small as a frog burst open | The slope at a seam is measured over a quarter of its width at most, not over a whole millimetre (`shells.ts`) |
+| Looking for places at the water costs time in every step | One place is tried eight times a second, only while frogs are missing, and nothing at all happens in a season without them |
 
 ## Tests
 
-- `npx vitest run fauna wildlife individual animalBodies animalGait insects birdsong concert`
-- `npx playwright test animals`
+- `npx vitest run fauna wildlife individual animalBodies animalGait insects birdsong concert frog`
+- `npx playwright test animals frogs`

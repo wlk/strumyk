@@ -21,7 +21,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [things](design/things.md) | loose things, physics, coming to rest |
 | [leaves-and-tracks](design/leaves-and-tracks.md) | fallen leaves, boot marks, ice |
 | [ruins](design/ruins.md) | the tower, its light and its ivy |
-| [animals](design/animals.md) | deer, birds, insects and their songs |
+| [animals](design/animals.md) | deer, birds, insects, frogs and their songs |
 | [mushrooms](design/mushrooms.md) | where they grow and what they look like |
 | [body](design/body.md) | feet, hands, head and the way they move |
 | [picture-and-sound](design/picture-and-sound.md) | what concerns the whole picture and all sound |

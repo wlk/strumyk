@@ -383,6 +383,10 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
   bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.
 - Butterflies fly on dry days from spring to autumn, above all in the summer sun, with bumblebees, demoiselles and midges.
+- Frogs live at the pond, the beaver pond and the lake. In spring moor frogs bubble there softly, some of the males are blue,
+  and their spawn floats in the shallows; in summer green frogs croak and bask on the bank. Walk up to one, and it leaps into
+  the water with a plop. Come slowly or crouch, and it stays. When you are near, the chorus falls silent; stand still for a
+  while, and one after the other begins again.
 - Birds sing all around you: cuckoo and chaffinch in spring, the oriole in summer, the robin in autumn. In winter and in
   the rain the forest is nearly silent.
 
