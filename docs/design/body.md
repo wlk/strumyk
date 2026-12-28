@@ -200,5 +200,6 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking`

@@ -54,8 +54,8 @@ describe('two players in fallen leaves', () => {
     litter = new LeafLitter({ ground: b.sim.ground, water: b.sim.water.sim, depthAt: litterDepth }, PLAN)
     others = new CompanionsView(() => Promise.resolve(skins))
     boots = new OthersInLeaves(litter)
-    // Whoever is not drawn yet pushes no leaves aside: their faces have to arrive first.
-    play(2 * STEP)
+    // Whoever is not drawn yet pushes no leaves aside. The faces arrive when both stand here, or boots would come flying through them.
+    play(0.5)
     await new Promise((resolve) => setTimeout(resolve))
     play(1.5)
     expect(others.isReady).toBe(true)

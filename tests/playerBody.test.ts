@@ -271,8 +271,25 @@ describe('getting ready for others', () => {
     view.dispose()
   })
 
+  it('takes a few pictures for whoever comes to others, and small steps for whoever walks already: they would see the picture stop', async () => {
+    const picturesAfter = async (alone: number): Promise<number> => {
+      const { companions, view, draw } = room()
+      draw(alone)
+      companions.expected = true
+      draw()
+      await later()
+      let pictures = 1
+      for (; !view.isReady && pictures < PATIENT; pictures++) draw()
+      view.dispose()
+      return pictures
+    }
+    expect(await picturesAfter(0)).toBeLessThan(6)
+    expect(await picturesAfter(1)).toBeGreaterThan(15)
+  })
+
   it('draws every material once, wherever the player looks, but as nothing: every corner is in the same place', async () => {
     const { companions, view, draw, drawn } = room()
+    draw()
     companions.expected = true
     draw(2)
     await later()

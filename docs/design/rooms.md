@@ -47,8 +47,10 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Whoever stands and looks ahead sees no hands, a walker sees them touch the lower edge where the arms swing ahead, a runner sees the fists, and whoever looks down sees both beside the body.
 - **Nobody stops the picture by coming in.**
   Faces, shapes and shaders of the others take several tenths of a second.
-  They are made as soon as the player enters a room, one step in every picture (`rehearsal.ts`): the faces are loaded, the shapes made, the shaders built while pictures go on, and then each material is drawn once, with a body for nobody that is a single point.
-  Until that is done, for about a second, nobody is shown, and the loading screen of a guest waits for it (`isReady`).
+  They are made as soon as the player enters a room (`rehearsal.ts`): the faces are loaded, the shapes made, the shaders built while pictures go on, and then each material is drawn once, with a body for nobody that is a single point.
+  Whoever opens a room is walking already and gets one step of that in every picture.
+  Whoever comes to others gets it in as few pictures as possible: behind the loading screen, which waits for it (`isReady`), nobody sees how long a picture takes.
+  Nobody is shown before it is done.
   Whoever walks alone needs none of it and loads no faces.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward.
   All that they do waits just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens.

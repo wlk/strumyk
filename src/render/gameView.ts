@@ -7,7 +7,6 @@ import { daylightAt } from '../world/daylight'
 import type { Layout } from '../world/layout'
 import { bedHeight, centerZ, WORLD } from '../world/stream'
 import { Eyes } from './eyes'
-import { loadSkins } from './head/skinGeometry'
 import { Making } from './making'
 import { riseAbove, THIN } from './mist'
 import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
@@ -79,8 +78,6 @@ export class GameView {
   private frame = 0
 
   static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
-    // A guest shall see the others as soon as the walk begins. What fails here is tried again when they are drawn.
-    if (sim.companions.expected) loadSkins().catch(() => undefined)
     const textures = await loadTextures(preset.textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
