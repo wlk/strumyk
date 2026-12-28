@@ -1,0 +1,20 @@
+import { TreeRenderer } from '../treeRenderer'
+import type { Frame, Studio, ViewPart } from './studio'
+
+/** Trees sway, carry water and snow, and have as many leaves as the season leaves them. */
+export class TreesPart implements ViewPart {
+  readonly objects
+  private readonly trees: TreeRenderer
+
+  constructor(private readonly studio: Studio) {
+    const { layout, sim, textures, preset } = studio
+    this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
+    this.objects = [this.trees.group]
+  }
+
+  update({ pose, env }: Frame): void {
+    const { forest } = this.studio.sim
+    this.trees.assign(pose.eye, pose.yaw)
+    this.trees.update((id) => forest.motion(id), (id) => forest.load(id), env.foliage, env.understorey)
+  }
+}

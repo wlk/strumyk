@@ -1,0 +1,64 @@
+import { Adrift } from './adrift'
+import { Animals } from './animals'
+import { Approach } from './approach'
+import { Blows } from './blows'
+import { Clock } from './clock'
+import { Collisions } from './collisions'
+import { Company } from './company'
+import { Digging } from './digging'
+import { Discoveries } from './discoveries'
+import { Environment } from './environment'
+import { Erosion } from './erosion'
+import { Flock } from './flock'
+import { Footsteps } from './footsteps'
+import { Gaze } from './gaze'
+import { Handiwork } from './handiwork'
+import { LostThings } from './lostThings'
+import { Puddles } from './puddles'
+import { Settling } from './settling'
+import { ShovelPlace } from './shovelPlace'
+import { Sightseeing } from './sightseeing'
+import { SnowOnThings } from './snowOnThings'
+import type { SystemType } from './stage'
+import { Stream } from './stream'
+import { Treading } from './treading'
+import { Walking } from './walking'
+import { Woods } from './woods'
+
+/**
+ * Everything that happens in one step, in this order. A new part of the game is a file in this folder and one line here. Put
+ * the line where the part belongs in the order: what it reads should have been brought up to date before.
+ */
+export const SYSTEMS: readonly SystemType[] = [
+  Clock,
+  Environment,
+  Company,
+  // The player: first the body, then the eyes, then what hands and feet do.
+  Walking,
+  Gaze,
+  Handiwork,
+  Footsteps,
+  Treading,
+  // The stream, and everything that can move.
+  Adrift,
+  Stream,
+  Collisions,
+  Settling,
+  // What weather, water and time do to the forest.
+  Woods,
+  SnowOnThings,
+  Puddles,
+  Erosion,
+  // What the player comes across.
+  Sightseeing,
+  Flock,
+  Discoveries,
+  Animals,
+  // Out of sight.
+  ShovelPlace,
+  LostThings,
+  Approach,
+  // These do nothing in a step. They wait for something to happen.
+  Blows,
+  Digging,
+]

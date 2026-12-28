@@ -1,5 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { add, length, normalize, quatFromUp, quatFromYaw, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { sleepsOnWater } from './buoyancy'
+import { hasLeft, placeOf, TREMBLING } from './place'
+import { Slumber } from './slumber'
 import { ITEM_SHAPES, sphereDirections, type ItemShape } from '../world/itemShapes'
 import type { Area, Ground } from '../world/ground'
 import type { Solid as BuiltSolid } from '../world/ruins'
@@ -47,6 +50,8 @@ const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.
 const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, log: 0.1, shovel: 0.2, bark: 0.15, fungus: 0.3, moss: 0.02 }
 /** How fast something that rolls on leaves comes to rest. */
 const ROLLING: Record<ItemKind, number> = { rock: 0.6, stick: 0.9, branch: 0.9, log: 2.4, shovel: 0.9, bark: 1.2, fungus: 2.4, moss: 2.4 }
+/** The same for something that only trembles on the spot. Much more makes it tremble again. */
+const CALMING = 6
 /** Things thicker than this, measured from the middle, are stepped onto and not just kicked away, metres. */
 const STEP_ON: Record<ItemKind, number> = { rock: 0.1, stick: Infinity, branch: Infinity, log: 0.08, shovel: Infinity, bark: Infinity, fungus: Infinity, moss: Infinity }
 /**
@@ -61,6 +66,15 @@ const BENDING = 0.04
 const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { player: PLAYER, things: ITEM | STEPPABLE | BOOT }
 /** Columns of cells per ground collider: only the pieces under a hole are built again. */
 export const TILE = 80
+/**
+ * How far ahead contacts are looked for while nobody is there yet, metres. It is a tenth of what the engine does otherwise and halves the
+ * time that a thing takes. Sticks fly and roll half as far again with it, so it is not for things that the player moves.
+ */
+const HASTY = 0.002
+/** Not in the last seconds of that time: contacts that are only found afterwards would wake everything. What stays in its place then sleeps. */
+const LAST_SECONDS = 0.5
+/** A step must have some length for the engine, seconds. */
+const NO_TIME = 1e-7
 /** Things further away than this along the stream are left alone, metres. */
 export const NEARBY = 90
 
@@ -155,6 +169,7 @@ export class PhysicsWorld {
   private close: readonly Item[] | null = null
   /** Things in the hands of another player: carried, or pulled along the ground. */
   private readonly taken = new Map<number, { readonly how: Taken; readonly by: number }>()
+  private readonly slumber = new Slumber(this.rapier, this.items, () => this.look())
   /** Things that another player moves at the moment: what happens to them is theirs to tell. */
   readonly led = new Set<number>()
 
@@ -242,17 +257,26 @@ export class PhysicsWorld {
   /** Things close enough to the player to be moved by water and hands; all of them until somebody calls gather. */
   get nearby(): Iterable<Item> { return this.close ?? this.items.values() }
 
-  /** Choose them anew. What is left behind stays where it is. */
+  /** Choose them anew. What is left behind stays where it is, and what lay still there still does when the player comes back. */
   gather(x: number): void {
-    const next = [...this.items.values()].filter(({ body }) => Math.abs(body.translation().x - x) < NEARBY)
-    const before = new Set(this.close)
+    this.slumber.comeToLie()
+    const isNear = (body: RAPIER.RigidBody): boolean => Math.abs(body.translation().x - x) < NEARBY
     const left: RAPIER.RigidBody[] = []
-    this.rapier.forEachActiveRigidBody((body) => { if (Math.abs(body.translation().x - x) >= NEARBY) left.push(body) })
-    for (const body of left) body.sleep()
-    // Some fell asleep in the air when they were left alone.
-    for (const item of next) if (this.close && !before.has(item)) item.body.wakeUp()
-    this.close = next
+    // The engine still counts those that fell asleep since the last step.
+    this.rapier.forEachActiveRigidBody((body) => { if (!body.isSleeping() && !isNear(body)) left.push(body) })
+    const goingOn = new Set(this.slumber.interrupt(left).map(({ handle }) => handle))
+    this.close = [...this.items.values()].filter(({ body }) => isNear(body) || goingOn.has(body.handle))
+    this.slumber.goOn(this.close)
   }
+
+  /** Whether a thing lies still for good, and not only because nobody is near, or because the water holds it there. */
+  isAtRest(item: Item): boolean { return this.slumber.isAtRest(item) && !sleepsOnWater(item) }
+
+  /** Let things fall asleep that do not move any more, except those that touch something that does. */
+  rest(items: readonly Item[]): void { this.slumber.rest(items) }
+
+  /** Hold back the spin of something that trembles on the spot, until it is let go again. */
+  holdSpin({ body, kind }: Item, hold: boolean): void { body.setAngularDamping(hold ? CALMING : ROLLING[kind]) }
 
   /** Things in the backpack leave the world until they are taken out. */
   setStored(item: Item, stored: boolean): void {
@@ -299,12 +323,12 @@ export class PhysicsWorld {
     this.capsules.set(handle, { a, b, radius })
   }
 
-  addItem(spec: ItemSpec, position: Vec3, rotation: Quat, asleep = false): Item {
+  addItem(spec: ItemSpec, position: Vec3, rotation: Quat): Item {
     const shape = ITEM_SHAPES[spec.kind][spec.variant]
     if (!shape) throw new Error(`Unknown ${spec.kind} variant ${spec.variant}`)
     const body = this.rapier.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation)
-        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]).setSleeping(asleep),
+        .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]),
     )
     const collision = collisionOf(spec.kind, halfThickness(shape) * spec.scale)
     const colliders = colliderDescs(shape, spec.scale).map((desc) =>
@@ -323,16 +347,39 @@ export class PhysicsWorld {
     return item
   }
 
-  /** Put a thing back exactly as it lay. It stays asleep until it is touched, also in the middle of a pile. */
-  layStill({ body }: Item, position: Vec3, rotation: Quat): void {
-    body.setTranslation(position, false)
-    body.setRotation(rotation, false)
-    body.setLinvel(REST, false)
-    body.setAngvel(REST, false)
-    body.sleep()
+  /** A thing of an earlier walk, where it lay then. */
+  addLying(spec: ItemSpec, { position, rotation, awake }: { readonly position: Vec3; readonly rotation: Quat; readonly awake: boolean }): void {
+    this.layStill(this.addItem(spec, position, rotation), position, rotation, awake)
+  }
+
+  /** Put a thing where it lay, to rest there. One that was `onItsWay` then goes on as soon as the player is near. */
+  layStill(item: Item, position: Vec3, rotation: Quat, onItsWay = false): void { this.slumber.layStill(item, position, rotation, onItsWay) }
+
+  /** What was laid down comes to rest there. This happens in the next step at the latest, but the water must not push it before. */
+  comeToLie(): void { this.slumber.comeToLie() }
+
+  /** Whatever slept there lies on the new ground and against the new walls from now on. */
+  groundAppeared(minX: number, maxX: number): void { this.slumber.groundAppeared(minX, maxX) }
+
+  /** Let things come to rest before anybody sees or hears them: with their spin held back they do so sooner. */
+  settle(seconds: number): void {
+    this.slumber.comeToLie()
+    const { integrationParameters } = this.rapier
+    const items = [...this.items.values()]
+    const usual = integrationParameters.normalizedPredictionDistance
+    for (const item of items) this.holdSpin(item, true)
+    integrationParameters.normalizedPredictionDistance = HASTY
+    for (let t = LAST_SECONDS; t < seconds; t += STEP) this.stepPipeline()
+    integrationParameters.normalizedPredictionDistance = usual
+    const awake = items.filter(({ body }) => body.isEnabled() && body.isDynamic() && !body.isSleeping()).map((item) => ({ item, before: placeOf(item) }))
+    for (let t = Math.max(0, LAST_SECONDS - seconds); t < LAST_SECONDS; t += STEP) this.stepPipeline()
+    this.events.clear()
+    for (const item of items) this.holdSpin(item, false)
+    this.slumber.rest(awake.flatMap(({ item, before }) => (hasLeft(before, item.body.translation(), item.body.rotation(), TREMBLING) ? [] : [item])))
   }
 
   step(): void {
+    this.slumber.comeToLie()
     const before = new Map<number, Vec3>()
     this.rapier.forEachActiveRigidBody((body) => before.set(body.handle, body.linvel()))
     this.stepPipeline()
@@ -358,10 +405,19 @@ export class PhysicsWorld {
    * appeared or vanished during the step. That only happens with soft bodies, and takes longer than the step itself.
    */
   private stepPipeline(): void {
+    this.slumber.watch()
     const w = this.rapier
     w.physicsPipeline.step(
       w.gravity, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, this.events,
     )
+  }
+
+  /** A step in which no time passes, and nobody is hit. */
+  private look(): void {
+    this.rapier.timestep = NO_TIME
+    this.stepPipeline()
+    this.rapier.timestep = STEP
+    this.events.clear()
   }
 
   /** Hits since the last call. */
