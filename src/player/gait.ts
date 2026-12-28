@@ -1,9 +1,10 @@
-import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, moveToward, pulled, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, moveToward, pulled, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { hipsFor, isBackwards, turnOf } from './facing'
 import { footholdAt, footholdToward, type Foothold, type Footing } from './foothold'
 import { tiltInTheAir, tiltOnGround, type Rolling } from './footRoll'
 import { aheadOf, rightOf } from './head'
 import { raisedFoot, type Climb } from './ontoTrunk'
+import type { Seated } from './sitting'
 import { signOf, SIDES, TOES, type Side } from './skeleton'
 import { redirected, swungAt, wayBetween, type Way } from './stepOver'
 import { runningAt, type Stride } from './sway'
@@ -37,6 +38,8 @@ export interface Walk {
   /** Up onto a trunk. */
   readonly climb?: Climb | null
   readonly kick?: KickingLeg | null
+  /** On the way down to a seat, on it, or on the way up. */
+  readonly seat?: Seated | null
 }
 /** This leg kicks. The other one has to carry the body meanwhile: where it is, or `onto` this spot, where it comes down first. */
 export interface KickingLeg { readonly side: Side; readonly onto: Vec3 | null }
@@ -63,6 +66,8 @@ type Move =
   | { readonly type: 'kick'; readonly to: Foothold }
   /** Up from `from` onto a trunk. */
   | { readonly type: 'climb'; readonly from: Vec3; readonly yaw: number }
+  /** Hanging down from a seat that is too high for it. */
+  | { readonly type: 'dangle' }
   /** A small step on the spot, driven by time. `departure`: how fast the foot is on this way when it begins, 1 is the average. */
   | { readonly type: 'settle'; readonly way: Way; readonly yaw: number; readonly time: number; readonly seconds: number; readonly departure: number }
 interface Foot extends FootPose { readonly move: Move }
@@ -72,6 +77,7 @@ const STILL: Readonly<Record<Side, Vec3>> = { left: NO_SHIFT, right: NO_SHIFT }
 const STAND: Move = { type: 'stand' }
 const PIVOT: Move = { type: 'pivot' }
 const HANG: Move = { type: 'hang' }
+const DANGLE: Move = { type: 'dangle' }
 /** Half the distance between the feet, standing and walking, how far they stand ahead of the middle of the body, and how far the toes point outward. */
 const STANCE = { apart: 0.1, walking: 0.068, ahead: -0.05, outward: 0.12 } as const
 /** Slower than this the feet stand, and follow in small steps, m/s. A step of a slow walk takes too long for somebody who bends far ahead. */
@@ -157,6 +163,16 @@ const TWISTED = 0.95
 const FASTEST = { roll: 16, lift: 4, swing: 6, perSpeed: 2, climbing: 1.5 } as const
 /** The heel of a foot that comes to rest goes down this fast, radians per second. */
 const HEEL_RATE = 7
+/**
+ * The boots of somebody who sits are further apart, and closer to where they belong than those of somebody who stands: right behind them is
+ * the seat. Those that hang leave the ground after this share of the way down, with the toes a little down. Metres, radians, per second.
+ */
+const SEATED = { apart: 0.125, distance: 0.05, leave: 0.6, tilt: 0.3, rate: 9 } as const
+/**
+ * Whoever sits down turns their back to the seat, no faster than this, radians per second. If it is nearly as far either way they turn the way
+ * the view does: the head must not go one way and the hips the other.
+ */
+const TURNING_BACK = { fastest: 6.5, eitherWay: 2 } as const
 /** Somebody who stands in front of a trunk climbs with this foot first. */
 const LEADING: Side = 'right'
 /** Feet further away than this were left behind by a jump to another place. */
@@ -244,7 +260,8 @@ export class Gait {
     this.crouch = walk.crouch ?? 0
     this.feelSlope(walk, walking, dt)
     const lost = !this.poses || SIDES.some((side) => Math.hypot(this.foot(side).at.x - walk.feet.x, this.foot(side).at.z - walk.feet.z) > LOST)
-    if (lost) this.hips = walk.yaw
+    if (lost) this.hips = walk.seat?.yaw ?? walk.yaw
+    else if (walk.seat) this.turnBack(walk, walk.seat, dt)
     else this.turnHips(walk, moving, dt)
     if (lost || !this.poses) {
       this.poses = { left: this.home('left', walk), right: this.home('right', walk) }
@@ -257,6 +274,7 @@ export class Gait {
     const next = walk.climb ? { left: this.climb(left, 'left', walk, walk.climb, dt), right: this.climb(right, 'right', walk, walk.climb, dt) }
       : !walk.grounded ? { left: this.hang(left, 'left', walk, dt), right: this.hang(right, 'right', walk, dt) }
       : walk.kick ? this.balance(left, right, walk, walk.kick, dt)
+      : walk.seat && dangles(walk.seat) ? { left: this.dangle(left, 'left', walk, dt), right: this.dangle(right, 'right', walk, dt) }
       : walking ? { left: this.stride(left, 'left', walk, speed, dt), right: this.stride(right, 'right', walk, speed, dt) }
         : this.settle(left, right, walk, dt)
     this.poses = { left: this.untwisted('left', rolledFrom(left, next.left, dt), walk, dt), right: this.untwisted('right', rolledFrom(right, next.right, dt), walk, dt) }
@@ -308,6 +326,17 @@ export class Gait {
     this.hips = next
   }
 
+  /** Whoever sits down turns their back to the seat, and later looks around without the hips. */
+  private turnBack(walk: Walk, seat: Seated, dt: number): void {
+    const direct = turnBetween(this.hips, seat.yaw)
+    const isAgainst = Math.abs(direct) > TURNING_BACK.eitherWay && direct * turnBetween(walk.yaw, seat.yaw) < 0
+    const off = isAgainst ? direct - Math.sign(direct) * 2 * Math.PI : direct
+    this.hips += clamp(turnOf(off, dt), -TURNING_BACK.fastest * dt, TURNING_BACK.fastest * dt)
+    this.viewed = walk.yaw
+    this.aside = this.owed = this.waited = 0
+    this.turning = true
+  }
+
   /** How far the hips turn away from the view, toward the way that is walked. The step counter says which way round, for everybody who draws this walker. */
   private sideways({ yaw, motion, stride }: Walk): number {
     const way = turnBetween(yaw, Math.atan2(-motion.x, -motion.z))
@@ -330,11 +359,24 @@ export class Gait {
 
   private outward(side: Side): number { return this.hips - signOf(side) * STANCE.outward }
 
-  /** Where a foot belongs while the player stands. */
+  /** Where a foot belongs while the player stands or sits. */
   private home(side: Side, walk: Walk): Foot {
-    const [below, yaw] = [this.below(side, walk, STANCE.apart, STANCE.ahead - feetBehind(this.crouch, 0)), this.outward(side)]
+    const { seat = null } = walk
+    const apart = seat ? lerp(STANCE.apart, SEATED.apart, seat.share) : STANCE.apart
+    const [below, yaw] = [this.below(side, walk, apart, STANCE.ahead - feetBehind(this.crouch, 0)), this.outward(side)]
+    if (seat && dangles(seat)) return { at: below, yaw, tilt: SEATED.tilt * smoothstep(SEATED.leave, 1, seat.share), slope: 0, lifted: this.roomBelow(below, walk), move: DANGLE }
     const hold = footholdToward(walk.footing, walk.lunge?.side === side ? add(below, walk.lunge.by) : below, below, yaw, walk.feet.y)
     return { ...hold, yaw, tilt: 0, lifted: 0, move: STAND }
+  }
+
+  private roomBelow({ x, y, z }: Vec3, { footing }: Walk): number { return Math.max(0, y - (footing(x, z) ?? y - AIR.room)) }
+
+  /** Down from a high seat, along with the body until it sits. */
+  private dangle(foot: Foot, side: Side, walk: Walk, dt: number): Foot {
+    const home = this.home(side, walk)
+    const at = this.along(foot, this.drift[side], home.at, SEATED.rate, dt)
+    const to = (before: number, wanted: number): number => lerp(before, wanted, ease(SEATED.rate, dt))
+    return { ...home, at, tilt: to(foot.tilt, home.tilt), slope: to(foot.slope, 0), lifted: this.roomBelow(at, walk) }
   }
 
   /** In the air. The boot gets ready for the ground below it, and does not go into the bank that a jump leads up to. */
@@ -478,9 +520,10 @@ export class Gait {
   /** Bring the feet below the body again, one after the other. */
   private settle(left: Foot, right: Foot, walk: Walk, dt: number): Readonly<Record<Side, Foot>> {
     const homes = { left: this.home('left', walk), right: this.home('right', walk) }
+    const near = walk.seat ? SEATED.distance : SETTLE.distance
     const off = (foot: Foot, side: Side): number => {
       const home = homes[side]
-      return Math.max(Math.hypot(home.at.x - foot.at.x, home.at.z - foot.at.z) / SETTLE.distance, Math.abs(turnBetween(foot.yaw, home.yaw)) / SETTLE.angle)
+      return Math.max(Math.hypot(home.at.x - foot.at.x, home.at.z - foot.at.z) / near, Math.abs(turnBetween(foot.yaw, home.yaw)) / SETTLE.angle)
     }
     const busy = (foot: Foot): boolean => foot.move.type === 'settle' || foot.move.type === 'stride'
     // The foot that has to go forward does that before the other one comes back: the weight of a bent body is on it.
@@ -492,6 +535,8 @@ export class Gait {
   }
 }
 
+/** The boots do not reach the ground any more. */
+const dangles = ({ hangs, share }: Seated): boolean => hangs && share > SEATED.leave
 /** As much of a turn as goes the same way round as `most`, and no further than that: radians. */
 const within = (turn: number, most: number): number => clamp(turn, Math.min(0, most), Math.max(0, most))
 /** Where a foot stands, or where it is going to stand. */

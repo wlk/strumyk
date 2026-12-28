@@ -11,7 +11,7 @@ import type { FingerBends } from '../src/player/handPose'
 const pose: WalkerPose = {
   feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
   stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
-  hands: { left: null, right: null }, held: [], soil: 0,
+  hands: { left: null, right: null }, held: [], soil: 0, seat: null,
 }
 const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
 /** Everything at once, more than anybody can do. */
@@ -25,6 +25,7 @@ const busy: WalkerPose = {
     right: { on: null, what: 5, grip: { position: { x: 13, y: 2.5, z: -4 }, rotation: { x: 1, y: 0, z: 0, w: 0 }, fingers }, reach: { hand: 0.5, body: 0.25 } },
   },
   held: [{ id: 9, position: { x: 12.75, y: 2.5, z: -3.25 }, rotation: { x: 0, y: 1, z: 0, w: 0 } }, { id: 10, position: { x: 12, y: 2, z: -3 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }],
+  seat: { yaw: -1.25, share: 0.5, hangs: true },
 }
 const thing: ThingState = {
   id: 7, position: { x: 3, y: 1.5, z: -2 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0.5, y: -1, z: 0 }, spin: { x: 0, y: 2, z: 0 }, resting: false, fixed: false,
@@ -112,6 +113,18 @@ describe('what players tell each other', () => {
     // A boot far away from the feet: the ground is looked at every few centimetres along its way.
     expect(broken(21, (kick) => { (kick[1] as number[])[0] = 112 })).toBeNull()
     expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
+  })
+
+  it('a seat that nobody can sit on like that is no message', () => {
+    const values = JSON.parse(encode({ type: 'pose', pose: busy, ago: 1 })) as unknown[]
+    const place = values.findIndex((value) => JSON.stringify(value) === '[-1.25,0.5,1]')
+    const told = (seat: unknown): Message | null => parse(JSON.stringify(values.with(place, seat)))
+    expect(place).toBeGreaterThan(0)
+    expect(told([-1.25, 0.5, 1])).not.toBeNull()
+    for (const seat of [[9, 0.5, 1], [null, 0.5, 1], [0, 1.5, 1], [0, -0.5, 0], [0, 'deep', 0], [0, 0.5, 2], [0, 0.5], 1, 'log', {}]) expect(told(seat), JSON.stringify(seat)).toBeNull()
+    // On the way there somebody may be a little beyond it, and the direction may have gone around many times.
+    const sent = there({ type: 'pose', pose: { ...pose, seat: { yaw: 0.5 + 20 * Math.PI, share: 1.0004, hangs: false } }, ago: 0 }) as Extract<Message, { type: 'pose' }>
+    expect(sent.pose.seat).toEqual({ yaw: 0.5, share: 1, hangs: false })
   })
 
   it('a way round that is neither forward nor backward is no message', () => {

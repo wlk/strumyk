@@ -35,6 +35,7 @@ export default defineConfig(({ command }) => ({
         'src/game/shell/loop.ts',
         'src/game/shell/situation.ts',
         'src/game/shell/soundscape.ts',
+        'src/game/shell/turnToSeat.ts',
         'src/game/shell/warmUp.ts',
         'src/game/systems/**',
         'src/net/**',

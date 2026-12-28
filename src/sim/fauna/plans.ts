@@ -5,7 +5,8 @@ import type { TreePlacement } from '../../world/layout'
 import { squirrelVisit } from './climbing'
 import { buzzardVisit, formation, kingfisherVisit, mallardVisit, placesInView, pondsInView, songbirdVisit, woodpeckerVisit, type SongbirdHabits } from './flying'
 import { move, stay, type Leg } from './route'
-import { aside, crossView, findWay, isPassable, onGround, sightLine, strollAcross, wandering, WALKERS, type Runner, type Scene } from './walking'
+import { choosiness } from './trust'
+import { aside, crossView, findWay, isPassable, onGround, sightLine, strollAcross, toward, wandering, WALKERS, type Runner, type Scene } from './walking'
 import { ahead } from './watcher'
 
 export interface Member {
@@ -87,7 +88,9 @@ const hedgehog: Plan = (scene) => {
   const walker = WALKERS.hedgehog
   const place = aside(ahead(watcher, 3), sightLine(watcher) + between(random, -0.6, 0.6), between(random, ...walker.focus))
   if (!isPassable(scene, walker, place)) return null
-  const way = findWay(scene, walker, place, wandering(random() * 6.28, random, 0.9), between(random, 9, 18))
+  // It hardly sees anything, and walks up to somebody who sits still.
+  const heading = choosiness(watcher) > 1 ? toward(place, watcher) : random() * 6.28
+  const way = findWay(scene, walker, place, wandering(heading, random, 0.9), between(random, 9, 18))
   if (way.length < 6) return null
   const points = onGround(scene, walker, way)
   const legs: Leg[] = []

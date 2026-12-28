@@ -1,10 +1,9 @@
 import type { Season } from '../../config/settings'
 import { lerp, smoothstep } from '../../core/math'
 import { between } from '../../core/random'
-import { distanceToWalls } from '../../world/site'
-import { SPECIES } from '../../world/treeSkeleton'
 import { deer, type Member } from './plans'
 import { move, stay, type Leg, type Waypoint } from './route'
+import { isInSight, SIGHT } from './sight'
 import { aside, cutWay, findWay, isPassable, onGround, sightLine, STEP, toward, wandering, WALKERS, type Place, type Scene } from './walking'
 import { distanceTo } from './watcher'
 
@@ -33,8 +32,6 @@ const COVER = { from: 0.8, to: 4, every: 0.8, room: 0.05 } as const
 /** A whole herd would be a spectacle, and this is a quiet moment. */
 const MOST = 3
 const GAP = 2.4
-/** Heights of what looks and what is looked at, metres. */
-const SIGHT = { eye: 1.6, chest: 0.65, every: 0.5, clear: 1, beside: 0.2 } as const
 /** They keep off the ice, metres of water below it. */
 const ON_ICE = 0.03
 
@@ -42,24 +39,6 @@ const ON_ICE = 0.03
 const SCRIPT = { feed: 4.5, look: 3.6, feedAgain: 3.2, glance: 1.2, stroll: 4.5, lookBack: 2.4, onward: 5, last: 2.8 } as const
 /** The others do the same a moment later, and nobody goes on before the one in front does, seconds. */
 const LATER = 0.7
-
-/** Whether neither a trunk nor a wall nor the ground hides somebody from the player. */
-export const isInSight = ({ habitat, watcher }: Pick<Scene, 'habitat' | 'watcher'>, at: Place): boolean => {
-  const length = distanceTo(watcher, at)
-  const [dx, dz] = [(at.x - watcher.x) / length, (at.z - watcher.z) / length]
-  const [from, to] = [habitat.heightAt(watcher.x, watcher.z) + SIGHT.eye, habitat.heightAt(at.x, at.z) + SIGHT.chest]
-  const isHidden = habitat.trees.between(Math.min(watcher.x, at.x) - 1, Math.max(watcher.x, at.x) + 1).some(({ x, z, species, scale }) => {
-    const { radius, footprint } = SPECIES[species]!
-    const along = (x - watcher.x) * dx + (z - watcher.z) * dz
-    return along > 0 && along < length && Math.abs((x - watcher.x) * dz - (z - watcher.z) * dx) < (radius + footprint) * scale + SIGHT.beside
-  })
-  if (isHidden) return false
-  for (let done: number = SIGHT.clear; done < length - SIGHT.clear; done += SIGHT.every) {
-    const [x, z] = [watcher.x + dx * done, watcher.z + dz * done]
-    if (habitat.heightAt(x, z) > lerp(from, to, done / length) || distanceToWalls(x, z) < SIGHT.beside) return false
-  }
-  return true
-}
 
 /** Both ways begin where the first one stands. The others stand on the way behind it. */
 interface Stage { readonly ahead: readonly Waypoint[]; readonly behind: readonly Waypoint[] }

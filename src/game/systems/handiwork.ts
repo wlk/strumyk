@@ -2,8 +2,9 @@ import { STEP } from '../../physics/physicsWorld'
 import { branchOnRay, CROWN } from '../../world/branches'
 import { Gear, type GearEvent } from '../gear'
 import { Digging } from './digging'
-import { Gaze } from './gaze'
-import type { Stage, System } from './stage'
+import { Gaze, viewDirection } from './gaze'
+import { Sitting } from './sitting'
+import type { Moment, Stage, System } from './stage'
 import { Woods } from './woods'
 
 /** How hard two hands shake a trunk, 0..1. */
@@ -19,7 +20,10 @@ export class Handiwork implements System {
       ({ eye, direction }, reach) => branchOnRay(trees.between(eye.x - CROWN, eye.x + CROWN), eye, direction, reach))
   }
 
-  step(): void { this.gear.step(this.stage.get(Gaze).view, STEP) }
+  step({ intent: { yaw }, pitch }: Moment): void {
+    const { eye } = this.stage.get(Gaze).view
+    this.gear.step({ eye, direction: viewDirection(this.stage.get(Sitting).yawOfHands(yaw), pitch) }, STEP)
+  }
 
   private hear(event: GearEvent): void {
     if (event.type !== 'shakeTree') return this.stage.events.add(event)

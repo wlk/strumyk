@@ -1,5 +1,6 @@
 import { loudness, type Settings } from '../config/settings'
 import { Ambience } from './ambience'
+import { hearingOf } from './hearing'
 import { MusicPlayer } from './music'
 import { chooseMood, type MoodName } from './score'
 
@@ -37,7 +38,11 @@ export class Audio {
     this.music?.play(chooseMood(settings.season, settings.weather))
   }
 
-  update(): void { this.music?.update() }
+  /** `stillness` 0..1: how long the player has been sitting still. */
+  update(stillness = 0): void {
+    this.music?.stepBack(hearingOf(stillness).music)
+    this.music?.update()
+  }
 
   get mood(): MoodName | null { return this.music?.currentMood ?? null }
   /** How loud both parts are at this moment; null before the first click. */

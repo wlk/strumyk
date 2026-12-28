@@ -136,7 +136,7 @@ export class Footwork {
 
   /** How long this kick takes. */
   private get seconds(): number { return kickTimes(this.manner.goesOn).seconds }
-  private get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching }
+  private get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching && !this.player.isSitting }
 
   /** Where a boot that does not hit anything goes through the leaves. */
   private get leafy(): Vec3 { return add(this.player.feet, scale(aheadOf(this.yaw), SWEEP.through)) }
@@ -246,7 +246,7 @@ export class Footwork {
     const { player, gait } = this
     const { motion, isGrounded: grounded } = player
     const feet = player.feetAt(1)
-    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: this.footingAround(feet, player.standsOnIce), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner }, STEP)
+    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: this.footingAround(feet, player.standsOnIce), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner, seat: player.seatAt() }, STEP)
     if (!grounded) { this.airborne += STEP; return }
     const landed = this.airborne > JUMP
     this.airborne = 0

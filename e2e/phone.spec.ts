@@ -3,12 +3,13 @@ import { Fingers } from './fingers'
 import { expect, GamePage, test, TEST_PAGE } from './game'
 import { besideIce, iceAt } from './ice'
 import { intoLeaves, leavesInMotion } from './leaves'
+import { eyeHeight, goToSeat, untilSitting } from './seat'
 
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
 /** Upright and lying, from the smallest phones to a tablet. */
 const SCREENS = [[360, 640], [393, 659], [568, 320], [734, 343], [932, 430], [820, 1180]] as const
 const CONTROLS = [
-  'stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-jump', 'touch-crouch',
+  'stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-sit', 'touch-jump', 'touch-crouch',
   'hotbar', 'map', 'map-caption',
 ] as const
 
@@ -189,6 +190,33 @@ test('jumps and crouches', async ({ game }) => {
   await expect.poll(async () => (await game.state()).crouching).toBe(true)
   await page.getByTestId('touch-crouch').tap()
   await expect.poll(async () => (await game.state()).crouching).toBe(false)
+})
+
+test('sits down where there is a seat, looks around there, and stands up again', async ({ game }) => {
+  const { page } = game
+  const [sit, fingers] = [page.getByTestId('touch-sit'), new Fingers(page)]
+  await game.open(LOOK)
+  await game.openGround()
+  await expect(sit).toBeHidden()
+  await goToSeat(game)
+  await expect(sit).toHaveText('Sit down')
+  const standing = await eyeHeight(game)
+  await sit.tap()
+  await untilSitting(game, true)
+  await expect(sit).toHaveText('Stand up')
+  await expect(page.getByTestId('touch-jump')).toBeHidden()
+  await game.advance(2)
+  await expect.poll(() => eyeHeight(game), { timeout: 10_000 }).toBeLessThan(standing - 0.15)
+  const { yaw } = await game.state()
+  const [x, y] = at(page, 0.7, 0.4)
+  await fingers.down(1, x, y)
+  await fingers.move(1, x - 60, y)
+  await fingers.up(1)
+  expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.2)
+  expect((await game.state()).sitting).toBe(true)
+  await sit.tap()
+  await untilSitting(game, false)
+  await expect(page.getByTestId('touch-jump')).toBeVisible()
 })
 
 test('settings and backpack open and close with a tap, and a held thumb does not walk on', async ({ game }) => {

@@ -5,6 +5,7 @@ import type { FingerBends, HandPose, Triple } from '../../player/handPose'
 import type { Swing } from '../../player/kickPose'
 import type { ClimbPlan } from '../../player/ontoTrunk'
 import type { Pace } from '../../player/player'
+import type { Seated } from '../../player/sitting'
 import type { Side } from '../../player/skeleton'
 import type { BodyDoing, HandDoing, Held, WalkerPose } from '../walkerPose'
 import { angle, bit, FASTEST, fine, mm, MOST_ID, spot, three, turn, type Row } from './row'
@@ -71,14 +72,16 @@ const writeClimb = (climb: NonNullable<WalkerPose['climb']>): readonly unknown[]
   orNone(climb.wood, ({ a, b, radius }) => [...spot(a), ...spot(b), mm(within(radius, TRUNK.radius))]),
 ] : 0
 
-export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, body, lunge, climb, kick, hands, held, soil }: WalkerPose): readonly unknown[] => [
+const writeSeat = ({ yaw, share: down, hangs }: Seated): readonly number[] => [angle(yaw), share(down), bit(hangs)]
+
+export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, body, lunge, climb, kick, hands, held, soil, seat }: WalkerPose): readonly unknown[] => [
   ...spot(feet), angle(yaw), fine(clamp(pitch, -LOOK, LOOK)),
   mm(clamp(eyes.x, -EYES.aside, EYES.aside)), mm(within(eyes.y, EYES.up)), mm(clamp(eyes.z, -EYES.aside, EYES.aside)),
   mm(clamp(motion.x, -RUSH, RUSH)), mm(clamp(motion.y, -FASTEST, FASTEST)), mm(clamp(motion.z, -RUSH, RUSH)), bit(grounded),
   stride.count % STRIDES, share(stride.progress), mm(within(stride.length, STRIDE)), PACES.indexOf(pace), fine(clamp(soil, 0, BACKPACK.maxSoil)),
   writeBody(body), orNone(lunge, writeLunge), climb ? writeClimb(climb) : 0, kick && isKick(kick, feet) ? writeKick(kick) : 0,
   orNone(hands.left, writeHand), orNone(hands.right, writeHand), held.length === 0 ? 0 : held.slice(0, MOST_HELD).map(writeHeld),
-  bit(stride.backwards ?? false),
+  bit(stride.backwards ?? false), orNone(seat, writeSeat),
 ]
 
 const STRAIGHT: BodyDoing = { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }
@@ -114,8 +117,10 @@ const readClimb = (row: Row): NonNullable<WalkerPose['climb']> => {
   return climb
 }
 
+const readSeat = (row: Row): Seated => ({ yaw: row.number(-4, 4), share: row.number(0, 1), hangs: row.flag() })
+
 export const parsePose = (row: Row): WalkerPose => {
-  const pose: WalkerPose = {
+  const pose: Omit<WalkerPose, 'seat'> = {
     feet: row.place(), yaw: row.number(-4, 4), pitch: row.number(-LOOK, LOOK),
     eyes: { x: row.number(-EYES.aside, EYES.aside), y: row.number(...EYES.up), z: row.number(-EYES.aside, EYES.aside) },
     motion: { x: row.number(-RUSH, RUSH), y: row.number(-FASTEST, FASTEST), z: row.number(-RUSH, RUSH) }, grounded: row.flag(),
@@ -124,6 +129,6 @@ export const parsePose = (row: Row): WalkerPose => {
     hands: { left: row.maybe(readHand), right: row.maybe(readHand) }, held: row.list(MOST_HELD, readHeld),
   }
   if (pose.kick && !isKick(pose.kick, pose.feet)) row.ok = false
-  // Which way round they walk to the side. It comes last, so that everything before it keeps its place.
-  return { ...pose, stride: { ...pose.stride, backwards: row.flag() } }
+  // Which way round they walk to the side, and how they sit. These come last, so that everything before them keeps its place.
+  return { ...pose, stride: { ...pose.stride, backwards: row.flag() }, seat: row.maybe(readSeat) }
 }

@@ -4,11 +4,12 @@ import type { Vec3 } from '../../core/math'
 import { createRandom } from '../../core/random'
 import { STEP } from '../../physics/physicsWorld'
 import { Habitat } from '../../sim/fauna/habitat'
-import { sightThrough } from '../../sim/fauna/watcher'
+import { sightThrough, type Standpoint } from '../../sim/fauna/watcher'
 import { Wildlife } from '../../sim/fauna/wildlife'
 import { Environment } from './environment'
+import { Sitting } from './sitting'
 import type { Moment, Stage, System } from './stage'
-import { Watching, type Onlooker } from './watching'
+import { Watching } from './watching'
 
 /** An animal lets itself be heard. */
 export interface CallEvent { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
@@ -50,10 +51,10 @@ export class Animals implements System {
   welcome(season: Season, yaw: number): void { this.wildlife.open(season, this.wildlife.sceneAt(this.watcher(yaw), this.isFrozen)) }
 
   /** Whom the animals see. `ownYaw`: where the player looks. */
-  private watcher(ownYaw: number): Onlooker & { readonly range: number } {
+  private watcher(ownYaw: number): Standpoint {
     const { feet } = this.stage.player
     const { x, z, yaw } = this.stage.get(Watching).onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
-    return { x, z, yaw, range: sightThrough(this.stage.get(Environment).now.fogDensity) }
+    return { x, z, yaw, range: sightThrough(this.stage.get(Environment).now.fogDensity), stillness: this.stage.get(Sitting).stillness }
   }
 
   private get isFrozen(): boolean { return this.stage.get(Environment).now.ice > FROZEN }

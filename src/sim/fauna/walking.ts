@@ -3,6 +3,8 @@ import { vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Habitat } from './habitat'
 import { move, stay, UP, type Gait, type Leg, type Rest, type Waypoint } from './route'
+import { isInSight } from './sight'
+import { choosiness, nearness } from './trust'
 import { ahead, canSee, distanceTo, type Watcher } from './watcher'
 
 /** What a plan can ask about the moment in which it is made. */
@@ -62,7 +64,7 @@ export const sightLine = ({ yaw }: Watcher): number => Math.atan2(-Math.cos(yaw)
 export const aside = ({ x, z }: Place, angle: number, distance: number): Place => ({ x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance })
 
 export const isPassable = ({ habitat, watcher }: Scene, walker: Walker, at: Place): boolean => {
-  if (distanceTo(watcher, at) < walker.shy || !habitat.isFree(at.x, at.z, walker.room)) return false
+  if (distanceTo(watcher, at) < walker.shy * nearness(watcher) || !habitat.isFree(at.x, at.z, walker.room)) return false
   const depth = habitat.depthAt(at.x, at.z)
   return walker.swims ? depth >= walker.depth : depth <= walker.depth
 }
@@ -121,13 +123,25 @@ const SHORTEST = 9
 
 export interface Crossing { readonly points: readonly Waypoint[]; /** Metres to the middle of the view. */ readonly toFocus: number }
 
+/** The middle of a way across the view: `bearing` is the direction in which the player sees it. */
+const middleOfView = (scene: Scene, walker: Walker, side: number): { readonly bearing: number; readonly focus: Place } | null => {
+  const { watcher, random } = scene
+  const looks = choosiness(watcher)
+  for (let n = 0; n < looks; n++) {
+    const bearing = sightLine(watcher) + side * between(random, -0.15, 0.45)
+    const focus = aside(ahead(watcher, LEAD), bearing, between(random, ...walker.focus) * nearness(watcher))
+    if (isPassable(scene, walker, focus) && (looks === 1 || isInSight(scene, focus))) return { bearing, focus }
+  }
+  return null
+}
+
 /** From somewhere out of sight across the view of the player. */
 export const crossView = (scene: Scene, walker: Walker): Crossing | null => {
   const { watcher, random } = scene
   const side = random() < 0.5 ? -1 : 1
-  const bearing = sightLine(watcher) + side * between(random, -0.15, 0.45)
-  const focus = aside(ahead(watcher, LEAD), bearing, between(random, ...walker.focus))
-  if (!isPassable(scene, walker, focus)) return null
+  const middle = middleOfView(scene, walker, side)
+  if (!middle) return null
+  const { bearing, focus } = middle
   const heading = bearing - side * (Math.PI / 2) + between(random, -0.45, 0.45)
   const back = findWay(scene, walker, focus, wandering(heading + Math.PI, random), LONGEST, (at) => !canSee(watcher, at))
   if (canSee(watcher, back.at(-1)!)) return null

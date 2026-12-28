@@ -96,6 +96,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
 | The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
+| Two players sit down in the same place | A place where somebody sits is offered to nobody else; two who do it at the same moment sit in each other, as they also stand in each other |
 | A saved walk and the forest of a room are laid on top of each other | Who is in the room is asked before the forest is built; with others there it begins untouched |
 | The untouched forest of a visitor is saved over a walk | A visit is a walk of its own, and is not saved before the forest of the room has arrived |
 | What the host moved in an earlier walk lies where it grew for those who come later | Whatever a saved walk moved is in the book of the room from the beginning |

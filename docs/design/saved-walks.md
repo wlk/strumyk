@@ -8,6 +8,7 @@
   Things come back asleep in the section where they lay, not in the one where the layout put them.
 - Changing to another walk loads the page again.
   So there is one way into a walk, and nothing of the old one can stay behind.
+- Whoever sits is saved where they stood before: a walk goes on beside the seat and not on it.
 
 ## Risks
 

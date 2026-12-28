@@ -33,8 +33,10 @@ import { Picture } from './shell/picture'
 import { PointerLock } from './shell/pointerLock'
 import { belongingsOf, situationOf } from './shell/situation'
 import { listenerOf, soundscapeOf } from './shell/soundscape'
+import { TurnToSeat } from './shell/turnToSeat'
 import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
+import { Sitting } from './systems/sitting'
 import { Watching } from './systems/watching'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
 import type { WalkShelf, WalkStart } from './walkShelf'
@@ -71,6 +73,7 @@ export class Game implements Commanded {
   private readonly picture: Picture
   private readonly pointer: PointerLock
   private readonly loop: Loop
+  private readonly turnToSeat = new TurnToSeat()
   private choices: Choices
   private sim: Simulation | null = null
   /** Null where no relay is known: then everybody walks alone. */
@@ -441,19 +444,21 @@ export class Game implements Commanded {
   private ears(sim: Simulation, yaw: number): Listener { return this.flyover.cameraAt(1) ?? listenerOf(sim, yaw) }
 
   private draw(alpha: number, elapsed: number): void {
-    const { sim, playing, devices, input: { yaw, pitch } } = this
+    const { sim, playing, devices, input } = this
     const { shown: view } = this.picture
     if (!sim || !view) return
+    this.turnToSeat.update(sim.get(Sitting).seat, sim.time - (1 - alpha) * STEP, input)
+    const { yaw, pitch } = input
     const camera = this.flyover.cameraAt(alpha)
     view.render(camera ? poseOfCamera(camera) : poseOf(sim, yaw, pitch, alpha), alpha, elapsed)
     this.flyover.show()
     // Three minutes without a key or a touch.
     if (this.flyover.on) devices.keepAwake()
     const [situation, belongings] = [situationOf(sim, yaw), belongingsOf(sim)]
-    this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now })
+    this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now, controller: devices.controller })
     devices.update(situation, playing)
     this.bag.update(belongings)
     this.audio.ambience?.update(soundscapeOf(sim, this.settings, this.ears(sim, yaw)))
-    this.audio.update()
+    this.audio.update(sim.get(Sitting).stillness)
   }
 }

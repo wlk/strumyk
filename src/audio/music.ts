@@ -3,24 +3,30 @@ import { composeBar, MOODS, type MoodName, type Note } from './score'
 
 const LOOKAHEAD = 1.2
 const CROSSFADE = 5
+/** Smaller changes than `least` are not worth it, and nobody should notice when it happens. */
+const BACK = { least: 0.01, seconds: 1.5 } as const
 const hertz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12)
 
 /** Plays the endless score. Everything is synthesised: no recordings, no licences. */
 export class MusicPlayer {
   private readonly output: GainNode
+  /** Behind the volume: how far the music stands back, whatever the player has set. */
+  private readonly behind: GainNode
   private readonly reverb: ConvolverNode
   private readonly random = createRandom(Date.now() & 0xffff)
   private readonly plucks = new Map<number, AudioBuffer>()
   private bus: { readonly dry: GainNode; readonly wet: GainNode } | null = null
   private mood: MoodName | null = null
   private silent = false
+  private share = 1
   private nextBar = 0
   private bar = 0
 
   constructor(private readonly context: AudioContext, destination: AudioNode) {
     this.output = context.createGain()
     this.output.gain.value = 0
-    this.output.connect(destination)
+    this.behind = context.createGain()
+    this.output.connect(this.behind).connect(destination)
     this.reverb = context.createConvolver()
     this.reverb.buffer = this.makeSpace(6)
     this.reverb.connect(this.output)
@@ -33,6 +39,13 @@ export class MusicPlayer {
   setVolume(volume: number): void {
     this.silent = volume === 0
     this.output.gain.setTargetAtTime(volume * volume * 0.9, this.context.currentTime, 0.4)
+  }
+
+  /** So much of it is left for somebody who listens to the forest, 0..1. */
+  stepBack(share: number): void {
+    if (Math.abs(share - this.share) < BACK.least) return
+    this.share = share
+    this.behind.gain.setTargetAtTime(share, this.context.currentTime, BACK.seconds)
   }
 
   /** Change the mood: the old one rings out while the new one comes in. */

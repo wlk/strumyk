@@ -7,6 +7,9 @@ Here is what concerns the whole picture and all sound.
 
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them.
   What one player may send was enough for thousands of sounds in one step, and 7500 pieces of breaking ice stood for four seconds.
+- **The ears open while somebody sits still** (`audio/hearing.ts`).
+  `AmbienceState.stillness` is the only thing that the sound is told of it: the stream fades less with the distance, voices reach twice as far, there is more wind in the crowns, and the music steps back to a good half of the volume that the player has set.
+  Everything changes slowly, and nothing gets loud: what is heard then was there before.
 
 ## Risks
 
@@ -19,5 +22,5 @@ Here is what concerns the whole picture and all sound.
 
 ## Tests
 
-- `npx vitest run quality screenFit environment seasonsTurn skyShade viewParts particles noiseTile grains music eventSounds`
+- `npx vitest run quality screenFit environment seasonsTurn skyShade viewParts particles noiseTile grains music eventSounds hearing`
 - `npx playwright test settings`: all looks.

@@ -3,8 +3,8 @@ import { handlingOf, type Handling } from '../../player/handling'
 import { seenFrom } from '../../player/handPose'
 import { poseOf } from '../../player/pickUp'
 import type { Side } from '../../player/skeleton'
-import { gazeOf } from '../ownPosture'
-import { viewDirection, type Simulation } from '../simulation'
+import { gazeOf, viewOfHands } from '../ownPosture'
+import type { Simulation } from '../simulation'
 import type { HandDoing, WalkerPose } from '../walkerPose'
 
 /** Tells what this player looks like at the moment, for the others to see. */
@@ -20,14 +20,14 @@ export class OwnPose {
     const [{ feet }, climb] = [player, player.climbAt()]
     // What the hands do depends on where the eyes really are, with all that the steps do to them.
     const { eye } = gazeOf(this.sim, yaw, pitch)
-    const handling = handlingOf(hands, { eye, direction: viewDirection(yaw, pitch) }, poseOf, 0, climb)
+    const handling = handlingOf(hands, viewOfHands(this.sim, eye, yaw, pitch), poseOf, 0, climb)
     const held = hands.carrying.map((item) => ({ id: item.id, ...poseOf(item) }))
     return {
       feet, yaw, pitch, eyes: sub(this.sim.eyeAt(1), feet), motion: player.motion, grounded: player.isGrounded, stride, pace: player.pace,
       body: { crouch: player.crouchAt(), twist: hands.twistAt(), drawn: hands.drawn, stoop: hands.stoop, load: hands.load },
       lunge: hands.lunge, climb: climb && { from: climb.from, to: climb.to, yaw: climb.yaw, wood: climb.wood, time: climb.time }, kick: footwork.swingAt(),
       hands: { left: this.hand('left', handling), right: this.hand('right', handling) },
-      held, soil: gear.backpack.soil,
+      held, soil: gear.backpack.soil, seat: player.seatAt(),
     }
   }
 

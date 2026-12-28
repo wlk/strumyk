@@ -18,6 +18,7 @@ import { Puddles } from './puddles'
 import { Settling } from './settling'
 import { ShovelPlace } from './shovelPlace'
 import { Sightseeing } from './sightseeing'
+import { Sitting } from './sitting'
 import { SnowOnThings } from './snowOnThings'
 import type { SystemType } from './stage'
 import { Stream } from './stream'
@@ -39,6 +40,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Handiwork,
   Footsteps,
   Treading,
+  Sitting,
   // The stream, and everything that can move.
   Adrift,
   Stream,

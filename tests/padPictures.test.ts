@@ -8,7 +8,7 @@ const KINDS: readonly PadKind[] = ['standard', 'steam']
 /** What the picture says about each button. `up` does nothing in the forest. A new button has to be added here and in the pictures. */
 const DOES: Readonly<Record<PadButton, RegExp | null>> = {
   a: /jump/, b: /crouch/, x: /pick up/, y: /backpack/, lb: /run/, rb: /kick/, lt: /put down/, rt: /hit/, view: /backpack/, menu: /settings/,
-  stick: /run/, up: null, down: /put down/, left: /backpack/, right: /backpack/, leftGrip: /run/, rightGrip: /jump/,
+  stick: /run/, up: null, down: /put down/, left: /backpack/, right: /backpack/, leftGrip: /run/, rightGrip: /jump/, rightStick: /sit/,
 }
 const ONLY_STEAM: readonly PadButton[] = ['leftGrip', 'rightGrip']
 /** Lines of text are this high in the picture, in its units. */

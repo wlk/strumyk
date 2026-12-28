@@ -5,6 +5,7 @@ import type { Swing } from '../player/kickPose'
 import type { ClimbPlan } from '../player/ontoTrunk'
 import type { Pace } from '../player/player'
 import type { Reach } from '../player/reach'
+import type { Seated } from '../player/sitting'
 import { SIDES, type Side } from '../player/skeleton'
 
 /** A thing that goes where the hands of a player go. */
@@ -44,6 +45,7 @@ export interface WalkerPose {
   readonly held: readonly Held[]
   /** Loose soil in their backpack, cubic metres. */
   readonly soil: number
+  readonly seat: Seated | null
 }
 export interface BodyDoing { readonly crouch: number; readonly twist: number; readonly drawn: number; readonly stoop: number; readonly load: number }
 
@@ -63,6 +65,7 @@ const HAND_GOES_ON: GoesOn<HandDoing> = (a, b) => a.what === b.what && a.on === 
 const LUNGE_GOES_ON: GoesOn<Lunge> = (a, b) => a.side === b.side
 const KICK_GOES_ON: GoesOn<Swing> = (a, b) => a.side === b.side && a.time <= b.time
 const CLIMB_GOES_ON: GoesOn<NonNullable<WalkerPose['climb']>> = (a, b) => isSame(a.from, b.from) && isSame(a.to, b.to)
+const SEAT_GOES_ON: GoesOn<Seated> = (a, b) => a.yaw === b.yaw && a.hangs === b.hangs
 
 /** Between two moments. Whatever is only there at one of them stays as it was until the later one: that is told as soon as it is so. */
 type Mix<T> = (a: T, b: T, t: number) => T
@@ -76,6 +79,7 @@ const mixHand = orBefore(HAND_GOES_ON, (a, b, t) => ({ ...b, grip: mixHands(a.gr
 const mixLunge = orBefore(LUNGE_GOES_ON, (a, b, t) => ({ side: b.side, by: lerp3(a.by, b.by, t), both: lerp3(a.both, b.both, t) }))
 const mixKick = orBefore(KICK_GOES_ON, (a, b, t) => ({ ...b, time: lerp(a.time, b.time, t), at: lerp3(a.at, b.at, t), over: lerp(a.over, b.over, t), share: lerp(a.share, b.share, t) }))
 const mixClimb = orBefore(CLIMB_GOES_ON, (a, b, t) => ({ ...b, time: lerp(a.time, b.time, t) }))
+const mixSeat = orBefore(SEAT_GOES_ON, (a, b, t) => ({ ...b, share: lerp(a.share, b.share, t) }))
 const mixBody: Mix<BodyDoing> = (a, b, t) => ({
   crouch: lerp(a.crouch, b.crouch, t), twist: lerp(a.twist, b.twist, t), drawn: lerp(a.drawn, b.drawn, t), stoop: lerp(a.stoop, b.stoop, t), load: lerp(a.load, b.load, t),
 })
@@ -89,7 +93,7 @@ export const poseBetween: Mix<WalkerPose> = (a, b, t) => {
     motion: lerp3(a.motion, b.motion, t), grounded: (t < 1 ? a : b).grounded, pace: b.pace,
     stride: { count: Math.floor(steps), progress: steps - Math.floor(steps), length: b.stride.length, backwards: b.stride.backwards },
     body: mixBody(a.body, b.body, t), lunge: mixLunge(a.lunge, b.lunge, t), climb: mixClimb(a.climb, b.climb, t), kick: mixKick(a.kick, b.kick, t),
-    hands: { left: left ?? null, right: right ?? null }, held: mixHeld(a.held, b.held, t), soil: b.soil,
+    hands: { left: left ?? null, right: right ?? null }, held: mixHeld(a.held, b.held, t), soil: b.soil, seat: mixSeat(a.seat, b.seat, t),
   }
 }
 
@@ -98,7 +102,8 @@ const isBreak = <T>(a: T | null, b: T | null, goesOn: GoesOn<T>): boolean => (a 
 /** One moment does not follow smoothly from the other: a hand opened, a foot left the ground. Between them nothing can be guessed. */
 export const isSudden = (a: WalkerPose, b: WalkerPose): boolean =>
   a.grounded !== b.grounded || a.held.length !== b.held.length || a.held.some(({ id }, n) => id !== b.held[n]!.id) || SIDES.some((side) => isBreak(a.hands[side], b.hands[side], HAND_GOES_ON)) ||
-  isBreak(a.lunge, b.lunge, LUNGE_GOES_ON) || isBreak(a.kick, b.kick, KICK_GOES_ON) || isBreak(a.climb, b.climb, CLIMB_GOES_ON)
+  isBreak(a.lunge, b.lunge, LUNGE_GOES_ON) || isBreak(a.kick, b.kick, KICK_GOES_ON) || isBreak(a.climb, b.climb, CLIMB_GOES_ON) ||
+  isBreak(a.seat, b.seat, SEAT_GOES_ON)
 
 /** What the hands move this far in one step, seen from the feet, is thrown or struck with, metres. */
 const QUICK = 0.03

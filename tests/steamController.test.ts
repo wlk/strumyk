@@ -30,6 +30,8 @@ describe('what a Steam Controller sends', () => {
     expect(pressedBy({ down: ['a', 'b', 'x', 'y'] })).toEqual(['a', 'b', 'x', 'y'])
     expect(pressedBy({ down: ['lb', 'rb', 'view', 'menu', 'leftGrip', 'rightGrip'] })).toEqual(['lb', 'leftGrip', 'menu', 'rb', 'rightGrip', 'view'])
     expect(pressedBy({ down: ['stickClick'] })).toEqual(['stick'])
+    // It has no right stick: the right pad looks around, and gives way under the thumb.
+    expect(pressedBy({ down: ['rightPadTouch', 'rightPadClick'] })).toEqual(['rightStick'])
     // This one switches the controller off when it is held.
     expect(pressedBy({ down: ['steam'] })).toEqual([])
   })

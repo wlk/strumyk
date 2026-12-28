@@ -3,6 +3,7 @@ import { length, sub, vec3, type Vec3 } from '../src/core/math'
 import { postureOf } from '../src/game/companionPosture'
 import { BEHIND } from '../src/game/companions'
 import { gazeOf } from '../src/game/ownPosture'
+import { Sitting } from '../src/game/systems/sitting'
 import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
 import { poseOf } from '../src/player/pickUp'
@@ -12,6 +13,7 @@ import type { ItemKind } from '../src/world/layout'
 import { terrainHeight } from '../src/world/terrain'
 import { drawnPlayer } from './drawnPlayer'
 import { TestRelay, walker } from './roomRelay'
+import { seatsAround } from './seatSession'
 
 beforeAll(loadRapier)
 
@@ -35,9 +37,10 @@ const twoWalkers = () => {
   let drawn: readonly FigurePose[] = []
   let off: number[] = []
   let offHold: number[] = []
-  const step = (intent: Intent = {}): void => {
+  /** `both`: the one who watches lives on as well, and not by themselves. */
+  const step = (intent: Intent = {}, both = true): void => {
     here.step({ yaw: view.yaw, ...intent }, view.pitch)
-    there.step()
+    if (both) there.step()
     relay.deliver()
     drawn = [...drawn.slice(-BEHIND), draw(view.yaw, view.pitch)]
     const companion = there.sim.companions.get(here.shared.player)
@@ -192,5 +195,34 @@ describe('what other players see of a player', () => {
     // The branch itself is told 15 times a second, and moves on by itself in between.
     expect(mean).toBeLessThan(0.03)
     sim.gear.putDown()
+  })
+
+  it('they sit down on a trunk, look around, and stand up again, and nobody else sits down on their lap', () => {
+    const { sim, there, step } = scene
+    const sitting = sim.get(Sitting)
+    const { at, yaw } = seatsAround(sim, 14, ({ on, seat }) => on.type === 'wood' && !seat.hangs, 1)[0]!
+    sim.player.teleport(at.x, at.z)
+    scene.look(yaw, -0.5)
+    scene.go(1)
+    expectSame(() => { sitting.switch(); scene.go(1.6) })
+    const seat = sitting.seat!
+    const theirs = there.sim.companions.all[0]!.now.seat!
+    expect(theirs.hangs).toBe(seat.hangs)
+    expect(theirs.share).toBeGreaterThan(0.99)
+    // Both turn the chest and the head, and leave the hands on the thighs.
+    expectSame(() => { for (let n = 0; n < 90; n++) { scene.look(yaw + n * 0.02, -0.5 + n * 0.004); step() } })
+
+    // Whoever comes by and stands before the same trunk finds no seat there, until it is free again.
+    const isOffered = (): boolean => {
+      there.sim.player.teleport(at.x, at.z)
+      for (let n = 0; n < 60; n++) { there.step({ yaw }, -0.5); step({}, false) }
+      return there.sim.get(Sitting).canSit
+    }
+    const beside = isOffered()
+    there.sim.player.teleport(at.x + 6, at.z)
+    expectSame(() => { sitting.switch(); scene.go(1) })
+    expect(sitting.isSitting).toBe(false)
+    sim.player.teleport(at.x + 6, at.z)
+    expect([beside, isOffered()]).toEqual([false, true])
   })
 })

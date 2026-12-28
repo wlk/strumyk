@@ -38,8 +38,9 @@ const VERSION = 1
 const TYPE = { state: 1, radio: 3 } as const
 const RADIO_OFF = 1
 
+/** There is no right stick: the click of the right pad, which looks around as well, takes its place. */
 const BUTTONS: Readonly<Partial<Record<PadButton, number>>> = {
-  rb: 1 << 2, lb: 1 << 3, y: 1 << 4, b: 1 << 5, x: 1 << 6, a: 1 << 7, view: 1 << 12, menu: 1 << 14, leftGrip: 1 << 15, rightGrip: 1 << 16, stick: 1 << 22,
+  rb: 1 << 2, lb: 1 << 3, y: 1 << 4, b: 1 << 5, x: 1 << 6, a: 1 << 7, view: 1 << 12, menu: 1 << 14, leftGrip: 1 << 15, rightGrip: 1 << 16, rightStick: 1 << 18, stick: 1 << 22,
 }
 /** The triggers click at the end of their way. The left pad and the stick share their bytes: `leftTouch` says whose they are. */
 const BIT = { rightClick: 1 << 0, leftClick: 1 << 1, leftPadClick: 1 << 17, leftTouch: 1 << 19, rightTouch: 1 << 20, stickAndPad: 1 << 23 } as const
