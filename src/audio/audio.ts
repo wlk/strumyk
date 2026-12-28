@@ -39,8 +39,10 @@ export class Audio {
   /** `byItself`: nobody has chosen the new weather, so the music may take its time. */
   apply(settings: Settings, byItself = false): void {
     const { music, effects } = loudness(settings)
+    const { settings: before } = this
     this.settings = settings
-    this.byItself = byItself
+    // Whoever only turns the volume has not chosen the weather that is just coming up.
+    if (settings.season !== before?.season || settings.weather !== before.weather) this.byItself = byItself
     this.ambience?.setVolume(effects)
     this.music?.setVolume(music)
     this.choose()
