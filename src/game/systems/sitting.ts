@@ -139,8 +139,12 @@ export class Sitting implements System {
 
   private find(yaw: number, pitch: number): Seat | null {
     const { physics, player } = this.stage
-    const seat = findSeat(physics, player.feet, yaw, this.stage.get(Treading).footwork.carrying, (at, out) => pitch < BANK.below && this.isBeforeWater(at, out))
-    return seat && this.isDry(seat) && !this.isOccupied(seat) ? seat : null
+    const seat = findSeat(physics, player.feet, yaw, this.stage.get(Treading).footwork.carrying, {
+      bank: (at, out) => pitch < BANK.below && this.isBeforeWater(at, out),
+      suits: (found) => this.isDry(found),
+    })
+    // Whoever stands before a seat that is taken is not sent to another one.
+    return seat && !this.isOccupied(seat) ? seat : null
   }
 
   private isBeforeWater(at: Vec3, out: Vec3): boolean {

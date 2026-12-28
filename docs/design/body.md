@@ -107,10 +107,12 @@ Everything follows from what the player does at the moment, so a new action need
   On a thick trunk the hips are in front of its middle and on a stone near its edge, and the legs point away from it.
   Boots stand on the ground, or hang where it is too far below.
   Nobody is told of a seat that they could not take.
+  A seat in deep water does not end the search (`Wishes`): the next one may be dry. One that is taken does.
 - **People also sit down where they stand** (`Search.below` and `Search.onGround`): with the legs over an edge ahead of them, across the trunk below them, or on the ground of a bank.
   What they look at goes first, then the edge, then what is right behind them, and the ground last.
   An edge is found with rays from above in three lines (`ledge.ts`), so the legs hang square to it.
   Every height there is the highest of three: a single ray falls through the gaps between the poles of a deck.
+  Wood a little below the floor does not count: the bearers of the jetty stick out past its last pole.
   There must be nothing in front of the chest: nobody sits with the legs under the rail of the footbridge.
 - **The ground is a seat only beside water, and only for whoever looks at it** (`BANK` in `game/systems/sitting.ts`).
   Otherwise the hint would be there all the time.

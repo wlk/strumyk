@@ -47,6 +47,8 @@ const BEFORE_EDGE = 0.16
  * nor to the front, as differences over the lengths of `EVEN`. The hips go down a little behind the feet. Metres.
  */
 const HERE = { differs: 0.13, across: 0.045, along: 0.05, behind: 0.15 } as const
+/** Wood that lies this much lower than the feet is not part of the floor that they stand on, metres. */
+const BEARER = 0.06
 /** On the ground the boots may be a little higher than the seat, metres: no bank is quite level. */
 const LOWEST = -0.05
 /** Nobody sits with a rail, a post or a stem in front of the chest: a round room, so far ahead of the hips and above the seat, metres. */
@@ -65,6 +67,8 @@ const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
 interface Place { readonly at: Vec3; readonly out: Vec3; readonly dome: number }
 /** Whether the ground is a place to sit down on, for somebody there who looks this way: beside water it is. */
 export type Bank = (at: Vec3, out: Vec3) => boolean
+/** What the search cannot know by itself. `suits`: whether they would take this seat. If not it goes on: another one may be dry. */
+export interface Wishes { readonly bank?: Bank; readonly suits?: (seat: Seat) => boolean }
 
 const level = ({ x, z }: Vec3): Vec3 => normalize(vec3(x, 0, z))
 const isSame = (a: Owner, b: Owner): boolean => a.type === b.type && (a.type !== 'item' || (b.type === 'item' && a.id === b.id))
@@ -81,7 +85,7 @@ const carries = (world: PhysicsWorld, owner: Owner): boolean => {
 
 /** The search for one seat. */
 class Search {
-  constructor(private readonly world: PhysicsWorld, private readonly feet: Vec3, private readonly iceAt: Carrying, private readonly bank: Bank) {}
+  constructor(private readonly world: PhysicsWorld, private readonly feet: Vec3, private readonly iceAt: Carrying, private readonly wishes: Wishes) {}
 
   /** The highest thing at a place that is no higher than a seat may be. */
   private topAt({ x, z }: Vec3, down: number = HEIGHT.most): RayHit | null {
@@ -105,14 +109,15 @@ class Search {
 
   /** Where the player stands: across the trunk below them, or on an edge ahead with the legs over it. A footbridge, a step and a flat stone have one. */
   below(yaw: number): Seat | null {
-    const [hit, ahead] = [this.topAt(this.feet, HEIGHT.most + HERE.differs), aheadOf(yaw)]
+    // Not the bearer that shows between two poles of a deck.
+    const [hit, ahead] = [this.floorAt(this.feet), aheadOf(yaw)]
     if (hit?.segment && hit.segment.radius >= WOOD.thin) {
       const [place] = this.onWood(hit.point, hit.segment, ahead)
       const isAhead = place && place.dome === 0 && Math.abs(turnBetween(yaw, Math.atan2(-place.out.x, -place.out.z))) < FACES
       const seat = isAhead ? this.here(place, this.feet) : null
       return seat && { ...seat, hangs: true }
     }
-    const ledge = ledgeAhead((x, z) => this.topAt(vec3(x, 0, z), HEIGHT.most + 2 * HERE.differs)?.point.y ?? null, this.feet, yaw)
+    const ledge = ledgeAhead((x, z) => this.floorHeightAt(x, z), this.feet, yaw)
     if (!ledge) return null
     const { at, out } = ledge
     for (const behind of FRONT.stone) {
@@ -131,6 +136,12 @@ class Search {
     return seat?.onGround ? seat : null
   }
 
+  /** The bearers of a deck stick out below its last pole, too high up to be a drop. They are no floor to go on, so the edge is above them. */
+  private floorHeightAt(x: number, z: number): number | null {
+    const hit = this.topAt(vec3(x, 0, z), HEIGHT.most + 2 * HERE.differs)
+    return !hit || (hit.owner.type === 'wood' && hit.point.y < this.feet.y - BEARER) ? null : hit.point.y
+  }
+
   /** The highest thing around a place, so that no gap between two poles counts. */
   private floorAt(at: Vec3): RayHit | null {
     return aroundPlace(at, (x, z) => this.topAt(vec3(x, 0, z), HEIGHT.most + 2 * HERE.differs))
@@ -145,13 +156,13 @@ class Search {
     // Ice is no ground, and what lies below it no seat.
     if (onGround ? this.iceAt(at.x, at.z, true) !== null : !carries(this.world, hit.owner)) return null
     const top = vec3(at.x, hit.point.y, at.z)
-    if (!this.isLevel(top, out, onGround ? HERE : { across: EVEN.differs, along: EVEN.differs }) || (onGround && !this.bank(top, out))) return null
+    if (!this.isLevel(top, out, onGround ? HERE : { across: EVEN.differs, along: EVEN.differs }) || (onGround && !this.wishes.bank?.(top, out))) return null
     const boots = this.bootsFor(top, out, onGround ? LOWEST : HEIGHT.least)
     if (!boots) return null
     const seat: Seat = {
       from: this.feet, before: vec3(before.x, top.y, before.z), ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: hit.owner.type === 'item' ? hit.owner.id : null, onGround,
     }
-    return this.hasRoom(seat, 0, hit.owner.type === 'stone' ? ABOVE_STEP : ROOM.above) && this.hasView(seat) ? seat : null
+    return this.hasRoom(seat, 0, hit.owner.type === 'stone' ? ABOVE_STEP : ROOM.above) && this.hasView(seat) && this.isWanted(seat) ? seat : null
   }
 
   /** Whether it goes on at this height all around the hips, no further up or down than these, metres. */
@@ -236,8 +247,10 @@ class Search {
     const boots = this.bootsFor(top, out)
     if (!boots) return null
     const seat: Seat = { from: this.feet, before: null, ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: owner.type === 'item' ? owner.id : null, onGround: false }
-    return this.hasRoom(seat, dome) ? seat : null
+    return this.hasRoom(seat, dome) && this.isWanted(seat) ? seat : null
   }
+
+  private isWanted(seat: Seat): boolean { return this.wishes.suits?.(seat) ?? true }
 
   private isEven({ point, normal }: RayHit, out: Vec3): boolean {
     if (normal.y < EVEN.upright) return false
@@ -303,10 +316,10 @@ const nearestOn = ({ a, b }: Segment, point: Vec3): Vec3 => {
 
 /**
  * A place to sit down on within reach of somebody who stands there and looks this way, or null. What they see goes first, then the edge that
- * they stand on, what is right behind them, and last of all the ground. `iceAt`: the ice that carries them. `bank`: where the ground is a seat.
+ * they stand on, what is right behind them, and last of all the ground. `iceAt`: the ice that carries them.
  */
-export const findSeat = (world: PhysicsWorld, feet: Vec3, yaw: number, iceAt: Carrying = () => null, bank: Bank = () => false): Seat | null => {
-  const search = new Search(world, feet, iceAt, bank)
+export const findSeat = (world: PhysicsWorld, feet: Vec3, yaw: number, iceAt: Carrying = () => null, wishes: Wishes = {}): Seat | null => {
+  const search = new Search(world, feet, iceAt, wishes)
   const first = (around: number, distances: readonly number[]): Seat | null =>
     PROBES.aside.reduce<Seat | null>((found, aside) => found ?? search.toward(around + aside, distances), null)
   return first(yaw, PROBES.ahead) ?? search.below(yaw) ?? first(yaw + Math.PI, PROBES.behind) ?? search.onGround(yaw)

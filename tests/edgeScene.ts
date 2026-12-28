@@ -22,6 +22,11 @@ export const deck = (ahead: number, across = false) => (world: PhysicsWorld): vo
     world.addCapsule(a, b, POLE.r, { type: 'wood' })
   }
 }
+/** The same on bearers that stick out past the last pole, as those of the jetty do. One of them is so far to the right of the player, metres. */
+export const deckOnBearers = (ahead: number, aside: number) => (world: PhysicsWorld): void => {
+  deck(ahead)(world)
+  for (const z of [START.z + aside, START.z + aside - 0.9]) world.addCapsule(vec3(START.x + ahead - 2.4, DECK - 0.2, z), vec3(START.x + ahead + 0.1, DECK - 0.2, z), 0.105, { type: 'wood' })
+}
 /** Level stone that ends so far ahead of the player, with its top at this height. */
 export const slab = (ahead: number, top: number) => (world: PhysicsWorld): void =>
   world.addRuins([{ center: vec3(START.x + ahead - 1, top / 2, START.z), half: vec3(1, top / 2, 1.5), rotation: quatFromYaw(0), material: 'stone', part: 'wall' }])
@@ -40,7 +45,7 @@ export const edgeScene = ({ build = () => {}, groundAt = () => 0, at, bank }: St
   if (at !== undefined) player.resume(vec3(START.x, at, START.z), false)
   look.pitch = -0.4
   go(0.5)
-  const find = (yaw = look.yaw): Seat | null => findSeat(world, player.feet, yaw, undefined, bank)
+  const find = (yaw = look.yaw): Seat | null => findSeat(world, player.feet, yaw, undefined, { bank })
   const sit = (seconds = 2.5, seen?: (moment: Moment) => void): Seat => {
     const seat = find()
     if (!seat) throw new Error('There is no seat')

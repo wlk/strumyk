@@ -56,6 +56,8 @@ describe('the places that people made', () => {
   it.each([
     ['the footbridge, above the water', () => stand(FOOTBRIDGE.x + 0.3, bridge, -WEST, LEVEL)],
     ['the end of the jetty', () => stand(JETTY.x, jetty - 0.4, SOUTH, LEVEL)],
+    ['the end of the jetty, further to one side', () => stand(JETTY.x + 0.4, jetty - 0.4, SOUTH, LEVEL)],
+    ['the end of the jetty, further to the other side', () => stand(JETTY.x - 0.3, jetty - 0.4, SOUTH, LEVEL)],
     ['the side of the jetty', () => stand(JETTY.x + 0.3, jetty - 1.5, -WEST, LEVEL)],
   ])('%s is a seat, with the boots above the water', (where, go) => {
     go()

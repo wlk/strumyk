@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { length, quatFromYaw, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { findSeat } from '../src/player/seats'
+import type { Seat } from '../src/player/sitting'
 import { SHIN, SIDES, THIGH, type Bone, type FigurePose } from '../src/player/skeleton'
-import { ahead, DECK, deck, edgeScene, slab, type Standing } from './edgeScene'
+import { ahead, DECK, deck, deckOnBearers, edgeScene, slab, type Standing } from './edgeScene'
 import { EAST, solePoints, START, type Moment } from './walkScene'
 
 beforeAll(loadRapier)
@@ -14,6 +15,8 @@ const place = (pose: FigurePose, bone: Bone): Vec3 => pose.get(bone)!.position
 const EDGES: readonly (readonly [string, Standing])[] = [
   ['the end of a deck', { build: deck(0.4), at: DECK }],
   ['the side of a deck', { build: deck(0.4, true), at: DECK }],
+  ['a deck, with the end of a bearer between the legs', { build: deckOnBearers(0.4, 0), at: DECK }],
+  ['a deck, with the end of a bearer below one knee', { build: deckOnBearers(0.4, 0.12), at: DECK }],
   ['the edge of a stone', { build: slab(0.35, 0.9), at: 0.9 }],
   ['a step', { build: slab(0.3, 0.4), at: 0.4 }],
   ['a thick trunk', { build: (world) => world.addCapsule(vec3(START.x, 0.5, START.z - 2), vec3(START.x, 0.5, START.z + 2), 0.3, { type: 'wood' }), at: 0.8 }],
@@ -51,6 +54,16 @@ describe('a seat where somebody stands', () => {
       expect(seat, `${far} m, ${askew}`).not.toBeNull()
       expect(Math.abs(turnBetween(seat!.yaw, EAST)), `${far} m, ${askew}`).toBeLessThan(0.12)
       expect(ahead(seat!.top), `${far} m, ${askew}`).toBeLessThan(far - 0.1)
+    }
+  })
+
+  it('is found all along the end of a deck, wherever its bearers are, and also above a gap between its poles', () => {
+    for (let aside = -0.4; aside < 0.85; aside += 0.1) for (const far of [0.4, 0.42, 0.44, 0.46, 0.48]) {
+      const { world } = edgeScene({ build: deckOnBearers(far, aside), at: DECK })
+      const seat = findSeat(world, vec3(START.x, DECK, START.z), EAST)
+      expect(seat, `${aside.toFixed(1)}, ${far}`).not.toBeNull()
+      expect(Math.abs(turnBetween(seat!.yaw, EAST)), `${aside.toFixed(1)}, ${far}`).toBeLessThan(0.12)
+      expect(ahead(seat!.top), `${aside.toFixed(1)}, ${far}`).toBeLessThan(far - 0.1)
     }
   })
 
@@ -101,7 +114,14 @@ describe('the ground of a bank', () => {
 
   it('is none on ice', () => {
     const { world, player } = edgeScene({ bank: always })
-    expect(findSeat(world, player.feet, EAST, () => player.feet.y, always)).toBeNull()
+    expect(findSeat(world, player.feet, EAST, () => player.feet.y, { bank: always })).toBeNull()
+  })
+  it('is offered when the trunk ahead does not suit them', () => {
+    const { world, player } = edgeScene({ build: (into) => into.addCapsule(vec3(START.x + 0.95, 0.27, START.z - 2), vec3(START.x + 0.95, 0.27, START.z + 2), 0.18, { type: 'wood' }) })
+    const find = (suits: (seat: Seat) => boolean): Seat | null => findSeat(world, player.feet, EAST, undefined, { bank: always, suits })
+    expect(find(always)!.onGround).toBe(false)
+    expect(find((seat) => seat.onGround)!.onGround).toBe(true)
+    expect(find(() => false)).toBeNull()
   })
   it('gives way to a trunk, also to one behind the back', () => {
     for (const away of [0.7, -0.55]) {
