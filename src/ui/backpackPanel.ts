@@ -1,6 +1,6 @@
 import { el, show } from './dom'
 import { sameBelongings, soilText, weightText, type Belongings } from './hotbar'
-import { icon } from './icons'
+import { itemPicture } from './itemPicture'
 
 const NAMES = { rock: 'Rock', stick: 'Stick', shovel: 'Shovel', branch: 'Branch', bark: 'Bark', fungus: 'Fungus', moss: 'Moss' } as const
 
@@ -42,18 +42,19 @@ export class BackpackPanel {
   update(next: Belongings): void {
     if (!this.isOpen || sameBelongings(this.last, next)) return
     this.last = next
-    const { pack, held } = next
+    const { pack, held, pictures } = next
     const { onTake, onDrop, onStow } = this.callbacks
     this.totals.textContent = `${weightText(pack)}. ${soilText(pack)}.`
     const rows = pack.slots.flatMap((slot, index) => {
-      if (!slot) return []
+      const top = slot?.items.at(-1)
+      if (!slot || !top) return []
       const mass = slot.items.reduce((sum, item) => sum + item.mass, 0)
       const name = `${NAMES[slot.kind]}${slot.items.length > 1 ? ` × ${slot.items.length}` : ''}`
-      return [el('li', {}, icon(slot.kind), el('span', {}, name, el('small', {}, `${mass.toFixed(1)} kg`, el('span', { class: 'keys-only' }, `, key ${index + 1}`))),
+      return [el('li', {}, itemPicture(pictures, top.id), el('span', {}, name, el('small', {}, `${mass.toFixed(1)} kg`, el('span', { class: 'keys-only' }, `, key ${index + 1}`))),
         button('Take', `take-${index + 1}`, () => onTake(index)), button('Put down', `drop-${index + 1}`, () => onDrop(index)))]
     })
-    const inHand = held && held !== 'branch' && held !== 'log'
-      ? [el('li', {}, icon(held), el('span', {}, NAMES[held], el('small', {}, 'in your hand')), button('Put in backpack', 'stow', onStow))]
+    const inHand = held && held.kind !== 'branch' && held.kind !== 'log'
+      ? [el('li', {}, itemPicture(pictures, held.id), el('span', {}, NAMES[held.kind], el('small', {}, 'in your hand')), button('Put in backpack', 'stow', onStow))]
       : []
     const empty = rows.length + inHand.length === 0 ? [el('li', { class: 'empty' }, 'Nothing yet. ', el('span', { class: 'keys-only' }, 'Pick things up with E and put them away with R.'),
       el('span', { class: 'touch-only' }, 'Pick things up and put them away with the buttons on the right.'),
