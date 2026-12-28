@@ -205,7 +205,8 @@ describe('what happens now and then', () => {
   it('open water laps at the banks of pond and lake, and gurgles between the stones of the stream', () => {
     expect(perMinute('lap', { place: 'lake', fromWater: 1 })).toBeGreaterThan(6)
     expect(perMinute('lap', { place: 'gorge', fromWater: 1 })).toBe(0)
-    expect(perMinute('lap', { place: 'lake', fromWater: 1, season: 'winter', weather: 'snow' })).toBeLessThan(1)
+    // The first ice grows along the banks, although the middle is still open.
+    for (const weather of ['clear', 'snow'] as const) expect(perMinute('lap', { place: 'lake', fromWater: 1, season: 'winter', weather })).toBeLessThan(1)
     expect(perMinute('gurgle', { place: 'gorge', fromWater: 0.5 })).toBeGreaterThan(4)
     expect(perMinute('gurgle', { place: 'gorge', fromWater: 20 })).toBeLessThan(0.5)
   })

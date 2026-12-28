@@ -58,7 +58,7 @@ type StruckVoice = 'bell' | 'piano'
 /** An instrument that is hit: its partials as [frequency ratio, level, length], and seconds until it is loudest. */
 interface Struck { readonly partials: readonly (readonly [ratio: number, amount: number, share: number])[]; readonly level: number; readonly attack: number }
 const STRUCK: Readonly<Record<StruckVoice, Struck>> = {
-  bell: { partials: [[1, 1, 1], [2.76, 0.3, 0.45], [5.4, 0.12, 0.2], [2.003, 0.25, 0.8]], level: 0.075, attack: 0.004 },
+  bell: { partials: [[1, 1, 1], [2.76, 0.3, 0.45], [5.4, 0.12, 0.2], [2.003, 0.25, 0.8]], level: 0.1, attack: 0.004 },
   piano: { partials: [[1, 1, 1], [2, 0.42, 0.7], [3, 0.16, 0.5], [4.01, 0.07, 0.35]], level: 0.2, attack: 0.012 },
 }
 

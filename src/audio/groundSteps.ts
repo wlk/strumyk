@@ -16,8 +16,8 @@ export interface Scuff {
 export const GROUND_STEPS: Readonly<Record<GroundKind, readonly Scuff[]>> = {
   /** Trodden hard, with a few crumbs. */
   earth: [
-    { filter: 'lowpass', hertz: [200, 280], q: 0.8, seconds: 0.11, level: 0.15, attack: 0.006 },
-    { filter: 'bandpass', hertz: [900, 1300], q: 0.7, seconds: 0.08, level: 0.035, attack: 0.012, delay: 0.02 },
+    { filter: 'lowpass', hertz: [220, 310], q: 0.8, seconds: 0.11, level: 0.22, attack: 0.006 },
+    { filter: 'bandpass', hertz: [900, 1300], q: 0.6, seconds: 0.1, level: 0.075, attack: 0.012, delay: 0.02 },
   ],
   /** Blades that bend and brush the boot, without a hard sound in it. */
   grass: [
@@ -25,10 +25,10 @@ export const GROUND_STEPS: Readonly<Record<GroundKind, readonly Scuff[]>> = {
     { filter: 'bandpass', hertz: [2100, 3200], q: 0.5, seconds: 0.24, level: 0.045, attack: 0.07 },
     { filter: 'highpass', hertz: [4200, 5200], q: 0.4, seconds: 0.16, level: 0.012, attack: 0.05, delay: 0.06 },
   ],
-  /** Hardly anything. */
+  /** The softest of all: a cushion that gives. */
   moss: [
-    { filter: 'lowpass', hertz: [150, 210], q: 0.8, seconds: 0.16, level: 0.12, attack: 0.025 },
-    { filter: 'bandpass', hertz: [600, 950], q: 0.7, seconds: 0.13, level: 0.022, attack: 0.04 },
+    { filter: 'lowpass', hertz: [170, 240], q: 0.8, seconds: 0.16, level: 0.18, attack: 0.025 },
+    { filter: 'bandpass', hertz: [650, 1000], q: 0.6, seconds: 0.15, level: 0.05, attack: 0.045 },
   ],
   /** Grains that slide under the sole. */
   sand: [

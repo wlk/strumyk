@@ -31,7 +31,8 @@ export const HAPPENINGS = {
   drip: { sound: 'drip', perMinute: (around) => 16 * around.land.trees * dripping(around), distance: [1.5, 9], loudness: 0.05 },
   gurgle: { sound: 'gurgle', perMinute: ({ near, lively }) => 14 * near * lively, distance: [1.5, 5], loudness: 0.05, fromWater: true },
   iceSong: { sound: 'iceSong', perMinute: (around) => 1.6 * smoothstep(0.2, 0.6, around.env.ice) * beside(around, 8, 45), distance: [15, 60], loudness: 0.16, fromWater: true },
-  lap: { sound: 'lap', perMinute: (around) => 26 * (0.45 + 0.9 * around.gust) * beside(around, 1.5, 12) * (1 - around.env.ice) ** 2, distance: [1.5, 9], loudness: 0.05, fromWater: true },
+  /** Ice grows along the banks first, and then nothing laps there any more. */
+  lap: { sound: 'lap', perMinute: (around) => 26 * (0.45 + 0.9 * around.gust) * beside(around, 1.5, 12) * (1 - smoothstep(0.1, 0.5, around.env.ice)), distance: [1.5, 9], loudness: 0.05, fromWater: true },
   /** A dry leaf finds its way through the twigs. */
   leafLands: { sound: 'leafLands', perMinute: ({ env, land }) => 8 * land.trees * env.leafFall * (1 - 0.6 * env.wetness) * (1 - env.snowCover) ** 2, distance: [1, 6], loudness: 0.03 },
   /** Acorns and beech nuts. */
