@@ -157,7 +157,7 @@ Everything follows from what the player does at the moment, so a new action need
   Whoever lets go within a fifth of a second kicks, no later than ever, and whoever does not puts the foot down again and pushes.
   Everywhere else the kick waits for nothing.
   A log, a branch or another rock at the boots is meant itself, whatever the player looks at.
-  Twigs, bark and moss are not (`TWIG`): they lie everywhere, so a tap kicks them, and who holds the key moves the rock behind them.
+  Sticks, bark, fungi and moss are not (`LITTER`): they lie everywhere, so a tap kicks them, and who holds the key moves the rock behind them, or leans against the wall.
   Two keys can do this, and only the one that began a push ends it.
 - **Gloves are sewn leather, not painted hands** (`gloveShape` in `handShape.ts`, `GLOVES` in `bodyMaterial.ts`).
   Fingers are wider than what is in them, a little square and blunt.

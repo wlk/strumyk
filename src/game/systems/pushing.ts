@@ -8,6 +8,7 @@ import { SPEED, type MoveIntent } from '../../player/player'
 import { TWO_HANDED } from '../../player/grips'
 import { canMove } from '../../player/pushForce'
 import type { Effort, Pushable } from '../../player/shoving'
+import type { ItemKind } from '../../world/layout'
 import { BootPush } from '../bootPush'
 import type { Footwork } from '../footwork'
 import type { Notice } from '../gear'
@@ -29,11 +30,8 @@ const LOOK_SECONDS = 0.25
 const STANDS = vec3(0, 0, 0)
 /** Whoever has one of these at the boot means that, and not a rock behind it. */
 const OTHERS: readonly Owner['type'][] = ['item', 'planks', 'tree', 'wood']
-/**
- * But twigs, bark and moss lie everywhere, and nobody who looks at a rock means them: only a tap kicks them. All of them are lighter than
- * this, and branches are heavier. Kilograms.
- */
-const TWIG = 2
+/** But these small things lie everywhere, and nobody who looks at a rock or stands at a wall means them: only a tap kicks them. */
+const LITTER: readonly ItemKind[] = ['stick', 'bark', 'fungus', 'moss']
 /** A rock grinds over the ground: once for so many metres, at its front, share of its size. */
 const SCRAPES = { every: 0.13, front: 0.8 } as const
 
@@ -205,7 +203,7 @@ export class Pushing implements System {
   private rockAhead(): Pushable | null {
     const kicked = this.footwork.kickTarget()
     const loose = this.looseAhead(kicked)
-    if (loose || !this.footwork.canKick || this.hands.state.mode === 'dragging' || (kicked && (kicked.type === 'ice' || OTHERS.includes(kicked.owner.type)))) return loose
+    if (loose || !this.footwork.canKick || this.hands.state.mode === 'dragging' || (kicked && (kicked.type === 'ice' || this.isMeant(kicked)))) return loose
     return this.meetsBoulder() || this.footwork.meetsBoulder ? 'boulder' : null
   }
 
@@ -218,7 +216,7 @@ export class Pushing implements System {
   /** Whether what lies at the boot counts, whatever the player looks at. */
   private isMeant({ owner }: Extract<KickTarget, { readonly type: 'thing' }>): boolean {
     const item = owner.type === 'item' ? this.stage.physics.items.get(owner.id) : undefined
-    return OTHERS.includes(owner.type) && (!item || item.kind === 'rock' || item.mass > TWIG)
+    return OTHERS.includes(owner.type) && !(item && LITTER.includes(item.kind))
   }
 
   private loose(id: number): Item | null {

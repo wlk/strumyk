@@ -48,10 +48,10 @@ const BUMPED = 0.9
 export const RESPONSE = 9
 /**
  * Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb. Whoever wades is slower and pressed down less by
- * as much. Where the ground rises so is everybody who is slower than somebody who walks: sneaking, crouching, with a load, and in the moment
- * of setting off. They would slide back as fast as they get on, and stand there for ever. That begins at a slope of `from`, counts in full at
- * `to`, and ends between `hard` and `steep`, 40 and 45 degrees: such banks still hold everybody back who does not jump or run. On the stairs of
- * the tower more than the least would stop them.
+ * as much. Where the ground rises so is everybody who is slower than somebody who walks: sneaking, crouching, with a load, stopped by
+ * something, and in the moment of setting off. They would slide back as fast as they get on, and stand there for ever. That begins at a slope
+ * of `from`, counts in full at `to`, and ends between `hard` and `steep`, 40 and 45 degrees: such banks still hold everybody back who does not
+ * jump or run. On the stairs of the tower more than the least would stop them.
  */
 const PRESS = { forest: -0.6, least: -0.1, from: 0.15, to: 0.4, hard: 0.84, steep: 1 } as const
 const MAX_SLOPE = (52 * Math.PI) / 180
