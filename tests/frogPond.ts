@@ -53,6 +53,13 @@ export const visitPond = (season: Season, { seed = 1, weather = 'overcast' as We
   return { life, run }
 }
 
+/** Milliseconds of one step, from the quickest of several rounds: the others tell how busy the computer is with something else. */
+export const costOf = (step: () => void, { rounds = 8, steps = 800 } = {}): number => Math.min(...Array.from({ length: rounds }, () => {
+  const start = performance.now()
+  for (let n = 0; n < steps; n++) step()
+  return (performance.now() - start) / steps
+}))
+
 /** Nobody is close, and the camera looks away from the pond. */
 export const away: Visit = { eyes: eyesAt(0, POND + 7, Math.PI), walkers: [walkerAt(0, POND + 7)] }
 /** Lets frogs come while nobody looks, and returns one that sits. */

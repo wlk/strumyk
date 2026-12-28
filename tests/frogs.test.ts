@@ -7,7 +7,7 @@ import { canSee } from '../src/sim/fauna/watcher'
 import { FROGS_SEEN_FROM, Pondlife } from '../src/sim/frogs/pondlife'
 import { Shore } from '../src/sim/frogs/shore'
 import { WaterSim } from '../src/sim/waterSim'
-import { away, bedOf, behind, eyesAt, gap, isThere, lifeIn, pond, POND, settled, STEP, visitPond, walkerAt, type Visit } from './frogPond'
+import { away, bedOf, behind, costOf, eyesAt, gap, isThere, lifeIn, pond, POND, settled, STEP, visitPond, walkerAt, type Visit } from './frogPond'
 
 describe('frogs through the year', () => {
   it('brown ones come to the water in spring, green ones live at it in summer, and nobody is out in the cold', () => {
@@ -308,10 +308,7 @@ describe('the work of a step', () => {
     life.configure(lifeIn('spring'))
     const spent = (x: number): number => {
       const [eyes, walkers] = [eyesAt(x, POND + 5), [walkerAt(x, POND + 5, { speed: 2 })]]
-      for (let n = 0; n < 600; n++) life.step(STEP, eyes, walkers)
-      const start = performance.now()
-      for (let n = 0; n < 6000; n++) life.step(STEP, eyes, walkers)
-      return (performance.now() - start) / 6000
+      return costOf(() => life.step(STEP, eyes, walkers))
     }
     // Milliseconds. A whole step of the simulation has 2.5 of them.
     expect(spent(0)).toBeLessThan(0.05)

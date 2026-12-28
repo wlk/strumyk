@@ -6,7 +6,7 @@ import type { Walker } from '../src/sim/frogs/alarm'
 import { FrogChorus, type Singer } from '../src/sim/frogs/chorus'
 import { extentOf, placeAt } from '../src/world/places'
 import { halfWidth, streamDistance, zAt } from '../src/world/stream'
-import { gap, lifeIn, STEP, walkerAt } from './frogPond'
+import { costOf, gap, lifeIn, STEP, walkerAt } from './frogPond'
 
 interface Heard { readonly time: number; readonly x: number; readonly z: number }
 type Where = (time: number) => Walker
@@ -104,9 +104,7 @@ describe('a chorus', () => {
   it('costs next to nothing', () => {
     const chorus = chorusIn('spring')
     const [ear, walkers] = [{ x: POND_X, z: 0 }, [walkerAt(POND_X, 4)]]
-    const start = performance.now()
-    for (let n = 0; n < 6000; n++) chorus.step(STEP, ear, walkers)
-    expect((performance.now() - start) / 6000).toBeLessThan(0.02)
+    expect(costOf(() => chorus.step(STEP, ear, walkers))).toBeLessThan(0.02)
   })
 
   it('knows its singers by their places', () => {

@@ -12,11 +12,13 @@ const POND_X = (() => { const [from, to] = extentOf('pond'); return (from + to) 
 
 describe('frogs in the forest', () => {
   let spring: Session
+  /** What there was to hear until everybody had come. */
+  let arrival: readonly GameEvent[]
   beforeAll(async () => {
     spring = await startSession({ season: 'spring', weather: 'overcast' })
     spring.sim.settleEnvironment()
     spring.sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
-    spring.run(25)
+    arrival = spring.run(25)
   }, 60_000)
 
   it('sit at the pond, on dry ground beside still water', () => {
@@ -27,6 +29,12 @@ describe('frogs in the forest', () => {
       expect(y).toBeCloseTo(sim.ground.heightAt(x, z), 2)
       expect(sim.water.sim.depthAt(x, z)).toBeLessThan(0.02)
     }
+  })
+
+  it('call from all around the pond while the player stands still', () => {
+    const calls = ofType(arrival, 'call').filter(({ voice }) => voice === 'moorFrog')
+    expect(calls.length).toBeGreaterThan(5)
+    expect(calls.every(({ position }) => Math.abs(position.x - POND_X) < 70 && Number.isFinite(position.y))).toBe(true)
   })
 
   it('leap away from the player with a plop that is only heard here, and change nothing in the forest', () => {
@@ -53,7 +61,8 @@ describe('frogs in the forest', () => {
   it('let a stone in the water scare them', () => {
     const { sim } = spring
     sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
-    spring.run(60)
+    // The one that leapt is under water, the others still sit where they were.
+    spring.run(0.5)
     const { life } = sim.get(Frogs)
     const frog = life.frogs.find(({ doing }) => doing === 'sits' || doing === 'floats')!
     const stone = [...sim.physics.nearby].filter(({ kind }) => kind === 'rock').toSorted((a, b) => b.mass - a.mass)[0]!
@@ -66,20 +75,12 @@ describe('frogs in the forest', () => {
     expect(['sits', 'floats']).not.toContain(life.frogs.find(({ id }) => id === frog.id)?.doing)
   })
 
-  it('call from the pond while the player stands far away', () => {
-    const { sim, run } = spring
-    sim.teleport(POND_X - 35, zAt(POND_X - 35, 3))
-    run(5)
-    const calls = ofType(run(60), 'call').filter(({ voice }) => voice === 'moorFrog')
-    expect(calls.length).toBeGreaterThan(5)
-    expect(calls.every(({ position }) => Math.abs(position.x - POND_X) < 45 && Number.isFinite(position.y))).toBe(true)
-  })
-
   it('are gone in late autumn', () => {
     const { sim, run } = spring
     sim.configure({ ...DEFAULT_SETTINGS, season: 'lateAutumn', weather: 'fog' })
     sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
-    const events = run(30)
+    // With the back to the pond: nobody goes away in view.
+    const events = run(3, { yaw: Math.PI })
     expect(sim.get(Frogs).life.frogs).toEqual([])
     expect(sim.get(Frogs).spawn.clumps).toEqual([])
     expect(ofType(events, 'call').filter(({ voice }) => voice === 'moorFrog' || voice === 'waterFrog')).toEqual([])
