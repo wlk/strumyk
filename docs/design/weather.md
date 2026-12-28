@@ -19,7 +19,8 @@ What the sky does, by itself and when the player asks for it.
   Puddles fill and seep away ([water](water.md)).
 - The weather in the settings panel and the music are those of the moment.
   What is saved is the weather that somebody chose, never one that came by itself: the next walk begins with it (`before` in `shell/choices.ts`).
-  Only a weather or its strength can be chosen as weather. Somebody who changes the wind, the stream or the season during a shower has not chosen the shower, also when the season makes snow of it, and neither has somebody who opens, enters or leaves a room.
+  Only a weather or its strength can be chosen as weather.
+  Somebody who changes the wind, the stream or the season during a shower has not chosen the shower, also when the season makes snow of it, and neither has somebody who opens, enters or leaves a room.
   Whoever wants no more changes keeps the weather that is coming up, and it goes on coming as slowly as it was.
 - The strength of a shower is nobody's either: another weather that the player picks during it is as strong as they like it.
 - In a room everybody is told two things with every change (`RoomClimate`, and `begins` of the message): whether somebody chose the weather that is there now, and whether it is the weather that begins.
