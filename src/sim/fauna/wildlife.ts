@@ -3,6 +3,7 @@ import type { Season, Settings } from '../../config/settings'
 import type { Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
+import { alarmAt, lookBeforeFlight } from './alarm'
 import { climbAway, escapeUpTree, isBehindTrunk } from './climbing'
 import { flyAway } from './flying'
 import type { Habitat } from './habitat'
@@ -20,6 +21,8 @@ interface Visitor {
   readonly wait: number
   /** It has noticed the player and is on its way out. */
   readonly isLeaving: boolean
+  /** It looks at the player and runs away after so many seconds. Null for one that is not frightened. */
+  readonly alert: number | null
   /** Nobody has seen or heard it yet. */
   readonly isNew: boolean
   /** The trees it climbs. */
@@ -29,22 +32,15 @@ interface Visitor {
 }
 export interface Call { readonly voice: Voice; readonly position: Vec3 }
 
-/** They notice somebody walking at this distance, metres. High in the sky nobody cares. */
-const ALARM: Readonly<Partial<Record<AnimalKind, number>>> = {
-  squirrel: 3, roeDeer: 9, wildBoar: 9, fox: 8, hare: 6, hedgehog: 2.2, tits: 2.2, blackbird: 3.5, jay: 5, woodpecker: 4.5, bullfinches: 3, mallards: 5,
-}
-/**
- * Those at the beginning of a walk stand not much further away than others take flight. They let everybody come this near, metres,
- * however shy they are: otherwise the first steps would end the scene before they have looked up.
- */
-const CURIOUS = 6
-/** Who runs is noticed earlier, who sneaks later. Speeds in m/s. */
-const NOISE = { slow: 1.3, fast: 3, quiet: 0.6, loud: 1.5 } as const
 /** Somebody who moves faster than this is seen, m/s. */
 const NOTICED = 0.5
 const HIGH_IN_THE_SKY: ReadonlySet<AnimalKind> = new Set(['cranes', 'geese', 'buzzard'])
 const BIRDS: ReadonlySet<AnimalKind> = new Set(['tits', 'blackbird', 'jay', 'woodpecker', 'bullfinches', 'kingfisher', 'mallards'])
 const FLIGHT_SPEED = 9
+/** Who does this is as fast as it can be already, or curled up. */
+const FLIGHTS: ReadonlySet<Animal['action']> = new Set(['run', 'fly', 'climb', 'sit'])
+/** The way it was on is only forgotten when it runs: until then it goes on looking, seconds. */
+const BEWARE = 0.5
 const CURLED_UP = 7
 /** Left behind this far away, metres. */
 const LOST = 95
@@ -126,7 +122,7 @@ export class Wildlife {
 
   private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number, isCurious: boolean): Visitor {
     const self = individual(this.random, look)
-    return { kind, wait, isCurious, isLeaving: false, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
+    return { kind, wait, isCurious, isLeaving: false, alert: null, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
   }
 
   private watch(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, dt: number): Watcher {
@@ -166,19 +162,26 @@ export class Wildlife {
     if (distance > LOST) return null
     if (animal.legs.length === 0) return this.isGone(animal, scene, distance) ? null : this.leave({ ...visitor, animal }, scene)
     if (!visitor.isLeaving && this.isOver(kind, scene)) return this.leave({ ...visitor, animal }, scene)
-    if (visitor.isLeaving || distance > this.alarmAt({ ...visitor, animal }, watcher)) return { ...visitor, animal }
-    return this.startle({ ...visitor, animal }, scene)
+    return this.beware({ ...visitor, animal }, scene, distance, dt)
+  }
+
+  /** It runs away from somebody who comes too close, and again from somebody who goes after it. Most look at them for a moment first. */
+  private beware(visitor: Visitor, scene: Scene, distance: number, dt: number): Visitor {
+    const { kind, animal, alert, isLeaving, isCurious } = visitor
+    if (isLeaving && FLIGHTS.has(animal.action)) return visitor
+    const shy = { kind, isCurious, shyness: animal.self.shyness }
+    const alarm = alarmAt(shy, scene.watcher, animal.position)
+    if (alert !== null && alert > 0) return { ...visitor, alert: alert - dt }
+    if (alert === null && distance > alarm) return visitor
+    const looks = alert === null && !isLeaving ? lookBeforeFlight(shy, distance, alarm) : null
+    if (!looks) return this.startle({ ...visitor, alert: null }, scene)
+    const seconds = between(this.random, ...looks)
+    return { ...visitor, alert: seconds, animal: { ...animal, legs: [stay('watch', seconds + BEWARE), ...animal.legs], progress: 0 } }
   }
 
   /** The season or the ice drives it away. */
   private isOver(kind: AnimalKind, { isFrozen }: Scene): boolean {
     return (this.climate !== null && !this.usual.has(kind)) || (isFrozen && kind === 'mallards')
-  }
-
-  private alarmAt({ kind, animal, isCurious }: Visitor, { speedX, speedZ }: Watcher): number {
-    const speed = Math.hypot(speedX, speedZ)
-    const usual = isCurious ? CURIOUS : (ALARM[kind] ?? 0) * animal.self.shyness
-    return usual * (speed < NOISE.slow ? NOISE.quiet : speed > NOISE.fast ? NOISE.loud : 1)
   }
 
   private isGone({ position, up }: Animal, { watcher }: Scene, distance: number): boolean {
