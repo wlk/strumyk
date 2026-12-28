@@ -20,6 +20,7 @@ import { Handiwork } from './handiwork'
 import { LostThings } from './lostThings'
 import { Paddling } from './paddling'
 import { Puddles } from './puddles'
+import { Pushing } from './pushing'
 import { Rainwater } from './rainwater'
 import { Settling } from './settling'
 import { ShovelPlace } from './shovelPlace'
@@ -42,7 +43,8 @@ export const SYSTEMS: readonly SystemType[] = [
   Skies,
   Environment,
   Company,
-  // The player: first the body, then the eyes, then what hands and feet do.
+  // The player: first what a held key is for, then the body, then the eyes, then what hands and feet do.
+  Pushing,
   Walking,
   Gaze,
   Handiwork,

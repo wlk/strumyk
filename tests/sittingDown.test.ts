@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
 import { length, sub, turnBetween, vec3 } from '../src/core/math'
+import { COMMANDS, type Commanded } from '../src/game/shell/commands'
 import { situationOf } from '../src/game/shell/situation'
 import { listenerOf, soundscapeOf } from '../src/game/shell/soundscape'
 import { Simulation } from '../src/game/simulation'
+import { Pushing } from '../src/game/systems/pushing'
 import { Sitting } from '../src/game/systems/sitting'
 import { Watching } from '../src/game/systems/watching'
 import { FILTER, STEP } from '../src/physics/physicsWorld'
@@ -207,6 +209,22 @@ describe('sitting', () => {
     go(1)
     sim.gear.putDown()
     go(0.5)
+  })
+
+  it('waits until nobody pushes a rock any more, and the key that pushes only gets them up', () => {
+    const { sim, sitting, go, standBefore, sit } = scene
+    standBefore(trunk)
+    const pushes = vi.spyOn(sim.get(Pushing), 'isPushing', 'get').mockReturnValue(true)
+    sitting.switch()
+    go(1)
+    expect([sitting.canSit, sitting.isSitting]).toEqual([false, false])
+    pushes.mockRestore()
+    sit(trunk)
+    COMMANDS.kick({ simulation: sim } as Commanded)
+    expect(sitting.seat).toBeNull()
+    go(1.2)
+    COMMANDS.kickEnd({ simulation: sim } as Commanded)
+    expect([sitting.isSitting, sim.footwork.swingAt()]).toEqual([false, null])
   })
 
   it('leaves no room to dig, and nobody is told that they could', () => {

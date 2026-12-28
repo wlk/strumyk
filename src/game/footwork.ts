@@ -1,6 +1,7 @@
 import type { EnvironmentState } from '../config/environment'
 import { add, clamp, dot, lerp3, moveToward, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
+import { awayFrom, isBoulderAtBoot, soleOn } from '../player/bootOnRock'
 import type { Under } from '../player/dirt'
 import type { Footing } from '../player/foothold'
 import { footingAround } from '../player/footing'
@@ -10,6 +11,7 @@ import { aheadOf, rightOf } from '../player/head'
 import { findKickTarget, Kick, KICK, kickTimes, type KickTarget } from '../player/kick'
 import { begin, goOn, pushOf, type Push } from '../player/kickedThing'
 import { headDuring, kickedBody, type Swing } from '../player/kickPose'
+import type { Pushable } from '../player/shoving'
 import { ONTO_ICE, RESPONSE, SPEED, type Carrying, type Player } from '../player/player'
 import { SIDES, SOLE, type Side } from '../player/skeleton'
 import type { DrivenStep } from '../player/steps'
@@ -106,6 +108,8 @@ export class Footwork {
   private stepped: number | null = null
   /** What the boot is still pushing along. */
   private push: Push | null = null
+  /** The rock that a sole is set against. */
+  private against: Pushable | null = null
   private airborne = 0
   private env: EnvironmentState | null = null
   private view: View = { eye: vec3(0, 0, 0), direction: vec3(0, 0, -1) }
@@ -148,7 +152,8 @@ export class Footwork {
 
   /** How long this kick takes. */
   private get seconds(): number { return kickTimes(this.manner.goesOn).seconds }
-  private get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching && !this.player.isSitting }
+  /** With both feet on something, and neither up on a trunk, down on the heels nor on a seat. */
+  get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching && !this.player.isSitting }
 
   /** Where a boot that does not hit anything goes through the leaves. */
   private get leafy(): Vec3 { return add(this.player.feet, scale(aheadOf(this.yaw), SWEEP.through)) }
@@ -161,15 +166,16 @@ export class Footwork {
     return depth < SWEEP.least ? 0 : depth
   }
 
-  /** Swing a leg at whatever is ahead. */
-  kick(): void {
-    if (!this.canKick || !this.leg.start()) return
+  /** Swing a leg at whatever is ahead. One that `waits` only goes back, until `kickOn` or `keepLeg`. Returns false if no leg is free for it. */
+  kick(waits = false): boolean {
+    if (!this.canKick || !this.leg.start(waits ? 'waits' : 'kicks')) return false
     const target = this.kickTarget()
     const sweeps = this.sweepsAt(target)
     const [aim, goesOn] = [this.aimAt(target, sweeps), this.goesOnAfter(target)]
     this.aim = [aim, aim]
     this.push = null
     this.manner = { ...this.legFor(target, kickTimes(goesOn).seconds), walking: this.player.speed >= PACE.standing, from: sweeps ? 'along' : target?.type === 'ice' ? 'above' : 'behind', goesOn }
+    return true
   }
 
   /**
@@ -190,17 +196,59 @@ export class Footwork {
     return { side: steps === front ? behind : front, onto: standingAt(steps, add(feet, scale(way, half)), yaw) }
   }
 
+  kickOn(): void { this.leg.goOn('kicks') }
+  /** No kick after all: a leg that waits goes back to where it stood. */
+  keepLeg(): void { if (this.leg.isWaiting) this.leg.giveUp() }
+
+  /** Whether a boot can lean against something that belongs to the ground. */
+  get meetsBoulder(): boolean { return this.canKick && isBoulderAtBoot(this.terrain.physics, this.player.feet, this.yaw) }
+  /** Where a sole would be against this rock, for somebody who stands here. */
+  soleOn(rock: Pushable): Vec3 | null {
+    const { terrain: { physics, ground }, player: { feet } } = this
+    const { x, z } = rock === 'boulder' ? feet : rock.body.worldCom()
+    return soleOn(physics, rock, feet, rock === 'boulder' ? feet.y : ground.heightAt(x, z), awayFrom(feet, rock, this.yaw))
+  }
+  /** Set a boot against a rock, until `takeOff`: the leg that waits for that, or else one that is free. Returns whether there is one. */
+  setAgainst(rock: Pushable): boolean {
+    const at = this.canKick ? this.soleOn(rock) : null
+    const { isWaiting } = this.leg
+    if (!at || (!isWaiting && !this.leg.start('pushes'))) return false
+    if (isWaiting) this.leg.goOn('pushes')
+    else {
+      this.aim = [at, at]
+      this.manner = { ...this.manner, ...this.legFor({ type: 'thing', owner: { type: 'stone' }, position: at }, kickTimes(0).seconds), walking: this.player.speed >= PACE.standing }
+    }
+    this.against = rock
+    this.push = null
+    this.manner = { ...this.manner, from: 'against', goesOn: 0 }
+    return true
+  }
+  /** Whether the sole is on the rock, or still on its way there. Null if no boot is set against anything. */
+  get isAgainst(): boolean | null { return this.against && (this.leg.at()?.time ?? 0) >= KICK.lands }
+  /** The foot goes back to the ground. */
+  takeOff(): void {
+    if (!this.against) return
+    if (this.isAgainst) this.leg.goOn('kicks')
+    else this.leg.giveUp()
+    this.against = null
+  }
+
   /** The leg goes on, before the hands follow the rest of the body. Whoever walks or turns meanwhile still hits what is ahead of them. */
   swing(): void {
-    if (!this.canKick) this.leg.giveUp()
+    if (!this.canKick) {
+      this.leg.giveUp()
+      this.against = null
+    }
     const kick = this.leg.at()
     this.stepped = kick && kick.share === 1 ? Math.min(1, STEP / ((this.manner.onto && kick.time < LAST_STEP ? LAST_STEP : this.seconds) - kick.time)) : null
     // Whoever takes the thing away meanwhile has it.
     this.push = kick && this.push && !this.terrain.physics.isTaken(this.push.item.id) ? goOn(this.push, STEP) : null
     if (!kick) return
     this.aim = [this.aim[0], this.aim[0]]
-    if (kick.time < KICK.lands) this.follow(this.kickTarget())
+    if (this.against) this.followRock(this.against)
+    else if (kick.time < KICK.lands && this.manner.from !== 'against') this.follow(this.kickTarget())
     const moment = this.leg.step(STEP, this.seconds)
+    if (this.manner.from === 'against') return
     if (moment === 'swings') this.whirl()
     if (moment === 'lands') this.land()
   }
@@ -212,6 +260,13 @@ export class Footwork {
     this.aim = [at, this.aim[1]]
     this.manner = { ...this.manner, goesOn: this.goesOnAfter(target) }
     this.over = target?.type === 'ice' ? INTO_ICE : Math.max(0, at.y - this.terrain.ground.heightAt(at.x, at.z))
+  }
+
+  /** The sole stays on the rock that it pushes. */
+  private followRock(rock: Pushable): void {
+    const at = moveToward(this.aim[1], this.soleOn(rock) ?? this.aim[1], FOLLOWS * STEP)
+    this.aim = [at, this.aim[1]]
+    this.over = Math.max(0, at.y - this.terrain.ground.heightAt(at.x, at.z))
   }
 
   /** The boot is on its way: it can be heard, and so can the leaves that it goes through. */

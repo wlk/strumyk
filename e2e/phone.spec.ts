@@ -121,6 +121,37 @@ test('drags a branch while the button is held, and the same thumb turns the view
   await fingers.up(2)
 })
 
+test('pushes a rock while the button is held, and the same thumb says where to', async ({ game }) => {
+  const { page } = game
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  await game.openGround()
+  const id = await page.evaluate(() => {
+    const g = window.__strumyk!
+    const { feet } = g.state()
+    const rock = g.items().filter(({ kind, mass }) => kind === 'rock' && mass > 8 && mass < 16)[0]!
+    g.moveItem(rock.id, feet.x + 0.75, feet.y + 0.3, feet.z)
+    g.advance(1.5)
+    const { x, y, z } = g.items().find((item) => item.id === rock.id)!
+    g.lookAt(x, y, z)
+    g.advance(0.1)
+    return rock.id
+  })
+  const from = await game.item(id)
+  await expect(page.getByTestId('touch-kick')).toHaveText('Kick / push')
+  const { x, y } = await fingers.hold(1, 'touch-kick')
+  await game.advance(2)
+  expect(distance(await game.item(id), from)).toBeGreaterThan(0.3)
+  const { yaw } = await game.state()
+  await fingers.move(1, x - 30, y)
+  expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.05)
+  await fingers.up(1)
+  await game.advance(1)
+  const left = await game.item(id)
+  await game.advance(1)
+  expect(distance(await game.item(id), left)).toBeLessThan(0.05)
+})
+
 test('digs while the button is held, and the same thumb turns the view', async ({ game }) => {
   const { page } = game
   const fingers = new Fingers(page)

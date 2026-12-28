@@ -3,6 +3,7 @@ import { length, sub, vec3, type Vec3 } from '../src/core/math'
 import { postureOf } from '../src/game/companionPosture'
 import { BEHIND } from '../src/game/companions'
 import { gazeOf } from '../src/game/ownPosture'
+import { Pushing } from '../src/game/systems/pushing'
 import { Sitting } from '../src/game/systems/sitting'
 import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
@@ -200,6 +201,40 @@ describe('what other players see of a player', () => {
     expectSame(() => { sim.gear.primaryStart(); scene.step(); sim.gear.primaryEnd(STILL); scene.go(0.7) })
     sim.gear.putDown()
     scene.go(0.5)
+  })
+
+  it('they lean against a rock and push it, and it moves in front of their hands', () => {
+    const { sim, there } = scene
+    const rock = scene.nearest('rock', 8, 20)
+    scene.goTo(rock)
+    const from = rock.body.translation()
+    const pushing = sim.get(Pushing)
+    const { mean, held } = scene.compare(() => { pushing.press('kick'); scene.go(3); pushing.release('kick'); scene.go(0.6) })
+    const way = length(sub(rock.body.translation(), from))
+    expect(way).toBeGreaterThan(0.3)
+    expect(length(sub(there.sim.physics.items.get(rock.id)!.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
+    expect(mean).toBeLessThan(0.03)
+    expect(held).not.toBeNull()
+    expect(held).toBeLessThan(0.12)
+  })
+
+  it('they push a small rock with a boot, and it moves in front of the sole', () => {
+    const { sim, there } = scene
+    const rock = scene.nearest('rock', 2, 5.5)
+    scene.goTo(rock)
+    const from = rock.body.translation()
+    const pushing = sim.get(Pushing)
+    let isOn = false
+    const { mean } = scene.compare(() => {
+      pushing.press('kick')
+      for (let n = 0; n < 12; n++) { scene.go(0.25); isOn ||= sim.footwork.isAgainst === true }
+      pushing.release('kick')
+      scene.go(0.8)
+    })
+    expect(isOn).toBe(true)
+    expect(length(sub(rock.body.translation(), from))).toBeGreaterThan(0.2)
+    expect(length(sub(there.sim.physics.items.get(rock.id)!.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
+    expect(mean).toBeLessThan(0.03)
   })
 
   it('they kick, and pull a branch that stays in their hands', () => {

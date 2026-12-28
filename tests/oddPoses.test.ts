@@ -48,7 +48,7 @@ const anyPose = (random: Random): WalkerPose => {
     climb: maybe(random, () => ({ from: feet, to, yaw: between(random, -3, 3), time: between(random, 0, 4), wood: maybe(random, () => ({ a: wood, b: vec3(wood.x + 2, wood.y, wood.z), radius: between(random, 0.02, 1) })) })),
     kick: maybe(random, () => ({
       side: pick(random, ['left', 'right'] as const), onto: somewhere(random, 3), walking: random() < 0.5, time: between(random, 0, 0.68), at: somewhere(random, 3),
-      over: between(random, 0, 1), from: pick(random, ['along', 'above', 'behind'] as const), goesOn: random(), share: random(),
+      over: between(random, 0, 1), from: pick(random, ['along', 'above', 'behind', 'against'] as const), goesOn: random(), share: random(),
     })),
     hands: { left: maybe(random, () => anyHand(random)), right: maybe(random, () => anyHand(random)) },
     held: THINGS.filter(() => random() < 0.4).map((id) => ({ id, position: somewhere(random, 3), rotation: anyTurn(random) })), soil: 0, dirt: WALKED,

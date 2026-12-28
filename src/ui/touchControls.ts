@@ -45,7 +45,7 @@ export class TouchControls {
       use: this.button('use', () => onAction('use'), () => onAction('useEnd')),
       primary: this.button('primary', () => onAction('primaryStart'), () => onAction('primaryEnd')),
       secondary: this.button('secondary', () => onAction('secondary')),
-      kick: this.button('kick', () => onAction('kick')),
+      kick: this.button('kick', () => onAction('kick'), () => onAction('kickEnd')),
       drop: this.button('drop', () => onAction('drop')),
       stow: this.button('stow', () => onAction('stow')),
       sit: this.button('sit', () => onAction('sit')),

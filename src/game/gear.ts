@@ -10,7 +10,7 @@ import { isHard } from '../world/kinds'
 import type { Sight } from '../world/sights'
 import type { Carried } from './savedWalk'
 
-export type Notice = StowProblem | Sight | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | 'bothHands' | 'jammed' | 'wontMove' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 /** A boot, or what is in the hand, whirls through the air. Only a boot goes through what lies below: water. */
 export interface SwingEvent { readonly type: 'swing'; readonly by: 'boot' | 'hand' }
 export type GearEvent =

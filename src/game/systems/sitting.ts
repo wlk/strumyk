@@ -6,6 +6,7 @@ import { findSeat } from '../../player/seats'
 import { aheadOnSeat, type Seat } from '../../player/sitting'
 import { every } from './clock'
 import { Handiwork } from './handiwork'
+import { Pushing } from './pushing'
 import type { Moment, Stage, System } from './stage'
 import { Treading } from './treading'
 import { Watching } from './watching'
@@ -107,7 +108,7 @@ export class Sitting implements System {
   private get isFree(): boolean {
     const { player } = this.stage
     const [{ gear: { hands } }, { footwork }] = [this.stage.get(Handiwork), this.stage.get(Treading)]
-    return player.isGrounded && !player.isClimbing && !player.isCrouching && footwork.swingAt() === null && hands.state.mode !== 'dragging' && !hands.shaking && !hands.isStroking
+    return player.isGrounded && !player.isClimbing && !player.isCrouching && footwork.swingAt() === null && hands.state.mode !== 'dragging' && !hands.shaking && !hands.isStroking && !this.stage.get(Pushing).isPushing
   }
 
   private hasMoved(yaw: number): boolean {

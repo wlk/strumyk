@@ -8,7 +8,7 @@ import { Sitting } from '../src/game/systems/sitting'
 const recorder = (isEmptyHanded = false, isSitting = false) => {
   const calls: string[] = []
   const noting = (name: string, known: Readonly<Record<string, unknown>> = {}) => new Proxy({}, {
-    get: (_target, key) => (key in known ? known[key as string] : () => { calls.push(`${name}.${String(key)}`) }),
+    get: (_target, key) => (key in known ? known[key as string] : (...told: unknown[]) => { calls.push([`${name}.${String(key)}`, ...told.filter((each) => typeof each === 'string')].join(' ')) }),
   })
   const rise = (): boolean => {
     if (isSitting) calls.push('sitting.rise')
@@ -17,7 +17,7 @@ const recorder = (isEmptyHanded = false, isSitting = false) => {
   const sitting = noting('sitting', { isSitting, rise })
   const simulation = {
     gear: noting('gear', { isEmptyHanded }), footwork: noting('footwork'), player: { motion: { x: 0, y: 0, z: 0 } },
-    get: (type: unknown) => { expect(type).toBe(Sitting); return sitting },
+    get: (type: unknown) => (type === Sitting ? sitting : noting('pushing')),
   } as unknown as Simulation
   let settings: Settings = DEFAULT_SETTINGS
   const game: Commanded = {
@@ -33,7 +33,7 @@ describe('commands', () => {
     const [empty, full] = [recorder(true), recorder(false)]
     COMMANDS.primaryStart(empty.game)
     COMMANDS.primaryStart(full.game)
-    expect(empty.calls).toEqual(['footwork.kick'])
+    expect(empty.calls).toEqual(['pushing.press primary'])
     expect(full.calls).toEqual(['gear.primaryStart'])
   })
 
@@ -65,7 +65,16 @@ describe('commands', () => {
   it('let go of everything: what fingers hold on the screen, and what was about to be done', () => {
     const { game, calls } = recorder()
     COMMANDS.cancel(game)
-    expect(calls).toEqual(['release', 'gear.cancel'])
+    expect(calls).toEqual(['release', 'gear.cancel', 'pushing.cancel'])
+  })
+
+  it('push as long as the key is held that began it, with both of them', () => {
+    const { game, calls } = recorder(true)
+    COMMANDS.kick(game)
+    COMMANDS.kickEnd(game)
+    COMMANDS.primaryStart(game)
+    COMMANDS.primaryEnd(game)
+    expect(calls).toEqual(['pushing.press kick', 'pushing.release kick', 'pushing.press primary', 'gear.primaryEnd', 'pushing.release primary'])
   })
 
   it('go through all seasons and through all weathers that a season has', () => {

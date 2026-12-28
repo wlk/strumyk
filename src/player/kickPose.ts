@@ -16,8 +16,8 @@ export interface Swing {
   /** Where the middle of the sole lands, and how far above the ground that is. */
   readonly at: Vec3
   readonly over: number
-  /** People swing at things from behind, sweep through leaves along the ground, and stamp on ice from above. */
-  readonly from: 'behind' | 'along' | 'above'
+  /** People swing at things from behind, sweep through leaves along the ground, and stamp on ice from above. Or they set the sole against a rock and push. */
+  readonly from: 'behind' | 'along' | 'above' | 'against'
   /** How fast the boot goes on after that, compared with one that meets nothing: 0 if it is stopped. */
   readonly goesOn: number
   /** 0..1: less than 1 for a moment if something else ends the kick early. */
@@ -39,6 +39,8 @@ const DRAWN = {
   behind: { thigh: 0, knee: 1.1, ankle: -0.25, turns: 0.12, bends: 0.2 },
   along: { thigh: 0, knee: 0.75, ankle: -0.25, turns: 0.12, bends: 0.18 },
   above: { thigh: 1.15, knee: 1.45, ankle: 0, turns: 0.19, bends: 0.19 },
+  // As for a kick: only when the key is still held then it becomes clear that it is none.
+  against: { thigh: 0, knee: 1.1, ankle: -0.25, turns: 0.12, bends: 0.2 },
 } as const
 /** The boot of a walker comes from further up behind the body. Only a leg that is bent less than that of somebody who stands brings it low through the leaves. Radians. */
 const WALKED_THROUGH = 0.5
@@ -52,6 +54,10 @@ const WALKED = { from: 0.04, until: 0.14, bends: 0.07, knee: 0.2 } as const
 const THIGH_LEFT = 0.7
 /** Pitch of the boot when it lands, toes up, radians. */
 const LANDING_TILT = -0.15
+/** A low rock is pushed with the toes, and a high one with the whole sole: pitch of the boot, radians, for so much of the rock below its middle, metres. */
+const AGAINST = { low: -0.2, high: -0.75, from: 0.06, to: 0.22 } as const
+export const tiltAgainst = (over: number): number => lerp(AGAINST.low, AGAINST.high, clamp01((over - AGAINST.from) / (AGAINST.to - AGAINST.from)))
+const tiltFor = ({ from, over }: Swing): number => (from === 'against' ? tiltAgainst(over) : LANDING_TILT)
 /** A leg is never quite straight. Radians. */
 const STRAIGHT = 0.15
 /** Where the leg ends that pushes something along: the thigh that far ahead, and the toes that far up. Radians, from the film. */
@@ -92,8 +98,9 @@ const tiltOf = ({ thigh, knee, ankle }: Leg): number => ankle - thigh + knee
 /** With the ankle here, as stretched as that of a leg between these two. */
 const legAt = (legs: Legs, place: Vec3, from: Leg, to: Leg, share: number): Leg => ({ ...legs.to(place, 0), ankle: lerp(from.ankle, to.ankle, share) })
 /** The ankle above a sole that lands here. */
-const above = (at: Vec3, yaw: number): Vec3 => {
-  const [sin, cos] = [Math.sin(LANDING_TILT), Math.cos(LANDING_TILT)]
+const above = (swing: Swing, yaw: number): Vec3 => {
+  const { at } = swing
+  const [sin, cos] = [Math.sin(tiltFor(swing)), Math.cos(tiltFor(swing))]
   return add(at, add(scale(aheadOf(yaw), BODY.ankle * sin - SOLE * cos), scale(UP, BODY.ankle * cos + SOLE * sin)))
 }
 
@@ -159,11 +166,11 @@ const sunk = (ankle: Vec3, tilt: number, foot: FootPose, { at, over, time, goesO
 export interface KickedFoot { readonly ankle: Vec3; readonly yaw: number; readonly tilt: number; readonly slope: number }
 /** The foot of the leg that kicks. `foot` is where it would be without the kick, `hip` the joint above it, `yaw` the direction of the kick. */
 export const kickedFoot = (foot: FootPose & { readonly ankle: Vec3 }, hip: Vec3, swing: Swing, yaw: number): KickedFoot => {
-  const { time, at } = swing
+  const { time } = swing
   const [{ swings, lands }, { leaves, seconds }] = [KICK, kickTimes(swing.goesOn)]
   const legs = legsFrom(hip, yaw)
   const flat = foot.tilt - foot.slope
-  const [rest, goal] = [legs.to(foot.ankle, flat), legs.to(above(at, yaw), LANDING_TILT, LEG_REACH.longest)]
+  const [rest, goal] = [legs.to(foot.ankle, flat), legs.to(above(swing, yaw), tiltFor(swing), LEG_REACH.longest)]
   const walked = isSwungThrough(swing) ? legs.toward(foot.ankle, flat) : null
   const share = swing.share * (walked ? smoothstep(WALKED.from, WALKED.until, time) : 1)
   const back = minimumJerk((time - leaves) / (seconds - leaves))
@@ -189,27 +196,28 @@ export interface Kicking {
 }
 export const NOT_KICKING: Kicking = Object.freeze({ sign: 1, leg: 0, onOther: 0, along: NOWHERE })
 /** How far the leg is ahead when it is drawn back or lifted. */
-const LEG = { behind: -0.3, along: -0.3, above: 0.3 } as const
+const LEG = { behind: -0.3, along: -0.3, above: 0.3, against: -0.3 } as const
 /** And so much further where a leg ends that swings through. */
 const FURTHER = 0.35
 /** The body still goes on a little when the boot lands: so much of its way is behind it then. */
 const GONE = minimumJerk(KICK.lands / KICK.settles)
 /** What the leg does not reach from here. */
-const missing = (at: Vec3, feet: Vec3, yaw: number, sign: number): Vec3 => {
+const missing = (swing: Swing, feet: Vec3, yaw: number): Vec3 => {
   const { hip, longest, along } = LEG_REACH
-  const joint = add(feet, add(scale(aheadOf(yaw), hip.ahead), add(scale(rightOf(yaw), sign * hip.aside), scale(UP, hip.up))))
-  const way = sub(above(at, yaw), joint)
+  const joint = add(feet, add(scale(aheadOf(yaw), hip.ahead), add(scale(rightOf(yaw), signOf(swing.side) * hip.aside), scale(UP, hip.up))))
+  const way = sub(above(swing, yaw), joint)
   const far = length(way)
   return scale(way, clamp(far - longest, 0, along) / Math.max(1e-6, far))
 }
 /** `feet` is the point between the feet, `yaw` the direction of the kick. */
-export const kickedBody = ({ side, time, at, from, share, goesOn }: Swing, feet: Vec3, yaw: number): Kicking => {
+export const kickedBody = (swing: Swing, feet: Vec3, yaw: number): Kicking => {
+  const { side, time, from, share, goesOn } = swing
   const [{ lands, settles }, { highest, leaves, seconds }] = [KICK, kickTimes(goesOn)]
   const back = (1 - minimumJerk((time - leaves) / (seconds - leaves))) * share
   const [sign, drawn, { turns }] = [signOf(side), LEG[from], DRAWN[from]]
   return {
     sign, leg: (time < turns ? drawn * minimumJerk(time / turns) : lerp(drawn, 1, smoothstep(turns, lands, time)) + FURTHER * throughOf(goesOn) * smoothstep(lands, highest, time)) * back,
-    onOther: minimumJerk(time / lands) * back, along: scale(missing(at, feet, yaw, sign), (minimumJerk(time / settles) / GONE) * back),
+    onOther: minimumJerk(time / lands) * back, along: scale(missing(swing, feet, yaw), (minimumJerk(time / settles) / GONE) * back),
   }
 }
 

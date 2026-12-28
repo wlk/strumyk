@@ -13,7 +13,7 @@ import { angle, bit, FASTEST, fine, mm, MOST_ID, spot, three, turn, type Row } f
 
 export const PACES = ['quiet', 'walk', 'run'] as const satisfies readonly Pace[]
 export const SIDES = ['left', 'right'] as const satisfies readonly Side[]
-const KICKS = ['behind', 'along', 'above'] as const satisfies readonly Swing['from'][]
+const KICKS = ['behind', 'along', 'above', 'against'] as const satisfies readonly Swing['from'][]
 
 /** Faster than anybody runs, also in a current, m/s. How far a body leans and swings follows from its speed: at the speed of a stone it would be torn apart. */
 const RUSH = 10

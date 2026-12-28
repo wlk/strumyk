@@ -24,6 +24,7 @@ export class Hearsay {
   private readonly hearing: { readonly [T in Told['type']]: Hear<T> } = {
     impact: (event) => this.pass(event),
     leaves: (event) => this.pass({ ...event, depth: this.stage.get(Footsteps).leavesUnder('leaves', event.position) }),
+    scrape: (event) => this.pass(event),
     soil: (event) => this.pass(event),
     splash: (event, spray) => {
       const splashes = this.stage.get(Splashes)

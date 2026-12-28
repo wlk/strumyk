@@ -299,6 +299,15 @@ export class Ambience {
     for (let n = 0; n < 3; n++) this.bubble(level * (0.6 + Math.random()), 0.2 + Math.random() * 0.35)
   }
 
+  /** A rock that is pushed grinds over the ground: a dull rumble, and grit below it. One of these runs into the next. */
+  scrape(strength: number, distance: number): void {
+    const level = lerp(0.4, 1, strength) / (1 + distance * 0.13)
+    if (level < UNHEARD) return
+    this.burst('lowpass', lerp(260, 170, strength) + Math.random() * 40, 0.8, 0.42, 0.3 * level, 0.1)
+    this.burst('bandpass', lerp(1100, 720, strength) + Math.random() * 260, 0.7, 0.34, 0.085 * level, 0.09)
+    for (let i = 0; i < 5; i++) this.burst('bandpass', 1700 + Math.random() * 1900, 2.2, 0.03 + Math.random() * 0.03, 0.05 * level * Math.random(), 0.004, Math.random() * 0.3)
+  }
+
   /** Blade grinding into the soil, or a load sliding off it. */
   soil(action: 'dig' | 'heap'): void {
     if (action === 'dig') {

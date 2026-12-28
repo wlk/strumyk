@@ -94,6 +94,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | Things lie in different places for different players | One player at a time says where a thing is; a thing at rest is sent once more with its exact place |
 | A knock or a splash is heard twice, or not at all | Only the player who leads a thing reports what it hits |
 | Two simulations wash the same dam away twice as fast | One keeper per stretch: the lowest number within reach |
+| Two players push the same rock and tear it to and fro | It belongs to the one whose claim comes first, as with everything that moves; the hands of the other let go of it, and nobody can lean on a rock that somebody else moves (`tests/togetherPushing.test.ts`) |
 | Somebody arrives while others dig and carry | Their question travels in the same order as everything else; what came before it is in the answer, what came after is applied on top; soil and broken ice are numbered so nothing counts twice |
 | A player with other code walks in another forest | The build time is part of the hello; a room takes only one build |
 | Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
