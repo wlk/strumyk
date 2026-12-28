@@ -41,8 +41,7 @@ SPEED = 6
 
 HIDE_PLAYER = """() => {
   document.querySelector('#ui').style.display = 'none'
-  const { body, scene } = window.__strumyk.view()
-  scene.remove(body.group)
+  window.__strumyk.body().group.removeFromParent()
 }"""
 STAND = """([x, distance, yaw, pitch]) => {
   const game = window.__strumyk
@@ -70,7 +69,7 @@ async def take(play, shape, spec):
     width, height = spec["window"]
     browser = await play.chromium.launch(channel="chrome", args=["--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"])
     page = await browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
-    await page.goto(f"{ADDRESS}/?test=1&quality=high&mapOn=false&shovel=2")
+    await page.goto(f"{ADDRESS}/?test=1&walk=alone&quality=high&mapOn=false&shovel=2")
     await page.wait_for_function("window.__strumyk?.ready && window.__strumyk.state().playing", timeout=120_000)
     await page.evaluate(HIDE_PLAYER)
     await page.evaluate(STAND, [X, DISTANCE, spec["yaw"], spec["pitch"]])

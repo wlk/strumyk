@@ -4,20 +4,55 @@ import { DoubleTap } from './doubleTap'
 import { IDLE, type MoveIntent } from './player'
 import { NO_STEERING, type Steering } from './touchStick'
 
+/** What a key or a button can ask for, by the alphabet. What becomes of it stands in game/shell/commands.ts. */
 export type Action =
-  | 'use' | 'useEnd' | 'kick' | 'primaryStart' | 'primaryEnd' | 'cancel' | 'secondary' | 'drop' | 'stow' | 'nextSeason' | 'nextWeather' | 'backpack' | 'menu'
+  | 'backpack'
+  | 'cancel'
+  | 'drop'
+  | 'kick'
+  | 'menu'
+  | 'nextSeason'
+  | 'nextWeather'
+  | 'primaryEnd'
+  | 'primaryStart'
+  | 'secondary'
+  | 'stow'
+  | 'use'
+  | 'useEnd'
 
-const MOVE_KEYS: Record<string, readonly [forward: number, right: number]> = {
-  KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], KeyD: [0, 1],
+/** Forward and to the right. */
+const MOVE_KEYS: Readonly<Record<string, readonly [forward: number, right: number]>> = {
+  ArrowDown: [-1, 0],
+  ArrowUp: [1, 0],
+  KeyA: [0, -1],
+  KeyD: [0, 1],
+  KeyS: [-1, 0],
+  KeyW: [1, 0],
 }
-const TURN_KEYS: Record<string, number> = { ArrowLeft: 1, ArrowRight: -1 }
+const TURN_KEYS: Readonly<Record<string, number>> = { ArrowLeft: 1, ArrowRight: -1 }
+/** The keys of the forest, by the alphabet. */
 const PRESS: Readonly<Record<string, Action>> = {
-  KeyE: 'use', KeyX: 'kick', KeyF: 'primaryStart', KeyG: 'secondary', KeyQ: 'drop', KeyR: 'stow', KeyN: 'nextSeason', KeyB: 'nextWeather',
+  KeyB: 'nextWeather',
+  KeyE: 'use',
+  KeyF: 'primaryStart',
+  KeyG: 'secondary',
+  KeyN: 'nextSeason',
+  KeyQ: 'drop',
+  KeyR: 'stow',
+  KeyX: 'kick',
 }
 /** What ends when its key is let go. */
-const LET_GO: Readonly<Record<string, Action>> = { KeyE: 'useEnd', KeyF: 'primaryEnd' }
+const LET_GO: Readonly<Record<string, Action>> = {
+  KeyE: 'useEnd',
+  KeyF: 'primaryEnd',
+}
 /** These also work while a panel is open. */
-const PANEL_KEYS: Readonly<Record<string, Action>> = { Escape: 'menu', Tab: 'menu', KeyM: 'menu', KeyI: 'backpack' }
+const PANEL_KEYS: Readonly<Record<string, Action>> = {
+  Escape: 'menu',
+  KeyI: 'backpack',
+  KeyM: 'menu',
+  Tab: 'menu',
+}
 const SLOT_KEY = /^Digit([1-8])$/
 const CONTROL_KEYS = ['ControlLeft', 'ControlRight'] as const
 const CROUCH_KEYS = [...CONTROL_KEYS, 'KeyC'] as const

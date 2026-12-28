@@ -5,7 +5,8 @@ const LOOK = '&season=lateAutumn&weather=overcast'
 
 /** How many meshes of other walkers are drawn into the picture of this player. */
 const othersInPicture = ({ page }: GamePage): Promise<number> => page.evaluate(() => new Promise((done) => {
-  const { others, camera } = window.__strumyk!.view()!
+  const { camera } = window.__strumyk!.view()!
+  const others = window.__strumyk!.others()!
   const drawn = new Set<object>()
   // The mirror image of the water has cameras of its own.
   others.group.traverse((part) => { part.onAfterRender = (_renderer, _scene, through) => { if (through === camera) drawn.add(part) } })
