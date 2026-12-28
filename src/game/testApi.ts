@@ -16,6 +16,7 @@ import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
+import { Frogs } from './systems/frogs'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
 export const createTestApi = (game: Game) => {
@@ -98,6 +99,9 @@ export const createTestApi = (game: Game) => {
     },
     animals: () => sim().wildlife.animals.map(({ id, look, action, position: { x, y, z }, up, speed }) => ({ id, look, action, x, y, z, upY: up.y, speed })),
     insects: () => seen(InsectsPart)?.count ?? 0,
+    /** Frogs around the player, also those that hide in the water, and the clumps of spawn that were found so far. */
+    frogs: () => sim().get(Frogs).life.frogs.map(({ id, look, isMale, doing, x, y, z, yaw }) => ({ id, look, isMale, doing, x, y, z, yaw })),
+    spawn: () => sim().get(Frogs).spawn.clumps,
     /** Mushrooms that are up in this season. */
     mushrooms: () => (seen(MushroomsPart)?.view.standing ?? []).map(({ kind, at: { x, y, z }, size, soil }) => ({ kind, x, y, z, size, soil })),
     /** Let somebody come now instead of waiting for them. Returns false if this is no place for them. */

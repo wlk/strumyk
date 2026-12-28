@@ -47,6 +47,7 @@ export class Effects {
   /** What can be seen of which event. One line each. */
   private readonly shown: Handlers<readonly [env: EnvironmentState]> = {
     ice: ({ position, strength, opened }) => this.splinters(position, strength * (opened ? 1 : 0.5)),
+    plop: (event) => this.burst(event),
     shake: (event, env) => this.shake(event.treeId, event, env),
     soil: ({ position, action }) => (action === 'dig' ? this.clods(position, 26, 1.5) : this.clods(position, 34, 0.7)),
     splash: (event) => this.burst(event),
@@ -121,7 +122,7 @@ export class Effects {
    * Something went into the stream. The simulation says which drops fly where, and wets the ground where they land:
    * each of them is drawn, and comes down at the height that the simulation found there.
    */
-  private burst({ position: { x, z }, strength, drops }: Splash): void {
+  private burst({ position: { x, z }, strength, drops }: Pick<Splash, 'position' | 'strength' | 'drops'>): void {
     const { random, particles } = this
     this.surface.addRing(x, z, 0.4 + strength)
     if (drops.length === 0) return

@@ -6,7 +6,7 @@ const ALL_LAYERS = 64
 const OWN = 'aSelf'
 
 /** A geometry that shares all points with others of its kind and adds what is special about one animal. */
-export const ownGeometry = (common: THREE.InstancedBufferGeometry, { shade, warmth, patches, seed }: Individual): THREE.InstancedBufferGeometry => {
+export const ownGeometry = (common: THREE.InstancedBufferGeometry, { shade, warmth, patches, seed }: Pick<Individual, 'shade' | 'warmth' | 'patches' | 'seed'>): THREE.InstancedBufferGeometry => {
   const own = new THREE.InstancedBufferGeometry()
   for (const [name, attribute] of Object.entries(common.attributes)) own.setAttribute(name, attribute)
   own.setIndex(common.getIndex())
