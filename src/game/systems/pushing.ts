@@ -29,6 +29,11 @@ const LOOK_SECONDS = 0.25
 const STANDS = vec3(0, 0, 0)
 /** Whoever has one of these at the boot means that, and not a rock behind it. */
 const OTHERS: readonly Owner['type'][] = ['item', 'planks', 'tree', 'wood']
+/**
+ * But twigs, bark and moss lie everywhere, and nobody who looks at a rock means them: only a tap kicks them. All of them are lighter than
+ * this, and branches are heavier. Kilograms.
+ */
+const TWIG = 2
 /** A rock grinds over the ground: once for so many metres, at its front, share of its size. */
 const SCRAPES = { every: 0.13, front: 0.8 } as const
 
@@ -207,8 +212,13 @@ export class Pushing implements System {
   /** The loose rock at the boot, or else the one that the player looks at, if hands can push it. `kicked`: what the boot would hit. */
   looseAhead(kicked: KickTarget | null, seen: AimTarget | null = this.stage.get(Handiwork).gear.aim()): Item | null {
     if (!this.footwork.canKick || this.hands.state.mode === 'dragging' || kicked?.type === 'ice') return null
-    if (kicked && OTHERS.includes(kicked.owner.type)) return kicked.owner.type === 'item' ? this.loose(kicked.owner.id) : null
+    if (kicked && this.isMeant(kicked)) return kicked.owner.type === 'item' ? this.loose(kicked.owner.id) : null
     return seen?.type === 'item' ? this.loose(seen.id) : null
+  }
+  /** Whether what lies at the boot counts, whatever the player looks at. */
+  private isMeant({ owner }: Extract<KickTarget, { readonly type: 'thing' }>): boolean {
+    const item = owner.type === 'item' ? this.stage.physics.items.get(owner.id) : undefined
+    return OTHERS.includes(owner.type) && (!item || item.kind === 'rock' || item.mass > TWIG)
   }
 
   private loose(id: number): Item | null {

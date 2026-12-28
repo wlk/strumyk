@@ -156,6 +156,8 @@ Everything follows from what the player does at the moment, so a new action need
   In front of a rock the leg swings back at once and waits there.
   Whoever lets go within a fifth of a second kicks, no later than ever, and whoever does not puts the foot down again and pushes.
   Everywhere else the kick waits for nothing.
+  A log, a branch or another rock at the boots is meant itself, whatever the player looks at.
+  Twigs, bark and moss are not (`TWIG`): they lie everywhere, so a tap kicks them, and who holds the key moves the rock behind them.
   Two keys can do this, and only the one that began a push ends it.
 - **Gloves are sewn leather, not painted hands** (`gloveShape` in `handShape.ts`, `GLOVES` in `bodyMaterial.ts`).
   Fingers are wider than what is in them, a little square and blunt.
@@ -322,7 +324,7 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
 - `npx vitest run seats sitting turnToSeat`: seats that are found and those that are not, hips, knees and eyes of a sitter on low, high, thin and thick seats, and what makes them stand up.
-- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing pullingRocks leading lettingGo layingDown layingFurther bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing twigAtTheBoot pullingRocks leading lettingGo layingDown layingFurther bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run strokes digging heapingUp shovelOnWood`: the way of the shovel in both strokes, how one follows on the other, and when soil leaves the blade and lands.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.

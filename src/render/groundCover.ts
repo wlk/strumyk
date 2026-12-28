@@ -58,6 +58,7 @@ export class GroundCover {
 
   update(env: EnvironmentState): void {
     this.leaves.update(env.snowCover)
-    for (const plants of [...this.plants, this.land]) plants.update(env)
+    for (const plants of this.plants) plants.update(env)
+    this.land.update(env)
   }
 }

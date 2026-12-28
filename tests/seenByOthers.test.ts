@@ -61,19 +61,27 @@ const twoWalkers = () => {
       look(Math.atan2(-way.x, -way.z), Math.atan2(way.y, Math.hypot(way.x, way.z)))
     }
   }
+  /** Where `goTo` puts the player: nobody stands inside another thing there. */
+  const placeAt = ({ body }: Item): { readonly x: number; readonly z: number } => { const { x, z } = body.translation(); return { x, z: z + 0.75 } }
+  const isFreeAt = (item: Item): boolean => {
+    const place = placeAt(item)
+    return ![...sim.physics.nearby].some((other) => { const { x, z } = other.body.translation(); return other !== item && other.body.isEnabled() && Math.hypot(x - place.x, z - place.z) < 0.5 })
+  }
   /** One that lies still: what was thrown before may roll away, or under the feet. */
   const nearest = (kind: ItemKind, lightest: number, heaviest: number, suits: (item: Item) => boolean = () => true): Item => {
     const far = ({ body }: Item): number => length(sub(body.translation(), sim.player.feet))
-    return [...sim.physics.nearby].filter((item) => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled() && item.body.isSleeping() && suits(item)).sort((a, b) => far(a) - far(b))[0]!
+    const isWanted = (item: Item): boolean => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled() && item.body.isSleeping()
+    return [...sim.physics.nearby].filter((item) => isWanted(item) && isFreeAt(item) && suits(item)).sort((a, b) => far(a) - far(b))[0]!
   }
-  /** Whether somebody whom `goTo` has put in front of a thing gets away from it backwards, and not only against a bank. */
+  /** Whether somebody whom `goTo` has put in front of a thing gets away from it backwards, and not only against a bank or a log. */
   const hasRoomBehind = ({ body }: Item): boolean => {
     const { x, z } = body.translation()
-    return [1, 2, 3].every((back) => Math.abs(terrainHeight(x, z + back) - terrainHeight(x, z + back - 1)) < 0.25)
+    const isLevel = [1, 2, 3].every((back) => Math.abs(terrainHeight(x, z + back) - terrainHeight(x, z + back - 1)) < 0.25)
+    return isLevel && [0.2, 0.6].every((up) => !sim.physics.castRay(vec3(x, terrainHeight(x, z + 0.5) + up, z + 0.5), vec3(0, 0.08, 1), 2.6))
   }
   const goTo = (item: Item): void => {
-    const { x, z } = item.body.translation()
-    sim.player.teleport(x, z + 0.75)
+    const { x, z } = placeAt(item)
+    sim.player.teleport(x, z)
     go(1.2)
     lookAt(item.body.translation())
     go(0.2)
@@ -153,6 +161,30 @@ describe('what other players see of a player', () => {
     expect(length(sub(theirs.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
   })
 
+  it('somebody who crouches goes closer to where they look, and the rock lies there for both', () => {
+    const { sim, there } = scene
+    const rock = scene.nearest('rock', 0.5, 5, scene.hasRoomBehind)
+    scene.goTo(rock)
+    sim.gear.use()
+    scene.go(1.3)
+    const from = sim.player.feet
+    const goal = vec3(from.x, terrainHeight(from.x, from.z - 2.4), from.z - 2.4)
+    expectSame(() => {
+      scene.go(0.6, { crouch: true })
+      scene.lookAt(goal)
+      scene.go(0.2, { crouch: true })
+      sim.gear.putDown()
+      expect(sim.hands.layPace).not.toBeNull()
+      scene.go(4, { crouch: true })
+    }, 0.05)
+    expect(length(sub(sim.player.feet, from))).toBeGreaterThan(0.8)
+    scene.go(1)
+    const [mine, theirs] = [rock, there.sim.physics.items.get(rock.id)!].map(({ body }) => body.translation())
+    expect(Math.hypot(mine!.x - goal.x, mine!.z - goal.z)).toBeLessThan(0.3)
+    expect(there.sim.physics.isTaken(rock.id)).toBe(false)
+    expect(length(sub(theirs!, mine!))).toBeLessThan(0.05)
+  })
+
   it('a rock stays in the hand until the hand opens, and flies from there', () => {
     const { sim, there, here } = scene
     const rock = scene.nearest('rock', 0.5, 3)
@@ -223,21 +255,6 @@ describe('what other players see of a player', () => {
     expect(held).toBeLessThan(0.13)
   })
 
-  it('they walk back and pull a rock along, which follows their hands', () => {
-    const { sim, there } = scene
-    const rock = scene.nearest('rock', 8, 20, scene.hasRoomBehind)
-    scene.goTo(rock)
-    const from = rock.body.translation()
-    const pushing = sim.get(Pushing)
-    const { mean, held } = scene.compare(() => { pushing.press('kick'); scene.go(3.5, { forward: -1 }); pushing.release('kick'); scene.go(0.6) })
-    expect(rock.body.translation().z - from.z).toBeGreaterThan(0.4)
-    for (let t = 0; t < 6 && length(rock.body.linvel()) > 0.02; t += 0.25) scene.go(0.25)
-    expect(length(sub(there.sim.physics.items.get(rock.id)!.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
-    expect(mean).toBeLessThan(0.03)
-    expect(held).not.toBeNull()
-    expect(held).toBeLessThan(0.13)
-  })
-
   it('they push a small rock with a boot, and it moves in front of the sole', () => {
     const { sim, there } = scene
     const rock = scene.nearest('rock', 2, 5.5)
@@ -269,6 +286,21 @@ describe('what other players see of a player', () => {
     // The branch itself is told 15 times a second, and moves on by itself in between.
     expect(mean).toBeLessThan(0.03)
     sim.gear.putDown()
+  })
+
+  it('they walk back and pull a rock along, which follows their hands', () => {
+    const { sim, there } = scene
+    const rock = scene.nearest('rock', 8, 20, scene.hasRoomBehind)
+    scene.goTo(rock)
+    const from = rock.body.translation()
+    const pushing = sim.get(Pushing)
+    const { mean, held } = scene.compare(() => { pushing.press('kick'); scene.go(3.5, { forward: -1 }); pushing.release('kick'); scene.go(0.6) })
+    expect(rock.body.translation().z - from.z).toBeGreaterThan(0.4)
+    for (let t = 0; t < 6 && length(rock.body.linvel()) > 0.02; t += 0.25) scene.go(0.25)
+    expect(length(sub(there.sim.physics.items.get(rock.id)!.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
+    expect(mean).toBeLessThan(0.03)
+    expect(held).not.toBeNull()
+    expect(held).toBeLessThan(0.13)
   })
 
   it('they sit down on a trunk, look around, and stand up again, and nobody else sits down on their lap', () => {
