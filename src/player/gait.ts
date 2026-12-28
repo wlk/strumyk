@@ -1,4 +1,5 @@
 import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, moveToward, pulled, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { hipsFor, isBackwards, turnOf } from './facing'
 import { footholdAt, footholdToward, type Foothold, type Footing } from './foothold'
 import { tiltInTheAir, tiltOnGround, type Rolling } from './footRoll'
 import { aheadOf, rightOf } from './head'
@@ -6,7 +7,8 @@ import { raisedFoot, type Climb } from './ontoTrunk'
 import { signOf, SIDES, TOES, type Side } from './skeleton'
 import { redirected, swungAt, wayBetween, type Way } from './stepOver'
 import { runningAt, type Stride } from './sway'
-import { feetBehind, hipsBehind } from './trunk'
+import { CHEST_ALONG, feetBehind, leanBehind, NECK_BEHIND } from './trunk'
+import { besideEachOther } from './uncrossed'
 
 export type { Stride } from './sway'
 
@@ -73,7 +75,7 @@ const HANG: Move = { type: 'hang' }
 /** Half the distance between the feet, standing and walking, how far they stand ahead of the middle of the body, and how far the toes point outward. */
 const STANCE = { apart: 0.1, walking: 0.068, ahead: -0.05, outward: 0.12 } as const
 /** Slower than this the feet stand, and follow in small steps, m/s. A step of a slow walk takes too long for somebody who bends far ahead. */
-const WALKING = { from: 0.25, bent: 0.5 } as const
+export const WALKING = { from: 0.25, bent: 0.5 } as const
 /**
  * How long a foot stays on the ground, counted in steps, and how far ahead of the hips it lands. More than one step means
  * that both feet are on the ground for a while, less means that both are in the air.
@@ -109,14 +111,25 @@ const PUSH_OFF = { tilt: 0.9, behind: 0.4 } as const
 const FASTEST_DEPARTURE = 2.5
 /** The hips follow the view when it turns further than this, and stop when they are this close to it: radians. */
 const TWIST = { from: 0.6, until: 0.08 } as const
-const TURN_RATE = 9
 /** The feet of a walker follow the weight of the body, per second. */
 const SHIFT_RATE = 6
+/** A back that is twisted further than this between the eyes and the hips waits for no foot any more: the hips go along. Radians. */
+const MOST_TWIST = 2
 /**
- * Who walks to the side turns the hips halfway there instead of crossing the legs, forward or backward. The limit between
- * the two is not sharp, so that nobody hesitates right on it. Radians.
+ * No foot lands closer than this beside the other one, seen from where the hips are turning to, or even beyond it: whoever changes
+ * the way at once steps around the foot that stands, but no further aside than `most`. Metres.
  */
-const SIDEWAYS = { share: 0.5, limit: Math.PI / 2, hold: 0.2 } as const
+const AROUND = { apart: 0.1, most: 0.45 } as const
+/**
+ * Hips that are closer than this to where they are turning are in an ordinary bend of the way, radians: there nothing holds them
+ * back, although the foot on the inside of the bend is behind the other one for a moment.
+ */
+const BEND = 0.45
+/**
+ * Feet that are in the way hold the hips back no longer than a step takes, seconds. After that the hips turn across them, and the
+ * next step sets it right: otherwise feet that never get out of the way would be crossed with every step, for as long as the walk lasts.
+ */
+const PATIENCE = 0.4
 /**
  * In the air the feet hang below the body, a little drawn up, one a little ahead of the other, with the toes down: metres, radians and
  * per second. Whoever falls this fast, m/s, stretches the legs toward the ground. If it is too far away to be found, there is this much `room`.
@@ -165,7 +178,15 @@ export class Gait {
   private poses: Readonly<Record<Side, Foot>> | null = null
   private hips = 0
   private turning = false
-  private backwards = false
+  /** Where the hips of somebody on the way are turning to. */
+  private heading = 0
+  /** How far the hips would be turned away from the view by now if no foot held them back, radians: the chest goes along with that. */
+  private aside = 0
+  /** For so long the feet have held the hips back, seconds. */
+  private waited = 0
+  /** Where they looked a moment ago, and how far the view has turned since without the hips: radians that the hips still owe it. */
+  private viewed: number | null = null
+  private owed = 0
   /** How far the feet of a walker are ahead of their usual place. */
   private shift = NO_SHIFT
   /** The same for everybody who crouches. */
@@ -184,14 +205,23 @@ export class Gait {
 
   get isPlaced(): boolean { return this.poses !== null }
 
+  /**
+   * How far the chest is turned away from this view, radians: it goes part of the way with hips that are turned toward the way of a
+   * walker, but not with hips that only lag behind a view that turns.
+   */
+  chestAside(yaw: number): number {
+    const hips = turnBetween(yaw, this.hips)
+    return hips * this.aside > 0 ? Math.sign(hips) * Math.min(Math.abs(hips), Math.abs(this.aside)) * CHEST_ALONG : 0
+  }
+
   foot(side: Side): FootPose {
     if (!this.poses) throw new Error('Gait.update has to be called first')
     return this.poses[side]
   }
 
   /** Where a foot can carry weight, seen from the middle of the body. A walker (1) is always on the way from one foot to the other. */
-  carries(side: Side, feet: Vec3, walking: number): Vec3 {
-    return lerp3(sub(this.foot(side).at, feet), add(scale(aheadOf(this.hips), STANCE.ahead - feetBehind(this.crouch, 1)), this.shift), walking)
+  carries(side: Side, feet: Vec3, yaw: number, walking: number): Vec3 {
+    return lerp3(sub(this.foot(side).at, feet), add(add(scale(aheadOf(this.hips), STANCE.ahead), this.bentBack(yaw)), this.shift), walking)
   }
 
   /** The foot is not taking a step: it carries weight, or hangs down in the air. */
@@ -256,17 +286,43 @@ export class Gait {
   }
 
   private turnHips(walk: Walk, moving: boolean, dt: number): void {
-    const off = turnBetween(this.hips, walk.yaw + (moving ? this.sideways(walk) : 0))
+    // Seen from the view: from one side to the other the hips turn past the front, and never past the back.
+    const turned = turnBetween(walk.yaw, this.hips)
+    // Whoever kicks something, climbs onto it or bends down for it faces it: the back bends toward it, and no leg is turned away below the body.
+    const toward = moving && !walk.kick && !walk.climb && !walk.lunge ? this.sideways(walk) : 0
+    this.aside += turnOf(toward - this.aside, dt)
+    this.heading = walk.yaw + toward
+    const off = toward - turned
     // Whoever stops turns the hips back to where they look, and whoever steps toward something, or kicks it, turns them there.
     this.turning = moving || !!walk.kick || Math.abs(off) > (this.turning || walk.lunge ? TWIST.until : TWIST.from)
-    if (this.turning || !walk.grounded) this.hips += off * ease(TURN_RATE, dt)
+    // Hips that follow a view that has turned do not wait for the feet, as they never did: those go along. Only a turn toward another way does.
+    this.owed = within(this.owed + (this.viewed === null ? 0 : turnBetween(this.viewed, walk.yaw)), off)
+    this.viewed = walk.yaw
+    const turn = this.turning || !walk.grounded ? turnOf(off, dt) : 0
+    const wanted = this.hips + turn
+    const isFar = walk.grounded && !walk.climb && Math.abs(turnBetween(wanted, this.heading)) > BEND
+    const held = isFar && this.waited < PATIENCE ? this.uncrossed(this.hips + within(this.owed, turn), wanted) : wanted
+    this.waited = isFar ? this.waited + (held === wanted ? 0 : dt) : 0
+    const next = Math.abs(turnBetween(walk.yaw, held)) > MOST_TWIST ? wanted : held
+    this.owed -= within(next - this.hips, this.owed)
+    this.hips = next
   }
 
-  /** How far the hips turn away from the view, toward the way that is walked. */
-  private sideways({ yaw, motion }: Walk): number {
+  /** How far the hips turn away from the view, toward the way that is walked. The step counter says which way round, for everybody who draws this walker. */
+  private sideways({ yaw, motion, stride }: Walk): number {
     const way = turnBetween(yaw, Math.atan2(-motion.x, -motion.z))
-    this.backwards = Math.abs(way) > SIDEWAYS.limit + (this.backwards ? -SIDEWAYS.hold : SIDEWAYS.hold)
-    return (this.backwards ? way - Math.sign(way) * Math.PI : way) * SIDEWAYS.share
+    return hipsFor(way, isBackwards(way, stride.backwards ?? false))
+  }
+  /** From the left foot to the right one: where they are going, and where they are. */
+  private between({ left, right }: Readonly<Record<Side, Foot>>): readonly Vec3[] { return [sub(placeOf(right), placeOf(left)), sub(right.at, left.at)] }
+
+  /**
+   * As far on the way from one direction of the hips to another as the feet allow: nobody turns the hips across their own legs. That
+   * goes for where the feet are and for where they are going. Feet that are crossed already, after a sudden change of the way, only
+   * let the hips turn back.
+   */
+  private uncrossed(from: number, to: number): number {
+    return this.poses ? this.between(this.poses).reduce((turned, between) => besideEachOther(between, from, turned), to) : to
   }
 
   /** Where a foot belongs below the body. */
@@ -398,12 +454,26 @@ export class Gait {
 
   /** Where a step ends if the body goes on like this, `further` than it is now. */
   private landsAt(side: Side, walk: Walk, forward: number, further: Vec3): Foothold {
-    return footholdToward(walk.footing, this.onTheMove(side, walk, forward, further), this.below(side, walk, STANCE.walking, -feetBehind(this.crouch, 1)), this.outward(side), walk.feet.y)
+    const below = add(this.below(side, walk, STANCE.walking, 0), this.bentBack(walk.yaw))
+    return footholdToward(walk.footing, this.around(side, this.onTheMove(side, walk, forward, further)), below, this.outward(side), walk.feet.y)
   }
-  /** So much `further` than the place of a foot below somebody who walks with this speed. */
+  /** The place for a foot that does not land across the other one: after a sudden change of the way it steps around it instead. */
+  private around(side: Side, at: Vec3): Vec3 {
+    if (!this.poses) return at
+    const outward = scale(rightOf(this.heading), signOf(side))
+    const missing = AROUND.apart - dot(sub(at, placeOf(this.poses[side === 'left' ? 'right' : 'left'])), outward)
+    return missing > 0 ? add(at, scale(outward, Math.min(missing, AROUND.most))) : at
+  }
+  /** So much `further` than the place of a foot below somebody who walks with this speed: below the hips, which hang below the neck, wherever they are turned. */
   private onTheMove(side: Side, walk: Walk, forward: number, further: Vec3): Vec3 {
-    return add(add(this.below(side, walk, STANCE.walking, -feetBehind(this.crouch, 1) - hipsBehind(forward)), this.shift), further)
+    const below = add(this.below(side, walk, STANCE.walking, -leanBehind(forward)), add(scale(aheadOf(walk.yaw), -NECK_BEHIND), this.bentBack(walk.yaw)))
+    return add(add(below, this.shift), further)
   }
+  /**
+   * The feet of a walker who crouches are further back, below the hips. A back bends where the chest looks, between the view and
+   * the hips, and so the hips are behind the head in that direction.
+   */
+  private bentBack(yaw: number): Vec3 { return scale(aheadOf(yaw + this.chestAside(yaw)), -feetBehind(this.crouch, 1)) }
 
   /** Bring the feet below the body again, one after the other. */
   private settle(left: Foot, right: Foot, walk: Walk, dt: number): Readonly<Record<Side, Foot>> {
@@ -421,6 +491,12 @@ export class Gait {
     return leftFirst ? { left: moved, right: resting(other, walk, dt) } : { left: resting(other, walk, dt), right: moved }
   }
 }
+
+/** As much of a turn as goes the same way round as `most`, and no further than that: radians. */
+const within = (turn: number, most: number): number => clamp(turn, Math.min(0, most), Math.max(0, most))
+/** Where a foot stands, or where it is going to stand. */
+const placeOf = ({ at, move }: Foot): Vec3 =>
+  (move.type === 'stride' ? move.goal.at : move.type === 'settle' ? move.way.to.at : move.type === 'land' || move.type === 'kick' ? move.to.at : at)
 
 /** The ground gives the height: on stairs a place that is a little further may be a whole step higher. */
 const levelDistance = (one: Foothold, other: Foothold): number => Math.hypot(one.at.x - other.at.x, one.at.z - other.at.z)

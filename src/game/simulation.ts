@@ -156,6 +156,9 @@ const wayOf = ({ forward, right, yaw }: MoveIntent): Vec3 =>
 /** 1 for somebody who walks where they look, 0 to the side, -1 backwards. */
 const forwardIn = ({ direction }: View, motion: Vec3): number =>
   dot(normalize(vec3(direction.x, 0, direction.z)), normalize(vec3(motion.x, 0, motion.z)))
+/** 1 for somebody who walks to their right, 0 where they look, -1 to their left. */
+const asideIn = ({ direction }: View, motion: Vec3): number =>
+  dot(normalize(vec3(-direction.z, 0, direction.x)), normalize(vec3(motion.x, 0, motion.z)))
 
 /** The whole game without pictures or sound: fixed steps in, events out. */
 export class Simulation {
@@ -681,7 +684,7 @@ export class Simulation {
   private reportSteps(waterDepth: number): void {
     const { player, footwork } = this
     const { distanceWalked: distance, speed, isGrounded: grounded } = player
-    if (!this.steps.update({ distance, speed, forward: forwardIn(this.view, player.motion), grounded }, footwork.drivenStep, STEP)) return
+    if (!this.steps.update({ distance, speed, forward: forwardIn(this.view, player.motion), aside: asideIn(this.view, player.motion), grounded }, footwork.drivenStep, STEP)) return
     const { feet } = player
     const surface = this.surfaceUnder(waterDepth)
     if (surface === 'water') this.water.sim.disturb(feet.x, feet.z, 0.18, 0.012)

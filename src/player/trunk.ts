@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, cross, dot, ease, length, lerp, normalize, quatBetween, quatFromAxes, quatFromAxis, quatMultiply, rotate, scale, softMin, sub, turnBetween, turnedToward, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, dot, ease, length, lerp, normalize, quatBetween, quatFromAxes, quatFromAxis, quatMultiply, rotate, scale, smoothstep, softMin, sub, turnBetween, turnedToward, vec3, type Vec3 } from '../core/math'
 import { aheadOf, nod, rightOf } from './head'
 import type { Kicking } from './kickPose'
 import { BODY, signOf, square, type BonePose, type Side } from './skeleton'
@@ -33,8 +33,12 @@ const hasteOf = (forward: number): number => forward * (forward > 0 ? HASTE.forw
 const WALKING_BACK = 0.3
 /** Whoever stands upright with a load in front of the body leans back: radians for every kilogram, and at most. Not with the back bent this far. */
 const BALANCE = { perKilogram: 0.007, most: 0.17, bent: 0.4 } as const
-/** How far the hips are behind the middle of a player who looks ahead, metres. The feet step around them. */
-export const hipsBehind = (forward: number): number => NECK.behind + SPINE * hasteOf(forward)
+/**
+ * The feet step around the hips. Those are behind the middle of the player: by this, below the neck, in the direction of the view, and
+ * by what a walker leans into the way, in the direction of the hips. Metres.
+ */
+export const NECK_BEHIND = NECK.behind
+export const leanBehind = (forward: number): number => SPINE * hasteOf(forward)
 /**
  * Where the weight of a body is, seen from above: this share of the way to its neck and of that to its feet, and so much less of
  * the way from the neck back to the hips. Rounded from the usual tables of the weight of head, trunk and limbs.
@@ -70,6 +74,14 @@ const kneesGive = ({ size, running }: Sway, forward: number): number => size * l
 const TO_THE_SIDE = { most: 0.4, rate: 14 } as const
 /** No back bends faster than this, and no body turns around it faster, whatever happens to head and feet: radians per second. */
 const FASTEST = { bending: 8, turning: 11 } as const
+/** The chest goes this share of the way with hips that are turned away from the view: the neck does the rest. */
+export const CHEST_ALONG = 0.5
+/**
+ * Whoever lowers the head further than crouching alone does bends down for something, and does that with the chest toward it,
+ * wherever the hips are turned: 0..1, from so many metres on.
+ */
+const BENT_DOWN = { from: 0.03, to: 0.2 } as const
+export const bentDown = (height: number, crouch: number): number => smoothstep(BENT_DOWN.from, BENT_DOWN.to, lerp(EYES.upright, EYES.crouched, crouch) - height)
 /** The chest turns toward what a hand reaches for, radians. */
 const REACHING = { share: 0.4, most: 0.4 } as const
 
@@ -89,6 +101,8 @@ export interface TrunkPosture {
   readonly forward: number
   readonly sway: Sway
   readonly kicking: Kicking
+  /** The chest is turned to the left by this, away from the view and along with the hips, radians. */
+  readonly along: number
   /** The shoulders and the hips are turned to the left by this, radians. */
   readonly twist: number
   readonly turned: Turned
@@ -154,10 +168,11 @@ const neckOf = ({ feet, level, yaw, pitch, sway }: TrunkPosture): Vec3 => {
 
 /** Direction of the back, from the hips up to the neck: it bends as far as it has to, and the hips stay above the feet. */
 export const spineOf = (posture: TrunkPosture): Vec3 => {
-  const { feet, level, yaw, hips, forward, sway, turned, stoop, load, support, bend, crouch, kicking } = posture
+  const { feet, level, yaw, hips, forward, sway, turned, stoop, load, support, bend, crouch, kicking, along } = posture
   const [crouched, neck] = [crouchedAt(level.y - feet.y), neckOf(posture)]
   const shift = vec3(neck.x - feet.x, 0, neck.z - feet.z)
-  const front = aheadOf(yaw + turned.chest)
+  // A back bends where the chest looks, and that goes along with hips that are turned away.
+  const front = aheadOf(yaw + along + turned.chest)
   const toward = normalize(add(shift, scale(front, STRAIGHT.any + clamp(-dot(shift, front), 0, STRAIGHT.back))))
   const wanted = clamp((NECK.standing - (neck.y - feet.y) - LEAN.from) * lerp(LEAN.perMetre, STOOPED.perMetre, stoop), 0, lerp(LEAN.most, STOOPED.most, stoop))
   // With the neck far enough ahead of the feet the hips are above them, however far the back bends.
@@ -173,7 +188,7 @@ export const bentOn = (before: Vec3 | null, wanted: Vec3, dt: number): Vec3 => (
 
 /** From the head downward along this back. */
 export const trunkAlong = (spine: Vec3, posture: TrunkPosture): Trunk => {
-  const { yaw, hips, forward, sway, turned, twist, kicking } = posture
+  const { yaw, hips, forward, sway, turned, twist, kicking, along } = posture
   const [neck, step] = [neckOf(posture), (forward < 0 ? -1 : 1) * sway.ahead]
   const right = rightOf(hips + turned.hips + step * STEP.hips + twist * 0.5 + kicking.sign * kicking.leg * KICKED.hips)
   const aside = sway.weight * STEP.aside - kicking.sign * kicking.onOther * KICKED.aside
@@ -181,7 +196,7 @@ export const trunkAlong = (spine: Vec3, posture: TrunkPosture): Trunk => {
   const hip = add(sub(neck, scale(spine, SPINE)), add(scale(right, aside), scale(UP, -down)))
   return {
     pelvis: oriented(hip, spine, add(right, scale(UP, sway.weight * STEP.drop))),
-    chest: oriented(sub(neck, scale(spine, BODY.neck - BODY.waist)), spine, rightOf(yaw + turned.chest - step * STEP.chest + twist)),
+    chest: oriented(sub(neck, scale(spine, BODY.neck - BODY.waist)), spine, rightOf(yaw + along + turned.chest - step * STEP.chest + twist)),
   }
 }
 

@@ -87,7 +87,7 @@ export const poseBetween: Mix<WalkerPose> = (a, b, t) => {
   return {
     feet: lerp3(a.feet, b.feet, t), yaw: a.yaw + turnBetween(a.yaw, b.yaw) * t, pitch: lerp(a.pitch, b.pitch, t), eyes: lerp3(a.eyes, b.eyes, t),
     motion: lerp3(a.motion, b.motion, t), grounded: (t < 1 ? a : b).grounded, pace: b.pace,
-    stride: { count: Math.floor(steps), progress: steps - Math.floor(steps), length: b.stride.length },
+    stride: { count: Math.floor(steps), progress: steps - Math.floor(steps), length: b.stride.length, backwards: b.stride.backwards },
     body: mixBody(a.body, b.body, t), lunge: mixLunge(a.lunge, b.lunge, t), climb: mixClimb(a.climb, b.climb, t), kick: mixKick(a.kick, b.kick, t),
     hands: { left: left ?? null, right: right ?? null }, held: mixHeld(a.held, b.held, t), soil: b.soil,
   }

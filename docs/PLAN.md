@@ -211,6 +211,16 @@ Everything follows from what the player does at the moment, so a new action need
 - **The body follows the way that it really goes**, not the wish of the player. A wall, a trunk or the edge of the forest turns
   them aside: `Player.motion` is what came out of that. Feet, lean, the bob of the head and the speed of what is thrown all use it.
   Only the legs that shove a stone along push where the player wants to go (`Player.push`), also when it has stopped them.
+- **Nobody crosses the legs to walk to the side.** The hips turn all the way toward the way that is walked, the chest half as far, and
+  the head looks over the shoulder; back and to the side they walk backwards. Straight to the side both are as far from the view: there
+  the shorter turn of the hips wins, so whoever goes right and left in turns walks back the way they came instead of turning round.
+  That choice is made once, with the steps of the simulation (`facing.ts`, `Steps`), and travels with the stride: the body in the
+  picture, the feet that leave marks and the eyes of the others must not each choose for themselves, at their own picture rate.
+  The hips do not turn across feet that stand (`uncrossed.ts`): they wait for the step that sets the feet right, but no longer than a
+  step takes, and never when they only follow a view that has turned. Whoever sets off to one side does so with the foot of that
+  side. Whoever kicks, climbs or bends down for something faces it. A sharp turn at full speed still costs one step across, as it
+  does for people, and whoever crouches cannot turn the hips all the way. Hands that are free stay before the eyes: only the
+  shoulders go along.
 - **Steps are counted in one place** (`steps.ts`), for the game and for the tests: feet, footfalls and bob belong together. Walking
   turns into running within about one step, and whoever slows down makes the step shorter instead of ending it in slow motion.
 - **A jump on the way is one long step.** The foot whose turn it is reaches ahead and lands first, the other one trails behind with
@@ -343,6 +353,8 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | A hand hovers above a stone, or its fingers go through it | Fingers close until they touch the surface that is drawn; tests measure the gap for every shape |
 | A hand is turned further than its bones allow | Grips are chosen for the arm that will carry the thing; tests compare wrists and forearms with human limits, whatever is held and however it lies |
 | The body stands in a way that nobody could keep up | Tests weigh the body together with its load in every action: the weight has to stay between heels and toes |
+| Legs cross with every step to the side, and go through each other | The hips turn all the way toward the way, forward or backward, and not across feet that stand; tests walk in all eight directions, change the way from every part of a step, and measure ankles and knees seen from the hips |
+| Feet that never get out of the way hold the hips back for a whole walk, or the body in the picture walks forward while its footprints walk backward | Feet hold the hips back for one step at most; forward or backward is decided by the step counter and sent with the pose; a test walks the same keys at 30, 60 and 144 pictures a second |
 | Hips and camera jerk with every step | The hips follow smooth curves between the steps and never the feet alone; a test limits how fast they change |
 | A thing jumps when the hand opens | It is let go with exactly the speed that it had in the hand; a test compares the last step in the hand with the first one in the air |
 | Boots sink into slopes, or go through trunks, trees and the edges of steps | Every step looks for a foothold with room for the whole sole and at the ground in between; tests walk against, over and onto all of it, starting with either foot |

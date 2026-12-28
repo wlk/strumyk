@@ -13,7 +13,7 @@ import { leanDuring } from './ontoTrunk'
 import type { Reaching, Things } from './reach'
 import { bend, boneAlong, FOREARM, signOf, SIDES, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Side } from './skeleton'
 import { sizeAt, swayOf, swingingAt, swungOn, SWINGING } from './sway'
-import { bentOn, NOT_TURNED, reachWith, socketOf, spineOf, trunkAlong, turnToward, type TrunkPosture, type Turned } from './trunk'
+import { bentDown, bentOn, NOT_TURNED, reachWith, socketOf, spineOf, trunkAlong, turnToward, type TrunkPosture, type Turned } from './trunk'
 import { comfortable, easedPole, handFrom, straightHand, wristOf } from './wrist'
 
 export type { Swing } from './kickPose'
@@ -108,16 +108,18 @@ export class Figure {
     const sway = swayOf(stride, this.swinging)
     // Nobody balances on their feet on the move, least of all where a jump ends: the pace counts, not how much they swing.
     const walking = sizeAt(Math.hypot(this.motion.x, this.motion.z))
-    const carrying = SIDES.map((side) => this.gait.carries(side, posture.feet, walking))
+    const carrying = SIDES.map((side) => this.gait.carries(side, posture.feet, posture.yaw, walking))
     // A trunk carries whoever leans on it.
     const support = climb ? [...carrying, sub(climb.to, posture.feet)] : carrying
+    // Whoever aims a throw or bends down for something does so with the whole chest. Only the shoulders go along: free hands stay in front of the eyes.
+    const along = this.gait.chestAside(posture.yaw) * (1 - clamp01(this.aiming.at)) * (1 - bentDown(posture.level.y - posture.feet.y, posture.crouch ?? 0))
     const trunkPosture: TrunkPosture = {
       // The body that goes along with a kick is not bent for that: as if the ground went along as well.
-      ...posture, feet: add(posture.feet, kicking.along), hips: this.gait.yaw, forward, sway, kicking, turned: this.turned, support, bend: climb && leanDuring(climb).bend, crouch: posture.crouch ?? 0,
+      ...posture, feet: add(posture.feet, kicking.along), hips: this.gait.yaw, along, forward, sway, kicking, turned: this.turned, support, bend: climb && leanDuring(climb).bend, crouch: posture.crouch ?? 0,
     }
     const spine = bentOn(this.spine, spineOf(trunkPosture), dt)
     const trunk = trunkAlong(spine, trunkPosture)
-    this.turned = turnToward(this.turned, spine, posture.yaw, this.gait.yaw, dt)
+    this.turned = turnToward(this.turned, spine, posture.yaw + along, this.gait.yaw, dt)
     this.spine = spine
     const standing = SIDES.map((side) => [side, this.gait.foot(side)] as const)
     const pelvis = this.sinking(trunk.pelvis, standing, dt)
@@ -149,8 +151,8 @@ export class Figure {
     return { ...foot, tilt: foot.tilt + roll }
   }
 
-  private leg(side: Side, pelvis: BonePose, foot: FootPose, { kick, yaw }: Posture, dt: number): Leg['bones'] {
-    const leg = legPose(side, pelvis, foot, this.gait.yaw, side === kick?.side ? kick : null, yaw, { leg: this.legs[side] ?? null, dt })
+  private leg(side: Side, pelvis: BonePose, foot: FootPose, { kick, yaw, footing }: Posture, dt: number): Leg['bones'] {
+    const leg = legPose(side, pelvis, foot, this.gait.yaw, side === kick?.side ? kick : null, yaw, { leg: this.legs[side] ?? null, dt }, footing)
     this.legs = { ...this.legs, [side]: leg }
     return leg.bones
   }
