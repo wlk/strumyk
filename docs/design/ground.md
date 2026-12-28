@@ -49,7 +49,7 @@ What earth, leaves, moss, bark and stone look like from close by, what a shovel 
 - Of each scoop and each heap 5 % roll away and lie around as crumbs.
   They count like all other soil, and they are never higher than 2 cm.
 - A heap has lumps that stick out, but no pits, because water finds every pit in a dam.
-- **A heap grows when the soil lands**, in four portions within a sixth of a second (`POURING` in `game/gear.ts`), and in the picture the ground moves there softly instead of jumping (`render/dugMap.ts`).
+- **A heap grows when the soil lands**, in four portions within a sixth of a second (`POURING` in `game/gear.ts`; on wood and stones in fewer if they would be too small to stick), and in the picture the ground moves there softly instead of jumping (`render/dugMap.ts`).
   Water, things and boots feel the ground as it is.
 - **What comes to light** (`render/dugShader.ts`) is dark earth, and from about 15 cm on the yellow one with its small stones.
   The border between them rises and sinks, and here and there roots hang out of the wall under the edge.

@@ -1,4 +1,4 @@
-import { add, length, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, length, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
 import { BLOW_LANDS } from '../player/blow'
@@ -7,6 +7,7 @@ import { Hands, THROW, type AimTarget, type View } from '../player/hands'
 import { isPropable, propOf, type NoProp } from '../player/propping'
 import { reachedTrunk } from '../player/shaking'
 import type { BranchHit } from '../world/branches'
+import { LUMP } from '../world/daub'
 import type { Ground } from '../world/ground'
 import { isHard } from '../world/kinds'
 import type { Sight } from '../world/sights'
@@ -39,6 +40,8 @@ const LEAST = 0.0008
 const FULLEST = 1.5
 /** A load lands in portions, so many seconds apart: a heap grows. Where less than `least` of the first one finds room, nothing stays. */
 const POURING = { portions: 4, every: 0.055, least: 0.05 } as const
+/** On wood and stones a portion has to be a small lump at least, or it does not stick. */
+const portionsOf = ({ mud, load }: Pick<Pour, 'mud' | 'load'>): number => (mud ? clamp(Math.floor(load / LUMP.least), 1, POURING.portions) : POURING.portions)
 const REFILL_SECONDS = 0.35
 /** Letting go of the key this soon is a blow, later it is a throw. */
 const TAP_SECONDS = 0.2
@@ -432,11 +435,12 @@ export class Gear {
     const left = pour.left - dt
     this.pour = { ...pour, left }
     if (left > 0) return
-    const { pack, volume } = takeSoil(this.pack, load / POURING.portions)
+    const portions = portionsOf(pour)
+    const { pack, volume } = takeSoil(this.pack, load / portions)
     const placed = mud ? (this.works.put(mud, volume) ? volume : 0) : this.ground.heap(spot.x, spot.z, volume)
     this.pack = addSoil(pack, volume - placed).pack
     const stays = placed > volume * POURING.least
     if (landed === 0) this.emit(stays ? { type: 'soil', action: mud ? 'daub' : 'heap', position: spot, volume: load } : { type: 'notice', notice: 'tooHigh' })
-    this.pour = stays && landed + 1 < POURING.portions ? { ...pour, left: left + POURING.every, landed: landed + 1 } : null
+    this.pour = stays && landed + 1 < portions ? { ...pour, left: left + POURING.every, landed: landed + 1 } : null
   }
 }

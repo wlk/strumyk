@@ -64,6 +64,21 @@ describe('soil from the shovel', () => {
     expect(events.filter((event) => event.type === 'soil').at(-1)).toMatchObject({ action: 'daub' })
   })
 
+  it('the last bit from the bag sticks as well, and none of it gets lost on the way', () => {
+    for (const rest of [0.0009, 0.0015, 0.0023, 0.004]) {
+      const { gear, daub, go, lookAt, high, total } = scene()
+      lookAt(high)
+      go(0.1)
+      Object.assign(gear, { pack: { ...gear.backpack, soil: rest } })
+      const before = total()
+      gear.secondary()
+      go(1.7)
+      expect(gear.backpack.soil, `${rest * 1000} l`).toBeCloseTo(0, 6)
+      expect(daub.volume(), `${rest * 1000} l`).toBeCloseTo(rest, 6)
+      expect(total(), `${rest * 1000} l`).toBeCloseTo(before, 6)
+    }
+  })
+
   it('it can be scraped off again and goes back into the bag', () => {
     const { gear, daub, go, lookAt, high, events, total } = scene()
     lookAt(high)
