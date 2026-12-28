@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { length } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
-import { IDLE, Player, type MoveIntent } from '../src/player/player'
+import { IDLE, Player, SPEED, type MoveIntent } from '../src/player/player'
 import { MESH } from '../src/world/land/net'
 import { fromTop, MOUNTAIN } from '../src/world/land/mountain'
 import { BOULDER_RADIUS } from '../src/world/land/room'
@@ -77,21 +77,31 @@ describe('the mountain', () => {
     }
   })
 
-  it('somebody who sneaks or crouches gets up wherever others do, only slower', () => {
+  it('lets nobody who stood still slide back when they go on straight up, however slow they are', () => {
     const world = bareMountain()
-    const climbed = (turn: number, how: Partial<MoveIntent>): number => {
-      const player = new Player(world, MOUNTAIN.x + Math.cos(turn) * 24, MOUNTAIN.z + Math.sin(turn) * 24)
-      const before = player.feet.y
-      for (let seconds = 0; seconds < 7; seconds += STEP) {
+    /** How far somebody gets who begins to walk there, in the time for 4 m on level ground. */
+    const wayUp = (turn: number, far: number, how: Partial<MoveIntent>, load: number, pace: number): number => {
+      const player = new Player(world, MOUNTAIN.x + Math.cos(turn) * far, MOUNTAIN.z + Math.sin(turn) * far)
+      const from = player.feet
+      for (let way = 0; way < 4; way += pace * STEP) {
         const { x, z } = player.feet
-        player.step({ ...IDLE, ...how, forward: 1, yaw: Math.atan2(x - MOUNTAIN.x, z - MOUNTAIN.z) }, STEP)
+        player.step({ ...IDLE, ...how, forward: 1, yaw: Math.atan2(x - MOUNTAIN.x, z - MOUNTAIN.z) }, STEP, { waterDepth: 0, load })
         world.step()
       }
-      return player.feet.y - before
+      return Math.hypot(player.feet.x - from.x, player.feet.z - from.z)
     }
-    const turns = Array.from({ length: 16 }, (_, n) => (n / 16) * Math.PI * 2).filter((turn) => climbed(turn, {}) > 3)
-    expect(turns.length).toBeGreaterThan(11)
-    for (const turn of turns) for (const how of [{ slow: true }, { crouch: true }]) expect(climbed(turn, how), `${JSON.stringify(how)}, side ${turn.toFixed(1)}`).toBeGreaterThan(1.5)
+    const { walk, quiet } = SPEED
+    const isTooSteep = (turn: number, far: number): boolean => {
+      const [a, b] = [far - 0.5, far + 0.5].map((r) => terrainHeight(MOUNTAIN.x + Math.cos(turn) * r, MOUNTAIN.z + Math.sin(turn) * r))
+      return a! - b! > Math.tan((42 * Math.PI) / 180)
+    }
+    const places = [12, 18, 24].flatMap((far) => Array.from({ length: 12 }, (_, n) => ({ far, turn: (n / 12) * Math.PI * 2 })))
+    const climbable = places.filter(({ far, turn }) => !isTooSteep(turn, far))
+    expect(climbable.length).toBeGreaterThan(places.length * 0.9)
+    const WAYS = [['walks', {}, 1, walk], ['sneaks', { slow: true }, 1, quiet], ['crouches', { crouch: true }, 1, quiet], ['carries something', {}, 0.6, walk * 0.6]] as const
+    for (const { far, turn } of climbable) for (const [name, how, load, pace] of WAYS) {
+      expect(wayUp(turn, far, how, load, pace), `${name} from ${far} m, side ${turn.toFixed(1)}`).toBeGreaterThan(1.3)
+    }
   })
 })
 

@@ -41,7 +41,7 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
 | What is kicked stops at the edge | The edge rises by 3 cm only, and the ground behind it falls away by more than a metre |
 | Stones on the slopes roll into the stream while nobody looks, and all of them cost time | `isCalm` looks at the ground up to 2.5 m around a place |
 | The path is too steep, or its bends are, or somebody who climbs straight up is stopped just below the top | Tests walk up the path at the usual speed, and straight up from every side with jumps |
-| Whoever sneaks, crouches or carries a rock slides back on the slopes as fast as they get on | Uphill they are pressed to the ground less, by as much as they are slower (`PRESS` in `player/player.ts`); a test sneaks up every side that can be walked up |
+| Whoever sneaks, crouches or carries a rock slides back on the slopes as fast as they get on | Uphill they are pressed to the ground less, by as much as they are slower (`PRESS` in `player/player.ts`), and so is everybody who sets off. From 40 to 45 degrees that ends: such banks still hold back whoever does not run or jump. Tests set off at many places of the mountain, and at the foot of smooth slopes |
 | Heights of the land cost more than those of the valley, and are asked for a million times | Forms are looked up by stretches of 16 m, heights that are needed often are worked out once (`prepareLand`), and the net keeps the last knots that somebody asked for |
 | Twice as many things near the player | The water only looks at those close to it |
 | All saved walks end, because the forest is another one | That happened once, with the land. Whatever is added later comes after what is there |

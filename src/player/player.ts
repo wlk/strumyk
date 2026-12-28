@@ -48,10 +48,12 @@ const BUMPED = 0.9
 export const RESPONSE = 9
 /**
  * Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb. Whoever wades is slower and pressed down less by
- * as much, and so is whoever sneaks, crouches or carries a load where the ground rises: they would slide back as fast as they get on, and stand
- * there for ever. That begins at a slope of `from`, and counts in full at `to`. On the stairs of the tower more than the least would stop them.
+ * as much. Where the ground rises so is everybody who is slower than somebody who walks: sneaking, crouching, with a load, and in the moment
+ * of setting off. They would slide back as fast as they get on, and stand there for ever. That begins at a slope of `from`, counts in full at
+ * `to`, and ends between `hard` and `steep`, 40 and 45 degrees: such banks still hold everybody back who does not jump or run. On the stairs of
+ * the tower more than the least would stop them.
  */
-const PRESS = { forest: -0.6, least: -0.1, from: 0.15, to: 0.4 } as const
+const PRESS = { forest: -0.6, least: -0.1, from: 0.15, to: 0.4, hard: 0.84, steep: 1 } as const
 const MAX_SLOPE = (52 * Math.PI) / 180
 
 /**
@@ -395,15 +397,16 @@ export class Player {
     return [ux * along * BALANCE.pace - uz * back, uz * along * BALANCE.pace + ux * back]
   }
 
-  /** How fast the body of somebody who wants to walk like this is pressed to the ground, m/s. */
-  private press(wantX: number, wantZ: number): number {
+  /** How fast the body of somebody who wants to walk like this is pressed to the ground, m/s. `speed`: how fast they are by now, m/s. */
+  private press(wantX: number, wantZ: number, speed: number): number {
     const { x, z } = this.position
     if (isIndoors(x, z)) return PRESS.least
     const wanted = Math.hypot(wantX, wantZ)
-    if (wanted < STANDING || wanted >= SPEED.walk || this.standsOnWood) return Math.min(PRESS.least, PRESS.forest * this.wading)
+    if (wanted < STANDING || speed >= SPEED.walk || this.standsOnWood) return Math.min(PRESS.least, PRESS.forest * this.wading)
     const [dx, dz] = [(wantX / wanted) * FOOT, (wantZ / wanted) * FOOT]
     const rise = (this.groundAt(x + dx, z + dz) - this.groundAt(x - dx, z - dz)) / (2 * FOOT)
-    return Math.min(PRESS.least, PRESS.forest * Math.min(this.wading, lerp(1, wanted / SPEED.walk, smoothstep(PRESS.from, PRESS.to, rise))))
+    const relief = smoothstep(PRESS.from, PRESS.to, rise) * (1 - smoothstep(PRESS.hard, PRESS.steep, rise))
+    return Math.min(PRESS.least, PRESS.forest * Math.min(this.wading, lerp(1, speed / SPEED.walk, relief)))
   }
 
   /** The controller lets the capsule creep downhill; feet on ordinary ground do not. */
@@ -495,8 +498,9 @@ export class Player {
     const k = ease(this.grounded ? RESPONSE * wadingStart(wading) : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching
-    const vy = jumping ? JUMP : this.grounded ? this.press(wantX, wantZ) : this.velocity.y + GRAVITY * dt
-    this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
+    const [vx, vz] = [lerp(this.velocity.x, wantX, k), lerp(this.velocity.z, wantZ, k)]
+    const vy = jumping ? JUMP : this.grounded ? this.press(wantX, wantZ, Math.hypot(vx, vz)) : this.velocity.y + GRAVITY * dt
+    this.velocity = vec3(vx, vy, vz)
 
     const rests = this.stood > RESTS.after && this.stood % RESTS.every !== 0 && this.standsFirm(intent)
     const move = rests ? STRAIGHT : this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
