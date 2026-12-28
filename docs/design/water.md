@@ -45,5 +45,5 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 
 ## Tests
 
-- `npx vitest run tests/water faces steadyWater blockage rasterize drift dam flow trench splash spatter silt wetM`: also the balance of the water, dams in the real stream, drops one by one.
+- `npx vitest run tests/water wading faces steadyWater blockage rasterize drift dam flow trench splash spatter silt wetM`: also the balance of the water, dams in the real stream, drops one by one.
 - `npx playwright test digging`

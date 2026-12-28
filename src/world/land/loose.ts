@@ -17,8 +17,8 @@ type Plan = Readonly<{ dense: number; scale: readonly [number, number]; room: nu
  * steeper slopes everything rolled down as soon as the player came near, or crept for ever.
  */
 const PLANS: Readonly<Partial<Record<ItemKind, Plan>>> = {
-  rock: { dense: 2.2, scale: [0.62, 1.5], room: 0.5, steepest: 0.14 }, stick: { dense: 2.6, scale: [0.75, 1.25], room: 0.5, steepest: 0.15 },
-  branch: { dense: 0.7, scale: [0.8, 1.15], room: 1.1, steepest: 0.26 }, log: { dense: 0.6, scale: [0.9, 1.12], room: 1.2, steepest: 0.09 },
+  rock: { dense: 2.2, scale: [0.62, 1.5], room: 0.5, steepest: 0.12 }, stick: { dense: 2.6, scale: [0.75, 1.25], room: 0.5, steepest: 0.13 },
+  branch: { dense: 0.7, scale: [0.8, 1.15], room: 1.1, steepest: 0.18 }, log: { dense: 0.6, scale: [0.9, 1.12], room: 1.2, steepest: 0.09 },
 }
 /** What rolls a little must not come to the edge of a slope: at these distances around it, metres, the ground may go down this many times as steeply. */
 const AROUND = { away: [1.2, 2.5], turns: [0, 1, 2, 3, 4, 5, 6, 7].map((n) => (n / 4) * Math.PI), steeper: 1.6 } as const
@@ -26,6 +26,19 @@ const isCalm = (x: number, z: number, steepest: number): boolean => {
   if (slopeAt(wholeHeight, x, z) > steepest) return false
   const height = wholeHeight(x, z)
   return AROUND.away.every((away) => AROUND.turns.every((turn) => height - wholeHeight(x + Math.cos(turn) * away, z + Math.sin(turn) * away) <= away * steepest * AROUND.steeper))
+}
+/**
+ * What is long comes to rest along the slope. Across it a log rolls on for ever, a few centimetres per second. It `differs` from the
+ * way down by up to so much, radians, and on ground that is more `level` than this rise per metre it lies in any direction.
+ */
+const ALONG = { reach: 0.9, differs: 0.12, level: 0.012 } as const
+const turnAt = (kind: ItemKind, x: number, z: number, random: Random): number => {
+  const any = random() * Math.PI * 2
+  const { reach, differs, level } = ALONG
+  const [dx, dz] = [wholeHeight(x + reach, z) - wholeHeight(x - reach, z), wholeHeight(x, z + reach) - wholeHeight(x, z - reach)]
+  if (kind === 'rock' || Math.hypot(dx, dz) < level * 2 * reach) return any
+  // Either end of it may be the lower one.
+  return Math.atan2(dz, -dx) + (any > Math.PI ? Math.PI : 0) + ((any % Math.PI) / Math.PI - 0.5) * 2 * differs
 }
 const SECTION = 10
 const TRIES = 60
@@ -84,7 +97,7 @@ export const strewLand = (trees: TreeIndex, isTaken: Occupies, seed: number): re
         const x = from + random() * SECTION
         const z = side * between(random, ...walkedAt(x, side))
         if (isBlocked(x, z, room / 2, isTaken) || !trees.isFree(x, z, room) || !isCalm(x, z, steepest) || !isApart(here, x, z, room)) continue
-        here.push({ kind, variant: Math.floor(random() * VARIANTS[kind]), x, z, yaw: random() * Math.PI * 2, scale: between(random, ...scale) })
+        here.push({ kind, variant: Math.floor(random() * VARIANTS[kind]), x, z, yaw: turnAt(kind, x, z, random), scale: between(random, ...scale) })
       }
       things.push(...here)
     }

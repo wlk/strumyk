@@ -13,10 +13,14 @@ const NODES = SQUARE + 1
 /** Both numbers of a square in one: more of them than the world has. */
 const keyOf = (i: number, k: number): number => (i + 4096) * 8192 + k + 4096
 const squareOf = (node: number): number => Math.floor(node / SQUARE)
+/** So many single knots are kept as well, a power of two: whoever looks at the ground around a trunk asks for the same few again and again. */
+const RECENT = 2048
+const slotOf = (i: number, k: number): number => (i * 47 + k) & (RECENT - 1)
 
 /** Heights of the land at the knots of the net, worked out where they are needed and kept from then on. */
 export class Net {
   private readonly squares = new Map<number, Float32Array>()
+  private readonly recent = { keys: new Float64Array(RECENT).fill(-1), heights: new Float32Array(RECENT) }
 
   constructor(private readonly exact: Height) {}
 
@@ -24,7 +28,16 @@ export class Net {
   knot(i: number, k: number): number {
     const [a, b] = [squareOf(i), squareOf(k)]
     const square = this.squares.get(keyOf(a, b))
-    return square ? square[(i - a * SQUARE) * NODES + k - b * SQUARE]! : Math.fround(this.exact(i * MESH, k * MESH))
+    return square ? square[(i - a * SQUARE) * NODES + k - b * SQUARE]! : this.single(i, k)
+  }
+
+  private single(i: number, k: number): number {
+    const [key, slot, { keys, heights }] = [keyOf(i, k), slotOf(i, k), this.recent]
+    if (keys[slot] !== key) {
+      heights[slot] = this.exact(i * MESH, k * MESH)
+      keys[slot] = key
+    }
+    return heights[slot]!
   }
 
   /** The height on the triangle below or above a place. */

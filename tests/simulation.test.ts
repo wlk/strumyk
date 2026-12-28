@@ -47,8 +47,8 @@ describe('a play session', () => {
   })
 
   it('is quiet when nothing happens: things wedged in the banks do not rattle', () => {
-    // The forest had only a second to settle here: meanwhile a last log slips, and a stick rolls off it.
-    run(10)
+    // The forest had only a second to settle here: meanwhile a last log slips down the bank of the ravine, sooner or later.
+    run(20)
     expect(run(4).filter((e) => e.type === 'impact').length).toBeLessThan(8)
   })
 

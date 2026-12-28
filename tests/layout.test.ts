@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { fromTop, MOUNTAIN } from '../src/world/land/mountain'
 import { rangeAt } from '../src/world/land/range'
 import { createLayout } from '../src/world/layout'
 import { bedHeight, halfWidth, streamDistance, WORLD } from '../src/world/stream'
@@ -31,6 +32,19 @@ describe('layout', () => {
       for (const [kind, least] of [['rock', 8], ['stick', 10], ['branch', 2]] as const) expect(here(layout.items.filter((item) => item.kind === kind)), `${kind}, ${place}`).toBeGreaterThanOrEqual(least)
       expect(here(layout.wood.filter(({ solid }) => solid).map(({ nodes }) => nodes[0]!)), place).toBeGreaterThan(1)
     }
+  })
+
+  it('lays long things on the land along the slope: across it they would go on rolling', () => {
+    const long = layout.items.filter(({ kind, x, z }) => (kind === 'log' || kind === 'stick' || kind === 'branch') && Math.abs(z) > WORLD.valley + 12 && fromTop(x, z) > MOUNTAIN.top + 3)
+    let onSlopes = 0
+    for (const { kind, x, z, yaw } of long) {
+      const [dx, dz] = [terrainHeight(x + 0.9, z) - terrainHeight(x - 0.9, z), terrainHeight(x, z + 0.9) - terrainHeight(x, z - 0.9)]
+      const steep = Math.hypot(dx, dz) / 1.8
+      if (steep < 0.04) continue
+      onSlopes++
+      expect(Math.abs(Math.cos(yaw) * dx - Math.sin(yaw) * dz) / (steep * 1.8), `${kind} at ${x}, ${z}`).toBeGreaterThan(0.8)
+    }
+    expect(onSlopes).toBeGreaterThan(100)
   })
 
   it('offers rocks, sticks and branches at both locations within reach', () => {

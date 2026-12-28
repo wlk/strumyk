@@ -197,11 +197,14 @@ const CLEARINGS: readonly Clearing[] = [
 /** Further from the axis of the world the clearings do not reach, metres. */
 const OUTERMOST = 21.5
 
-/** How far from the stream the valley reaches, to the left (side -1) or to the right (side 1): what lies in it was laid out along the stream. Beyond it begins the land, see land/. */
-export const valleyWidth = (x: number, side: number): number => {
+const widthAt = (x: number, side: number): number => {
   const room = CLEARINGS.reduce((most, c) => (c.side * side > 0 && x > c.from && x < c.to
     ? Math.max(most, c.room * smoothstep(c.from, c.wide, x) * (1 - smoothstep(c.narrow, c.to, x))) : most), 0)
   if (room === 0) return WORLD.valley
   const m = centerSlope(x)
   return Math.max(WORLD.valley, Math.min(WORLD.valley + room, (OUTERMOST - side * centerZ(x)) / Math.sqrt(1 + m * m)))
 }
+const [leftWidth, rightWidth] = [tabled((x) => widthAt(x, -1), 0.25), tabled((x) => widthAt(x, 1), 0.25)]
+
+/** How far from the stream the valley reaches, to the left (side -1) or to the right (side 1): what lies in it was laid out along the stream. Beyond it begins the land, see land/. */
+export const valleyWidth = (x: number, side: number): number => (side > 0 ? rightWidth(x) : leftWidth(x))
