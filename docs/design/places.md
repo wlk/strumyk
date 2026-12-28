@@ -34,6 +34,7 @@ What grows where in the rest of the forest follows from the ground, in `world/ni
   Sedge and seedlings are in the photos of December; the young beeches still have most of their dead leaves there.
   Wood sorrel, nettles, horsetail and lily of the valley die back.
 - A new small plant is a row in `PLANS` and a shape in `undergrowthShapes.ts`.
+  With `onLand` it also grows on the hills, see [land](land.md).
 - In late autumn the floor of the forest belongs to the brown leaves.
   What is green then stays thin, except on moss.
 

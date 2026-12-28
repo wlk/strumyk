@@ -8,7 +8,7 @@ import { bilberry, creepingIvy, horsetail, lily, nettle, sedge, seedling, sorrel
 
 export type UndergrowthName = 'sedge' | 'ivy' | 'seedling' | 'bilberry' | 'sorrel' | 'nettle' | 'horsetail' | 'lily'
 
-interface Plan extends Pick<Kind, 'shape' | 'scale' | 'until' | 'hasPictures'> {
+interface Plan extends Pick<Kind, 'shape' | 'scale' | 'until' | 'hasPictures' | 'onLand'> {
   readonly strength: Strength
   /** Plants on a square metre in the middle of a patch. */
   readonly dense: number
@@ -52,12 +52,12 @@ const PLANS: Readonly<Record<UndergrowthName, Plan>> = {
   },
   // Where the old trees drop their nuts, and light comes down now and then.
   seedling: {
-    shape: seedling, strength: ({ snowCover }) => 1.1 - snowCover * 0.35, dense: 1.1, patch: [7, 0.1], scale: [0.6, 1.45], until: 42, hasPictures: true,
+    onLand: 1, shape: seedling, strength: ({ snowCover }) => 1.1 - snowCover * 0.35, dense: 1.1, patch: [7, 0.1], scale: [0.6, 1.45], until: 42, hasPictures: true,
     likes: ({ wet, light, away }) => below(0.35, 0.6, wet) * below(0.35, 0.7, light) * above(0.5, 2.5, away),
   },
   // Poor dry slopes well above the water.
   bilberry: {
-    shape: bilberry, strength: ({ snowCover }) => 1.1 - snowCover * 0.7, dense: 6.5, patch: [6, 0.18], scale: [0.75, 1.3], until: 30,
+    onLand: 0.22, shape: bilberry, strength: ({ snowCover }) => 1.1 - snowCover * 0.7, dense: 6.5, patch: [6, 0.18], scale: [0.75, 1.3], until: 30,
     likes: ({ wet, away }) => below(0.03, 0.14, wet) * above(3.5, 7, away),
   },
   sorrel: {
@@ -75,7 +75,7 @@ const PLANS: Readonly<Record<UndergrowthName, Plan>> = {
     likes: ({ wet, light }) => above(0.55, 0.8, wet) * (0.4 + 0.6 * light),
   },
   lily: {
-    shape: lily, strength: ({ herbs }) => herbs * 1.3 - 0.25, dense: 5.5, patch: [6, 0.26], scale: [0.8, 1.25], until: 28,
+    onLand: 0.6, shape: lily, strength: ({ herbs }) => herbs * 1.3 - 0.25, dense: 5.5, patch: [6, 0.26], scale: [0.8, 1.25], until: 28,
     likes: ({ wet, light, away }) => below(0.2, 0.4, wet) * below(0.3, 0.6, light) * above(1.5, 3, away),
   },
 }
@@ -91,6 +91,6 @@ const acceptOf = ({ patch: [apart, from], likes, inMeadow = false, smothered = I
 
 /** Small plants of the forest floor that stand in patches. `amount` 1 is the density for the best quality. */
 export const undergrowth = (amount: number): readonly Kind[] => (Object.keys(PLANS) as UndergrowthName[]).map((name, n): Kind => {
-  const { shape, strength, dense, scale, until, hasPictures } = PLANS[name]
-  return { key: name, shape, strength, scale, until, hasPictures, tries: dense * amount * 2 * REACH, seed: FIRST_SEED + n, reach: REACH, accept: acceptOf(PLANS[name], FIRST_SEED + n) }
+  const { shape, strength, dense, scale, until, hasPictures, onLand } = PLANS[name]
+  return { key: name, shape, strength, scale, until, hasPictures, onLand, tries: dense * amount * 2 * REACH, seed: FIRST_SEED + n, reach: REACH, accept: acceptOf(PLANS[name], FIRST_SEED + n) }
 })

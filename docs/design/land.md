@@ -21,6 +21,7 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
   Trees stand up to 108 m, behind the mountain up to 138 m: from its top one looks over them.
 - What lies and grows there is made after everything else (`createLand`), so all older things keep their numbers.
   New trees take over the numbers of those that had to go.
+  Only bushes come later still (`world/bushes.ts`): they keep off everything that is there, and off the places where one climbs, looks and lets things roll (`isOpen`).
 - Loose things lie only where they stay by themselves.
   The land has none of the small bumps that hold a stone in the valley, so the ground there has to be nearly level, also around the place.
 - The top of the mountain is level and ends in a steep brow toward the stream.
@@ -29,6 +30,8 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
   It begins further down than the brow: both together were too steep to get up, also with a jump.
 - The picture of the land is made of tiles of 32 m with meshes from half a metre to four (`tiles.ts`, `render/landMesh.ts`).
   Tiles hang down a little at their edges, and so do the strips along the stream: beside a tile with other meshes no crack opens.
+- Small plants of the valley also grow on the land if their kind has a share `onLand`: fewer than along the stream, more in glades than in the shade (`render/landPlants.ts`).
+  They begin where the strips along the stream end, and are drawn up to 30 m away, all kinds of one tile of 32 m at once.
 
 ## Risks
 
@@ -45,5 +48,6 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
 ## Tests
 
 - `npx vitest run land mountain layout landmarks rolling exploring`: the valley is as it was, tiles fit, the way up, what rolls down, and where the shovel stops.
+- `npx vitest run landPlants bushes`: what grows there, that paths and sand stay free, and what it costs to draw.
 - `npx vitest run togetherLand`: a room can be entered while somebody in it stands far away from the stream.
 - `npx playwright test mountain`

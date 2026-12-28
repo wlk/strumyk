@@ -126,20 +126,23 @@ export interface Kind {
   readonly thin?: number
   /** Its leaves are sheets with pictures, see leafPictures.ts. */
   readonly hasPictures?: boolean
+  /** How dense it grows on the land beside the valley, as a share of how dense it is along the stream, see landPlants.ts. Without it not at all. */
+  readonly onLand?: number
   readonly accept: Accept
 }
 
 interface Plant { readonly matrix: THREE.Matrix4; readonly rank: number }
-interface Strip { readonly mesh: THREE.InstancedMesh; readonly ranks: Float32Array }
+/** A place where a plant may grow: x, z, and metres from the middle of the stream. */
+export type Place = readonly [x: number, z: number, distance: number]
 
-function* scatter({ tries, reach, wading = 0, scale, accept }: Kind, from: number, random: Random): Generator<void, readonly Plant[]> {
+/** Looks at so many places, `somewhere` says at which, and gives those that suit the kind a plant. */
+export function* scatter({ scale, accept }: Kind, tries: number, somewhere: () => Place | null, random: Random): Generator<void, readonly Plant[]> {
   const plants: Plant[] = []
-  for (let i = 0; i < tries * STRIP; i++) {
+  for (let i = 0; i < tries; i++) {
     if (i % AT_ONCE === 0) yield
-    const x = from + random() * STRIP
-    const d = between(random, -reach, reach)
-    if (Math.abs(d) < halfWidth(x) + 0.12 - wading || !accept(x, d, random)) continue
-    const z = zAt(x, d)
+    const place = somewhere()
+    if (!place || !accept(place[0], place[2], random)) continue
+    const [x, z] = place
     if (isIndoors(x, z) || Math.max(onTrail(x, z), wornAt(x, z), barrenAt(x, z), wallowAt(x, z)) > TRODDEN) continue
     plants.push({
       rank: random() * 0.88,
@@ -149,10 +152,36 @@ function* scatter({ tries, reach, wading = 0, scale, accept }: Kind, from: numbe
   return plants
 }
 
+/** The plants of one kind on a piece of ground, drawn in one go. */
+export class Patch {
+  readonly mesh: THREE.InstancedMesh
+  private readonly ranks: Float32Array
+
+  constructor(shape: THREE.BufferGeometry, material: THREE.Material, plants: readonly Plant[]) {
+    // In the order in which they come up: the first n are those that can be seen.
+    const sorted = plants.toSorted((a, b) => a.rank - b.rank)
+    this.ranks = Float32Array.from(sorted, ({ rank }) => rank)
+    const geometry = shape.clone()
+    geometry.setAttribute('aRank', new THREE.InstancedBufferAttribute(this.ranks, 1))
+    this.mesh = new THREE.InstancedMesh(geometry, material, sorted.length)
+    sorted.forEach(({ matrix }, n) => this.mesh.setMatrixAt(n, matrix))
+    this.mesh.receiveShadow = true
+    this.mesh.computeBoundingSphere()
+  }
+
+  /** `away`: metres to the player. */
+  update(strength: number, away: number, { thin = 1 }: Kind): void {
+    this.mesh.count = Math.ceil(countBelow(this.ranks, strength) * (away > THIN_FROM ? thin : 1))
+    this.mesh.visible = this.mesh.count > 0
+  }
+
+  dispose(): void { this.mesh.geometry.dispose(); this.mesh.dispose() }
+}
+
 /** One kind of plant, in strips across the stream around the player. */
 export class Plants {
   readonly group = new THREE.Group()
-  readonly row: Rolling<Strip>
+  readonly row: Rolling<Patch>
   private readonly uniform = { value: 0 }
   private readonly geometry: THREE.BufferGeometry
   private readonly material: THREE.Material
@@ -161,36 +190,27 @@ export class Plants {
     this.geometry = kind.shape(createRandom(kind.seed))
     this.material = createPlantMaterial(this.uniform, kind.until, paletteOf(this.geometry, kind.hasPictures))
     const from = WORLD.playMinX - MARGIN
-    this.row = new Rolling<Strip>({
+    this.row = new Rolling<Patch>({
       from, size: STRIP, count: Math.ceil((WORLD.playMaxX + MARGIN - from) / STRIP), reach: kind.until + 4, keep: kind.until + 28,
       make: (n) => this.make(from + n * STRIP, createRandom(kind.seed * 1009 + n)),
-      drop: ({ mesh }) => { this.group.remove(mesh); mesh.geometry.dispose(); mesh.dispose() },
+      drop: (patch) => { this.group.remove(patch.mesh); patch.dispose() },
     })
   }
 
-  private *make(from: number, random: Random): Generator<void, Strip> {
-    const plants = yield* scatter(this.kind, from, random)
-    // In the order in which they come up: the first n are those that can be seen.
-    const sorted = plants.toSorted((a, b) => a.rank - b.rank)
-    const ranks = Float32Array.from(sorted, ({ rank }) => rank)
-    const geometry = this.geometry.clone()
-    geometry.setAttribute('aRank', new THREE.InstancedBufferAttribute(ranks, 1))
-    const mesh = new THREE.InstancedMesh(geometry, this.material, sorted.length)
-    sorted.forEach(({ matrix }, n) => mesh.setMatrixAt(n, matrix))
-    mesh.receiveShadow = true
-    mesh.computeBoundingSphere()
-    this.group.add(mesh)
-    return { mesh, ranks }
+  private *make(from: number, random: Random): Generator<void, Patch> {
+    const { tries, reach, wading = 0 } = this.kind
+    const patch = new Patch(this.geometry, this.material, yield* scatter(this.kind, tries * STRIP, () => {
+      const [x, distance] = [from + random() * STRIP, between(random, -reach, reach)]
+      return Math.abs(distance) < halfWidth(x) + 0.12 - wading ? null : [x, zAt(x, distance), distance]
+    }, random))
+    this.group.add(patch.mesh)
+    return patch
   }
 
   dispose(): void { this.geometry.dispose(); this.material.dispose() }
 
   update(env: Parameters<Strength>[0]): void {
     this.uniform.value = this.kind.strength(env)
-    for (const [n, { mesh, ranks }] of this.row.pieces) {
-      const share = this.row.distance(n) > THIN_FROM ? (this.kind.thin ?? 1) : 1
-      mesh.count = Math.ceil(countBelow(ranks, this.uniform.value) * share)
-      mesh.visible = mesh.count > 0
-    }
+    for (const [n, patch] of this.row.pieces) patch.update(this.uniform.value, this.row.distance(n), this.kind)
   }
 }
