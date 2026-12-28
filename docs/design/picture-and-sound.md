@@ -52,7 +52,7 @@ Here is what concerns the whole picture and all sound.
 | Notes of old pieces go on unheard and use the processor | They are stopped when their piece has faded, and the nodes that it played through are disconnected |
 | New instruments make some lands louder than others | Chords and drone have a factor for each land (`loud`); measured, all pieces of a season lie within a few decibels |
 | Heavy rain hisses and covers everything | It is made of what it falls on, leaves, ground, water and hood, and is softer than before |
-| Making a sound holds up the picture | Every sound is made in a few milliseconds when it is first needed, and a few of each kind are kept |
+| Making a sound holds up the picture | Every sound is made in a few milliseconds when it is first needed, and a few of each kind are kept. Only one murmur begins at a time, and a bar is composed so early that its plucked notes are made one by one |
 | Plucked notes in all keys fill the memory of a phone | They are made at 24 kHz, and only the last 32 are remembered |
 
 ## Tests
