@@ -11,7 +11,7 @@ import type { Stage, System } from './stage'
 import { Treading } from './treading'
 import { Walking } from './walking'
 
-export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone'
+export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice'
 /** `leaves` is how deep fallen leaves lie there, metres. */
 export interface StepEvent { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3; readonly leaves: number }
 
@@ -27,6 +27,9 @@ const WADE = { around: 0.18, amount: 0.012 } as const
 /** 1 for somebody who walks where they look, 0 to the side, -1 backwards. */
 const forwardIn = ({ direction }: View, motion: Vec3): number =>
   dot(normalize(vec3(direction.x, 0, direction.z)), normalize(vec3(motion.x, 0, motion.z)))
+/** 1 for somebody who walks to their right, 0 where they look, -1 to their left. */
+const asideIn = ({ direction }: View, motion: Vec3): number =>
+  dot(normalize(vec3(-direction.z, 0, direction.x)), normalize(vec3(motion.x, 0, motion.z)))
 
 /**
  * The steps of the player and how they sound. They are counted before the feet move: the picture shows the feet after that,
@@ -41,8 +44,9 @@ export class Footsteps implements System {
   step(): void {
     const { stage, stage: { player } } = this
     const { distanceWalked: distance, speed, isGrounded: grounded } = player
-    const forward = forwardIn(stage.get(Gaze).view, player.motion)
-    if (!this.steps.update({ distance, speed, forward, grounded }, stage.get(Treading).footwork.drivenStep, STEP)) return
+    const { view } = stage.get(Gaze)
+    const [forward, aside] = [forwardIn(view, player.motion), asideIn(view, player.motion)]
+    if (!this.steps.update({ distance, speed, forward, aside, grounded }, stage.get(Treading).footwork.drivenStep, STEP)) return
     const { feet, pace } = player
     const surface = this.surfaceUnder(stage.get(Walking).waterDepth)
     if (surface === 'water') this.wade(feet)
@@ -59,7 +63,8 @@ export class Footsteps implements System {
   }
 
   private surfaceUnder(waterDepth: number): StepSurface {
-    const { standsOn, feet } = this.stage.player
+    const { standsOn, standsOnIce, feet } = this.stage.player
+    if (standsOnIce) return 'ice'
     if (standsOn === 'wood' || standsOn === 'planks') return 'wood'
     if (waterDepth > SHALLOWEST) return 'water'
     if (this.stage.get(Environment).now.snowCover > CREAKS && daylightAt(feet) > SNOWY) return 'snow'

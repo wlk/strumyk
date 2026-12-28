@@ -40,7 +40,8 @@ describe.each(WALKS)('somebody who %s', (_, walk) => {
     // The wall leads along x.
     expect(Math.max(...places.map(({ z }) => Math.abs(z)))).toBeLessThan(0.25)
     expect(Math.max(...places.map(({ x }) => x))).toBeGreaterThan(0.1)
-    expect(Math.min(...places.map(({ x }) => x))).toBeLessThan(-0.3)
+    // Slowly along the wall the steps are short: the hips are turned all the way along it, and no foot is set aslant behind the other.
+    expect(Math.min(...places.map(({ x }) => x))).toBeLessThan(-0.25)
   })
 
   // The controller of the physics stands still for a single step there now and then.

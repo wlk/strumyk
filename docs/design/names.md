@@ -13,6 +13,7 @@
 - What a walker looks like follows from their name (`player/look.ts`), and nothing of it is sent.
   In a room, the lowest number keeps the jacket and the hat of their name and whoever has the same takes the next free one, so with eight jackets and five hats four walkers are always told apart, and every computer comes to the same result.
   A jacket and a hat can change when somebody comes or goes, a face never does.
+  New things are drawn from the name last, or everybody would get other clothes.
   The name is told when a room is entered, to each newcomer by all who are there, and whenever it changes.
 - Names over heads are page elements above the picture (`game/nameTags.ts` says which, `ui/nameTags.ts` shows them): sharp at every resolution, and nothing to keep on the graphics card.
   They fade with distance and where the mist ends, and the ground hides them.

@@ -1,3 +1,4 @@
+import { quatFromYaw } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
 import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
@@ -31,11 +32,13 @@ export const createTestApi = (game: Game) => {
       const s = sim()
       const { feet } = s.player
       return {
-        feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
+        feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, onIce: s.player.standsOnIce, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, mood: game.mood, sound: game.sound, soundRunning: game.soundRunning,
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
         room: game.room, look: s.companions.ownLook,
+        /** The flight over the forest, and where the picture is taken from: the eyes of the player, or the camera of the flight. */
+        flight: game.flyover.state, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
         companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
       }
     },
@@ -59,6 +62,8 @@ export const createTestApi = (game: Game) => {
     /** How high loose leaves lie at world x, z, metres. */
     leavesAt: (x: number, z: number) => seen(LitterPart)?.view.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
+    /** The flight over the forest goes on from so many seconds after its beginning: nobody waits three minutes for its end. */
+    skipFlight: (seconds: number) => game.flyover.skip(seconds),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
     /** Where a joint of the player appears in the picture: -1..1 from left to right and from bottom to top. Null behind the camera. */
@@ -82,10 +87,14 @@ export const createTestApi = (game: Game) => {
       const { x, y, z } = item.body.translation()
       return { id: item.id, kind: item.kind, x, y, z, mass: item.mass }
     }),
-    moveItem(id: number, x: number, y: number, z: number) {
+    /** With a `yaw` the thing is laid level and turned that way: wood points along +x for a yaw of 0. */
+    moveItem(id: number, x: number, y: number, z: number, yaw?: number) {
       const item = sim().physics.items.get(id)
       item?.body.setTranslation({ x, y, z }, true)
       item?.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      if (yaw === undefined) return
+      item?.body.setRotation(quatFromYaw(yaw), true)
+      item?.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     },
     animals: () => sim().wildlife.animals.map(({ id, look, action, position: { x, y, z }, up, speed }) => ({ id, look, action, x, y, z, upY: up.y, speed })),
     insects: () => seen(InsectsPart)?.count ?? 0,
@@ -103,6 +112,8 @@ export const createTestApi = (game: Game) => {
     heap: (x: number, distance: number, volume: number) => sim().ground.heap(x, zAt(x, distance), volume),
     /** Ice at world x, z: 0 open water, 1 closed. */
     iceAt: (x: number, z: number) => sim().ice.coverAt(x, z),
+    /** How much the ice takes there, in kicks: 0 where there is none. */
+    iceStrengthAt: (x: number, z: number) => sim().ice.strengthAt(x, z),
     kickTarget: () => sim().footwork.kickTarget(),
     marks: () => sim().marks.slots.filter((mark) => mark !== null),
     /** Water that splashed onto dry ground and has not dried yet, and how many marks there have been in all. */

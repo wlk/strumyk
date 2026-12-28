@@ -75,7 +75,7 @@ const REST: Partial<Record<Bone, Vec3>> = Object.fromEntries(SIDES.flatMap((side
 /** The way the graphics card moves a corner: with both of its bones, and something in between. */
 const drawn = (pose: FigurePose, { at, follow: [bone, next, share] }: Corner): Vec3 => {
   const moved = (name: Bone): Vec3 => add(pose.get(name)!.position, rotate(pose.get(name)!.rotation, sub(at, REST[name]!)))
-  return lerp3(moved(bone), moved(next), share)
+  return lerp3(moved(bone as Bone), moved(next as Bone), share)
 }
 
 beforeAll(() => {
@@ -198,7 +198,7 @@ describe('boots', () => {
       pictures.slice(1).forEach(({ pose, phase }, i) => {
         const corners = soles[side].map((corner) => drawn(pose, corner))
         const lowest = least(corners.map(({ y }) => y))
-        expect(lowest, name).toBeGreaterThan(-0.012)
+        expect(lowest, name).toBeGreaterThan(-0.004)
         // Steps since this foot has landed. A picture later it is at rest, and shortly before the next step it leaves.
         const since = (phase - (side === 'left' ? 1 : 0) + 2) % 2
         if (since < 0.12 || since > (speed === PACES.run ? 0.56 : 1.1)) return

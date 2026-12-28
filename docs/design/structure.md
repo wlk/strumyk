@@ -12,6 +12,7 @@ Two features that are written at the same time then seldom change the same lines
   What a system reads should have been brought up to date before.
 - **The picture is a list of parts**, in the same way, in `render/parts`.
   A part says what is in the scene (`objects`), hears of events (`handle`), follows the simulation (`update`) and gives back what the scene does not (`dispose`).
+  One that has to make something first which would stop the picture says so (`isReady`), and the loading screen waits for it.
   `PARTS` in `parts.ts` is the list.
 - **Parts find each other by their class.**
   `stage.get(Woods)` gives the only `Woods` there is, and makes it if nobody has asked before.

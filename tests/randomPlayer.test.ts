@@ -20,7 +20,7 @@ const RARE = 0.02
  * Those out of 96 who pick up, throw, pack and dig the most: their hands move things in the most steps. Who that is changes
  * whenever things come to lie somewhere else, so they are chosen again then.
  */
-const PLAYERS = [8, 9, 29, 67, 69, 90] as const
+const PLAYERS = [8, 9, 29, 69, 72, 90] as const
 const SECONDS = 20
 type Measure = keyof typeof MOST
 

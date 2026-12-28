@@ -5,10 +5,10 @@ import { GameView, type Pose } from '../../render/gameView'
 import { presetOf } from '../../render/quality'
 import type { Layout } from '../../world/layout'
 import type { Simulation } from '../simulation'
+import { warmUp } from './warmUp'
 
 /** Milliseconds to wait for a lost graphics card before saying so. */
 const PATIENCE = 5000
-const WARM_UP_PICTURES = 3
 
 export interface PictureHooks {
   /** The quality that is wanted now. */
@@ -46,16 +46,17 @@ export class Picture {
   /** What can be drawn now. */
   get shown(): GameView | null { return this.building || this.blind ? null : this.current }
 
-  /** The first picture of a walk. It takes long, because the graphics card gets its programs then: nobody should be walking yet. */
+  /** The first pictures of a walk take long, because the graphics card gets its programs then, and in a room also what the others are drawn with. Nobody should be walking yet. */
   async begin(sim: Simulation, layout: Layout, pose: () => Pose): Promise<void> {
     this.scene = { sim, layout }
     this.building = true
     try {
       await this.build(sim, layout)
-      for (let i = 0; i < WARM_UP_PICTURES; i++) {
-        this.current?.render(pose(), 1, STEP)
+      const draw = async (): Promise<void> => {
+        this.current?.render(pose(), 1, STEP, true)
         await new Promise(requestAnimationFrame)
       }
+      await warmUp(draw, () => this.current?.isReady !== false)
     } finally {
       this.building = false
     }

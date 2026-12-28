@@ -26,6 +26,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [picture-and-sound](design/picture-and-sound.md) | what concerns the whole picture and all sound |
 | [loading](design/loading.md) | the start of the page and the first pictures |
 | [start-screen](design/start-screen.md) | alone or together, and when nothing is asked |
+| [flyover](design/flyover.md) | the flight over the forest before the walk |
 | [phones](design/phones.md) | touch, small screens, weak graphics cards |
 | [controllers](design/controllers.md) | Xbox and Steam Controllers |
 | [saved-walks](design/saved-walks.md) | what is saved and how a walk goes on |

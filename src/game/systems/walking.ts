@@ -28,7 +28,9 @@ export class Walking implements System {
 
   constructor(private readonly stage: Stage) {
     const { physics, ground } = stage
-    this.player = new Player(physics, START.x, zAt(START.x, START.distance), (x, z) => ground.heightAt(x, z))
+    // The ice is made after the player, and nobody asks for it before the first step.
+    this.player = new Player(physics, START.x, zAt(START.x, START.distance), (x, z) => ground.heightAt(x, z),
+      (x, z, onIt) => stage.get(Treading).footwork.carrying(x, z, onIt))
     this.legs = new Legs(physics)
   }
 
@@ -47,9 +49,10 @@ export class Walking implements System {
     footwork.swing()
   }
 
-  /** On a trunk above the stream the feet stay dry. */
+  /** On a trunk above the stream the feet stay dry, and on ice that carries. */
   private waterAround({ x, y, z }: Vec3): number {
     const { sim } = this.stage.water
+    if (this.player.standsOnIce) return 0
     return Math.max(0, Math.min(sim.depthAt(x, z), (sim.surfaceAt(x, z) ?? y) - y + WET_FEET))
   }
 }

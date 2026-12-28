@@ -22,6 +22,15 @@ Everything follows from what the player does at the moment, so a new action need
   A wall, a trunk or the edge of the forest turns them aside: `Player.motion` is what came out of that.
   Feet, lean, the bob of the head and the speed of what is thrown all use it.
   Only the legs that shove a log along push where the player wants to go (`Player.push`), also when it has stopped them.
+- **Nobody crosses the legs to walk to the side.**
+  The hips turn all the way toward the way that is walked, the chest half as far, and the head looks over the shoulder; back and to the side they walk backwards.
+  Straight to the side both are as far from the view: there the shorter turn of the hips wins, so whoever goes right and left in turns walks back the way they came instead of turning round.
+  That choice is made once, with the steps of the simulation (`facing.ts`, `Steps`), and travels with the stride: the body in the picture, the feet that leave marks and the eyes of the others must not each choose for themselves, at their own picture rate.
+  The hips do not turn across feet that stand (`uncrossed.ts`): they wait for the step that sets the feet right, but no longer than a step takes, and never when they only follow a view that has turned.
+  Whoever sets off to one side does so with the foot of that side.
+  Whoever kicks, climbs or bends down for something faces it.
+  A sharp turn at full speed still costs one step across, as it does for people, and whoever crouches cannot turn the hips all the way.
+  Hands that are free stay before the eyes: only the shoulders go along.
 - **Steps are counted in one place** (`steps.ts`), for the game and for the tests: feet, footfalls and bob belong together.
   Walking turns into running within about one step, and whoever slows down makes the step shorter instead of ending it in slow motion.
 - **A jump on the way is one long step.**
@@ -36,10 +45,23 @@ Everything follows from what the player does at the moment, so a new action need
   Up and down the lids go with the eyes.
   Somebody who looks at nothing in particular glances aside now and then, by a few degrees, and blinks every few seconds: a face without that is a mask.
   All of it comes from a seed, not from the player, who only turns the camera.
-- **A head is made like the rest of the body** (`headShape.ts`, `eyeShape.ts`).
-  Lips, brows and lashes are painted (`faceMaterial.ts`): they are thinner than the net of the shape.
+- **Faces are those of people** (`render/head/`).
+  A face made of distance shapes looked like a mannequin, and everybody had the same one.
+  The heads come from MakeHuman, whose mesh and targets are in the public domain (CC0).
+  `tools/build_heads.py` mixes ten people of different age, sex and origin, gives all of them the same skull below the hat and the same neck in the scarf, lids that lie on the eyes, and measures as studies give them, and writes one small file.
+  No face is the same on both sides: one that is looks like a mask.
+  The file holds a coarse mesh, which is made finer once when the game loads (`subdivision.ts`).
+- **All faces are painted at once.**
+  They have the same corners, so lips, brows, lashes, beard, freckles and hair are painted on the head that all have in common (`aRest` in `skinMaterial.ts`) and fit every one of them.
+  Light that goes into skin comes out again beside that place, red light furthest: without the soft red edge between sun and shade skin looks like plaster.
+- **Hat, scarf and hood are made like the rest of the body** (`headShape.ts`, `hoodShape.ts`).
   The hat hides the line of the hair, and the scarf the bend of the neck.
-  The head throws the shadow of a simpler and smaller one, or the nose would lie in its own shadow.
+  Head and hood throw the shadow of simpler and smaller ones, or the nose would lie in its own shadow.
+- **A hood is a rule, not a message** (`player/hood.ts`).
+  The look says who always has it up, and rain or snow puts up everybody else's, each after a time of their own.
+  A room has one weather, so all see the same.
+  There are two shapes, over the head and behind the neck.
+  On its way the first one turns on a joint at the nape that only the picture has: no pose has to tell of it.
 - **The knees level out the ground** (`knees.ts`).
   A head is heavy and goes on the way it goes.
   Over a branch, a step or a ledge it rises and sinks softly, and less than the feet do, because the hips stay between what is below both of them.
@@ -161,7 +183,10 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 | Head, body or hands jump when somebody does two things at once, or breaks one off | A test plays at random, much wilder than people do, and limits how fast everything moves; the worst cases of longer runs have tests of their own |
 | Boots rush around among trunks and in quick turns | A second test at random walks, runs, jumps, turns and climbs there, and measures every boot, knee and hip |
 | Boots snap into place on fast screens | Tests draw the same walk at 30, 60, 144 and 240 pictures per second |
+| Legs cross with every step to the side, and go through each other | The hips turn all the way toward the way, forward or backward, and not across feet that stand; tests walk in all eight directions, change the way from every part of a step, and measure ankles and knees seen from the hips |
+| Feet that never get out of the way hold the hips back for a whole walk, or the body in the picture walks forward while its footprints walk backward | Feet hold the hips back for one step at most; forward or backward is decided by the step counter and sent with the pose; a test walks the same keys at 30, 60 and 144 pictures a second |
 | A kick on the move drags the other foot along | It is put down ahead of the body first, and the body waits for the leg; a test kicks in every part of a step |
+| A boot that looks right from the side is a stump for its owner, who sees a kick from above with the foot in line with the shaft | The foot is low and widest at the ball, wider than the ankle, on a sole that shows around it, and mud leaves the rubber on top of it free. Its ends stay where steps, footholds and kicks count on them (`BOOT_SIZE`); a test measures the net |
 | Legs walk into the wall while the body slides along it | Everything that moves with the body gets the way that was really covered; tests compare the two along walls and at the edge of the forest |
 | The view jolts when a runner is stopped, jumps or starts to walk | Size and kind of the bob change like on a spring, whatever the steps do; a test limits how fast, from every part of a step |
 | A landing stops the body within a sixtieth of a second, and hips, legs and view jerk | The eyes keep the speed of the fall and are caught like on a spring, also where rising ground meets a runner; tests limit how fast eyes, hips, feet and knees move there |
@@ -173,7 +198,8 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 
 ## Tests
 
-- `npx vitest run body posture tests/legs knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
+- `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking`

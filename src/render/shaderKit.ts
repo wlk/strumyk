@@ -105,14 +105,17 @@ const FOG_FRAGMENT = /* glsl */ `
 
 /**
  * Where the sun cannot shine, because the surface faces away or there is none, the shadow lookup and
- * the highlight are multiplied by zero anyway: skip them.
+ * the highlight are multiplied by zero anyway: skip them. Materials that light gets through define how far around it comes.
  */
 const skipDarkSide = (chunk: string): string => {
   const info = 'getDirectionalLightInfo( directionalLight, directLight );'
   const [before, after] = chunk.split(info)
   if (!before || !after) throw new Error('three.js changed its light loop: skipDarkSide needs an update')
   return `${before}${info}
-		directLight.visible = dot( geometryNormal, directLight.direction ) > 0.0 && dot( directLight.color, vec3( 1.0 ) ) > 0.0;
+		#ifndef LIT_FROM
+			#define LIT_FROM 0.0
+		#endif
+		directLight.visible = dot( geometryNormal, directLight.direction ) > LIT_FROM && dot( directLight.color, vec3( 1.0 ) ) > 0.0;
 ${after.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,')}`
 }
 

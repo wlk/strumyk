@@ -19,10 +19,15 @@ export const THIGH = BODY.hip.y - BODY.knee
 export const SHIN = BODY.knee - BODY.ankle
 /** The middle of the sole lies this far ahead of the ankle. */
 export const SOLE = 0.056
+/**
+ * Both ends of a boot, seen from the ankle, and its width at the ball of the foot, metres. The heel ends where the round edge ends
+ * that it rolls over (`HEEL_EDGE` in `footRoll.ts`), and steps and kicks count on the tip: a longer boot goes into what it meets.
+ */
+export const BOOT_SIZE = { heel: 0.077, tip: 0.193, width: 0.11 } as const
 /** The joint of the toes, seen from the ankle above flat ground: a foot bends there when the heel is lifted. */
 export const TOES = { ahead: 0.115, up: 0.03 } as const
 /** The middle of an eye. It sees with its front, which is `r` further ahead. */
-export const EYE = { x: 0.0318, y: 1.64, ahead: 0.0868, r: 0.0127 } as const
+export const EYE = { x: 0.03025, y: 1.64, ahead: 0.0853, r: 0.0147 } as const
 export const UPPER_ARM = BODY.shoulder.y - BODY.elbow
 export const FOREARM = BODY.elbow - BODY.wrist
 

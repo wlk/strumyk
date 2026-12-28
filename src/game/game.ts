@@ -1,4 +1,5 @@
 import { Audio } from '../audio/audio'
+import type { Listener } from '../audio/birds'
 import { soundOf } from '../audio/eventSounds'
 import { ROOMS_ADDRESS } from '../config/rooms'
 import { saveSettings, type Settings } from '../config/settings'
@@ -11,7 +12,7 @@ import { BackpackPanel } from '../ui/backpackPanel'
 import { isHandheld } from '../ui/device'
 import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
-import { padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { FLIGHT_ALONE, FLIGHT_FAILED, padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { useWithPad } from '../ui/panelFocus'
 import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
@@ -23,6 +24,7 @@ import type { SavedWalk } from './savedWalk'
 import { choose, climateOf, concernsClimate, followRoom, toSave, walkAlone, type Choices } from './shell/choices'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
+import { Flyover } from './shell/flyover'
 import { Lobby, visit } from './shell/lobby'
 import { Loop } from './shell/loop'
 import { Overlay } from './shell/overlay'
@@ -30,8 +32,9 @@ import { Picture } from './shell/picture'
 import { PointerLock } from './shell/pointerLock'
 import { belongingsOf, situationOf } from './shell/situation'
 import { listenerOf, soundscapeOf } from './shell/soundscape'
-import { poseOf } from './shell/viewpoint'
+import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
+import { Watching } from './systems/watching'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
 import type { WalkShelf, WalkStart } from './walkShelf'
 
@@ -60,6 +63,8 @@ export class Game implements Commanded {
   private readonly bag: BackpackPanel
   private readonly menu: Menu
   private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.beginWith(id, true))
+  /** The flight over the forest that can be watched before the walk. */
+  readonly flyover: Flyover
   private readonly picture: Picture
   private readonly pointer: PointerLock
   private readonly loop: Loop
@@ -82,6 +87,7 @@ export class Game implements Commanded {
     this.bag = this.createBag()
     this.menu = this.createMenu()
     this.devices = this.createDevices()
+    this.flyover = this.createFlyover()
     this.input.yaw = START.yaw
     this.picture = new Picture(canvas, this.handheld, {
       quality: () => this.settings.quality, onProgress: (text) => this.menu.progress(text),
@@ -97,7 +103,7 @@ export class Game implements Commanded {
       isReady: () => this.picture.shown !== null, step: () => this.advance(), draw: (alpha, elapsed) => this.draw(alpha, elapsed),
     })
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.overlay.notice, this.startScreen.root, this.menu.root)
+    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.overlay.notice, this.startScreen.root, ...this.flyover.roots, this.menu.root)
     this.listen()
   }
 
@@ -130,6 +136,22 @@ export class Game implements Commanded {
         onRemove: (id) => this.withWalks((keeper) => keeper.remove(id)), onClear: () => this.withWalks((keeper) => keeper.clear()),
       },
       onSteam: () => this.devices.connectSteam(),
+    })
+  }
+
+  private createFlyover(): Flyover {
+    return new Flyover({
+      onOver: () => {
+        if (this.started) return
+        // Whoever stood there when the walk was to begin has lost sight of the camera and is gone. It is still dark: they may be back.
+        this.sim?.welcome(this.settings.season, this.input.yaw)
+        this.startScreen.open()
+      },
+      onFailed: (error) => {
+        console.error(error)
+        this.overlay.notify(FLIGHT_FAILED)
+        this.startScreen.open()
+      },
     })
   }
 
@@ -194,6 +216,7 @@ export class Game implements Commanded {
   private readonly beginnings: Readonly<Record<StartId, (byHand: boolean) => void>> = {
     alone: (byHand) => (byHand ? this.play() : this.enter()),
     together: () => this.invite(),
+    demo: () => this.fly(),
   }
 
   /** The player has chosen how to begin, or the address has. */
@@ -213,6 +236,23 @@ export class Game implements Commanded {
     this.menu.showRoom()
     // Once more when the room is there, or the reason why not: both are longer than the wait for them.
     void this.rooms?.start().then(() => { if (this.menu.isOpen) this.menu.showRoom() })
+  }
+
+  /**
+   * Shows the forest from the air before the walk begins: from the lake up to the spring, past the places worth a look.
+   * The player stays where the walk will begin, and the choices are back when the flight is over or was ended.
+   */
+  private fly(): void {
+    const { sim } = this
+    if (!sim || !this.picture.view || this.started) return
+    // The simulation goes with the camera. Others in a room count on this forest being alive where its player stands.
+    if (this.rooms && this.rooms.state.status !== 'alone') {
+      this.overlay.notify(FLIGHT_ALONE)
+      this.startScreen.open()
+      return
+    }
+    if (navigator.userActivation?.hasBeenActive) this.audio.start(this.settings)
+    this.flyover.begin(sim.get(Watching), sim.layout)
   }
 
   private async openRooms(sim: Simulation, shelf: WalkShelf, door: Door | null): Promise<void> {
@@ -264,6 +304,8 @@ export class Game implements Commanded {
 
   /** Walk on, without anything that needs a click first. */
   private enter(): void {
+    // Whoever walks does not fly.
+    this.flyover.abandon()
     this.started = true
     this.startScreen.close()
     this.menu.close()
@@ -339,6 +381,7 @@ export class Game implements Commanded {
 
   /** Called for every picture while a controller is in use. */
   private welcomePad(): void {
+    void this.flyover.land()
     // Not every browser counts the buttons of a controller as somebody who may switch the sound on.
     const mayPlay = navigator.userActivation?.hasBeenActive ?? true
     if (this.started && mayPlay && !this.audio.running) this.audio.start(this.settings)
@@ -353,6 +396,7 @@ export class Game implements Commanded {
     if (!sim) return
     const { view } = this.picture
     view?.beforeStep()
+    this.flyover.step()
     const intent = input.intent(STEP)
     // Only now: keys that are held have just turned the view.
     const { yaw, pitch } = input
@@ -362,21 +406,28 @@ export class Game implements Commanded {
     const { ambience } = this.audio
     for (const event of events) {
       this.overlay.handle(event, this.devices.now)
-      if (ambience) soundOf(event, ambience, { listener: listenerOf(sim, yaw), env: sim.environment })
+      if (ambience) soundOf(event, ambience, { listener: this.ears(sim, yaw), env: sim.environment })
     }
     this.rooms?.update(yaw, pitch, events)
   }
+
+  /** In the head of the player, or with the camera on its flight. */
+  private ears(sim: Simulation, yaw: number): Listener { return this.flyover.cameraAt(1) ?? listenerOf(sim, yaw) }
 
   private draw(alpha: number, elapsed: number): void {
     const { sim, playing, devices, input: { yaw, pitch } } = this
     const { shown: view } = this.picture
     if (!sim || !view) return
-    view.render(poseOf(sim, yaw, pitch, alpha), alpha, elapsed)
+    const camera = this.flyover.cameraAt(alpha)
+    view.render(camera ? poseOfCamera(camera) : poseOf(sim, yaw, pitch, alpha), alpha, elapsed)
+    this.flyover.show()
+    // Three minutes without a key or a touch.
+    if (this.flyover.on) devices.keepAwake()
     const [situation, belongings] = [situationOf(sim, yaw), belongingsOf(sim)]
     this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now })
     devices.update(situation, playing)
     this.bag.update(belongings)
-    this.audio.ambience?.update(soundscapeOf(sim, this.settings, yaw))
+    this.audio.ambience?.update(soundscapeOf(sim, this.settings, this.ears(sim, yaw)))
     this.audio.update()
   }
 }

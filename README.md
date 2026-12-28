@@ -65,12 +65,15 @@ When the forest has grown, you stand in it and the game asks how you want to wal
 - **Walk together.** A [room](#walking-together) is opened around your forest, and the settings open with its address,
   to copy or to scan. **Continue** begins the walk; the others can come while you already walk. If the rooms cannot be
   reached, the settings say so, and you walk alone.
+- **Watch the flyover.** A camera shows the forest from the lake up to the spring, see
+  [What you can do](#what-you-can-do). Afterwards the game asks again.
 
-With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the other. A controller moves and
+With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the others. A controller moves and
 presses as in the settings. The forest does not wait meanwhile: the stream runs and leaves fall.
 
-Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone` and
-`?walk=together` in the address choose in your place, and a game that was built without rooms has only one way to begin.
+Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone`,
+`?walk=together` and `?walk=demo` in the address choose in your place. A game that was built without rooms does not
+offer to walk together: there the first way is called *Begin the walk*.
 Whoever goes on with another [saved walk](#saved-walks), or begins a new one in the settings, walks alone in it at once.
 
 ## Controls
@@ -216,6 +219,13 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 - a hollow between mounds, with a beech of two stems (location 6)
 - a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
+**Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
+water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 25 places and shows
+the name of each. The water runs below it as it does on a walk, and you hear the forest from where the camera is. Any
+key, a click, a tap or a button of a controller ends the flight, and you choose again how to begin. You stay where the
+walk begins meanwhile, and the flight finds nothing for you: the map only shows where you have been on foot. The flight
+is for those who walk alone.
+
 **See yourself.** You look out of the eyes of a person with a body. Your gloved hands close around what you hold, pull
 or push. With nothing to do your arms hang low and swing with your steps, and leave the view free. Look down to see
 them, and your legs and boots that step over the ground, heel first and off the toes again. The body keeps its balance:
@@ -280,8 +290,9 @@ water is muddy there, and the stream takes the cloud along until it has settled.
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
 follows.
 
-**Kick.** With empty hands `F` kicks what is in front of you: a stick flies off, a rock or a short log is pushed along
-and rolls over, a heavy rock stops your boot and hardly moves, a tree shakes, ice breaks, and leaves whirl up. `X`, or
+**Kick.** With empty hands `F` kicks what is in front of you: a stick flies off, a rock or a log is pushed along and
+rolls over, the further the lighter it is. Firewood rolls away, a log that takes both arms goes a step, a heavy rock or a
+thick trunk stops your boot and hardly moves. A tree shakes, ice breaks, and leaves whirl up. `X`, or
 **Kick** on a touch screen, does the same when your hands are full. The leg swings back first, or up to stamp on ice, so
 the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
 step and go slowly until the other foot is back on the ground.
@@ -289,9 +300,17 @@ step and go slowly until the other foot is back on the ground.
 Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
 aside, and you step over or onto the others. To move a rock, kick it or pick it up.
 
-**Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
-make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
-shovel break it as well. Light things drift where the ice is gone, and in the frost the hole slowly closes again.
+**Break the ice.** Kick the frozen stream, from the bank or while you stand on it. Thin ice opens with one kick. Thick
+ice only cracks at first and takes up to five kicks until a hole opens, and the next ones make it bigger. The ice is not
+the same everywhere: dark patches, where the bed shows through, are thin, and milky ice under snow is thick. A thrown
+rock and the shovel go through any ice. Light things drift where the ice is gone, and in the frost the hole slowly
+closes again.
+
+**Walk on the ice.** Ice that is thick enough carries you, for as long as you like: your steps sound dull and hollow on
+it, and it has to be broken on purpose. Thinner ice cracks under every step, which you hear, and gives way after a few.
+The thinnest lets your boot through at once. A jump breaks ice that a step does not, but not the thickest. From a hole
+in shallow water you step up onto the ice again; water up to your knees you have to wade through, and your legs push
+the ice apart.
 
 **Leave tracks.** What your boots leave behind depends on the ground:
 
@@ -333,7 +352,8 @@ shovel.
 - Water and loose things rest while you are far away. Your dams and trenches are still there when you come back.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
-  makes it freeze further. Only fast water stays open, and less water arrives. The ice does not carry you, it breaks under your boots.
+  makes it freeze further. Only fast water stays open, and less water arrives. In a clear frost the ice is thin and
+  breaks under your boots after a few steps; in the snow of winter it carries you nearly everywhere.
 
 ### Animals and mushrooms
 
@@ -408,16 +428,20 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 
 - Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. Near you their boots push fallen leaves
   aside and kick them up, as yours do. They are arrows on the map.
-- The others have a head and a face, and turn them to where they look. Of yourself you see what you always see: arms, legs
-  and your shadow.
+- The others have a head and a face, and turn them to where they look. The faces are those of ten different people, young and
+  old, who blink and glance aside now and then. They are nobody in particular. Of yourself you see what you always see: arms,
+  legs and your shadow.
+- **Every jacket has a hood.** Some walkers like it over the head in any weather, the others let it hang behind the neck. When
+  rain or snow begins to fall, everybody puts it up within a few seconds, and lets it down some time after the last drops. Under
+  the roof of the tower nobody needs it. Your own hood you see in your shadow.
 - **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
   such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
   spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.
   Names fade with the distance and in mist, and are not read through a hill.
-- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and seven
+- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and ten
   faces, the same on every computer. Two walkers in one room never wear the same jacket or the same hat: one of them takes
-  the next one, and may change it again when somebody comes or goes. The face stays. You see your jacket on your sleeves,
-  also when you walk alone.
+  the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you like the hood
+  up. You see your jacket on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.
@@ -489,7 +513,7 @@ The same works for the hosted version, for example
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
-| `walk` | `alone` `together`, begins that way without the question, see [Beginning a walk](#beginning-a-walk) | asked |
+| `walk` | `alone` `together` `demo`, begins that way without the question, see [Beginning a walk](#beginning-a-walk) | asked |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
 ## Tests
@@ -586,6 +610,17 @@ If the photos lie elsewhere, for example beside a git worktree, put their folder
 leaf. The results contain no photo metadata;
 `tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
 
+## Heads
+
+The heads of other walkers are mixtures of the mesh and the targets of [MakeHuman](http://www.makehumancommunity.org), which are
+in the public domain ([CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md)). The finished file is
+`public/heads.bin`. To change the people in it, edit `PEOPLE` in `tools/build_heads.py`, and their colours in `src/player/face.ts`
+in the same order. Then, with [uv](https://docs.astral.sh/uv/):
+
+```sh
+npm run heads    # the first time it downloads the data of MakeHuman into ~/.cache/strumyk
+```
+
 ## Loading screen
 
 While the game loads, the seasons pass over the footbridge, beginning with the season of the walk. The pictures in
@@ -648,7 +683,8 @@ src/
   sim/          what happens in it: water, weather, leaves, animals
   physics/      the physics engine (Rapier), and what floats
   player/       body and hands of the player, and what keys, fingers and controllers ask of them
-  game/         puts it together: systems/ is the simulation, shell/ everything around it, shared/ one forest for several players
+  game/         puts it together: systems/ is the simulation, shell/ everything around it, shared/ one forest for several players,
+                flyover/ the way of the camera that shows the forest before the walk
   net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture; parts/ has one file for everything there is to see
   audio/        generated music and forest sounds

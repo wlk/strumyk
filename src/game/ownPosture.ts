@@ -1,7 +1,7 @@
 import type { Vec3 } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
 import type { Posture } from '../player/figure'
-import { footingAround, roomAhead } from '../player/footing'
+import { roomAhead } from '../player/footing'
 import { handlingOf, type Drawn } from '../player/handling'
 import { eyesAt } from '../player/head'
 import { swayed } from '../player/sway'
@@ -22,7 +22,7 @@ export const ownPosture = (sim: Simulation, { eye, level, yaw, pitch }: Gaze, dr
   const [feet, climb] = [player.feetAt(alpha), player.climbAt(alpha)]
   return {
     feet, level, yaw, pitch, motion: player.motion, grounded: player.isGrounded, stride: sim.strideAt(alpha), lunge: hands.lunge, climb, crouch: player.crouchAt(alpha),
-    footing: footingAround(physics, feet), kick: footwork.swingAt(alpha), free: roomAhead(physics, level, yaw),
+    footing: footwork.footingAround(feet, player.standsOnIce), kick: footwork.swingAt(alpha), free: roomAhead(physics, level, yaw),
     ...handlingOf(hands, { eye, direction: viewDirection(yaw, pitch) }, drawn, (1 - alpha) * STEP, climb),
     twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load,
   }

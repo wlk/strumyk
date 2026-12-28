@@ -8,6 +8,7 @@ import { sightThrough } from '../../sim/fauna/watcher'
 import { Wildlife } from '../../sim/fauna/wildlife'
 import { Environment } from './environment'
 import type { Moment, Stage, System } from './stage'
+import { Watching, type Onlooker } from './watching'
 
 /** An animal lets itself be heard. */
 export interface CallEvent { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
@@ -17,7 +18,7 @@ const WILDLIFE_SEED = 4711
 /** From here on the stream is no place for ducks and kingfishers. */
 const FROZEN = 0.2
 
-/** Animals and insects around the player. */
+/** Animals and insects around the player, or around a camera on its flight. */
 export class Animals implements System {
   readonly wildlife: Wildlife
   private flying: Readonly<Record<InsectKind, number>>
@@ -48,8 +49,10 @@ export class Animals implements System {
    */
   welcome(season: Season, yaw: number): void { this.wildlife.open(season, this.wildlife.sceneAt(this.watcher(yaw), this.isFrozen)) }
 
-  private watcher(yaw: number): { readonly x: number; readonly z: number; readonly yaw: number; readonly range: number } {
-    const { x, z } = this.stage.player.feet
+  /** Whom the animals see. `ownYaw`: where the player looks. */
+  private watcher(ownYaw: number): Onlooker & { readonly range: number } {
+    const { feet } = this.stage.player
+    const { x, z, yaw } = this.stage.get(Watching).onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
     return { x, z, yaw, range: sightThrough(this.stage.get(Environment).now.fogDensity) }
   }
 

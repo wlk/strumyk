@@ -16,6 +16,17 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
   })
   page.on('pageerror', (error) => errors.push(String(error)))
 
+  // Nobody can come in here, but what others are drawn with has to work in every engine. It is made behind the loading screen
+  // if they are expected before the first picture, as by a guest of a room. Later it would take many pictures, and a runner needs seconds for each.
+  await page.addInitScript(() => {
+    const asking = setInterval(() => {
+      if (!window.__strumyk) return
+      try {
+        window.__strumyk.expectOthers()
+        clearInterval(asking)
+      } catch { /* The forest is still growing. */ }
+    }, 1)
+  })
   // `walk=alone`: nobody is here to choose how to begin.
   await page.goto('/?test=1&walk=alone&quality=low')
   // An error ends the wait at once, and the report shows it instead of minutes of nothing.
@@ -33,9 +44,10 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
   const later = await page.evaluate(() => window.__strumyk!.state())
   expect(later.time - begun.time).toBeGreaterThan(0.9)
 
-  // Nobody can come in here, but the shader of their faces has to work in every engine.
-  await page.evaluate(() => window.__strumyk!.expectOthers())
-  await expect.poll(() => page.evaluate(() => window.__strumyk!.view()!.renderer.info.programs!.some(({ cacheKey }) => cacheKey.includes('face'))), { message: 'faces can be drawn', timeout: START }).toBe(true)
+  // Skin and what is worn on the head were drawn once: only then the browser reports what is wrong with a shader.
+  await expect.poll(() => page.evaluate(() => window.__strumyk!.view()!.isReady), { message: 'others can be drawn', timeout: START }).toBe(true)
+  const shaders = await page.evaluate(() => ['skin', 'face'].filter((key) => window.__strumyk!.view()!.renderer.info.programs!.some(({ cacheKey }) => cacheKey.includes(key))))
+  expect(shaders).toEqual(['skin', 'face'])
 
   // Kept with the results of the run: CI offers the pictures of all engines for download.
   const picture = await page.locator('#view').screenshot({ path: report.outputPath('picture.png') })

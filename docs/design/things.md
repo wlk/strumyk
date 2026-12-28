@@ -20,6 +20,8 @@
 | Item released inside a trunk | Release point is ray-tested first |
 | The only shovel floats away | It returns to its place |
 | Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
+| A short thick log weighs three times as much as its wood, hardly moves when it is kicked, and sinks | The capsules of a limb reach into each other with their round ends, so every piece of a log weighs what its wood weighs and not what its capsule holds; tests weigh, float and kick logs of every shape. Thin wood keeps what this adds, a tenth for most of it: hands, wrists and throws are made for it |
+| With their real weight as dry wood, the old logs in the shallow stream of location 2 float out of the photo | Logs weigh 800 kg per cubic metre, like wood that has lain in the wet for years; a test watches the two in the water for a minute |
 | Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a hand's width and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick still moves them. Tests walk, sneak and run into every shape and size |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | Things wedged under water thud all the time | Impact strength is the real change of speed, not the contact force |

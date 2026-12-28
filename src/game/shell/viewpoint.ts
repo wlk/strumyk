@@ -4,6 +4,7 @@ import { kickedBody } from '../../player/kickPose'
 import type { GameView, Pose } from '../../render/gameView'
 import { sightThrough } from '../../sim/fauna/watcher'
 import type { ShownName } from '../../ui/nameTags'
+import type { FlightPose } from '../flyover/flight'
 import { nameTags } from '../nameTags'
 import { gazeOf } from '../ownPosture'
 import type { Simulation } from '../simulation'
@@ -22,6 +23,10 @@ export const poseOf = (sim: Simulation, yaw: number, pitch: number, alpha: numbe
   const { eye, ...gaze } = gazeOf(sim, yaw, pitch, alpha)
   return { ...gaze, eye: new THREE.Vector3(eye.x, eye.y, eye.z), roll: sim.swayAt(alpha).weight * ROLL + (kicking ? kicking.sign * kicking.onOther * KICK_ROLL : 0) }
 }
+
+/** The view of a camera that flies by itself, away from the player. */
+export const poseOfCamera = (camera: FlightPose): Pose =>
+  ({ eye: new THREE.Vector3(camera.x, camera.y, camera.z), level: camera, yaw: camera.yaw, pitch: camera.pitch, roll: 0, apart: true })
 
 /** The names of the others, where their heads are in this picture. */
 export const namesIn = (view: Pick<GameView, 'camera' | 'fogDensity' | 'inPicture'>, { companions, ground }: Simulation, alpha: number): readonly ShownName[] => {

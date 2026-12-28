@@ -32,6 +32,16 @@ export const STEAM_TEXTS: Readonly<Record<SteamNote, string>> = {
 }
 export const UNKNOWN_CONTROLLER = 'This browser does not know the buttons of this controller. Another browser may.'
 
+/** Under the name of the place, while the camera flies over the forest. Every device ends the flight in its own way. */
+export const FLIGHT_ENDS: Readonly<Record<Device, string>> = {
+  keys: 'Press any key or click to end the flight',
+  touch: 'Tap to end the flight',
+  pad: 'Press any button to end the flight',
+}
+/** For somebody who asks for the flight while others walk in the same forest. */
+export const FLIGHT_ALONE = 'The flight over the forest is only for those who walk alone.'
+export const FLIGHT_FAILED = 'The flight over the forest could not begin.'
+
 /** How the walk begins, before the keys. Nothing for somebody who is here for the first time. */
 const STARTS: Readonly<Record<WalkStart, string>> = {
   new: '',
