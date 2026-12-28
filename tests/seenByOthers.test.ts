@@ -223,6 +223,21 @@ describe('what other players see of a player', () => {
     expect(held).toBeLessThan(0.13)
   })
 
+  it('they walk back and pull a rock along, which follows their hands', () => {
+    const { sim, there } = scene
+    const rock = scene.nearest('rock', 8, 20, scene.hasRoomBehind)
+    scene.goTo(rock)
+    const from = rock.body.translation()
+    const pushing = sim.get(Pushing)
+    const { mean, held } = scene.compare(() => { pushing.press('kick'); scene.go(3.5, { forward: -1 }); pushing.release('kick'); scene.go(0.6) })
+    expect(rock.body.translation().z - from.z).toBeGreaterThan(0.4)
+    for (let t = 0; t < 6 && length(rock.body.linvel()) > 0.02; t += 0.25) scene.go(0.25)
+    expect(length(sub(there.sim.physics.items.get(rock.id)!.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
+    expect(mean).toBeLessThan(0.03)
+    expect(held).not.toBeNull()
+    expect(held).toBeLessThan(0.13)
+  })
+
   it('they push a small rock with a boot, and it moves in front of the sole', () => {
     const { sim, there } = scene
     const rock = scene.nearest('rock', 2, 5.5)
