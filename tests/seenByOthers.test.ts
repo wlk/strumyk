@@ -9,6 +9,7 @@ import { poseOf } from '../src/player/pickUp'
 import type { MoveIntent } from '../src/player/player'
 import { SIDES, type FigurePose } from '../src/player/skeleton'
 import type { ItemKind } from '../src/world/layout'
+import { terrainHeight } from '../src/world/terrain'
 import { drawnPlayer } from './drawnPlayer'
 import { TestRelay, walker } from './roomRelay'
 
@@ -57,9 +58,14 @@ const twoWalkers = () => {
     }
   }
   /** One that lies still: what was thrown before may roll away, or under the feet. */
-  const nearest = (kind: ItemKind, lightest: number, heaviest: number): Item => {
+  const nearest = (kind: ItemKind, lightest: number, heaviest: number, suits: (item: Item) => boolean = () => true): Item => {
     const far = ({ body }: Item): number => length(sub(body.translation(), sim.player.feet))
-    return [...sim.physics.nearby].filter((item) => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled() && item.body.isSleeping()).sort((a, b) => far(a) - far(b))[0]!
+    return [...sim.physics.nearby].filter((item) => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled() && item.body.isSleeping() && suits(item)).sort((a, b) => far(a) - far(b))[0]!
+  }
+  /** Whether somebody whom `goTo` has put in front of a thing gets away from it backwards, and not only against a bank. */
+  const hasRoomBehind = ({ body }: Item): boolean => {
+    const { x, z } = body.translation()
+    return [1, 2, 3].every((back) => Math.abs(terrainHeight(x, z + back) - terrainHeight(x, z + back - 1)) < 0.25)
   }
   const goTo = (item: Item): void => {
     const { x, z } = item.body.translation()
@@ -80,7 +86,7 @@ const twoWalkers = () => {
     go(0.3)
     return { mean: off.reduce((sum, value) => sum + value, 0) / off.length, far: off.filter((value) => value > 0.04).length / off.length, held: offHold.length > 0 ? Math.max(...offHold) : null }
   }
-  return { here, there, sim, step, go, look, lookAt, nearest, goTo, compare }
+  return { here, there, sim, step, go, look, lookAt, nearest, hasRoomBehind, goTo, compare }
 }
 
 describe('what other players see of a player', () => {
@@ -177,10 +183,12 @@ describe('what other players see of a player', () => {
   it('they kick, and pull a branch that stays in their hands', () => {
     const { sim } = scene
     expectSame(() => { sim.footwork.kick(); scene.go(0.9) })
-    const branch = scene.nearest('branch', 2, 40)
+    const branch = scene.nearest('branch', 2, 40, scene.hasRoomBehind)
     scene.goTo(branch)
+    const { feet } = sim.player
     const { mean } = scene.compare(() => { sim.gear.use(); scene.go(1); scene.go(1.5, { forward: -1 }) })
     expect(sim.hands.state.mode).toBe('dragging')
+    expect(length(sub(sim.player.feet, feet))).toBeGreaterThan(0.5)
     // The branch itself is told 15 times a second, and moves on by itself in between.
     expect(mean).toBeLessThan(0.03)
     sim.gear.putDown()

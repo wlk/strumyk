@@ -7,7 +7,7 @@ import { ITEM_SHAPES, sphereDirections, type ItemShape } from '../world/itemShap
 import type { Area, Ground } from '../world/ground'
 import type { Solid as BuiltSolid } from '../world/ruins'
 import type { BoulderPlacement, ItemKind } from '../world/layout'
-import type { Solid } from '../sim/rasterize'
+import type { CapsuleSegment, Solid } from '../sim/rasterize'
 
 export const STEP = 1 / 60
 const GRAVITY = -9.81
@@ -45,7 +45,11 @@ export const FILTER = {
   none: 0,
 } as const
 
-const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, log: 620, shovel: 1500, bark: 480, fungus: 520, moss: 260 }
+/**
+ * Kilograms per cubic metre. Logs have lain in the wet forest for years: as dry wood of 620, the old ones in the shallow stream of
+ * location 2 floated out of the photo.
+ */
+const DENSITY: Record<ItemKind, number> = { rock: 2450, stick: 640, branch: 720, log: 800, shovel: 1500, bark: 480, fungus: 520, moss: 260 }
 const FRICTION: Record<ItemKind, number> = { rock: 0.85, stick: 0.75, branch: 0.7, log: 0.8, shovel: 0.7, bark: 0.8, fungus: 0.8, moss: 1 }
 const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12, log: 0.1, shovel: 0.2, bark: 0.15, fungus: 0.3, moss: 0.02 }
 /** How fast something that rolls on leaves comes to rest. */
@@ -116,22 +120,31 @@ export interface Bounds { readonly minX: number; readonly maxX: number; readonly
 
 export const loadRapier = async (): Promise<void> => { await RAPIER.init() }
 
-const colliderDescs = (shape: ItemShape, size: number): readonly RAPIER.ColliderDesc[] => {
+/** The wood of one piece of a limb, cubic metres. */
+const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => Math.PI * radius * radius * length(sub(b, a)) * size ** 3
+
+/**
+ * Colliders of a thing that weighs so much per cubic metre. A log weighs what its wood weighs: its capsules reach into each other
+ * with their round ends, and weighed whole, short thick firewood was three times too heavy, hardly moved when it was kicked, and sank.
+ */
+const colliderDescs = (shape: ItemShape, size: number, density: number): readonly RAPIER.ColliderDesc[] => {
   if (shape.kind === 'rock') {
     const points = sphereDirections(48).flatMap((d) => {
       const r = shape.surface(d) * size
       return [d.x * r, d.y * r, d.z * r]
     })
     const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(points))
-    return [hull ?? RAPIER.ColliderDesc.ball(shape.radii.y * size)]
+    return [(hull ?? RAPIER.ColliderDesc.ball(shape.radii.y * size)).setDensity(density)]
   }
-  return shape.capsules.map(({ a, b, radius }) => {
-    const [p, q] = [scale(a, size), scale(b, size)]
+  return shape.capsules.map((capsule) => {
+    const [p, q] = [scale(capsule.a, size), scale(capsule.b, size)]
     const axis = sub(q, p)
     const mid = scale(add(p, q), 0.5)
-    return RAPIER.ColliderDesc.capsule(length(axis) / 2, radius * size)
+    const desc = RAPIER.ColliderDesc.capsule(length(axis) / 2, capsule.radius * size)
       .setTranslation(mid.x, mid.y, mid.z)
       .setRotation(quatFromUp(normalize(axis)))
+    // Thin wood keeps its round ends, a tenth more for most of it: hands, wrists and throws are made for that weight.
+    return shape.kind === 'log' ? desc.setMass(density * woodVolume(capsule, size)) : desc.setDensity(density)
   })
 }
 
@@ -150,10 +163,10 @@ const lumpPoints = (r: Vec3): readonly FloatPoint[] => {
 
 const floatPoints = (shape: ItemShape, size: number): readonly FloatPoint[] => {
   if (shape.kind === 'rock') return lumpPoints(scale(shape.radii, size))
-  return shape.capsules.flatMap(({ a, b, radius }) => {
-    const r = radius * size
-    const volume = Math.PI * r * r * length(sub(b, a)) * size
-    return [0.25, 0.75].map((t) => ({ local: scale(add(scale(a, 1 - t), scale(b, t)), size), volume: volume / 2, radius: r }))
+  return shape.capsules.flatMap((capsule) => {
+    const { a, b, radius } = capsule
+    const volume = woodVolume(capsule, size)
+    return [0.25, 0.75].map((t) => ({ local: scale(add(scale(a, 1 - t), scale(b, t)), size), volume: volume / 2, radius: radius * size }))
   })
 }
 
@@ -239,7 +252,7 @@ export class PhysicsWorld {
   }
 
   addBoulder({ variant, x, y, z, yaw, scale: size }: BoulderPlacement): void {
-    const [desc] = colliderDescs(ITEM_SHAPES.rock[variant]!, size)
+    const [desc] = colliderDescs(ITEM_SHAPES.rock[variant]!, size, DENSITY.rock)
     desc!.setTranslation(x, y, z).setRotation(quatFromYaw(yaw)).setFriction(0.8).setRestitution(0.3)
       .setCollisionGroups(groups(STATIC, EVERYBODY))
     this.owners.set(this.rapier.createCollider(desc!).handle, { type: 'stone' })
@@ -331,9 +344,9 @@ export class PhysicsWorld {
         .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]),
     )
     const collision = collisionOf(spec.kind, halfThickness(shape) * spec.scale)
-    const colliders = colliderDescs(shape, spec.scale).map((desc) =>
+    const colliders = colliderDescs(shape, spec.scale, DENSITY[spec.kind]).map((desc) =>
       this.rapier.createCollider(
-        desc.setDensity(DENSITY[spec.kind]).setFriction(FRICTION[spec.kind]).setRestitution(BOUNCE[spec.kind])
+        desc.setFriction(FRICTION[spec.kind]).setRestitution(BOUNCE[spec.kind])
           .setCollisionGroups(collision).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS),
         body,
       ))

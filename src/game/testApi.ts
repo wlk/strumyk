@@ -1,3 +1,4 @@
+import { quatFromYaw } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
 import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
@@ -82,10 +83,14 @@ export const createTestApi = (game: Game) => {
       const { x, y, z } = item.body.translation()
       return { id: item.id, kind: item.kind, x, y, z, mass: item.mass }
     }),
-    moveItem(id: number, x: number, y: number, z: number) {
+    /** With a `yaw` the thing is laid level and turned that way: wood points along +x for a yaw of 0. */
+    moveItem(id: number, x: number, y: number, z: number, yaw?: number) {
       const item = sim().physics.items.get(id)
       item?.body.setTranslation({ x, y, z }, true)
       item?.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      if (yaw === undefined) return
+      item?.body.setRotation(quatFromYaw(yaw), true)
+      item?.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     },
     animals: () => sim().wildlife.animals.map(({ id, look, action, position: { x, y, z }, up, speed }) => ({ id, look, action, x, y, z, upY: up.y, speed })),
     insects: () => seen(InsectsPart)?.count ?? 0,

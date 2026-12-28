@@ -280,8 +280,9 @@ water is muddy there, and the stream takes the cloud along until it has settled.
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
 follows.
 
-**Kick.** With empty hands `F` kicks what is in front of you: a stick flies off, a rock or a short log is pushed along
-and rolls over, a heavy rock stops your boot and hardly moves, a tree shakes, ice breaks, and leaves whirl up. `X`, or
+**Kick.** With empty hands `F` kicks what is in front of you: a stick flies off, a rock or a log is pushed along and
+rolls over, the further the lighter it is. Firewood rolls away, a log that takes both arms goes a step, a heavy rock or a
+thick trunk stops your boot and hardly moves. A tree shakes, ice breaks, and leaves whirl up. `X`, or
 **Kick** on a touch screen, does the same when your hands are full. The leg swings back first, or up to stamp on ice, so
 the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
 step and go slowly until the other foot is back on the ground.
