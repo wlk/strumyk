@@ -85,8 +85,8 @@ interface Flying {
   id: number
   x: number; y: number; z: number
   vx: number; vy: number; vz: number
-  turn: Quat
-  spin: Vec3
+  readonly turn: { x: number; y: number; z: number; w: number }
+  readonly spin: Vec3
   radii: Vec3
   ochre: number
   piece: number
@@ -96,9 +96,26 @@ interface Flying {
   left: number
 }
 
+/** It turns on by its spin, in place. */
+const tumble = ({ turn, spin }: Flying, seconds: number): void => {
+  const speed = Math.hypot(spin.x, spin.y, spin.z)
+  if (speed === 0) return
+  const sin = Math.sin((speed * seconds) / 2) / speed
+  const w = Math.cos((speed * seconds) / 2)
+  const x = spin.x * sin
+  const y = spin.y * sin
+  const z = spin.z * sin
+  const { x: tx, y: ty, z: tz, w: tw } = turn
+  turn.x = w * tx + x * tw + y * tz - z * ty
+  turn.y = w * ty - x * tz + y * tw + z * tx
+  turn.z = w * tz + x * ty - y * tx + z * tw
+  turn.w = w * tw - x * tx - y * ty - z * tz
+}
+
 /** The axes of a shovel whose loaded side is up, and where it is. */
 interface Frame { readonly at: Vec3; readonly turn: Quat; readonly x: Vec3; readonly y: Vec3; readonly z: Vec3 }
 const HALF_TURN = quatFromAxis(vec3(1, 0, 0), Math.PI)
+const NOT_TURNED: Quat = { x: 0, y: 0, z: 0, w: 1 }
 const frameOf = ({ position, rotation }: BladeAt, isUpsideDown: boolean): Frame => {
   const turn = isUpsideDown ? quatMultiply(rotation, HALF_TURN) : rotation
   return { at: position, turn, x: rotate(turn, vec3(1, 0, 0)), y: rotate(turn, vec3(0, 1, 0)), z: rotate(turn, vec3(0, 0, 1)) }
@@ -106,6 +123,32 @@ const frameOf = ({ position, rotation }: BladeAt, isUpsideDown: boolean): Frame 
 const placeIn = ({ at, x, y, z }: Frame, p: Vec3, size: number): Vec3 => {
   const [a, b, c] = [PILE.middle + (p.x - PILE.middle) * size, p.y * size, p.z * size]
   return vec3(at.x + x.x * a + y.x * b + z.x * c, at.y + x.y * a + y.y * b + z.y * c, at.z + x.z * a + y.z * b + z.z * c)
+}
+
+// These write rows for the graphics card, for every clod in every picture. So they make no new objects.
+/** Which clod it is and how large, in the row that begins at `row`. */
+const writeSize = (into: Float32Array, row: number, piece: number, radii: Vec3, size: number, ochre: number): void => {
+  into[row + 3] = someOf(piece)
+  into[row + 8] = radii.x * size
+  into[row + 9] = radii.y * size
+  into[row + 10] = radii.z * size
+  into[row + 11] = ochre
+}
+/** The same as `quatMultiply`. */
+const writeTurn = (into: Float32Array, row: number, a: Quat, b: Quat): void => {
+  into[row + 4] = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y
+  into[row + 5] = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x
+  into[row + 6] = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+  into[row + 7] = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+}
+/** The same as `placeIn`. */
+const writePlace = (into: Float32Array, row: number, { at, x, y, z }: Frame, p: Vec3, size: number): void => {
+  const a = PILE.middle + (p.x - PILE.middle) * size
+  const b = p.y * size
+  const c = p.z * size
+  into[row] = at.x + x.x * a + y.x * b + z.x * c
+  into[row + 1] = at.y + x.y * a + y.y * b + z.y * c
+  into[row + 2] = at.z + x.z * a + y.z * b + z.z * c
 }
 
 /** The soil on the blade of one shovel, and what has just left it: to the ground, or into the bag. */
@@ -130,7 +173,7 @@ export class BladeSoil {
    * a shovel whatever lay on it falls down.
    */
   update(blade: BladeAt | null, amount: number, ochre: number, around: Around): void {
-    this.flying = this.flying.filter((clod) => this.fly(clod, around))
+    if (this.flying.length > 0) this.flying = this.flying.filter((clod) => this.fly(clod, around))
     const now = blade ? amount : 0
     if (blade && this.full === 0 && now > 0) this.fill(blade, ochre)
     this.full = Math.max(this.full, now)
@@ -165,11 +208,11 @@ export class BladeSoil {
     if (!isCrumb) this.isTossed ??= Math.abs(frame.z.y) < TURNED
     const isTossed = this.isTossed === true && !isCrumb
     const speed = isTossed ? this.tossTo(at, bag) : this.slideFrom(frame, before && placeIn(before, piece.at, this.size), at, dt)
-    const tumble = (): number => between(random, -LEAVING.tumbles, LEAVING.tumbles)
+    const some = (): number => between(random, -LEAVING.tumbles, LEAVING.tumbles)
     if (this.flying.length >= IN_THE_AIR) this.flying.shift()
     this.flying.push({
       id: ++this.number, x: at.x, y: at.y, z: at.z, vx: speed.x + astray(), vy: speed.y + astray(), vz: speed.z + astray(), turn: quatMultiply(frame.turn, piece.turn),
-      spin: vec3(tumble(), tumble(), tumble()), radii: this.radiiOf(piece), ochre: this.ochreOf(n), piece: n, tossed: isTossed ? TOSSED : Infinity, left: Infinity,
+      spin: vec3(some(), some(), some()), radii: this.radiiOf(piece), ochre: this.ochreOf(n), piece: n, tossed: isTossed ? TOSSED : Infinity, left: Infinity,
     })
   }
 
@@ -192,9 +235,7 @@ export class BladeSoil {
     clod.y += clod.vy * step - (GRAVITY * step * step) / 2
     clod.z += clod.vz * step
     clod.vy -= GRAVITY * step
-    const { spin: { x, y, z } } = clod
-    const angle = Math.hypot(x, y, z) * step
-    if (angle > 0) clod.turn = quatMultiply(quatFromAxis(vec3((x * step) / angle, (y * step) / angle, (z * step) / angle), angle), clod.turn)
+    tumble(clod, step)
     const floor = floorAt(clod.x, clod.z) - clod.radii.y * LANDED.sunk
     // Whatever flies into the bag passes over the ground, and over wood.
     if (clod.tossed < Infinity || clod.y > floor) return true
@@ -207,21 +248,40 @@ export class BladeSoil {
   /** Dark earth and yellow one are mixed clod by clod. */
   private ochreOf(n: number): number { return someOf(n) < this.ochre ? 1 : 0 }
 
-  /** All clods as they are in this picture. */
+  /** All clods as they are in this picture, for the tests. The picture itself is made by `write`. */
   get clods(): readonly Clod[] {
     const { frame } = this
     const on = frame === null || this.full === 0 ? [] : PIECES.flatMap((piece, n): readonly Clod[] => (this.isOn[n]
       ? [{ id: -1 - n, isLoose: false, at: placeIn(frame, piece.at, this.size), turn: quatMultiply(frame.turn, piece.turn), radii: this.radiiOf(piece), ochre: this.ochreOf(n), piece: n }] : []))
     return [...on, ...this.flying.map(({ id, x, y, z, turn, radii, ochre, piece, left }): Clod => {
       const share = clamp01(left / LANDED.seconds)
-      return { id, isLoose: true, at: vec3(x, y, z), turn, radii: vec3(radii.x * share, radii.y * share, radii.z * share), ochre, piece }
+      return { id, isLoose: true, at: vec3(x, y, z), turn: { ...turn }, radii: vec3(radii.x * share, radii.y * share, radii.z * share), ochre, piece }
     })]
   }
 
   /** The same as numbers for the graphics card, from the clod `from` on. Returns how many there are. */
   write(into: Float32Array, from: number): number {
-    const { clods } = this
-    clods.forEach(({ at, turn, radii, ochre, piece }, n) => into.set([at.x, at.y, at.z, someOf(piece), turn.x, turn.y, turn.z, turn.w, radii.x, radii.y, radii.z, ochre], (from + n) * NUMBERS))
-    return clods.length
+    const { frame } = this
+    let row = from * NUMBERS
+    if (frame && this.full > 0) for (let n = 0; n < PIECES.length; n++) {
+      if (!this.isOn[n]) continue
+      const piece = PIECES[n]!
+      writePlace(into, row, frame, piece.at, this.size)
+      writeTurn(into, row, frame.turn, piece.turn)
+      writeSize(into, row, n, piece.radii, this.size, this.ochreOf(n))
+      row += NUMBERS
+    }
+    for (const clod of this.flying) {
+      into[row] = clod.x
+      into[row + 1] = clod.y
+      into[row + 2] = clod.z
+      writeTurn(into, row, NOT_TURNED, clod.turn)
+      writeSize(into, row, clod.piece, clod.radii, clamp01(clod.left / LANDED.seconds), clod.ochre)
+      row += NUMBERS
+    }
+    return row / NUMBERS - from
   }
+
+  /** Nothing of it is left in the picture. */
+  get isGone(): boolean { return this.full === 0 && this.flying.length === 0 }
 }

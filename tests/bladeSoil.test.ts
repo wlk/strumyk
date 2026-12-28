@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { add, length, quatFromAxis, quatFromYaw, quatInverse, quatMultiply, rotate, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
-import { BladeSoil, type BladeAt } from '../src/render/clods/bladeSoil'
+import { BladeSoil, MOST, type BladeAt } from '../src/render/clods/bladeSoil'
+import { NUMBERS } from '../src/render/clods/clodNumbers'
 import { SHOVEL } from '../src/world/itemShapes'
 
 const PICTURE = 1 / 60
@@ -117,6 +118,29 @@ describe('soil on the blade', () => {
       }
       before = now
     }
+  })
+
+  it('reaches the graphics card as it is, on the blade and in the air, and then nothing is left of it', () => {
+    const { soil, step } = scene()
+    const rows = new Float32Array((MOST + 1) * NUMBERS)
+    let [most, inTheAir] = [0, 0]
+    for (let n = 0; n < 120; n++) {
+      step(held(vec3(Math.sin(n * 0.1) * 0.3, 1, n * 0.01), n * 0.02, n * 0.03), Math.min(1, Math.max(0, 1 - (n - 30) / 20)))
+      const { clods } = soil
+      expect(soil.write(rows, 1)).toBe(clods.length)
+      clods.forEach(({ at, turn, radii, ochre }, i) => {
+        const row = [...rows.subarray((i + 1) * NUMBERS, (i + 2) * NUMBERS)]
+        const wanted = [at.x, at.y, at.z, row[3]!, turn.x, turn.y, turn.z, turn.w, radii.x, radii.y, radii.z, ochre]
+        for (const [k, value] of wanted.entries()) expect(row[k], `number ${k} of clod ${i} in picture ${n}`).toBeCloseTo(value, 5)
+        // It stays a turn however long it tumbles.
+        expect(Math.hypot(turn.x, turn.y, turn.z, turn.w)).toBeCloseTo(1, 4)
+      })
+      most = Math.max(most, clods.length)
+      inTheAir = Math.max(inTheAir, clods.filter(({ isLoose }) => isLoose).length)
+    }
+    expect(most).toBeGreaterThan(40)
+    expect(inTheAir).toBeGreaterThan(5)
+    expect(soil.isGone).toBe(true)
   })
 
   it('is a smaller pile when there is less soil', () => {

@@ -48,9 +48,11 @@ export class BladeSoilPart implements ViewPart {
   }
 
   update(frame: Frame): void {
+    // Hardly ever anybody digs.
+    if (this.loads.size === 0 && !this.isSoilOnBlades()) return this.show(0)
     const rows = this.drawn.rows.array as Float32Array
     const diggers = this.diggers(frame)
-    for (const id of this.loads.keys()) if (diggers.every((digger) => digger.id !== id)) this.loads.delete(id)
+    for (const [id, load] of this.loads) if (load.isGone || diggers.every((digger) => digger.id !== id)) this.loads.delete(id)
     let count = 0
     for (const digger of diggers) {
       const load = this.loadOf(digger)
@@ -61,6 +63,11 @@ export class BladeSoilPart implements ViewPart {
       count += load.write(rows, count)
     }
     this.show(count)
+  }
+
+  private isSoilOnBlades(): boolean {
+    const { hands, companions } = this.studio.sim
+    return hands.soilOnBlade > 0 || companions.all.some(({ now }) => now.body.onBlade > 0)
   }
 
   private diggers({ alpha, pose: { eye, yaw } }: Frame): readonly Digger[] {
