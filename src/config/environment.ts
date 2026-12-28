@@ -16,6 +16,8 @@ export interface EnvironmentState {
   readonly ambientIntensity: number
   readonly clouds: number
   readonly exposure: number
+  /** Of the air, degrees Celsius. People dress for it. */
+  readonly temperature: number
   /** Ground and object wetness. */
   readonly wetness: number
   readonly snowCover: number
@@ -118,6 +120,15 @@ const weatherLook = (weather: Weather, k: number): WeatherLook => {
   }
 }
 
+/** Degrees Celsius. Clouds and mist keep the sun off, but also the frost of a clear night in winter. */
+const TEMPERATURES: Record<Season, Record<Weather, number>> = {
+  spring: { clear: 15, overcast: 12, fog: 9, rain: 9, snow: -1 },
+  summer: { clear: 25, overcast: 21, fog: 18, rain: 17, snow: -1 },
+  autumn: { clear: 12, overcast: 9, fog: 7, rain: 7, snow: -1 },
+  lateAutumn: { clear: 6, overcast: 4, fog: 2, rain: 3, snow: -2 },
+  winter: { clear: -8, overcast: -4, fog: -5, rain: 1, snow: -3 },
+}
+
 const TREE_WETNESS: Record<Weather, number> = { clear: 0, overcast: 0.15, fog: 0.6, rain: 1, snow: 0.1 }
 
 /** Share of the water that frost keeps back. */
@@ -140,6 +151,7 @@ export const targetEnvironment = (settings: Settings): EnvironmentState => {
     fogColor: multiply(sky.fogColor, look.warmth),
     sunColor: look.sun,
     ambientColor: look.warmth,
+    temperature: TEMPERATURES[season][weather],
     wetness: summerSun ? 0 : sky.wetness,
     snowCover,
     foliage: look.foliage,

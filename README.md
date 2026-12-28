@@ -241,7 +241,7 @@ key, a click, a tap or a button of a controller ends the flight, and you choose 
 walk begins meanwhile, and the flight finds nothing for you: the map only shows where you have been on foot. The flight
 is for those who walk alone.
 
-**See yourself.** You look out of the eyes of a person with a body. Your gloved hands close around what you hold, pull
+**See yourself.** You look out of the eyes of a person with a body. Your hands close around what you hold, pull
 or push. With nothing to do your arms hang low and swing with your steps, and leave the view free. Look down to see
 them, and your legs and boots that step over the ground, heel first and off the toes again. The body keeps its balance:
 it bends its knees for a load, puts a foot forward for something far away and leans back against a heavy stone. Your
@@ -488,6 +488,9 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 - The others have a head and a face, and turn them to where they look. The faces are those of ten different people, young and
   old, who blink and glance aside now and then. They are nobody in particular. Of yourself you see what you always see: arms,
   legs and your shadow.
+- **Everybody dresses for the weather**, you too: shirts with short sleeves, bare arms and caps in summer, a raincoat over them
+  when it rains, waxed jackets in spring and autumn, wool hats, scarves and gloves when it gets cold, and down jackets in frost. When you
+  change season or weather, all of them change a few seconds later. Some feel the cold more than others. Rubber boots stay on all year.
 - **Every jacket has a hood.** Some walkers like it over the head in any weather, the others let it hang behind the neck. When
   rain or snow begins to fall, everybody puts it up within a few seconds, and lets it down some time after the last drops. Under
   the roof of the tower nobody needs it. Your own hood you see in your shadow.
@@ -495,10 +498,10 @@ the same forest: the same rocks in the same places, the same holes and dams, the
   such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
   spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.
   Names fade with the distance and in mist, and are not read through a hill.
-- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and ten
-  faces, the same on every computer. Two walkers in one room never wear the same jacket or the same hat: one of them takes
-  the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you like the hood
-  up. You see your jacket on your sleeves, also when you walk alone.
+- **Your name decides what you look like:** one of eight colours for jacket or shirt, five pairs of trousers, five colours for
+  hat and scarf and ten faces, the same on every computer. Two walkers in one room never wear the same colour of jacket or hat:
+  one of them takes the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you
+  like the hood up. You see your jacket on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. When the weather
   changes by itself, it does so for everybody. Picture quality,

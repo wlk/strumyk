@@ -238,6 +238,8 @@ player can touch.
 | Kind of thing to pick up | `ItemKind` and all its tables, among them `POSES` for its picture in the bar, hints, a test for floating or sinking |
 | Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `game/systems/memory.ts`, `tests/savedWalk.test.ts` |
 | Face | `FACES` in `player/face.ts` and `PEOPLE` in `tools/build_heads.py`, in the same order, then `npm run heads` |
+| Something to wear | `Clothing` and `clothingFor` in `player/clothing.ts`, `CLOTH`, its shape in `PATTERNS` (`render/patterns.ts`, which also runs in a worker: no three.js, no page), its place in `OWN` or `OTHERS` (`render/wardrobe.ts`), its cloth in `bodyMaterial.ts` (`clothShader.ts`, `skinShader.ts`), on the head in `head/faceMaterial.ts`; closed and outward in `tests/surfaceNets.test.ts` or `tests/headShape.test.ts`, over the trousers in `tests/clothes.test.ts` |
+| Season or weather | `TEMPERATURES` in `config/environment.ts`: people dress by it |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
 | Place worth a look from the air | a row in `TOUR` (`world/tour.ts`); `tests/flyover.test.ts` checks that the flight names it, looks at it and hits nothing |
 | Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers; if it is saved: told to late players after a reload, `tests/togetherSaved.test.ts` |

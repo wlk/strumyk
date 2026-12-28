@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import type { Clothing } from '../player/clothing'
 import type { Skins } from './head/skinGeometry'
-import { PlayerBody, preparations } from './playerBody'
+import { PlayerBody } from './playerBody'
+import { faceSteps, isReady } from './wardrobe'
 
 /** Lets the graphics card build the shaders of something while pictures go on. Done when they are ready to draw with. */
 export type Compile = (group: THREE.Object3D) => Promise<unknown>
@@ -24,8 +26,11 @@ export class Rehearsal {
   private spare: PlayerBody | null = null
   private unseen = false
 
-  /** `group`: where the others will be. Without `compile` the shaders are built when they are drawn for the first time. */
-  constructor(private readonly load: () => Promise<Skins>, private readonly group: THREE.Group, private readonly compile?: Compile) {
+  /**
+   * `group`: where the others will be. `clothes`: what they may wear in this weather. Without `compile` the shaders are built when
+   * they are drawn for the first time.
+   */
+  constructor(private readonly load: () => Promise<Skins>, private readonly group: THREE.Group, private readonly clothes: readonly Clothing[], private readonly compile?: Compile) {
     this.work = this.prepare()
   }
 
@@ -46,7 +51,8 @@ export class Rehearsal {
 
   private *prepare(): Generator<Pause, Skins> {
     const skins = yield* this.loaded()
-    for (const make of preparations(skins)) {
+    for (const clothing of this.clothes) while (!isReady(clothing, true, this.unseen)) yield this.unseen ? 'may' : 'must'
+    for (const make of faceSteps(skins)) {
       make()
       yield 'may'
     }
@@ -71,7 +77,7 @@ export class Rehearsal {
 
   /** Has the shaders of the spare body built, and draws its materials: one after the other where somebody would see the picture stop. */
   private *drawSpare(skins: Skins): Generator<Pause, void> {
-    const { group } = (this.spare = new PlayerBody(skins))
+    const { group } = (this.spare = new PlayerBody(skins, this.clothes[0]))
     const meshes = group.children.filter((child) => child instanceof THREE.SkinnedMesh)
     const show = (shown: readonly THREE.Object3D[]): void => { for (const mesh of meshes) mesh.visible = shown.includes(mesh) }
     show([])

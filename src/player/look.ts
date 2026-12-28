@@ -1,11 +1,15 @@
-import { createRandom, pick, seedOf } from '../core/random'
+import { between, createRandom, pick, seedOf } from '../core/random'
 import { FACES, WOOL, type Face, type Wool } from './face'
 
 /** A colour of cloth as the light finds it where it is worn most: red, green and blue, 0..1, before any light. */
 export type Cloth = readonly [red: number, green: number, blue: number]
 
-/** What tells one walker from another. Of their own look players see jacket and trousers. `hood`: some like it over the head in dry weather too. */
-export interface Look { readonly jacket: Cloth; readonly trousers: Cloth; readonly wool: Wool; readonly face: Face; readonly hood: boolean }
+/**
+ * What tells one walker from another. Of their own look players see jacket, trousers and hands. `hood`: some like it over the head
+ * in dry weather too. `chilly`: for some the same air feels so many degrees colder, for others warmer. What of all this somebody
+ * wears depends on the weather (`clothing.ts`), but a shirt has the colour of the jacket and a cap that of the hat.
+ */
+export interface Look { readonly jacket: Cloth; readonly trousers: Cloth; readonly wool: Wool; readonly face: Face; readonly hood: boolean; readonly chilly: number }
 
 /**
  * Waxed jackets as they are worn in a forest. The first is the olive one of the photos. They are few and far apart,
@@ -23,16 +27,21 @@ export const TROUSERS: readonly Cloth[] = [
 
 /** This share of people walks with the hood up whatever the weather. */
 const HOODED = 0.4
+/** Nobody feels the cold more than so many degrees differently than most do. */
+export const CHILLY = 1.2
 
 /** Looks are their own sequence: another use of names must not change what anybody wears. */
 const LOOK_SEED = 5179
 
 /** What somebody of this name looks like. Without a name it is what the photos show. */
 export const lookOf = (name: string): Look => {
-  if (name === '') return { jacket: JACKETS[0]!, trousers: TROUSERS[0]!, wool: WOOL[0]!, face: FACES[0]!, hood: false }
+  if (name === '') return { jacket: JACKETS[0]!, trousers: TROUSERS[0]!, wool: WOOL[0]!, face: FACES[0]!, hood: false, chilly: 0 }
   const random = createRandom(seedOf(name) ^ LOOK_SEED)
   // What is new is picked last: everybody keeps what they wore before.
-  return { jacket: pick(random, JACKETS), trousers: pick(random, TROUSERS), wool: pick(random, WOOL), face: pick(random, FACES), hood: random() < HOODED }
+  return {
+    jacket: pick(random, JACKETS), trousers: pick(random, TROUSERS), wool: pick(random, WOOL), face: pick(random, FACES), hood: random() < HOODED,
+    chilly: between(random, -CHILLY, CHILLY),
+  }
 }
 
 /** The one that is wanted, or else the next one that nobody has taken. */

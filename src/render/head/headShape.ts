@@ -11,7 +11,7 @@ import { HAT_EDGE } from './faceShader'
 export const onHead = (shape: Shape): Shape => (x, y, z) => shape(x, y - EYE.y, -z)
 
 /** Sizes of the cells, metres. */
-const CELL = { hat: 0.0052, scarf: 0.0062, crude: 0.02 } as const
+const CELL = { hat: 0.0052, cap: 0.0052, peak: 0.003, scarf: 0.0062, crude: 0.02 } as const
 
 /** The head itself, only roughly: it throws the shadow, and keeps light away from the inner sides of hat and scarf. */
 const cranium = egg([0, 0.036, 0.006], [0.0755, 0.082, 0.0965])
@@ -34,6 +34,26 @@ export const hat: Shape = (x, up, ahead) => {
   return union(top, fold, 0.004)
 }
 
+/** A cap of cotton, for warmer days. It ends where the hat ends, so it hides the line of the hair just as well. */
+const capCrown = egg([0, 0.042, 0.0035], [0.0868, 0.0915, 0.1112])
+/**
+ * The peak: how high above the edge of the cap it leaves the forehead (`up`, at `from`), how far it goes down on its way ahead and
+ * toward its sides, half of how thick it is, and its outline from above. Metres.
+ */
+const PEAK = { from: 0.1, up: 0.004, falls: 0.2, arched: 4.6, thick: 0.0032, wide: 0.064, ahead: 0.08, middle: 0.093 } as const
+export const peak: Shape = (x, up, ahead) => {
+  const height = up - HAT_EDGE.up - PEAK.up + PEAK.falls * (ahead - PEAK.from) + PEAK.arched * x * x
+  const outline = (Math.hypot(x / PEAK.wide, (ahead - PEAK.middle) / PEAK.ahead) - 1) * PEAK.wide
+  // Its edge is round: a net makes a saw of a sharp one.
+  return cut(Math.hypot(Math.max(0, outline + PEAK.thick), height) - PEAK.thick, 0.07 - ahead, 0.004)
+}
+export const cap: Shape = (x, up, ahead) => {
+  const height = fromEdge(up, ahead)
+  const slack = noise2(x * 24 + up * 8, ahead * 22 - up * 11) * 0.0016 * smoothstep(0.03, 0.08, height)
+  const button = Math.hypot(x, (up - 0.134) * 1.6, ahead - 0.0035) - 0.0068
+  return union(cut(capCrown(x, up, ahead) + slack, 0.0005 - height, 0.003), button, 0.002)
+}
+
 /** One turn of the scarf around the neck. `lean`: how much higher it lies at the back. */
 interface Turn { readonly up: number; readonly lean: number; readonly wide: number; readonly deep: number; readonly thick: number; readonly begins: number }
 const turnOf = ({ up: middle, lean, wide, deep, thick, begins }: Turn): Shape => (x, up, ahead) => {
@@ -54,19 +74,26 @@ export const neckShare = (y: number, z: number): number => smoothstep(1.47, 1.54
 
 const withHead: Part['follow'] = () => ['head', 'head', 0]
 const scarfFollows: Part['follow'] = (_, y) => ['chest', 'neck', smoothstep(1.41, 1.5, y)]
-const [bareHere, hatHere, scarfHere] = [bare, hat, scarf].map(onHead) as [Shape, Shape, Shape]
+const [bareHere, hatHere, capHere, peakHere, scarfHere] = [bare, hat, cap, peak, scarf].map(onHead) as [Shape, Shape, Shape, Shape, Shape]
 
-/** All that others see of a head besides its skin, and the player never. In pieces: together they would stop the picture. */
-export const HEAD_PARTS: readonly Parts[] = [
-  () => [make({ shape: hatHere, beside: bareHere, cloth: CLOTH.hat, cell: CELL.hat, follow: withHead, box: { min: [-0.098, 1.608, -0.124], max: [0.098, 1.786, 0.113] } })],
-  () => [make({ shape: scarfHere, beside: bareHere, cloth: CLOTH.scarf, cell: CELL.scarf, follow: scarfFollows, box: { min: [-0.131, 1.394, -0.107], max: [0.131, 1.557, 0.139] } })],
-  () => [eyeball('left'), eyeball('right')],
+/** All that others see of a head besides its skin, and the player never. */
+export const HAT: Parts = () => [make({ shape: hatHere, beside: bareHere, cloth: CLOTH.hat, cell: CELL.hat, follow: withHead, box: { min: [-0.098, 1.608, -0.124], max: [0.098, 1.786, 0.113] } })]
+export const CAP: Parts = () => [
+  make({ shape: capHere, beside: bareHere, cloth: CLOTH.cap, cell: CELL.cap, follow: withHead, box: { min: [-0.098, 1.608, -0.126], max: [0.098, 1.79, 0.119] } }),
+  make({ shape: peakHere, beside: (x, y, z) => Math.min(bareHere(x, y, z), capHere(x, y, z)), cloth: CLOTH.cap, cell: CELL.peak, follow: withHead, box: { min: [-0.081, 1.633, -0.182], max: [0.081, 1.689, -0.06] } }),
 ]
+export const SCARF: Parts = () => [make({ shape: scarfHere, beside: bareHere, cloth: CLOTH.scarf, cell: CELL.scarf, follow: scarfFollows, box: { min: [-0.131, 1.394, -0.107], max: [0.131, 1.557, 0.139] } })]
+export const EYES: Parts = () => [eyeball('left'), eyeball('right')]
 
 /** So far below its surface lies the simple head that throws the shadow, metres: a face must not lie in the shadow of its own head. Its neck reaches into the jacket. */
 const [SMALLER, SHADOW_ENDS] = [0.012, -0.235]
-/** Hat, head and neck as their shadow shows them. */
-export const crudeHead = (): Part => make({
-  shape: onHead((x, up, ahead) => union(cut(bare(x, up, ahead), SHADOW_ENDS - up, 0.01), hat(x, up, ahead), 0.01) + SMALLER), cloth: CLOTH.jacket, cell: CELL.crude, follow: (_, y, z) => ['neck', 'head', neckShare(y, z)],
-  box: { min: [-0.13, 1.37, -0.15], max: [0.13, 1.83, 0.15] },
+/** The peak of a cap is too thin for the coarse net of a shadow: there it is so much thicker, metres. */
+const CRUDE_PEAK = 0.012
+/** Hat, head and neck as their shadow shows them. Below a peak the face does lie in the shade. */
+export const crudeHead = (worn: 'cap' | 'wool'): Part => make({
+  shape: onHead((x, up, ahead) => {
+    const covered = union(cut(bare(x, up, ahead), SHADOW_ENDS - up, 0.01), worn === 'cap' ? capCrown(x, up, ahead) : hat(x, up, ahead), 0.01) + SMALLER
+    return worn === 'cap' ? Math.min(covered, peak(x, up - CRUDE_PEAK, ahead) - CRUDE_PEAK) : covered
+  }), cloth: CLOTH.jacket, cell: CELL.crude, follow: (_, y, z) => ['neck', 'head', neckShare(y, z)],
+  box: { min: [-0.13, 1.37, -0.21], max: [0.13, 1.83, 0.15] },
 })

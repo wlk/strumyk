@@ -3,16 +3,18 @@ import { vec3, type Vec3 } from '../src/core/math'
 import { FACES } from '../src/player/face'
 import { EYE } from '../src/player/skeleton'
 import { backpack, CLOTH, type Joint, type Part, type Parts } from '../src/render/bodyShape'
-import { HEAD_PARTS } from '../src/render/head/headShape'
+import { CAP, HAT, SCARF } from '../src/render/head/headShape'
 import { crudeHood, HOOD_DOWN, HOOD_UP } from '../src/render/head/hoodShape'
 import type { Surface } from '../src/render/surfaceNets'
+import { jacketParts, standingCollar } from '../src/render/topShape'
 import { testSkins } from './heads'
 import { cornersOf, front, met, netOf, turnedAway, type Net } from './nets'
 
 const allOf = (pieces: readonly Parts[]): readonly Part[] => pieces.flatMap((made) => made())
 const [up, down] = [allOf(HOOD_UP), allOf(HOOD_DOWN)]
 const [cloth, lining, hem, cord] = [up[0]!.surface, up[1]!.surface, up[2]!.surface, up[3]!.surface]
-const [hat, scarf] = allOf(HEAD_PARTS).map(({ surface }) => surface) as [Surface, Surface, ...Surface[]]
+const [hat, cap, peak, scarf] = allOf([HAT, CAP, SCARF]).map(({ surface }) => surface) as [Surface, Surface, Surface, Surface]
+const [jacket, collar] = [jacketParts()[0]!.surface, standingCollar().surface]
 let everybody: readonly Net[]
 beforeAll(async () => {
   const skins = await testSkins()
@@ -39,13 +41,15 @@ describe('a hood over the head', () => {
     }
   })
 
-  it('is wide enough for every head and the hat: nothing comes through', () => {
+  it('is wide enough for every head, the hat and the cap: nothing comes through but the peak', () => {
     const through = (net: Net, every: number): readonly Vec3[] => cornersOf(net).filter((corner, n) => {
       if (n % every !== 0 || corner.y < EYE.y - 0.1) return false
       const first = met(cloth, MIDDLE, outward(corner))[0]
       return first !== undefined && first < 1
     })
-    expect(through(hat, 11)).toEqual([])
+    for (const worn of [hat, cap]) expect(through(worn, 11)).toEqual([])
+    // The peak looks out of the opening, and does not push through the cloth beside it.
+    expect(through(peak, 5)).toEqual([])
     for (const skin of everybody) expect(through(skin, 37)).toEqual([])
   })
 
@@ -56,6 +60,17 @@ describe('a hood over the head', () => {
       expect(met(cloth, vec3(0, EYE.y - 0.1, 0.018), way).length, `${turn}`).toBeGreaterThan(0)
       const low = vec3(0, EYE.y - 0.166, 0.018)
       expect(met(scarf, low, way).at(-1)!, `${turn}`).toBeGreaterThan(met(cloth, low, way).at(-1) ?? 0)
+    }
+  })
+
+  it('is closed down to the jacket, because nobody wears a scarf in summer', () => {
+    const neck = vec3(0, 0, 0.018)
+    const corners = cornersOf(cloth).map(({ x, y, z }) => ({ y, turn: Math.atan2(x, -(z - neck.z)) }))
+    // Beside the throat it is open: only the collar is seen there.
+    for (let turn = 1.2; turn <= Math.PI * 2 - 1.2; turn += 0.3) {
+      const low = Math.min(...corners.filter((corner) => Math.cos(corner.turn - turn) > 0.985).map(({ y }) => y))
+      const reach = (net: Net): number => met(net, { ...neck, y: low + 0.012 }, direction(turn, 0)).at(-1) ?? 0
+      expect(Math.max(reach(jacket), reach(collar)), `${turn}`).toBeGreaterThan(reach(cloth))
     }
   })
 
