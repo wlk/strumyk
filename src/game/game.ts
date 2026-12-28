@@ -1,5 +1,5 @@
 import { Audio } from '../audio/audio'
-import type { Listener } from '../audio/birds'
+import type { Listener } from '../audio/fromAfar'
 import { soundOf } from '../audio/eventSounds'
 import { ROOMS_ADDRESS } from '../config/rooms'
 import { saveSettings, type Settings } from '../config/settings'
@@ -177,7 +177,7 @@ export class Game implements Commanded {
   get gameView(): GameView | null { return this.picture.view }
   get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen }
   private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.startScreen].find(({ isOpen }) => isOpen)?.root ?? null }
-  get mood(): string | null { return this.audio.mood }
+  get piece(): Audio['piece'] { return this.audio.piece }
   get sound(): Audio['levels'] { return this.audio.levels }
   get soundRunning(): boolean { return this.audio.running }
   get framesPerSecond(): number { return this.loop.framesPerSecond }
@@ -453,7 +453,8 @@ export class Game implements Commanded {
     this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now })
     devices.update(situation, playing)
     this.bag.update(belongings)
-    this.audio.ambience?.update(soundscapeOf(sim, this.settings, this.ears(sim, yaw)))
-    this.audio.update()
+    const ears = this.ears(sim, yaw)
+    this.audio.ambience?.update(soundscapeOf(sim, this.settings, ears))
+    this.audio.update(ears)
   }
 }

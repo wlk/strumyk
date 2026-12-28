@@ -5,9 +5,11 @@ import { gazeOf } from '../src/game/ownPosture'
 import { belongingsOf, situationOf } from '../src/game/shell/situation'
 import { listenerOf, soundscapeOf } from '../src/game/shell/soundscape'
 import { Simulation } from '../src/game/simulation'
+import { Watching } from '../src/game/systems/watching'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { createLayout } from '../src/world/layout'
+import { TOWER } from '../src/world/site'
 import { streamDistance, zAt } from '../src/world/stream'
 
 /** One forest for all of these tests, which build on each other. */
@@ -87,5 +89,26 @@ describe('what the player hears', () => {
     const there = soundscapeOf(sim, DEFAULT_SETTINGS, camera)
     expect(there.listener).toEqual(camera)
     expect(Math.abs(there.streamDistance - soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 1)).streamDistance)).toBeGreaterThan(5)
+  })
+
+  it('is what the land is like there, what hangs in the trees and what flies', () => {
+    const at = (x: number, distance: number, settings = DEFAULT_SETTINGS) => soundscapeOf(sim, settings, { x, z: zAt(x, distance), yaw: 0 })
+    expect(at(-40, 2).land.walls).toBeGreaterThan(0.7)
+    expect(at(220, 8).land.grass).toBeGreaterThan(0.7)
+    expect(at(132, 7).land.stillWater).toBeLessThan(5)
+    // Trees are wet in fog, which is what this forest began with.
+    expect(at(60, 5).wetTrees).toBeGreaterThan(0.4)
+    expect(at(60, 5, { ...DEFAULT_SETTINGS, season: 'summer', weather: 'clear' }).insects).toBe(1)
+    expect(at(60, 5).insects).toBe(0)
+  })
+
+  it('falls on the hood only of somebody who walks under the open sky', () => {
+    const { feet } = sim.player
+    expect(soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0))).toMatchObject({ onFoot: true, sky: 1 })
+    sim.teleport(TOWER.x, TOWER.z)
+    expect(soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0)).sky).toBeLessThan(0.7)
+    sim.get(Watching).watch({ x: feet.x, z: feet.z, yaw: 0 })
+    expect(soundscapeOf(sim, DEFAULT_SETTINGS, { x: feet.x, z: feet.z, yaw: 0 })).toMatchObject({ onFoot: false, sky: 1 })
+    sim.get(Watching).watch(null)
   })
 })

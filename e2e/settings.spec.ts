@@ -42,15 +42,25 @@ test('settings survive a reload', async ({ game }) => {
 
 test('music follows season and weather', async ({ game }) => {
   await game.open('&season=lateAutumn&weather=fog')
+  const piece = async () => (await game.state()).piece
   await game.page.keyboard.press('KeyW') // sound starts with the first key
-  expect((await game.state()).mood).toBe('mist')
+  await expect.poll(piece).toMatchObject({ season: 'lateAutumn', weather: 'fog', region: 'forest', changes: 1 })
   await game.page.keyboard.press('KeyN') // next season
-  expect((await game.state()).mood).toBe('winter')
+  await expect.poll(piece).toMatchObject({ season: 'winter', weather: 'fog', changes: 2 })
   await game.page.keyboard.press('KeyN')
   await game.page.keyboard.press('KeyN')
   for (let i = 0; i < 2; i++) await game.page.keyboard.press('KeyB') // rain, clear: no snow in summer
   expect((await game.state()).settings).toMatchObject({ season: 'summer', weather: 'clear' })
-  expect((await game.state()).mood).toBe('summer')
+  await expect.poll(piece).toMatchObject({ season: 'summer', weather: 'clear', region: 'forest' })
+})
+
+test('music follows the land, once the bar is over', async ({ game }) => {
+  await game.open('&season=spring&weather=clear')
+  const piece = async () => (await game.state()).piece
+  await game.page.keyboard.press('KeyW')
+  await expect.poll(piece).toMatchObject({ region: 'forest', changes: 1 })
+  await game.page.evaluate(() => window.__strumyk!.teleport(220, 8))
+  await expect.poll(piece, { timeout: 15_000 }).toMatchObject({ season: 'spring', region: 'open', changes: 2 })
 })
 
 test('music and sound effects are switched off and on separately', async ({ game }) => {

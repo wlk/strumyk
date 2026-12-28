@@ -3,7 +3,7 @@ import type { Quat, Vec3 } from '../../core/math'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
 import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
-import type { Deed, Told } from '../simulation'
+import type { Deed, StepSurface, Told } from '../simulation'
 import type { WalkerPose } from '../walkerPose'
 import { OP_TYPES, type ThingOp } from './ledger'
 import { encodePose, PACES, parsePose, SIDES } from './poseMessage'
@@ -50,7 +50,7 @@ export const MOST = { things: 300, cells: 2000, parts: 400, id: MOST_ID, count: 
 /** Letters of messages that travel in one frame: the relay takes 64,000. */
 export const FRAME_ROOM = 48_000
 const SURFACES = ['wood', 'ground', 'stone'] as const
-const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice', 'mud'] as const
+const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice', 'mud', 'earth', 'grass', 'moss', 'sand'] as const satisfies readonly StepSurface[]
 const ACTIONS = ['dig', 'heap'] as const
 const ICE_LOADS = ['blow', 'weight'] as const
 /** No thing that splashes is smaller than this, metres. */

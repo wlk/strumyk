@@ -5,8 +5,13 @@ import { clamp01, lerp } from '../core/math'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
 import type { Drop } from '../sim/spatter'
-import { Birds, type Listener } from './birds'
+import type { Around } from './surroundings/around'
+import { Birds } from './birds'
+import { Echo } from './surroundings/echo'
+import type { Listener } from './fromAfar'
 import { noiseGrain, toneGrain, type Tone } from './grains'
+import { GROUND_STEPS, isGround } from './groundSteps'
+import { Surroundings } from './surroundings/surroundings'
 
 export type Knock = 'wood' | 'ground' | 'stone'
 
@@ -19,7 +24,6 @@ const SOUNDS = { perSecond: 150, most: 300 } as const
 
 /** Bubbles are written ahead of time, so an uneven picture does not make the stream stutter. */
 const LOOKAHEAD = 0.3
-const FADE_EVERY = 0.1
 const VARIANTS = 4
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
 /** Steps of others get quieter with every metre. What is as quiet as `UNHEARD`, steps or kicks into leaves, nobody hears. */
@@ -53,9 +57,7 @@ const MUD_STEP = { squash: [330, 460], wet: [900, 1400], bubbles: 3, after: [0.2
  */
 const ICE_CRACK = { knock: 0.3, tick: [2600, 6400], sings: [1700, 3100], falls: 0.5, long: [0.06, 0.13] } as const
 
-interface Layer { readonly gain: GainNode; readonly filter: BiquadFilterNode }
-
-export interface AmbienceState {
+export interface AmbienceState extends Pick<Around, 'land' | 'wetTrees' | 'insects' | 'sky' | 'onFoot'> {
   readonly env: EnvironmentState
   /** Distance to the water's edge and how fast the stream runs there. */
   readonly streamDistance: number
@@ -67,14 +69,14 @@ export interface AmbienceState {
 /** Forest sounds made from filtered noise and short tones. */
 export class Ambience {
   private readonly output: GainNode
-  private readonly noise: AudioBuffer
-  private readonly layers: Record<'stream' | 'babble' | 'wind' | 'rain', Layer>
+  /** Every single sound goes through here: rock walls throw it back. What murmurs all the time does not. */
+  private readonly singles: GainNode
+  private readonly echo: Echo
   private silent = false
   private readonly grains = new Map<string, readonly AudioBuffer[]>()
-  private nextFade = 0
   private nextBubble = 0
   private readonly birds: Birds
-  private nextGust = 0
+  private readonly surroundings: Surroundings
   /** Short sounds that may still begin, and when that was counted, seconds of the audio clock. */
   private sounds = { left: SOUNDS.most as number, at: 0 }
 
@@ -83,12 +85,11 @@ export class Ambience {
     // A new gain is 1: switched off effects would be heard for a moment while they fade out.
     this.output.gain.value = 0
     this.output.connect(destination)
-    this.birds = new Birds(context, this.output)
-    this.noise = this.makeNoise(4)
-    this.layers = {
-      stream: this.layer('bandpass', 620, 0.5), babble: this.layer('bandpass', 1700, 1.1),
-      wind: this.layer('lowpass', 420, 0.4), rain: this.layer('highpass', 2400, 0.3),
-    }
+    this.singles = context.createGain()
+    this.singles.connect(this.output)
+    this.echo = new Echo(context, this.singles, this.output)
+    this.birds = new Birds(context, this.singles)
+    this.surroundings = new Surroundings(context, this.output, this.singles)
   }
 
   get level(): number { return this.output.gain.value }
@@ -98,48 +99,19 @@ export class Ambience {
     this.output.gain.setTargetAtTime(volume * volume, this.context.currentTime, 0.2)
   }
 
-  update({ env, streamDistance, streamSpeed, choir, listener }: AmbienceState): void {
+  update({ streamDistance, streamSpeed: speed, choir, listener, ...here }: AmbienceState): void {
     const now = this.context.currentTime
     const near = 1 / (1 + Math.max(0, streamDistance) ** 1.5 * 0.35)
     // Ice muffles the stream.
-    const lively = Math.min(1, 0.25 + streamSpeed * 1.1) * (1 - 0.6 * env.ice)
-    if (now > this.nextFade) {
-      this.nextFade = now + FADE_EVERY
-      this.fade(this.layers.stream, 0.1 * near * lively, 520 + streamSpeed * 320)
-      this.fade(this.layers.babble, 0.045 * near * lively, 1500 + streamSpeed * 700)
-      this.fade(this.layers.rain, env.rainRate * 0.1, 2300)
-    }
-    if (now > this.nextGust) {
-      this.nextGust = now + 2 + Math.random() * 4
-      const gust = env.wind * (0.4 + Math.random())
-      this.layers.wind.gain.gain.setTargetAtTime(0.015 + gust * 0.13, now, 1.4)
-      this.layers.wind.filter.frequency.setTargetAtTime(220 + gust * 520, now, 1.6)
-    }
+    const lively = Math.min(1, 0.25 + speed * 1.1) * (1 - 0.6 * here.env.ice)
+    this.surroundings.update({ ...here, near, speed, lively }, listener, this.silent)
+    this.echo.update(here.land.walls)
     this.nextBubble = Math.max(this.nextBubble, now)
     while (near > 0.08 && this.nextBubble < now + LOOKAHEAD) {
       this.bubble(near * lively * (0.2 + Math.random() * 0.8), this.nextBubble - now)
       this.nextBubble += 0.03 + Math.random() * 0.16 / lively
     }
     if (!this.silent) this.birds.update(choir, listener)
-  }
-
-  private fade(layer: Layer, level: number, frequency: number): void {
-    layer.gain.gain.setTargetAtTime(level, this.context.currentTime, 0.25)
-    layer.filter.frequency.setTargetAtTime(frequency, this.context.currentTime, 0.4)
-  }
-
-  private layer(type: BiquadFilterType, frequency: number, q: number): Layer {
-    const [source, filter, gain] = [this.context.createBufferSource(), this.context.createBiquadFilter(), this.context.createGain()]
-    source.buffer = this.noise
-    source.loop = true
-    source.playbackRate.value = 0.9 + Math.random() * 0.2
-    filter.type = type
-    filter.frequency.value = frequency
-    filter.Q.value = q
-    gain.gain.value = 0
-    source.connect(filter).connect(gain).connect(this.output)
-    source.start()
-    return { gain, filter }
   }
 
   /** Small rising tone: the sound of a closing air bubble. */
@@ -180,7 +152,7 @@ export class Ambience {
     const [source, gain] = [this.context.createBufferSource(), this.context.createGain()]
     source.buffer = buffer
     gain.gain.value = level
-    ;(filter ? source.connect(filter) : source).connect(gain).connect(this.output)
+    ;(filter ? source.connect(filter) : source).connect(gain).connect(this.singles)
     source.start(delay > 0 ? this.context.currentTime + delay : 0)
   }
 
@@ -232,6 +204,8 @@ export class Ambience {
       const after = lerp(...MUD_STEP.after, Math.random())
       this.tone(...MUD_STEP.smack, 0.06, 0.05 * level, 'sine', after)
       this.burst('bandpass', lerp(...MUD_STEP.wet, Math.random()) * 1.3, 2.4, 0.05, 0.07 * level, 0.008, after)
+    } else if (isGround(surface)) {
+      for (const { filter, hertz, q, seconds, level: loud, attack, delay } of GROUND_STEPS[surface]) this.burst(filter, lerp(...hertz, Math.random()), q, seconds, loud * level, attack, delay)
     } else {
       this.burst('highpass', 1900 + Math.random() * 900, 0.4, 0.16, 0.05 * level, 0.012)
       this.burst('bandpass', 420, 0.8, 0.1, 0.06 * level)
@@ -363,12 +337,5 @@ export class Ambience {
     this.burst('highpass', 3200, 0.4, 0.7, 0.03 + leaves * 0.09, 0.1, 0.08)
     if (drops > 0.02) for (let i = 0; i < 26 * drops + 4; i++) this.burst('bandpass', 1500 + Math.random() * 3000, 2.2, 0.035, 0.05 * Math.random(), 0.002, 0.5 + Math.random() * 1.6)
     if (snow > 0.02) for (let i = 0; i < 9 * snow + 2; i++) this.burst('lowpass', 380, 0.5, 0.22, 0.2 * Math.random() * snow + 0.02, 0.02, 0.6 + Math.random() * 1.7)
-  }
-
-  private makeNoise(seconds: number): AudioBuffer {
-    const buffer = this.context.createBuffer(1, this.context.sampleRate * seconds, this.context.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    return buffer
   }
 }

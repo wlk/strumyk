@@ -3,15 +3,16 @@ import { STEP } from '../../physics/physicsWorld'
 import type { View } from '../../player/hands'
 import type { Pace } from '../../player/player'
 import { Steps } from '../../player/steps'
-import { looseDepth } from '../../sim/litter/looseDepth'
+import { DUG, looseDepth } from '../../sim/litter/looseDepth'
 import { daylightAt } from '../../world/daylight'
+import { groundKindAt, type GroundKind } from '../../world/underfoot'
 import { Environment } from './environment'
 import { Gaze } from './gaze'
 import type { Stage, System } from './stage'
 import { Treading } from './treading'
 import { Walking } from './walking'
 
-export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice' | 'mud'
+export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice' | 'mud' | GroundKind
 /** `leaves` is how deep fallen leaves lie there, metres. */
 export interface StepEvent { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3; readonly leaves: number }
 
@@ -23,6 +24,8 @@ const SHALLOWEST = 0.02
 const CREAKS = 0.4
 /** Mud squelches where a sole sinks in so far, metres. */
 const SQUELCHES = 0.02
+/** Leaves that lie deeper than this are heard, whatever is under them, metres. */
+const RUSTLES = 0.02
 /** What a foot does to the water: metres around it, and metres up and down. */
 const WADE = { around: 0.18, amount: 0.012 } as const
 
@@ -71,6 +74,9 @@ export class Footsteps implements System {
     if (waterDepth > SHALLOWEST) return 'water'
     if (this.stage.get(Environment).now.snowCover > CREAKS && daylightAt(feet) > SNOWY) return 'snow'
     if (standsOn === 'stone') return 'stone'
-    return this.stage.get(Treading).footwork.sinksAt(feet.x, feet.z) > SQUELCHES ? 'mud' : 'leaves'
+    if (this.stage.get(Treading).footwork.sinksAt(feet.x, feet.z) > SQUELCHES) return 'mud'
+    if (this.leavesUnder('leaves', feet) > RUSTLES) return 'leaves'
+    // Where somebody has dug or heaped, there is bare soil.
+    return Math.abs(this.stage.ground.changeAt(feet.x, feet.z)) > DUG ? 'earth' : groundKindAt(feet.x, feet.z) ?? 'leaves'
   }
 }
