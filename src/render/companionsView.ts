@@ -17,11 +17,13 @@ interface Walker extends Booted { readonly figure: Figure; readonly hood: HoodMo
 export class CompanionsView {
   readonly group = new THREE.Group()
   private walkers: ReadonlyMap<number, Walker> = new Map()
-  private readonly rehearsal: Rehearsal
+  /** Null as long as nobody may come. */
+  private rehearsal: Rehearsal | null = null
   private ready = true
+  private isFirstPicture = true
 
   /** `load`: called as soon as somebody may come, and again if that fails. */
-  constructor(load: () => Promise<Skins>, compile?: Compile) { this.rehearsal = new Rehearsal(load, this.group, compile) }
+  constructor(private readonly load: () => Promise<Skins>, private readonly compile?: Compile) {}
 
   /** False while somebody is here, or may come, who cannot be drawn yet. */
   get isReady(): boolean { return this.ready }
@@ -32,7 +34,11 @@ export class CompanionsView {
   /** `drawn` tells where a thing appears in this picture. */
   update({ companions, physics, environment, footwork }: Pick<Simulation, 'companions' | 'physics' | 'environment'> & Partial<Pick<Simulation, 'footwork'>>, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
     const here = companions.all
+    const isFirst = this.isFirstPicture
+    this.isFirstPicture = false
     if (!companions.expected && here.length === 0 && this.walkers.size === 0) return
+    // Whoever comes to others is still behind the loading screen in the first picture. Whoever opens a room is walking already.
+    this.rehearsal ??= new Rehearsal(this.load, this.group, isFirst, this.compile)
     // Nobody is shown before everything is there that they are drawn with: that takes about a second.
     const skins = this.rehearsal.step()
     this.ready = skins !== null
@@ -70,7 +76,7 @@ export class CompanionsView {
 
   dispose(): void {
     for (const { body } of this.walkers.values()) this.remove(body)
-    this.rehearsal.dispose()
+    this.rehearsal?.dispose()
     this.walkers = new Map()
   }
 }
