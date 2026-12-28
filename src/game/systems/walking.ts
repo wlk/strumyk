@@ -6,6 +6,7 @@ import { Player, SPEED, type MoveIntent } from '../../player/player'
 import { START } from '../../world/places'
 import { zAt } from '../../world/stream'
 import { Handiwork } from './handiwork'
+import { Pushing } from './pushing'
 import type { Moment, Stage, System } from './stage'
 import { Treading } from './treading'
 
@@ -37,15 +38,18 @@ export class Walking implements System {
   /** Water around the feet before the last movement, metres. */
   get waterDepth(): number { return this.depth }
 
-  step({ intent }: Moment): void {
+  step({ intent: wanted }: Moment): void {
     const { stage, player } = this
+    const pushing = stage.get(Pushing)
+    const intent = pushing.steered(wanted)
     const [{ gear }, { footwork }] = [stage.get(Handiwork), stage.get(Treading)]
     this.depth = this.waterAround(player.feet)
     player.step(intent, STEP, {
       waterDepth: this.depth, most: footwork.speedLimit(wayOf(intent)),
-      load: this.legLoad * gear.hands.slowdown(wayOf(intent), SPEED[player.pace]) * (1 - PACK_LOAD * weightOf(gear.backpack) / BACKPACK.maxWeight),
+      // The feet of somebody who pushes go exactly as fast as the rock.
+      load: pushing.isPushing ? 1 : this.legLoad * gear.hands.slowdown(wayOf(intent), SPEED[player.pace]) * (1 - PACK_LOAD * weightOf(gear.backpack) / BACKPACK.maxWeight),
     })
-    this.legLoad = this.legs.step(player, gear.hands.item?.id ?? null, STEP)
+    this.legLoad = this.legs.step(player, pushing.effort?.item?.id ?? gear.hands.item?.id ?? null, STEP)
     footwork.swing()
   }
 

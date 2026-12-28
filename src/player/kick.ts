@@ -52,10 +52,19 @@ export type KickTarget =
 export interface KickTime { readonly time: number; readonly share: number }
 /** So long it takes until the leg follows something else, seconds. */
 const GIVING_UP = 0.15
+/** A boot that is set against a rock goes there at this share of the speed of a kick, and stays at this moment of it until it is taken off. */
+const AGAINST = { pace: 0.9, stays: 0.36 } as const
+
+/** What becomes of a leg: a kick, one that is only drawn back until it is clear what for, or one that pushes with the sole. */
+export type Purpose = 'kicks' | 'waits' | 'pushes'
+const later = (time: number, purpose: Purpose, dt: number): number => {
+  if (purpose === 'waits') return time + dt >= KICK.swings ? time : time + dt
+  return purpose === 'pushes' ? Math.min(AGAINST.stays, time + dt * (time < KICK.swings ? 1 : AGAINST.pace)) : time + dt
+}
 
 /** The time of a kick. */
 export class Kick {
-  private state: (KickTime & { readonly before: KickTime; readonly givenUp: boolean }) | null = null
+  private state: (KickTime & { readonly before: KickTime; readonly givenUp: boolean; readonly purpose: Purpose }) | null = null
 
   /** The kick that is going on, between the last two steps. */
   at(alpha = 1): KickTime | null {
@@ -64,12 +73,16 @@ export class Kick {
   }
 
   /** Returns false while the last kick is not over. */
-  start(): boolean {
+  start(purpose: Purpose = 'kicks'): boolean {
     if (this.state) return false
     const now = { time: 0, share: 1 }
-    this.state = { ...now, before: now, givenUp: false }
+    this.state = { ...now, before: now, givenUp: false, purpose }
     return true
   }
+  /** Whether the leg is drawn back and nobody has said yet what for. */
+  get isWaiting(): boolean { return this.state?.purpose === 'waits' }
+  /** Now it is clear what the leg is for. */
+  goOn(purpose: Purpose): void { this.state &&= { ...this.state, purpose } }
 
   /** The leg is needed for something else. */
   giveUp(): void { this.state &&= { ...this.state, givenUp: true } }
@@ -78,8 +91,8 @@ export class Kick {
   step(dt: number, seconds: number): 'swings' | 'lands' | null {
     const { state } = this
     if (!state) return null
-    const [time, share] = [state.time + dt, state.givenUp ? state.share - dt / GIVING_UP : 1]
-    this.state = time < seconds && share > 0 ? { time, share, before: { time: state.time, share: state.share }, givenUp: state.givenUp } : null
+    const [time, share] = [later(state.time, state.purpose, dt), state.givenUp ? state.share - dt / GIVING_UP : 1]
+    this.state = time < seconds && share > 0 ? { time, share, before: { time: state.time, share: state.share }, givenUp: state.givenUp, purpose: state.purpose } : null
     const passes = (moment: number): boolean => !state.givenUp && state.time < moment && time >= moment
     return passes(KICK.swings) ? 'swings' : passes(KICK.lands) ? 'lands' : null
   }

@@ -10,6 +10,9 @@
   Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
 - What sleeps costs nothing, and one stone that is awake costs more than hundreds that sleep.
   So whatever keeps things awake, or wakes them, needs a good reason.
+- A push has a limited strength (`player/pushForce.ts`): 300 N, with both hands or with a leg.
+  So weight, slope, water and whatever lies in the way decide how fast a rock goes, up to 0.7 m/s for a light one.
+  What the strength cannot break loose on level ground does not move at all: 36 kg, and one in twenty loose rocks weighs more.
 - Put things to sleep with `PhysicsWorld.rest` and `layStill`, never with `body.sleep()`: see the risks below.
   `tools/check_rules.sh` looks for it.
 
@@ -22,7 +25,9 @@
 | Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
 | A short thick log weighs three times as much as its wood, hardly moves when it is kicked, and sinks | The capsules of a limb reach into each other with their round ends, so every piece of a log weighs what its wood weighs and not what its capsule holds; tests weigh, float and kick logs of every shape. Thin wood keeps what this adds, a tenth for most of it: hands, wrists and throws are made for it |
 | With their real weight as dry wood, the old logs in the shallow stream of location 2 float out of the photo | Logs weigh 800 kg per cubic metre, like wood that has lain in the wet for years; a test watches the two in the water for a minute |
-| Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a hand's width and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick still moves them. Tests walk, sneak and run into every shape and size |
+| Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a hand's width and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick or a push still moves them. Tests walk, sneak and run into every shape and size |
+| A rock that is pushed rolls over at every bump, and out of the hands | It is pushed where the ground holds it, not at its middle, and hands or boot take its spin; what leans by more than 6 degrees they set upright |
+| A round rock rolls back to the feet when the hands let go, or on ahead | Hands and boot stop it, and it rests as if it had lain there for a while (`Settling.letLie`) |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | Things wedged under water thud all the time | Impact strength is the real change of speed, not the contact force |
 | New things to find move all the old ones | Bark, fungi and moss have a seed of their own and come after everything else in the list |
@@ -35,5 +40,5 @@
 
 ## Tests
 
-- `npx vitest run physics settling comingBack tests/carrying backpack gear finds pickUp lettingGo throwing strike runs dragging shaking treeLoad snowCaps`: floating, bouncing off trunks, coming to rest, also in piles.
-- `npx playwright test things backpack`
+- `npx vitest run physics settling comingBack tests/carrying backpack gear finds pickUp lettingGo throwing strike runs dragging pushing shaking treeLoad snowCaps`: floating, bouncing off trunks, coming to rest, also in piles.
+- `npx playwright test things backpack pushing`

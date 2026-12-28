@@ -89,8 +89,8 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
-| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
-| `X` | kick, also with something in your hands |
+| `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
+| `X` | tap to kick, also with something in your hands; hold in front of a rock to push it |
 | `G` or right button | put down; with the shovel: heap up soil |
 | `Q` | put down, also the shovel |
 | `R` | put the thing in your hand into the backpack |
@@ -117,6 +117,7 @@ counts: a key hides them, a touch brings them back.
 | **Hit / throw** | tap to hit, hold and let go to throw |
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
+| **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go |
 | **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
@@ -159,9 +160,9 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | `A` | `A`, or right grip | jump, or climb onto a trunk in front of you |
 | `B` | `B` | crouch, again to stand up |
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
-| `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: kick |
+| `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: the same as `RB` |
 | `LT` | left trigger | put down; with the shovel: heap up soil |
-| `RB` | `RB` | kick, also with something in your hands |
+| `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it |
 | `Y` | `Y` | put the thing in your hand into the backpack |
 | D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
 | D-pad `↓` | click the left pad | put down, also the shovel |
@@ -301,7 +302,15 @@ the boot lands about a third of a second later. One leg has to carry you meanwhi
 step and go slowly until the other foot is back on the ground.
 
 Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
-aside, and you step over or onto the others. To move a rock, kick it or pick it up.
+aside, and you step over or onto the others. To move a rock, push it, kick it or pick it up.
+
+**Push a rock.** Hold `X`, or **Kick / push** on a touch screen, in front of a rock: you bend down behind it, put your
+hands on it and lean into it. It grinds over the ground ahead of you, and you follow without pressing anything else. Look
+where it should go. It stops when you let go, step back or jump. A light rock goes at a slow walk, one of 30 kg
+only creeps, and the one in twenty that weighs more than 36 kg does not move, like boulders and walls: you strain against them in vain.
+
+A small rock is not worth bending down for, and hands that hold something keep it: then you push with a boot. You set the sole
+against the rock, stretch the leg, step up to it and do it again. A leg moves whatever two hands can move, only more slowly.
 
 **Break the ice.** Kick the frozen stream, from the bank or while you stand on it. Thin ice opens with one kick. Thick
 ice only cracks at first and takes up to five kicks until a hole opens, and the next ones make it bigger. The ice is not

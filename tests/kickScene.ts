@@ -32,7 +32,7 @@ const isFree = (x: number, z: number): boolean => {
   const slopes = heights.slice(1).map((height, i) => Math.abs(height - heights[i]!))
   return Math.max(...slopes) < 0.04 && ![...sim.physics.items.values()].some(({ body }) => near(body.translation())) && !sim.physics.castRay(vec3(x, heights[3]! + 0.3, z), vec3(-1, 0, 0), FREE.ahead)
 }
-const openPlace = (): Vec3 => {
+export const openPlace = (): Vec3 => {
   for (let x = 52; x < 112; x += 0.7) for (const side of [-1, 1]) for (let d = 3.5; d < 9; d += 0.5) {
     const z = zAt(x, side * d)
     if (isFree(x, z)) return vec3(x, sim.ground.heightAt(x, z), z)
