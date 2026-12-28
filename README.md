@@ -555,6 +555,8 @@ Imitated phones have the speed and the graphics card of your computer. To try a 
 Safari. It only shows that the game would start as it is published; what the player can do is the business of `test:e2e`.
 It needs the same browsers from Playwright, and a free port: `PORT=5191 npm run test:built` chooses another one.
 
+No test is heard. `npm run dev` is silent too, until you tick *Music* or *Sound effects* in the settings; it remembers that.
+
 ## Checks and hosting
 
 GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request:

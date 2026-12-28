@@ -27,8 +27,9 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
       } catch { /* The forest is still growing. */ }
     }, 1)
   })
-  // `walk=alone`: nobody is here to choose how to begin.
-  await page.goto('/?test=1&walk=alone&quality=low')
+  // `walk=alone`: nobody is here to choose how to begin. The published game sounds by default, and the
+  // configuration mutes only Chrome: Firefox and WebKit would be heard on the computer that runs this.
+  await page.goto('/?test=1&walk=alone&quality=low&musicOn=false&effectsOn=false')
   // An error ends the wait at once, and the report shows it instead of minutes of nothing.
   await expect.poll(() => {
     expect(errors, 'console errors').toEqual([])
@@ -39,6 +40,7 @@ test('the built game starts, draws the forest and lets time pass', async ({ page
   await expect(page.getByTestId('loading')).toBeHidden({ timeout: START })
 
   const begun = await page.evaluate(() => window.__strumyk!.state())
+  expect(begun.settings, 'nothing to hear').toMatchObject({ musicOn: false, effectsOn: false })
   expect(begun.draw!.triangles).toBeGreaterThan(100_000)
   await page.evaluate(() => window.__strumyk!.advance(1))
   const later = await page.evaluate(() => window.__strumyk!.state())
