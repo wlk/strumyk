@@ -24,7 +24,7 @@ Locations 3 to 11: single places beside the stream, in `world/spots`.
 | --- | --- |
 | A place lies beyond the thickets, or where the ground has no collider | `CLEARINGS` widens the way there, up to a limit inside the outer colliders. Tests check it for every place and walk through most of them |
 | The nearest part of a path or a brook changes in its bends, and the ground gets a step there | `createWay` blends all parts that are almost as near; a test looks for steps |
-| A root plate gets a collider as thick as it is wide | The earth is not solid, thin spokes inside it are |
+| A root plate gets a collider as thick as it is wide | The earth is not solid, thin spokes inside it are. A test walks against every large one from both sides |
 | Things that were left out renumber all others, and piles elsewhere begin to rattle | Things in the way move to the nearest free place instead |
 
 ## Tests

@@ -3,10 +3,11 @@ import type { Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
 import { streamDistance } from '../../world/stream'
 import { trunkPieces, type TrunkPiece } from '../../world/treeShapes'
-import { collect, evened } from './rows'
+import type { Bounds } from './glide'
+import { collect } from './rows'
 
 /** The camera keeps this far from the bark of every trunk, and from the walls of the tower, metres. */
-const CLEAR = { bark: 1, walls: 4.5 } as const
+const CLEAR = { bark: 1.1, walls: 4.5 } as const
 /** Trees further from the stream than this never reach the way, however they lean. */
 const TREES_WITHIN = 16
 /** Trunks are looked up by stretches of this length, metres. */
@@ -50,38 +51,30 @@ const missing = ({ cells }: Trunks, p: Vec3): number => {
   return most
 }
 
-/** Steps aside are tried up to this many times the missing room. */
-const TRIES = 4
+/** The room beside the way is looked for up to this far to both sides, in steps of `every`, metres. */
+const LOOKED = { side: 5, every: 0.1 } as const
 
-/** The smallest step across the world that leaves a place enough room, or the best one that was tried. */
-const stepAside = (trunks: Trunks, p: Vec3): number => {
-  const lacking = missing(trunks, p)
-  if (lacking <= 0) return 0
-  let [best, left] = [0, lacking]
-  for (let n = 1; n <= TRIES && left > 0; n++) for (const side of [1, -1]) {
-    const step = side * n * lacking
-    const still = missing(trunks, vec3(p.x, p.y, p.z + step))
-    if (still < left) [best, left] = [step, still]
-  }
-  return best
+/** The free place nearest to a place of the way, across the world. The place itself if there is none. */
+const nearestFree = (isFree: (across: number) => boolean, across: number): number => {
+  for (let away = 0; away <= LOOKED.side; away += LOOKED.every) for (const side of [1, -1]) if (isFree(across + side * away)) return across + side * away
+  return across
 }
 
-/** A step aside is spread over this many metres along the way, so that it becomes a bend. */
-const BEND = 8
-
-/** The way with a bend around every trunk that is still too close. `grain`: metres between two places of the way. */
-export const aside = (xs: Float64Array, y: Float64Array, z: Float64Array, trunks: Trunks, grain: number): Float64Array => {
-  const steps = xs.map((x, n) => stepAside(trunks, vec3(x, y[n]!, z[n]!)))
-  const reach = Math.round(BEND / grain)
-  return z.map((across, n) => {
-    let [right, left] = [0, 0]
-    for (let m = Math.max(0, n - reach); m <= Math.min(xs.length - 1, n + reach); m++) {
-      const step = steps[m]! * Math.cos((Math.PI / 2) * (Math.abs(m - n) / reach)) ** 2
-      if (step > right) right = step
-      else if (step < left) left = step
+/** How far the camera may move to both sides of every place of a way before it comes too close to bark or walls. */
+export const corridor = (xs: Float64Array, y: Float64Array, z: Float64Array, trunks: Trunks): Bounds => {
+  const [low, high] = [new Float64Array(xs.length), new Float64Array(xs.length)]
+  xs.forEach((x, n) => {
+    const isFree = (across: number): boolean => missing(trunks, vec3(x, y[n]!, across)) <= 0 && distanceToWalls(x, across) >= CLEAR.walls
+    const middle = nearestFree(isFree, z[n]!)
+    const edge = (side: 1 | -1): number => {
+      let away = 0
+      while (away < LOOKED.side && isFree(middle + side * (away + LOOKED.every))) away += LOOKED.every
+      return middle + side * away
     }
-    return across + right + left
+    low[n] = edge(-1)
+    high[n] = edge(1)
   })
+  return { low, high }
 }
 
 /** A trunk where the camera passes it, seen from above. */
@@ -113,12 +106,9 @@ const SEARCH = { step: 1, side: 6, grid: 0.25, steepest: 0.5 } as const
  * metre away from the planned way, with `away`, and every turn, with `turn`. Through a trunk no way leads.
  */
 const COST = { room: 2.6, near: 6, away: 0.03, turn: 5, blocked: 1e6 } as const
-/** The found way is rounded over so many metres, twice. */
-const ROUNDED = 3
-
 /**
- * The way with wide bends around the trunks. Among all ways near the planned one, this is the one that keeps best away
- * from bark with the fewest turns: it knows early on which side of a tree to pass, where single steps aside would wind.
+ * On which side of every trunk to pass. Among all ways near the planned one, this is the one that keeps best away from bark
+ * with the fewest turns. It has corners: how the camera glides along it is worked out afterwards.
  */
 export const betweenTrunks = (xs: Float64Array, y: Float64Array, z: Float64Array, trunks: Trunks, grain: number): Float64Array => {
   const stride = Math.max(1, Math.round(SEARCH.step / grain))
@@ -169,11 +159,9 @@ export const betweenTrunks = (xs: Float64Array, y: Float64Array, z: Float64Array
     offsets[column] = (j - half) * SEARCH.grid
     j += from[column * width + j]!
   }
-  const rounding = Math.round(ROUNDED / grain)
-  const moved = xs.map((_, n) => {
+  return xs.map((_, n) => {
     const at = Math.min(columns - 1, n / stride)
     const column = Math.min(columns - 2, Math.floor(at))
-    return columns < 2 ? offsets[0]! : lerp(offsets[column]!, offsets[column + 1]!, at - column)
+    return z[n]! + (columns < 2 ? offsets[0]! : lerp(offsets[column]!, offsets[column + 1]!, at - column))
   })
-  return evened(evened(moved, rounding), rounding).map((offset, n) => z[n]! + offset)
 }

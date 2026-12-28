@@ -197,6 +197,17 @@ export const approachEnvironment = <Part extends Partial<EnvironmentState>>(from
     ]),
   ) as unknown as Part
 
+/** With fewer leaves than this share a forest is bare. */
+const BARE = 0.05
+/** Buds are green when they open: the leaves of a bare forest have their new colour after this share of the change. */
+const BUDDING = 0.2
+/** Something between two looks of the forest: `t` = 0 is the first, 1 the second. */
+export const betweenEnvironments = (from: EnvironmentState, to: EnvironmentState, t: number): EnvironmentState => {
+  const coloured = from.foliage < BARE && to.foliage >= BARE ? Math.min(1, t / BUDDING) : t
+  return Object.fromEntries((Object.keys(to) as (keyof EnvironmentState)[]).map((key) =>
+    [key, approach(from[key], to[key], key === 'foliageColorA' || key === 'foliageColorB' ? coloured : t)])) as unknown as EnvironmentState
+}
+
 /** What the sky and the light it sends into the forest are made of. */
 const SKY_KEYS = ['fogColor', 'fogDensity', 'skyTop', 'sunColor', 'clouds', 'snowCover'] as const satisfies readonly (keyof EnvironmentState)[]
 

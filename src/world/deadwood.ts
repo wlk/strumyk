@@ -1,11 +1,13 @@
-import { add, clamp01, cross, lerp, normalize, scale, smoothstep, sub, vec3 } from '../core/math'
+import { add, clamp01, lerp, scale, smoothstep, vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
 import { between, type Random } from '../core/random'
 import { makeStructures, STRUCTURES } from './structures'
 import type { FallenWood, WoodSkin } from './layout'
+import { rootWallOf } from './rootWall'
 import { zAt } from './stream'
 import { terrainHeight } from './terrain'
 import type { BranchNode } from './treeSkeleton'
+import { OLD_GIANTS, UPROOTED, type Uprooted } from './uprooted'
 import type { Occupied } from './woods'
 
 interface LogSpec {
@@ -21,7 +23,7 @@ interface LogSpec {
   readonly solid?: boolean
   readonly skin?: WoodSkin
   /** The roots that were torn out of the ground stand upright at the thick end. */
-  readonly uprooted?: boolean
+  readonly uprooted?: Uprooted
 }
 
 export const LOGS: readonly LogSpec[] = [
@@ -49,8 +51,8 @@ export const LOGS: readonly LogSpec[] = [
   { from: [370.4, -3.4], to: [373.2, 3.2], r: [0.24, 0.16], moss: 0.9, bridge: true, lift: [0.2, 0.15] },
   { from: [418, 3.5], to: [419.6, -3.2], r: [0.19, 0.12], moss: 0.8, bridge: true, lift: [0.15, 0.3] },
   // Old forest: giants, held up by their roots. One lies so high that the player has to crouch below it.
-  { from: [541, -9.4], to: [548.6, 7.2], r: [0.56, 0.32], moss: 0.8, bridge: true, lift: [1.15, 0.35], uprooted: true },
-  { from: [575, 10.8], to: [563.5, 3.2], r: [0.5, 0.3], moss: 1, bridge: true, lift: [1.1, 0.2], uprooted: true },
+  { ...OLD_GIANTS[0], r: [0.56, 0.32], moss: 0.8, bridge: true, lift: [1.15, 0.35], uprooted: UPROOTED.firstGiant },
+  { ...OLD_GIANTS[1], r: [0.5, 0.3], moss: 1, bridge: true, lift: [1.1, 0.2], uprooted: UPROOTED.secondGiant },
   { from: [586.4, -2.2], to: [583, -11], r: [0.42, 0.22], moss: 0.9, lift: [0.1, 0.1] },
   // The lower end: a jam behind which nobody goes.
   { from: [665, -3.6], to: [667.2, 3.3], r: [0.22, 0.14], moss: 0.5, bridge: true, lift: [0.15, 0.25] },
@@ -94,16 +96,22 @@ const makeLog = (spec: LogSpec, random: Random): FallenWood => {
   return { nodes, moss: spec.moss, solid: spec.solid ?? true, form: 'trunk', torn: [!spec.uprooted, true], ...(spec.skin ? { skin: spec.skin } : {}) }
 }
 
-/** Torn roots around the thick end of a fallen giant: a wheel of crooked arms with earth between them. */
-const makeRootPlate = ([foot, next]: readonly [BranchNode, BranchNode], random: Random): readonly FallenWood[] => {
-  const axis = normalize(sub(foot, next))
-  const side = normalize(cross(axis, vec3(0, 1, 0)))
-  const up = cross(side, axis)
+/**
+ * What stops the player and the water in the wall of earth, in shares of its radius: a way through all of it, from its middle
+ * down to one side, along the ground below the trunk, and back over the trunk. One ball as wide as the wall would also be as thick.
+ */
+const CORE = [[0, 0], [-0.72, -0.52], [0.72, -0.52], [0.6, 0.6], [-0.6, 0.6], [-0.72, 0]] as const
+
+/** Torn roots around the thick end of a fallen giant: crooked arms, and the wall of earth between them. */
+const makeRootPlate = ([foot, next]: readonly [BranchNode, BranchNode], spec: Uprooted, random: Random): readonly FallenWood[] => {
+  const wall = rootWallOf(foot, next, spec)
+  const { axis, side, up } = wall
   const arms = 34
-  // Earth and small roots hold the plate together.
   const clod: FallenWood = {
-    moss: 0.5, solid: true,
-    nodes: [0.9, 1.7, 2.05, 1.8, 1.1, 0.3].map((r, i): BranchNode => ({ ...add(foot, scale(axis, foot.r * (i * 0.17 - 0.35))), r: r * foot.r })),
+    moss: 0.4, solid: true, skin: 'earth', wall,
+    nodes: CORE.map(([aside, above], i): BranchNode => ({
+      ...add(foot, i === 0 ? scale(axis, foot.r * -0.35) : add(scale(side, aside * spec.radius), scale(up, above * spec.radius))), r: spec.thickness * 0.48,
+    })),
   }
   return [clod, ...Array.from({ length: arms }, (_, n): FallenWood => {
     const angle = (n / arms) * Math.PI * 2 + between(random, -0.15, 0.15)
@@ -193,7 +201,7 @@ const SNAGS: readonly (readonly [number, number, number, number, number])[] = [
 export const makeWood = (random: Random): readonly FallenWood[] => [
   ...LOGS.flatMap((spec) => {
     const log = makeLog(spec, random)
-    return spec.uprooted ? [log, ...makeRootPlate([log.nodes[0]!, log.nodes[1]!], random)] : [log]
+    return spec.uprooted ? [log, ...makeRootPlate([log.nodes[0]!, log.nodes[1]!], spec.uprooted, random)] : [log]
   }),
   ...makeStructures(random),
   ...SNAGS.map(([x, distance, r, height, lean]) => makeStump(x, distance, r, height, 0.15, lean)),

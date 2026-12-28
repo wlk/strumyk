@@ -41,7 +41,7 @@ describe('the flight over the forest', () => {
   })
 
   it('takes about three minutes', () => {
-    expect(flight.seconds).toBeGreaterThan(160)
+    expect(flight.seconds).toBeGreaterThan(170)
     expect(flight.seconds).toBeLessThan(210)
   })
 
@@ -74,25 +74,37 @@ describe('the flight over the forest', () => {
     expect(least.boulder![0], `boulder ${least.boulder![1]}`).toBeGreaterThan(0.5)
   })
 
-  it('is calm: no rush, no sudden turn, no nod', () => {
+  it('glides: an even pace, no jolt, no sudden turn, no nod', () => {
     const STEP = 0.1
     const poses = moments(STEP).map((t) => flight.poseAt(t))
+    const ratesOf = (values: readonly number[]): readonly number[] => values.slice(1).map((v, n) => (v - values[n]!) / STEP)
     const speeds = poses.slice(1).map((pose, n) => length(sub(placeOf(pose), placeOf(poses[n]!))) / STEP)
-    expect(Math.max(...speeds)).toBeLessThan(12)
+    expect(Math.max(...speeds)).toBeLessThan(7.5)
     // It sets out slowly and comes to rest at the spring, but it never stands still.
     expect(Math.min(...speeds.slice(0, -1))).toBeGreaterThan(0.6)
-    expect(Math.min(...speeds.slice(50, -80))).toBeGreaterThan(2.5)
-    // The very last moment is shorter than the others.
-    speeds.slice(1, -2).forEach((speed, n) => expect(Math.abs(speed - speeds[n]!) / STEP, `speed after ${n * STEP} s`).toBeLessThan(4))
-    // Braking and bends together never push the camera harder than a tram does its passengers, m/s².
+    // On its way it goes at one pace, near enough: nobody should notice when it changes, m/s².
+    const [out, rest] = [100, -120]
+    expect(Math.min(...speeds.slice(out, rest))).toBeGreaterThan(3.3)
+    ratesOf(speeds).slice(out, rest).forEach((change, n) => expect(Math.abs(change), `pace after ${10 + n * STEP} s`).toBeLessThan(0.7))
+    // Pace and bends together never push the camera harder than a lift does its passengers, m/s².
     const pushes = poses.slice(2, -3).map((pose, n) => length(sub(sub(placeOf(pose), placeOf(poses[n + 1]!)), sub(placeOf(poses[n + 1]!), placeOf(poses[n]!)))) / STEP ** 2)
-    expect(Math.max(...pushes)).toBeLessThan(4.5)
-    poses.slice(1).forEach((pose, n) => {
-      expect(Math.abs(pose.yaw - poses[n]!.yaw) / STEP, `turn after ${n * STEP} s`).toBeLessThan(0.7)
-      expect(Math.abs(pose.pitch - poses[n]!.pitch) / STEP, `nod after ${n * STEP} s`).toBeLessThan(0.5)
-      expect(pose.pitch).toBeGreaterThan(-1)
-      expect(pose.pitch).toBeLessThan(0.4)
-    })
+    expect(Math.max(...pushes)).toBeLessThan(1.4)
+    // Turning and nodding begin and end softly, rad/s and rad/s².
+    const [turning, nodding] = [ratesOf(poses.map(({ yaw }) => yaw)), ratesOf(poses.map(({ pitch }) => pitch))]
+    expect(Math.max(...turning.map(Math.abs))).toBeLessThan(0.3)
+    expect(Math.max(...ratesOf(turning).map(Math.abs))).toBeLessThan(0.15)
+    expect(Math.max(...nodding.map(Math.abs))).toBeLessThan(0.1)
+    for (const { pitch } of poses) expect(Math.abs(pitch)).toBeLessThan(0.6)
+  })
+
+  it('does not swing from side to side: it turns the other way less than once in five seconds, and goes up and down even less often', () => {
+    const poses = moments(0.1).map((t) => flight.poseAt(t))
+    const reversals = (valueOf: (pose: FlightPose) => number): number => {
+      const changes = poses.slice(1).map((pose, n) => valueOf(pose) - valueOf(poses[n]!))
+      return changes.filter((change, n) => n > 0 && change * changes[n - 1]! < 0).length
+    }
+    expect(reversals(({ yaw }) => yaw)).toBeLessThan(flight.seconds / 5)
+    expect(reversals(({ y }) => y)).toBeLessThan(flight.seconds / 8)
   })
 
   it('names every place of the tour in its turn, long enough to read it', () => {

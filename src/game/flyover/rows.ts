@@ -20,12 +20,17 @@ export const along = (values: Float64Array, at: number): number => {
   return lerp(values[n]!, values[n + 1]!, clamp(at - n, 0, 1))
 }
 
-/** The same with a bend through the entries instead of a corner at each: the curve of Catmull and Rom. */
+/**
+ * The same as a curve without corners, which also changes its bend without a jump: a cubic B-spline. It passes the entries at a
+ * tiny distance instead of through them, and nothing jerks from one to the next.
+ */
 export const bent = (values: Float64Array, at: number): number => {
   const n = Math.min(values.length - 2, Math.max(0, Math.floor(at)))
   const t = clamp(at - n, 0, 1)
-  const [a, b, c, d] = [values[Math.max(0, n - 1)]!, values[n]!, values[n + 1]!, values[Math.min(values.length - 1, n + 2)]!]
-  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+  const [b, c] = [values[n]!, values[n + 1]!]
+  // Beyond its ends the row goes straight on, or the curve would stop there at a stroke.
+  const [a, d] = [values[n - 1] ?? 2 * b - c, values[n + 2] ?? 2 * c - b]
+  return ((1 - t) ** 3 * a + (3 * t ** 3 - 6 * t ** 2 + 4) * b + (1 + 3 * t + 3 * t ** 2 - 3 * t ** 3) * c + t ** 3 * d) / 6
 }
 
 /** Puts a thing into the list of its cell. Only for tables that are filled once, while they are made. */

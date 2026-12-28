@@ -8,9 +8,9 @@ const FURROWED = layerIndex('bark_furrowed')
 export const [SAWN_FACE, BROKEN_FACE] = [layerIndex('cut_wood'), layerIndex('wood_weathered')]
 
 const SKINS: Readonly<Record<WoodSkin, Layer>> = { flaked: 'bark_flaked', smooth: 'bark_smooth', bare: 'deadwood', rotten: 'bark_furrowed', clay: 'clay', earth: 'soil', turf: 'moss' }
-const layerOf = ({ skin, moss }: FallenWood, thick: number): number => (skin ? layerIndex(SKINS[skin]) : moss > 0.55 && thick > 0.07 ? FURROWED : DEADWOOD)
+export const layerOf = ({ skin, moss }: FallenWood, thick: number): number => (skin ? layerIndex(SKINS[skin]) : moss > 0.55 && thick > 0.07 ? FURROWED : DEADWOOD)
 /** How wet it is in dry weather. Torn earth stays damp inside. */
-const DAMP = { wood: 0.25, earth: 0.95 } as const
+export const DAMP = { wood: 0.25, earth: 0.95 } as const
 /** Lumps need more corners than a round trunk. */
 const ROUGH_SIDES = 26
 

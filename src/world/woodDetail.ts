@@ -2,6 +2,7 @@ import { add, clamp, cross, dot, length, lerp, normalize, scale, sub, vec3, type
 import { between, createRandom, type Random } from '../core/random'
 import type { FallenWood } from './layout'
 import type { WoodShape } from './shapes'
+import { growPlateRoots } from './plateRoots'
 import { terrainHeight } from './terrain'
 import { growBough, growStumpRoots, sample, turnedBy, type Habit } from './treeGrowth'
 import type { BranchNode } from './treeSkeleton'
@@ -102,6 +103,7 @@ const isCovering = ({ nodes }: FallenWood, p: Vec3): boolean => nodes.some((b, n
 
 /** Everything that is drawn on a piece of wood besides itself. `taken`: fungi, which would vanish inside a limb. */
 export const grownOn = (wood: FallenWood, taken: readonly Vec3[] = []): readonly FallenWood[] => {
+  if (wood.wall) return growPlateRoots(wood.wall, randomOf(wood))
   const reach = longOf(wood) + LIMBS.longest
   const near = wood.form ? taken.filter((p) => length(sub(p, wood.nodes[0]!)) < reach) : []
   return limbsOf(wood).filter((limb) => !limb.some((part) => near.some((p) => isCovering(part, p)))).flat()
