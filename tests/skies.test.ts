@@ -127,7 +127,8 @@ describe('weather that changes by itself in a room', () => {
   it('goes on with the second player while the tab of the first one is hidden', () => {
     const { relay, walkers } = enter(2)
     const [a, b] = walkers as [Walker, Walker]
-    skies([b], 4 * MINUTE + 5)
+    // Until then it could still be the fog of the first one, which was there when the second one came.
+    skies([b], longest('fog') + 5)
     expect(b.sim.environment).toEqual(b.sim.targetEnvironment)
     skies([b], 25)
     b.step()
@@ -154,6 +155,36 @@ describe('weather that changes by itself in a room', () => {
     skies(walkers, 4 * MINUTE - 10)
     together(relay, walkers, 0.2)
     expect(ofType(a.heard, 'weather')).toHaveLength(heard)
+  }, 60_000)
+
+  it('leaves a newcomer the strength that they like, however heavy the shower is that they come into', () => {
+    const relay = new TestRelay()
+    const [a, b] = [walker({ weatherChanges: true }, 3), walker({ weatherChanges: true }, 4)]
+    a.enter(relay, { build: 'test', key: null, create: true })
+    relay.deliver()
+    a.change({ weather: 'rain', intensity: 1 })
+    b.enter(relay, { build: 'test', key: null, create: false })
+    relay.deliver()
+    together(relay, [a, b], 0.5)
+    expect(b.climate).toMatchObject({ weather: 'rain', intensity: 1 })
+    a.leave()
+    relay.deliver()
+    // What comes next is as strong as ever: more than this only for those who like it strong.
+    const next = wait(b.sim, 12 * MINUTE)
+    expect(next).not.toBeNull()
+    expect(next!.intensity).toBeLessThanOrEqual(0.7)
+  }, 60_000)
+
+  it('comes as slowly to all when one of them switches it off meanwhile', () => {
+    const { relay, walkers } = enter(2)
+    const [a, b] = walkers as [Walker, Walker]
+    a.sim.get(Skies).hurry()
+    together(relay, walkers, 1)
+    b.change({ weatherChanges: false })
+    together(relay, walkers, 3)
+    const [one, other] = [a.sim.environment, b.sim.environment]
+    expect(Math.abs(one.fogDensity - a.sim.targetEnvironment.fogDensity)).toBeGreaterThan(0.001)
+    expect(Math.abs(one.fogDensity - other.fogDensity)).toBeLessThan(1e-4)
   }, 60_000)
 
   it('stops for all when one of them switches it off', () => {

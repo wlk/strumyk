@@ -470,6 +470,8 @@ export class SharedWorld {
     const { sim, later } = this
     this.waiting = null
     this.later = []
+    // Whatever weather they find is no choice of theirs, nor how strong it is.
+    sim.get(Skies).follow(climate)
     this.hooks.onClimate(climate, 'found')
     sim.ground.applyEdits(ground)
     const angle = this.me * 2.4

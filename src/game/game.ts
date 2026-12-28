@@ -270,7 +270,7 @@ export class Game implements Commanded {
     this.lobby = new Lobby(sim, shelf, {
       climate: () => climateOf(this.settings), onEvent: (event) => this.overlay.notify(ROOM_EVENTS[event]),
       onClimate: (climate, turn) => {
-        this.choices = followRoom(this.choices, climate)
+        this.choices = followRoom(this.choices, climate, turn)
         this.apply(turn === 'byItself')
         // No need to watch it change.
         if (turn === 'found') this.sim?.settleEnvironment()

@@ -1,4 +1,4 @@
-import { isSameSky, type Settings, type Weather } from '../../config/settings'
+import { isSameSky, type Climate, type Settings, type Weather } from '../../config/settings'
 import { longest, nextSpell } from '../../config/spells'
 import { createRandom, seedOf } from '../../core/random'
 import { STEP } from '../../physics/physicsWorld'
@@ -58,10 +58,14 @@ export class Skies implements System {
     this.stage.events.add({ type: 'weather', weather, intensity })
   }
 
-  /** This weather comes slowly. Called from outside when another player in the room told of it: they also say when it goes again. */
-  follow({ weather, intensity }: Pick<WeatherEvent, 'weather' | 'intensity'>): void {
-    this.settings = { ...this.settings, weather, intensity }
-    this.left = longest(weather)
+  /**
+   * This weather comes slowly, and nobody here has chosen it. Called from outside when another player in the room told of it, and for
+   * whoever comes in and finds it: the others also say when it goes again.
+   */
+  follow(climate: Pick<Climate, 'weather' | 'intensity'> & Partial<Climate>): void {
+    this.settings = { ...this.settings, ...climate }
+    // One of the others may have chosen it a moment ago.
+    this.left = Math.max(CHOSEN, longest(climate.weather))
     this.stage.get(Environment).drift(this.settings)
   }
 }
