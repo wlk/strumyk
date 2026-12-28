@@ -5,7 +5,7 @@ import { rateOf, renderSong, songOf } from './birdsong'
 /** How loud a voice is one metre away. */
 const LOUDNESS: Readonly<Record<Voice, number>> = {
   greatTit: 0.05, chaffinch: 0.06, chiffchaff: 0.045, blackbird: 0.075, robin: 0.045, cuckoo: 0.11, woodPigeon: 0.13, oriole: 0.09, drumming: 0.13, bullfinch: 0.05,
-  raven: 0.12, jay: 0.1, crane: 0.17, goose: 0.15, buzzard: 0.09, mallard: 0.09, grasshopper: 0.012, boar: 0.12,
+  raven: 0.12, jay: 0.1, crane: 0.17, goose: 0.15, buzzard: 0.09, mallard: 0.09, grasshopper: 0.012, boar: 0.12, moorFrog: 0.04, waterFrog: 0.035,
 }
 /** From here on a voice gets softer, metres. */
 const FULL = 7

@@ -4,7 +4,7 @@ import { between, type Random } from '../core/random'
 
 /** Samples per second: enough for all but the very highest overtones. Deep voices need only half as many. */
 const RATE = { usual: 24000, deep: 12000 } as const
-const DEEP: ReadonlySet<Voice> = new Set(['cuckoo', 'woodPigeon', 'raven', 'crane', 'goose', 'mallard', 'boar'])
+const DEEP: ReadonlySet<Voice> = new Set(['cuckoo', 'woodPigeon', 'raven', 'crane', 'goose', 'mallard', 'boar', 'moorFrog', 'waterFrog'])
 export const rateOf = (voice: Voice): number => (DEEP.has(voice) ? RATE.deep : RATE.usual)
 
 export interface Note {
@@ -210,8 +210,30 @@ const boar: Singer = (random) => ({ echo: 0.25, notes: many(between(random, 2, 5
   return { at: n * between(random, 0.34, 0.5), seconds: between(random, 0.14, 0.26), pitch: [pitch, pitch * 1.2, pitch * 0.85], level: between(random, 0.6, 1), overtones: [0.95, 0.9, 0.6, 0.4, 0.25, 0.12], rattle: [between(random, 24, 36), 0.6] as const, breath: 0.35, attack: 0.2 }
 }) })
 
+/** Soft bubbling, like a bottle that fills under water. */
+const moorFrog: Singer = (random) => {
+  const [pitch, beat, count] = [between(random, 330, 410), between(random, 0.17, 0.23), Math.round(between(random, 6, 14))]
+  return { echo: 0.3, notes: many(count, (n) => ({
+    at: n * beat + between(random, 0, 0.02), seconds: between(random, 0.085, 0.115), pitch: [pitch * 0.8, pitch * 1.22, pitch * 1.08].map((hertz) => hertz * about(random, 0.03)),
+    // It swells, and the last ones are lost in the evening.
+    level: smoothstep(-2, 3, n) * smoothstep(count + 1, count - 3, n) * about(random, 0.12) * 0.9, overtones: [0.35, 0.12], rattle: [between(random, 38, 50), 0.45] as const, attack: 0.3,
+  })) }
+}
+
+/** A croak that rattles faster than anybody could count, and sometimes the falling end that the ancients heard as "koax". */
+const waterFrog: Singer = (random) => {
+  const [pitch, beat, count] = [between(random, 880, 1180), between(random, 0.11, 0.14), Math.round(between(random, 5, 9))]
+  const [overtones, breath] = [[0.55, 0.8, 0.45, 0.2], 0.22]
+  const croaks = many(count, (n): Note => ({
+    at: n * beat, seconds: beat * 0.78, pitch: [pitch * 0.88, pitch, pitch * 0.95].map((hertz) => hertz * about(random, 0.02)), level: smoothstep(-2, 2, n) * about(random, 0.1) * 0.9,
+    overtones, rattle: [between(random, 90, 110), 0.8], breath, attack: 0.2,
+  }))
+  const end: Note = { at: count * beat + 0.09, seconds: between(random, 0.2, 0.28), pitch: [pitch * 0.82, pitch * 0.78, pitch * 0.62], level: 0.8, overtones, rattle: [between(random, 70, 85), 0.7], breath, attack: 0.18 }
+  return { echo: 0.3, notes: random() < 0.45 ? [...croaks, end] : croaks }
+}
+
 const SINGERS: Readonly<Record<Voice, Singer>> = {
-  greatTit, chaffinch, chiffchaff, blackbird, robin, cuckoo, woodPigeon, oriole, drumming, bullfinch, raven, jay, crane, goose, buzzard, mallard, grasshopper, boar,
+  greatTit, chaffinch, chiffchaff, blackbird, robin, cuckoo, woodPigeon, oriole, drumming, bullfinch, raven, jay, crane, goose, buzzard, mallard, grasshopper, boar, moorFrog, waterFrog,
 }
 
 /** One song, different every time. */

@@ -14,6 +14,7 @@ import { Environment } from './environment'
 import { Erosion } from './erosion'
 import { Flock } from './flock'
 import { Footsteps } from './footsteps'
+import { Frogs } from './frogs'
 import { Gaze } from './gaze'
 import { Handiwork } from './handiwork'
 import { LostThings } from './lostThings'
@@ -65,6 +66,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Flock,
   Discoveries,
   Animals,
+  Frogs,
   // Out of sight.
   ShovelPlace,
   LostThings,

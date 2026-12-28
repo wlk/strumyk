@@ -23,7 +23,7 @@ export const sightThrough = (fogDensity: number): number => Math.min(FURTHEST, H
 
 export const distanceTo = ({ x, z }: Pick<Watcher, 'x' | 'z'>, at: Pick<Vec3, 'x' | 'z'>): number => Math.hypot(at.x - x, at.z - z)
 
-export const canSee = (watcher: Watcher, at: Pick<Vec3, 'x' | 'z'>): boolean => {
+export const canSee = (watcher: Omit<Watcher, 'speedX' | 'speedZ'>, at: Pick<Vec3, 'x' | 'z'>): boolean => {
   const distance = distanceTo(watcher, at)
   if (distance > watcher.range) return false
   return (at.x - watcher.x) * -Math.sin(watcher.yaw) + (at.z - watcher.z) * -Math.cos(watcher.yaw) > distance * HALF_ANGLE_COS

@@ -43,6 +43,11 @@ const SPLASH = {
 } as const
 
 /**
+ * A frog that leaps into the water: a small soft slap (hertz), and the air it took along, which closes behind it with a
+ * round note that rises. A second, smaller bubble follows it. `loud` makes a full sound of the strength of a slow frog.
+ */
+const PLOP = { loud: 9, slap: 760, note: [250, 640], second: [430, 940], after: 0.045 } as const
+/**
  * A boot on ice that carries. The plate over the water answers with a dull, hollow knock (hertz), lower under a
  * heavier step. The rime on it crunches, and now and then (`creaks`, share of the steps) the sole turns on it and it creaks.
  */
@@ -303,6 +308,17 @@ export class Ambience {
         this.tone(plip, plip * 1.35, 0.03 + 0.03 * fat, level * (0.02 + 0.05 * fat), 'sine', delay + flight)
       } else this.burst('bandpass', lerp(SPLASH.tick[1], SPLASH.tick[0], fat), 1.4, 0.04, level * (0.05 + 0.1 * fat), 0.002, delay + flight)
     }
+  }
+
+  /** A frog leaps into the water. `strength` as for a splash, `distance` in metres. */
+  plop(strength: number, distance: number): void {
+    const level = Math.min(1, strength * PLOP.loud) / (1 + distance * 0.13)
+    if (level < 0.02) return
+    const tuned = 0.88 + Math.random() * 0.24
+    this.burst('bandpass', PLOP.slap * tuned, 0.7, 0.12, level * 0.13, 0.01)
+    this.tone(PLOP.note[0] * tuned, PLOP.note[1] * tuned, 0.085, level * 0.15, 'sine', PLOP.after)
+    this.tone(PLOP.second[0] * tuned, PLOP.second[1] * tuned, 0.05, level * 0.04, 'sine', PLOP.after + 0.09 + Math.random() * 0.03)
+    for (let n = 0; n < 3; n++) this.bubble(level * (0.6 + Math.random()), 0.2 + Math.random() * 0.35)
   }
 
   /** Blade grinding into the soil, or a load sliding off it. */

@@ -17,7 +17,7 @@ export type Look = (typeof LOOKS)[number]
 
 export const VOICES = [
   'greatTit', 'chaffinch', 'chiffchaff', 'blackbird', 'robin', 'cuckoo', 'woodPigeon', 'oriole', 'drumming', 'bullfinch',
-  'raven', 'jay', 'crane', 'goose', 'buzzard', 'mallard', 'grasshopper', 'boar',
+  'raven', 'jay', 'crane', 'goose', 'buzzard', 'mallard', 'grasshopper', 'boar', 'moorFrog', 'waterFrog',
 ] as const
 export type Voice = (typeof VOICES)[number]
 
