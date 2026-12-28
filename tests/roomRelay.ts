@@ -1,6 +1,6 @@
 import { climateOf, DEFAULT_SETTINGS, type Climate, type Settings } from '../src/config/settings'
 import type { SavedWalk } from '../src/game/savedWalk'
-import { SharedWorld } from '../src/game/shared/sharedWorld'
+import { SharedWorld, type ClimateTurn } from '../src/game/shared/sharedWorld'
 import { choosesWeather } from '../src/game/shell/choices'
 import { Simulation, type GameEvent } from '../src/game/simulation'
 import { Skies } from '../src/game/systems/skies'
@@ -131,14 +131,16 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
   let own: Settings = { ...DEFAULT_SETTINGS, weatherChanges: false, ...settings }
   const sim = new Simulation(LAYOUT, own, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
   const said: string[] = []
+  const turned: ClimateTurn[] = []
   let seat: Seat | null = null
   let refusal: Refusal | null = null
   const shared = new SharedWorld(sim, {
     climate: () => climateOf(own),
     onClimate: (climate, turn) => {
       own = { ...own, ...climate }
+      turned.push(turn)
       sim.configure(own)
-      if (turn === 'found') sim.settleEnvironment()
+      if (turn.atOnce) sim.settleEnvironment()
     },
     onArrived: (found) => said.push(found ? 'arrived' : 'nobody answered'),
     onUnheard: () => said.push('unheard'),
@@ -157,6 +159,8 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
   const heard: GameEvent[] = []
   return {
     sim, shared, said, heard,
+    /** How the weather of the room came to this player, every time. */
+    turned,
     get climate() { return climateOf(own) },
     get refusal() { return refusal },
     enter: (relay: TestRelay, knock?: Knock): boolean => {

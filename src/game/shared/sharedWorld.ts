@@ -45,8 +45,13 @@ interface Waiting {
   readonly silent: readonly number[]
 }
 
-/** How the season and the weather of the room come: somebody chose them, they changed by themselves, or whoever has just come in finds them like that. */
-export type ClimateTurn = 'chosen' | 'byItself' | 'found'
+/** How the season and the weather of the room come to this player. */
+export interface ClimateTurn {
+  /** Nobody has chosen the weather. */
+  readonly byItself: boolean
+  /** Whoever has just come in finds it like that: no need to watch it change. */
+  readonly atOnce: boolean
+}
 
 export interface SharedHooks {
   /** Season and weather as this player has them. */
@@ -408,7 +413,7 @@ export class SharedWorld {
         if (message.byItself) this.sim.get(Skies).follow(message.climate)
         // Whoever changes nothing has chosen the weather that is just coming up.
         else if (isSameClimate(message.climate, this.hooks.climate())) this.sim.get(Skies).choose()
-        this.hooks.onClimate(message.climate, message.byItself ? 'byItself' : 'chosen')
+        this.hooks.onClimate(message.climate, { byItself: message.byItself, atOnce: false })
       }
       return
     }
@@ -428,7 +433,7 @@ export class SharedWorld {
     const { x, z } = this.sim.player.feet
     const birdsUp = this.sim.birdsUp === null ? null : this.sim.time - this.sim.birdsUp
     const { ledger, states } = this.things.everything()
-    const text = writeSnapshot({ climate: this.hooks.climate(), seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
+    const text = writeSnapshot({ climate: this.hooks.climate(), byItself: this.sim.get(Skies).cameByItself, seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
     this.answers = [...this.answers.filter((answer) => answer.to !== to), { to, parts: inParts(text).map((part, n, all) => encode({ type: 'state', part: n, of: all.length, text: part })) }]
     this.answerMore(ANSWER.atOnce)
   }
@@ -453,13 +458,13 @@ export class SharedWorld {
     else this.ask([...waiting.silent, waiting.of])
   }
 
-  private arrive({ climate, seen, ledger, things, ground, birdsUp, rain, spot }: Snapshot): void {
+  private arrive({ climate, byItself, seen, ledger, things, ground, birdsUp, rain, spot }: Snapshot): void {
     const { sim, later } = this
     this.waiting = null
     this.later = []
     // Whatever weather they find is no choice of theirs, nor how strong it is.
-    sim.get(Skies).follow(climate)
-    this.hooks.onClimate(climate, 'found')
+    sim.get(Skies).follow(climate, byItself)
+    this.hooks.onClimate(climate, { byItself, atOnce: true })
     sim.ground.applyEdits(ground)
     const angle = this.me * 2.4
     sim.teleport(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE)
