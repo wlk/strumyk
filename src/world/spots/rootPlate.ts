@@ -1,15 +1,18 @@
-import { add, cross, lerp, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, lerp, scale, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
+import { rootWallOf } from '../rootWall'
 import type { BranchNode } from '../treeSkeleton'
+import type { Uprooted } from '../uprooted'
 import { wood } from './timber'
 
 export interface PlateSpec {
-  /** Radius of the plate of earth, metres. */
-  readonly radius: number
-  readonly thickness: number
+  /** The hollow that belongs to it, and the size of the wall of earth. */
+  readonly tree: Uprooted
+  /** Its arms and thin roots begin on a ring as wide as this, metres. Saved walks know where that is, see `forestMark`. */
+  readonly ring: number
   readonly earth: 'clay' | 'earth'
-  /** Lumps of earth around the middle. */
+  /** Clods on its face. */
   readonly lumps: number
   /** Thick arms around the rim, and thin pale roots that hang from it. */
   readonly arms: number
@@ -20,8 +23,8 @@ export interface PlateSpec {
 const PROFILE = [0.3, 0.7, 0.95, 1, 0.9, 0.66, 0.3] as const
 const ROUGH = 0.42
 const SPOKES = 9
-/** The lumps sit so far out from the middle, and are so large, as shares of the radius of the plate. */
-const LUMP = { out: 0.52, size: [0.44, 0.68] } as const
+/** The clods sit so far out from the middle, and are so large, as shares of the radius of the ring. */
+const LUMP = { out: 0.52, size: [0.13, 0.25] } as const
 /** How far thin roots hang down, metres. */
 const HANG = [0.2, 0.75] as const
 
@@ -30,7 +33,7 @@ const onRim = ({ middle, side, up, axis }: Wheel, angle: number, radius: number,
   add(middle, add(add(scale(side, Math.cos(angle) * radius), scale(up, Math.sin(angle) * radius)), scale(axis, back)))
 
 /** Arms begin inside the earth and wind back toward the trunk or away from it, as they were torn. */
-const arm = (wheel: Wheel, angle: number, { radius, earth }: PlateSpec, random: Random): FallenWood => {
+const arm = (wheel: Wheel, angle: number, { ring: radius, earth }: PlateSpec, random: Random): FallenWood => {
   const [reach, thick] = [radius * between(random, 0.35, 0.95), radius * between(random, 0.018, 0.05)]
   const [bend, twist, wind] = [between(random, -0.6, 0.6), between(random, -0.9, 0.9), between(random, 0, 6)]
   return wood(Array.from({ length: 9 }, (_, i): BranchNode => {
@@ -40,7 +43,7 @@ const arm = (wheel: Wheel, angle: number, { radius, earth }: PlateSpec, random: 
   }), { moss: between(random, 0, 0.5), solid: false, skin: random() < 0.6 ? earth : 'smooth' })
 }
 
-const thread = (wheel: Wheel, { radius }: PlateSpec, random: Random): FallenWood => {
+const thread = (wheel: Wheel, { ring: radius }: PlateSpec, random: Random): FallenWood => {
   const [angle, hang, back] = [between(random, -0.5, Math.PI + 0.5), between(random, ...HANG), between(random, 0, 0.25)]
   const root = onRim(wheel, angle, radius * between(random, 0.75, 1), back)
   const out = onRim(wheel, angle, radius * between(random, 1.1, 1.5), back + between(random, 0, 0.3))
@@ -51,21 +54,24 @@ const thread = (wheel: Wheel, { radius }: PlateSpec, random: Random): FallenWood
   }), { moss: 0, solid: false, skin: 'bare' })
 }
 
-/** What a falling tree tore out of the ground: a wheel of earth and roots that stands upright at the foot of the trunk. */
+/** What a falling tree tore out of the ground: a wall of earth and roots that stands upright at the foot of the trunk. */
 export const rootPlate = (foot: BranchNode, next: Vec3, spec: PlateSpec, random: Random): readonly FallenWood[] => {
-  const axis = normalize(sub(foot, next))
-  const side = normalize(cross(axis, vec3(0, 1, 0)))
-  const wheel: Wheel = { middle: foot, axis, side, up: cross(side, axis) }
-  // One lump in the middle and others around it: the outline of a single one would be round.
+  const { ring, tree: { radius, thickness } } = spec
+  const wall = rootWallOf(foot, next, spec.tree)
+  const { axis, side, up } = wall
+  const wheel: Wheel = { middle: foot, axis, side, up }
+  // The first piece shows the wall, the others are clods on it: the face of a flat one would look like a board.
   const lumps = Array.from({ length: spec.lumps + 1 }, (_, n) => {
     const [angle, out, size] = n === 0 ? [0, 0, 0.75] : [(n / spec.lumps) * Math.PI * 2 + between(random, -0.3, 0.3), LUMP.out * between(random, 0.75, 1.15), between(random, ...LUMP.size)]
-    const [middle, thick] = [onRim(wheel, angle, spec.radius * out, between(random, -0.08, 0.12) * spec.thickness), spec.thickness * between(random, 0.7, 1.05)]
-    return wood(PROFILE.map((share, i): BranchNode => ({ ...add(middle, scale(axis, (i / (PROFILE.length - 1) - 0.35) * thick)), r: share * size * spec.radius })), { moss: 0.12, solid: false, skin: spec.earth, rough: ROUGH })
+    const [middle, thick] = [onRim(wheel, angle, ring * out, between(random, -0.08, 0.12) * thickness), thickness * between(random, 0.7, 1.05)]
+    const nodes = PROFILE.map((share, i): BranchNode => ({ ...add(middle, scale(axis, (i / (PROFILE.length - 1) - 0.35) * thick)), r: share * size * ring }))
+    return { ...wood(nodes, { moss: 0.12, solid: false, skin: spec.earth, rough: ROUGH }), ...(n === 0 ? { wall } : {}) }
   })
-  // A capsule as wide as the plate would also be as thick as that: spokes inside it stop the player and the water instead.
+  // A capsule as wide as the wall would also be as thick as that: spokes inside it stop the player and the water instead.
+  // One of them stands upright, in the way of whoever comes along the top of the trunk.
   const spokes = Array.from({ length: SPOKES }, (_, n) => {
-    const end = onRim(wheel, (n / SPOKES) * Math.PI * 2, spec.radius * 0.8, 0.12 * spec.thickness)
-    return wood([{ ...onRim(wheel, 0, 0, 0.12 * spec.thickness), r: spec.thickness * 0.36 }, { ...end, r: spec.thickness * 0.3 }], { moss: 0.12, skin: spec.earth })
+    const end = onRim(wheel, Math.PI / 2 + (n / SPOKES) * Math.PI * 2, radius * 0.72, 0)
+    return wood([{ ...onRim(wheel, 0, 0, 0.12 * thickness), r: thickness * 0.36 }, { ...end, r: thickness * 0.3 }], { moss: 0.12, skin: spec.earth })
   })
   return [
     ...lumps, ...spokes,

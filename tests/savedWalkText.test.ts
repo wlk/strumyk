@@ -3,6 +3,7 @@ import { forestMark, readWalk, writeWalk, type SavedWalk } from '../src/game/sav
 import { loadRapier } from '../src/physics/physicsWorld'
 import { createLayout } from '../src/world/layout'
 import { halfWidth, zAt } from '../src/world/stream'
+import { UPROOTED } from '../src/world/uprooted'
 import { apart, layout, start, VIEW } from './savedWalks'
 
 describe('the text of a saved walk', () => {
@@ -46,8 +47,21 @@ describe('the text of a saved walk', () => {
     const { ground: _, ...before } = JSON.parse(now) as Record<string, unknown>
     const awake = (saved: string) => readWalk(saved, layout)!.things.map((thing) => thing.awake)
     expect(awake(JSON.stringify(before))).toEqual([true, false, false])
-    // A dam of stones on the mud stays as it is.
+    // A dam of stones on the mud stays as it is, also in walks from the time before trees left hollows.
     expect(awake(now)).toEqual([false, false, false])
+    expect(awake(JSON.stringify({ ...before, ground: 1 }))).toEqual([false, false, false])
+  })
+
+  it('wakes what lay where a hollow is now, below a tree that was torn out', () => {
+    const { foot, crown, radius } = UPROOTED.firstGiant
+    const long = Math.hypot(foot[0] - crown[0], foot[1] - crown[1])
+    const at = (radii: number) => ({ x: foot[0] + ((foot[0] - crown[0]) / long) * radii * radius, y: 0, z: foot[1] + ((foot[1] - crown[1]) / long) * radii * radius })
+    const things = [0.5, 3].map((radii, n) => ({ ...walk.things[n]!, position: at(radii), awake: false }))
+    const now = JSON.parse(writeWalk({ ...walk, things })) as Record<string, unknown>
+    const awake = (saved: unknown) => readWalk(JSON.stringify(saved), layout)!.things.map((thing) => thing.awake)
+    // Walks from the time when there was deep mud already, but no hollows.
+    expect(awake({ ...now, ground: 1 })).toEqual([true, false])
+    expect(awake(now)).toEqual([false, false])
   })
 
   it('knows its forest', () => {

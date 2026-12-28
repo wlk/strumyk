@@ -1,4 +1,5 @@
 import { between, type Random } from '../../core/random'
+import { PLACED_STUB, UPROOTED } from '../uprooted'
 import { FRAMES } from './places'
 import { rootPlate } from './rootPlate'
 import type { Scene } from './scene'
@@ -11,7 +12,7 @@ const { clearing: C, pile: P } = FRAMES
 export const makeClearing = (random: Random): Scene & { readonly shelter: Shelter } => {
   const shelter = makeShelter(C, [-6, 2.6], [-3.1, 3.3], random)
   const sawn = stump(C, [-2, -2.2], 0.19, 0.3, { moss: 0.75 })
-  const stub = lying(C, { from: [5.5, -1.5], to: [6.9, -1.9], r: [0.2, 0.185], lift: [0.36, 0.2], parts: 4, moss: 0.7 })
+  const stub = lying(C, { ...PLACED_STUB, r: [0.2, 0.185], lift: [0.36, 0.2], parts: 4, moss: 0.7 })
   const slabs = [
     lying(C, { from: [-0.4, 4], to: [0.5, 4.3], r: [0.24, 0.2], parts: 4, broken: [true, true], moss: 0.5, skin: 'rotten', rough: 0.3 }),
     lying(C, { from: [3.2, 4.1], to: [3.9, 3.7], r: [0.19, 0.22], parts: 4, broken: [true, true], moss: 0.3, skin: 'rotten', rough: 0.35 }),
@@ -21,7 +22,7 @@ export const makeClearing = (random: Random): Scene & { readonly shelter: Shelte
   return {
     shelter,
     wood: [
-      ...shelter.wood, sawn, stub, ...rootPlate(stub.nodes[0]!, stub.nodes[1]!, { radius: 0.62, thickness: 0.42, earth: 'earth', lumps: 6, arms: 12, threads: 60 }, random), ...slabs,
+      ...shelter.wood, sawn, stub, ...rootPlate(stub.nodes[0]!, stub.nodes[1]!, { tree: UPROOTED.placedStub, ring: 0.62, earth: 'earth', lumps: 6, arms: 12, threads: 60 }, random), ...slabs,
       ...brush(C, [5.4, 1.8], 9, 0.9, random),
     ],
     cuts: [cutOf(sawn, 'last', 0.85), cutOf(stub, 'last', 0)],

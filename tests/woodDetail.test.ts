@@ -6,7 +6,8 @@ import { terrainHeight } from '../src/world/terrain'
 import { grownOn } from '../src/world/woodDetail'
 
 const layout = createLayout()
-const { wood } = layout
+/** The roots of torn-out trees have tests of their own, see `uprooted.test.ts`. */
+const wood = layout.wood.filter(({ wall }) => !wall)
 const of = (form: FallenWood['form']): readonly FallenWood[] => wood.filter((piece) => piece.form === form)
 const nearestOn = ({ nodes }: FallenWood, p: Vec3): { readonly at: Vec3; readonly r: number; readonly along: Vec3 } =>
   nodes.slice(1).map((b, i) => {

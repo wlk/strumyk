@@ -34,7 +34,7 @@ export const faceOf = (layer: number): number => -1 - layer
 export const RIBBON = 2
 
 /** Metres of bark covered by one texture tile. */
-const TILE = 0.85
+export const TILE = 0.85
 /** Radius of the sawn face in the texture `cut_wood`, with its bark, as a share of the tile. */
 const SAWN_EDGE = 0.47
 

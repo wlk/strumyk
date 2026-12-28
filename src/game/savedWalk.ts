@@ -8,6 +8,7 @@ import { MOST_LUMPS, type Lump } from '../world/daub'
 import { SIGHTS, type Sight } from '../world/sights'
 import { WORLD } from '../world/stream'
 import { wornDownAt } from '../world/terrain'
+import { isBesideUprooted } from '../world/uprooted'
 import { lumpRow, parseLumps } from './lumpRow'
 
 /** A thing that lies somewhere in the forest. */
@@ -61,9 +62,11 @@ const [LIES, MOVES, STANDS_FAST] = [0, 1, 2] as const
 const PRECISION = 1e4
 /**
  * The shape of the ground on which a walk was saved. It goes up when the ground gets lower or higher somewhere, and says nothing
- * about what the player dug: 1 has deep mud on some banks, walks from before say nothing.
+ * about what the player dug: 1 has deep mud on some banks, 2 also hollows where trees were torn out, and walks from before say nothing.
  */
-const GROUND_SHAPE = 1
+const GROUND_SHAPE = 2
+/** Walks from the time between: their ground has the deep mud already. What stands in it must not wake, or it falls. */
+const MUD_ONLY = 1
 /** Nobody sees a gap below a thing that is smaller than this, metres. */
 const GAP = 0.005
 /** Water is never higher above the ordinary stream than this, metres. */
@@ -142,7 +145,8 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const count = layout.items.length + 1
   const kindOf = (id: unknown): ItemKind | undefined => (id === layout.items.length ? 'shovel' : isIndex(id, count) ? layout.items[id]!.kind : undefined)
   const carried = parseCarried(saved, kindOf)
-  const wasHigher = (x: number, z: number): boolean => saved.ground !== GROUND_SHAPE && wornDownAt(x, z) > GAP
+  const wasHigher = (x: number, z: number): boolean =>
+    saved.ground !== GROUND_SHAPE && (isBesideUprooted(x, z) || (saved.ground !== MUD_ONLY && wornDownAt(x, z) > GAP))
   const things = listOf(saved.things, 'things').map((row) => parseThing(row, count, wasHigher))
   const ids = [...things.map(({ id }) => id), ...carriedIds(carried)]
   must(new Set(ids).size === ids.length, 'a thing is in two places')
