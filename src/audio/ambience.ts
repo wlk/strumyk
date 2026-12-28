@@ -26,6 +26,11 @@ const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 
 /** Steps of others get quieter with every metre. What is as quiet as `UNHEARD`, steps or kicks into leaves, nobody hears. */
 const STEP_FADE = 0.3
 const UNHEARD = 0.05
+/**
+ * Drops that somebody brushes off twigs: the share that is heard, their levels, their tones, hertz, and how long they fall,
+ * seconds. More would sound like rain, and there is a limit for all short sounds together.
+ */
+const PATTER = { heard: 0.22, level: [0.012, 0.055], tick: [1500, 4500], falls: [0.12, 0.6] } as const
 /** Leaves of this depth rustle as loudly as they can, metres. */
 const LOUD_LEAVES = 0.12
 /**
@@ -378,6 +383,15 @@ export class Ambience {
     this.burst('highpass', 3200, 0.4, 0.7, 0.03 + leaves * 0.09, 0.1, 0.08)
     if (drops > 0.02) for (let i = 0; i < 26 * drops + 4; i++) this.burst('bandpass', 1500 + Math.random() * 3000, 2.2, 0.035, 0.05 * Math.random(), 0.002, 0.5 + Math.random() * 1.6)
     if (snow > 0.02) for (let i = 0; i < 9 * snow + 2; i++) this.burst('lowpass', 380, 0.5, 0.22, 0.2 * Math.random() * snow + 0.02, 0.02, 0.6 + Math.random() * 1.7)
+  }
+
+  /** `drops` let go of the twigs around somebody, `distance` metres away. */
+  patter(drops: number, distance = 0): void {
+    const level = 1 / (1 + distance * STEP_FADE)
+    if (level < UNHEARD) return
+    for (let n = 0; n < drops; n++) {
+      if (Math.random() < PATTER.heard) this.burst('bandpass', lerp(...PATTER.tick, Math.random()), 2.2, 0.035, level * lerp(...PATTER.level, Math.random()), 0.002, lerp(...PATTER.falls, Math.random()))
+    }
   }
 
   private makeNoise(seconds: number): AudioBuffer {

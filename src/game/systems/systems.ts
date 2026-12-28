@@ -2,6 +2,7 @@ import { Adrift } from './adrift'
 import { Animals } from './animals'
 import { Approach } from './approach'
 import { Blows } from './blows'
+import { Brushing } from './brushing'
 import { Building } from './building'
 import { Clock } from './clock'
 import { Collisions } from './collisions'
@@ -48,6 +49,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Building,
   // What weather, water and time do to the forest.
   Woods,
+  Brushing,
   SnowOnThings,
   Puddles,
   Erosion,

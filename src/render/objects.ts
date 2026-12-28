@@ -36,7 +36,7 @@ const createStretch = (wood: readonly FallenWood[], material: THREE.Material, de
 }
 
 /** Ash handle, worn steel blade with a bent edge. */
-const createShovel = (): THREE.Mesh => {
+const shovelGeometry = (): THREE.BufferGeometry => {
   const paint = (geometry: THREE.BufferGeometry, color: (x: number, y: number) => readonly [number, number, number]): THREE.BufferGeometry => {
     const position = geometry.getAttribute('position')
     const colors = new Float32Array(position.count * 3)
@@ -67,8 +67,14 @@ const createShovel = (): THREE.Mesh => {
     const worn = Math.min(1, Math.max(0, along * 1.3 - 0.2 + Math.sin(y * 400) * 0.08))
     return [0.12 + worn * 0.2, 0.1 + worn * 0.215, 0.085 + worn * 0.225]
   })
-  const geometry = mergeGeometries([wood, knob, collar, blade].map((g) => g.toNonIndexed()))
-  const mesh = new THREE.Mesh(geometry, patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }), 'shovel', {}))
+  return mergeGeometries([wood, knob, collar, blade].map((g) => g.toNonIndexed()))
+}
+
+export const createShovelMaterial = (): THREE.MeshStandardMaterial =>
+  patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }), 'shovel', {})
+
+const createShovel = (): THREE.Mesh => {
+  const mesh = new THREE.Mesh(shovelGeometry(), createShovelMaterial())
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
   return mesh
@@ -96,9 +102,10 @@ export interface ItemMoment {
   readonly snowOn: (id: number) => SnowCap | null
 }
 
-/** How something that is no rock looks. All of these share the material of wood. */
-const woodGeometry = (shape: ItemShape, { kind, variant }: ItemSpawn): THREE.BufferGeometry => {
-  if (shape.kind === 'rock') return kind === 'moss' ? mossGeometry(shape) : fungusGeometry(shape)
+/** What a thing looks like close by. Everything but rocks and the shovel shares the material of wood. */
+export const itemGeometry = ({ kind, variant }: Pick<ItemSpawn, 'kind' | 'variant'>, shape: ItemShape = ITEM_SHAPES[kind][variant]!): THREE.BufferGeometry => {
+  if (shape.kind === 'rock') return kind === 'rock' ? rockGeometry(shape, ROCK_DETAIL[0]) : kind === 'moss' ? mossGeometry(shape) : fungusGeometry(shape)
+  if (shape.kind === 'shovel') return shovelGeometry()
   if (shape.kind === 'bark') return barkGeometry(shape)
   const isLog = shape.kind === 'log'
   const isSawn = SAWN.has(variant)
@@ -110,6 +117,11 @@ const woodGeometry = (shape: ItemShape, { kind, variant }: ItemSpawn): THREE.Buf
     ...(shape.kind === 'branch' ? twigletsOn(shape, variant).map((nodes): Tube => ({ nodes, sides: 3, phase: variant })) : []),
   ])
 }
+
+type Look = readonly [first: number, wet: number, third: number, moss: number]
+/** What the shaders have to know of one thing: its bark or stone, and how much moss grows on it. */
+export const lookOf = ({ kind, id }: Pick<Item, 'kind' | 'id'>, wet = 0): Look =>
+  (kind === 'rock' || kind === 'shovel' ? [0, wet, id * 0.37, mossOn(kind, id)] : [skinOf(kind, id), wet, 0, mossOn(kind, id)])
 
 /** Everything that the player can pick up or pull along. */
 export class ItemRenderer {
@@ -128,7 +140,7 @@ export class ItemRenderer {
     const alike = Map.groupBy(spawns, ({ kind, variant }) => ITEM_SHAPES[kind][variant]!)
     this.batches = new Map([...alike].map(([shape, { length: count, 0: first }]) => [shape, shape.kind === 'rock' && first!.kind === 'rock'
       ? ROCK_DETAIL.map((detail) => this.createVersion(rockGeometry(shape, detail), rock, count))
-      : [this.createVersion(woodGeometry(shape, first!), wood, count, depth)]]))
+      : [this.createVersion(itemGeometry(first!, shape), wood, count, depth)]]))
   }
 
   private createVersion(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, depth?: THREE.Material): Version {
@@ -197,9 +209,7 @@ export class ItemRenderer {
       const { mesh, look, shake } = versions[sizes < FINE_UNTIL ? 0 : versions.length - 1]!
       const slot = mesh.count++
       mesh.setMatrixAt(slot, this.matrix.compose(position, rotation, size.setScalar(item.scale)))
-      const { kind, id } = item
-      if (kind === 'rock') look.setXYZW(slot, 0, wet, id * 0.37, mossOn(kind, id))
-      else look.setXYZW(slot, skinOf(kind, id), wet, 0, mossOn(kind, id))
+      look.setXYZW(slot, ...lookOf(item, wet))
       const cap = snowOn(item.id)
       const side = cap && sky.copy(cap.up).normalize().applyQuaternion(rotation)
       shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(position))

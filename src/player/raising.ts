@@ -7,7 +7,7 @@ import type { View } from './hands'
 import { aheadOf } from './head'
 import { poseOf } from './pickUp'
 import type { Prop } from './propping'
-import { gripsOnWood, turnedPull, type Pull } from './pulling'
+import { gripsOnWood, turnedPull, type Lifting, type Pull } from './pulling'
 import type { BonePose } from './skeleton'
 import { bendTo, shouldersOf, withRoom, yawOf } from './stoop'
 
@@ -22,10 +22,11 @@ const HANDS = { ahead: 0.35, below: 0.1, step: 0.05, end: 0.2 } as const
 /** Whoever walks away from it lets go of it: from the shoulders to the wood, metres. */
 const LEFT_BEHIND = 2.2
 
+const FROM_ABOVE = { left: null, right: null } as const
+
 /** Hands on a stick stay where they are. On a branch they go along it, from one place to another, metres from its middle. */
-type Hold =
-  | { readonly type: 'stick'; readonly grasp: Grasp }
-  | { readonly type: 'branch'; readonly pull: Pull; readonly from: number; readonly to: number }
+interface OnBranch { readonly type: 'branch'; readonly pull: Pull; readonly from: number; readonly to: number }
+type Hold = { readonly type: 'stick'; readonly grasp: Grasp } | OnBranch
 
 /** Wood on its way from the hands to where it will stand. */
 export interface Raising {
@@ -81,26 +82,34 @@ export const raisedAt = ({ from, to, time, seconds }: Raising): BonePose => {
   return { position: sub(lerp3(start, end, share), rotate(rotation, to.foot)), rotation }
 }
 
+/** The place on a branch that the hands have reached after this share of the time. */
+const pullAt = ({ shape, scale: size }: Item, { pull, from, to }: OnBranch, share: number): Pull => {
+  if (shape.kind === 'rock') return pull
+  const x = lerp(from, to, minimumJerk(share))
+  const [behind, ahead] = [placeOn(shape, size, x - APART), placeOn(shape, size, x + APART)]
+  return { ...pull, behind, ahead, middle: lerp3(behind.middle, ahead.middle, 0.5), axis: normalize(sub(ahead.middle, behind.middle)) }
+}
+
 /** The hands on the wood, wherever that is at the moment. */
 export const gripsRaising = ({ item, hold, time, seconds }: Raising, at: BonePose, view: View, twist: number): Grips => {
   if (hold.type === 'stick') return onThing(hold.grasp(1), at)
-  if (item.shape.kind === 'rock') return { left: null, right: null }
-  const x = lerp(hold.from, hold.to, minimumJerk(time / seconds))
-  const [behind, ahead] = [placeOn(item.shape, item.scale, x - APART), placeOn(item.shape, item.scale, x + APART)]
-  const pull = { ...hold.pull, behind, ahead, middle: lerp3(behind.middle, ahead.middle, 0.5), axis: normalize(sub(ahead.middle, behind.middle)) }
-  return gripsOnWood(pull, at, view, twist)
+  return gripsOnWood(pullAt(item, hold, time / seconds), at, view, twist)
 }
 
-/** One step further. Hands turn around on the wood when it stands differently. */
-export const raiseOn = (before: Raising, view: View, dt: number): Raising => {
+/** One step further. On a branch the hands turn around, and slide to where it is easy to hold: it stands more and more upright. */
+export const raiseOn = (before: Raising, view: View, lifting: Lifting, dt: number): Raising => {
   const { item, hold } = before
   const now = { ...before, time: before.time + dt }
-  return hold.type === 'stick' ? now : { ...now, hold: { ...hold, pull: turnedPull(hold.pull, item, view) } }
+  if (hold.type === 'stick') return now
+  const pull = pullAt(item, hold, now.time / now.seconds)
+  return { ...now, hold: { ...hold, pull: turnedPull({ ...pull, hanging: { ...pull.hanging, share: 1 } }, item, view, lifting, dt) } }
 }
 
 /** How far the body bends for it: evenly down to where the hand lets go of a stick, or after both hands on a branch. */
 export const bendRaising = (world: PhysicsWorld, raising: Raising, view: View, twist: number): Vec3 => {
   const { hold, to, time, seconds } = raising
-  const bendFor = (at: BonePose): Vec3 => withRoom(world, view.eye, bendTo(view, gripsRaising(raising, at, view, twist)))
+  // The palms slide around the wood within a moment. The body does not follow that, or the head would jerk.
+  const reached = hold.type === 'stick' ? raising : { ...raising, hold: { ...hold, pull: { ...hold.pull, palms: FROM_ABOVE } } }
+  const bendFor = (at: BonePose): Vec3 => withRoom(world, view.eye, bendTo(view, gripsRaising(reached, at, view, twist)))
   return hold.type === 'stick' ? scale(bendFor(to), minimumJerk(time / seconds / BENDING.leads)) : bendFor(raisedAt(raising))
 }

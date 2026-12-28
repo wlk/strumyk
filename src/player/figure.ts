@@ -168,7 +168,10 @@ export class Figure {
     const both = reaching.left && reaching.right
     const next = (side: Side): Along => {
       const [{ target, weight }, grip, way] = [this.along[side], grips[side], both ? null : reaching[side]]
-      return { target: grip && way ? grip.position : target, weight: weight + clamp((way?.body ?? 0) - weight, -TURN_RATE * dt, TURN_RATE * dt) }
+      const [body, most] = [way?.body ?? 0, TURN_RATE * dt]
+      // Whoever lays one thing down and reaches for the next is still down there: the shoulder lets go of the first place before it turns to the other.
+      const isSame = body > weight - most
+      return { target: grip && way && isSame ? grip.position : target, weight: weight + clamp(body - weight, -most, most) }
     }
     this.along = { left: next('left'), right: next('right') }
     return SIDES.reduce((turned, side) => (this.along[side].weight > 0 ? reachWith(turned, side, this.along[side].target, this.along[side].weight) : turned), chest)

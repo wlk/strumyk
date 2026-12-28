@@ -21,6 +21,8 @@ const RARE = 0.02
  * whenever things come to lie somewhere else, so they are chosen again then.
  */
 const PLAYERS = [8, 9, 29, 69, 72, 90] as const
+/** Those out of 96 who crouch all the time and lay down the most. */
+const CROUCHING = [0, 3, 32, 90] as const
 const SECONDS = 20
 type Measure = keyof typeof MOST
 
@@ -36,13 +38,14 @@ const lost = ({ gear, world }: GearScene): readonly string[] => {
   const packed = gear.backpack.slots.flatMap((slot) => slot?.items.map(({ id }) => id) ?? [])
   const { hands } = gear
   return [...world.items.values()].flatMap(({ id, kind, body }) => {
-    const owners = [...packed.filter((other) => other === id), hands.item?.id === id, hands.work.launch?.item.id === id].filter((owner) => owner !== false).length
+    const owners = [...packed.filter((other) => other === id), hands.item?.id === id, hands.work.launch?.item.id === id, hands.work.laying?.item.id === id].filter((owner) => owner !== false).length
     return owners > 1 || (owners === 0 && !(body.isEnabled() && body.isDynamic())) ? [`${kind} ${id}`] : []
   })
 }
 
 describe('whatever is pressed at whatever moment', () => {
-  it.each(PLAYERS)('nothing jumps, and nothing gets lost (player %i)', (seed) => {
+  const players = [...PLAYERS.map((seed) => [seed, 'upright'] as const), ...CROUCHING.map((seed) => [seed, 'crouching'] as const)]
+  it.each(players)('nothing jumps, and nothing gets lost (player %i, %s)', (seed, how) => {
     let before: ReturnType<typeof placesOf> | null = null
     let speeds: readonly Vec3[] | null = null
     const [lying, loose] = [new Map<number, Vec3>(), new Set<number>()]
@@ -80,7 +83,7 @@ describe('whatever is pressed at whatever moment', () => {
         if (isMoved) lying.set(item.id, at)
         else lying.delete(item.id)
       }
-    })
+    }, how === 'crouching')
     for (const what of Object.keys(MOST) as readonly Measure[]) {
       const values = measured[what].toSorted((a, b) => a - b)
       expect(values.length, what).toBeGreaterThan(100)

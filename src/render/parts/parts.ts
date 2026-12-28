@@ -11,6 +11,7 @@ import { MudPart } from './mudPart'
 import { MushroomsPart } from './mushroomsPart'
 import { OthersPart } from './othersPart'
 import { PlayerPart } from './playerPart'
+import { PortraitsPart } from './portraitsPart'
 import { PrecipitationPart } from './precipitationPart'
 import { RuinsPart } from './ruinsPart'
 import type { ViewPartType } from './studio'
@@ -36,6 +37,7 @@ export const PARTS: readonly ViewPartType[] = [
   MudPart,
   // Things, and the hands that hold them.
   ThingsPart,
+  PortraitsPart,
   PlayerPart,
   OthersPart,
   // Leaves, after the boots that go through them.

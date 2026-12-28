@@ -18,13 +18,16 @@ const DEW_REFILL = 0.012
 const DRYING = 0.05
 const THAW = 0.07
 
+/** How fast rain and mist make twigs wet again, per second. */
+export const refillRate = ({ rainRate }: Pick<EnvironmentState, 'rainRate'>): number => rainRate * RAIN_REFILL + DEW_REFILL
+
 const move = (value: number, target: number, up: number, down: number, dt: number): number =>
   clamp01(lerp(value, target, ease(target > value ? up : down, dt)))
 
 export const updateLoad = (load: TreeLoad, climate: LoadClimate, dt: number): TreeLoad => {
-  const { settling, rainRate, snowRate } = climate
+  const { settling, snowRate } = climate
   return {
-    wet: move(load.wet, climate.treeWetTarget, settling ? SETTLE_RATE : rainRate * RAIN_REFILL + DEW_REFILL, settling ? SETTLE_RATE : DRYING, dt),
+    wet: move(load.wet, climate.treeWetTarget, settling ? SETTLE_RATE : refillRate(climate), settling ? SETTLE_RATE : DRYING, dt),
     snow: move(load.snow, climate.treeSnowTarget, settling ? SETTLE_RATE : snowRate * SNOW_REFILL, settling ? SETTLE_RATE : THAW, dt),
   }
 }

@@ -15,6 +15,9 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
   - Main roots leave the trunk as ridges and dive into the ground.
 - Trunks below 3 m and the nodes of solid wood belong to physics, water and saved walks.
   Everything else on trees and wood is only drawn: nobody bumps into a twig.
+- Whoever moves through wet twigs brushes the water off them (`sim/wetTwigs.ts`, `game/systems/brushing.ts`).
+  What a tree carries is in `Forest`; `WetTwigs` only knows which of its twigs somebody has emptied, and fills them as fast as rain and mist fill a shaken tree.
+  Drops are counted by the way that a body goes along a twig, not by time: whoever stands still brushes nothing off.
 - `woodDetail` has random numbers of its own, made from the place of the wood.
   So limbs and stubs can change without moving the forest, and no saved walk ends.
 - Solid wood is drawn as thick as its nodes say (`render/woodTubes.ts`), because bodies, water and fungi go by them.
@@ -35,9 +38,12 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
 | Bare crowns wear a veil of half transparent leaves | Leaves are taken away before the edge of the texture is sharpened, and sprays with few leaves vanish in the distance |
 | Moss is drawn out to streaks on steep sides | It is laid around the wood like the bark |
 | A limb grows over fungi, which vanish inside it | `grownOn` leaves out limbs that touch one of `fungiOnWood` |
+| Drops from touched twigs fall behind somebody who walks, who never sees them | A touched twig shakes those beside it on the same tree, up to about a metre around the body (`SHAKES`) |
+| Looking for touched twigs costs time in every step | The twigs within reach are looked for once per metre, and the high ones are left out before anything is turned |
 | Birds sit on twigs that cannot carry them | Twigs are kept apart from `branches`, where birds look for a perch |
 
 ## Tests
 
+- `npx vitest run wetTwigs brushing`: which twigs drop how much on whom, alone and in a room.
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
 - Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.

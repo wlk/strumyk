@@ -54,6 +54,10 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   The loading screen waits for it (`isReady`), but not for ever (`warmUp.ts`): then the walk begins, and the rest follows in small steps.
   Nobody is shown before it is done.
   Whoever walks alone needs none of it and loads no faces.
+- **Whoever comes in sees at once everybody whose walk has begun** (`SharedWorld.joined`).
+  A browser draws nothing in a hidden tab, so its player takes no steps and tells nothing, but still hears the room.
+  Whoever opens a room usually leaves the tab to send the address, and guests found an empty forest.
+  No time passes for a hidden player, so one pose is enough: they stand where they stood.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward.
   All that they do waits just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens.
   Only who has which thing is written down at once, because all have to agree on that.
@@ -62,6 +66,9 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   The boots of the others go through them as they are drawn (`sim/litter/othersInLeaves.ts`), so they fly alike but not leaf for leaf, and only within reach.
   A pose says whether a kick goes along the ground.
   Steps and kicks are told without the depth of the leaves, and everybody who hears of one looks how deep they lie there (`Simulation.hear`).
+- Water that somebody brushes off twigs is not sent either: everybody sees where the others walk, and lets it fall there (`systems/brushing.ts`).
+  Which twigs are empty can differ: nobody follows somebody more than 20 metres away, and for a late player all are full.
+  Only drops depend on it, and rain makes it even again.
 - Deeds are told before events.
   A rock breaks the ice and then the water comes out: heard the other way round, the splash finds the ice whole and throws up nothing.
 - **Saved walks and rooms.**
@@ -95,6 +102,8 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
 | Others see an arm stop short in the middle of a throw | What goes fast in the hands is told with every step, and the step before the hand opens is told as well |
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
+| The host is in another tab, sending the address, while the guest arrives | Each player shows themselves to whoever comes in, without waiting for their own next step |
+| Every change of the game ends all rooms, because the relay is published with it | The relay is published only when its bundle has changed (`tools/publish_relay.sh`) |
 | The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
 | A saved walk and the forest of a room are laid on top of each other | Who is in the room is asked before the forest is built; with others there it begins untouched |

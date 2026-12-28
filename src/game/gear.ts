@@ -52,6 +52,8 @@ export class Gear {
   private clock = 0
   private chargeStart: number | null = null
   private digging = false
+  /** Whoever crouches does not let things fall, but lays them where they look. */
+  private isLow = false
   /** Seconds until a blow lands. */
   private blow: number | null = null
   /** A blow is to follow as soon as the thing is in the hand and the arm is back from the last one. */
@@ -316,7 +318,7 @@ export class Gear {
   putDown(): void {
     this.slot = this.refill = null
     this.dropPlans()
-    this.hands.drop(this.view)
+    this.hands.drop(this.view, this.isLow)
   }
 
   /** What the thing in the hand was meant for is over when the thing is gone. */
@@ -355,12 +357,14 @@ export class Gear {
     this.stroke = { action, spot, mud, left: this.hands.startStroke(action, spot) }
   }
 
-  step(view: View, dt: number): void {
+  /** `isLow`: the player crouches. */
+  step(view: View, dt: number, isLow = false): void {
     this.clock += dt
     this.view = view
+    this.isLow = isLow
     this.hands.step(view, dt, this.charge)
     // Something too far away was given up, wood was torn out of the hands, or a throw has begun.
-    if (!this.hands.item) { this.blowNext = false; this.next = this.stroke = null }
+    if (!this.hands.item) { this.blowNext = false; this.next = this.stroke = this.chargeStart = null }
     if (this.blowNext) this.beginSwing()
     if (this.blow !== null) {
       this.blow -= dt

@@ -25,7 +25,7 @@ export class Handiwork implements System {
       new MudWork(physics, ground, building.daub, building.lumpAt, (item) => building.loosen(item)))
   }
 
-  step(): void { this.gear.step(this.stage.get(Gaze).view, STEP) }
+  step(): void { this.gear.step(this.stage.get(Gaze).view, STEP, this.stage.player.isCrouching) }
 
   private hear(event: GearEvent): void {
     if (event.type === 'stood') return this.knock(event.item)

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-const FULLSCREEN = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`
+export const FULLSCREEN = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`
 
 const DEPTH = /* glsl */ `
 uniform sampler2D tDepth; uniform float uNear, uFar;
@@ -71,14 +71,21 @@ void main(){
   gl_FragColor = vec4(sum / total, 1.0);
 }`
 
+/** film(x): what a camera would make of linear light, with a soft toe and slightly stronger colours, close to a phone photo of a grey day. */
+export const GLSL_FILM = /* glsl */ `
+vec3 film(vec3 x){
+  x = max(vec3(0.0), x * 0.92 - 0.004);
+  vec3 color = clamp((x * (2.51 * x + 0.03)) / (x * (2.3 * x + 0.62) + 0.15), 0.0, 1.0);
+  return mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.12);
+}
+`
+
 const FINAL = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tColor, tOcclusion, tGlow; uniform float uOcclusion, uFogDensity, uTime, uExposure, uWarm; uniform vec2 uSize;
 ${DEPTH}
 #include <common>
-vec3 film(vec3 x){ // filmic curve with a soft toe, close to a phone photo of a grey day
-  x = max(vec3(0.0), x * 0.92 - 0.004); return clamp((x * (2.51 * x + 0.03)) / (x * (2.3 * x + 0.62) + 0.15), 0.0, 1.0);
-}
+${GLSL_FILM}
 void main(){
   vec3 color = texture2D(tColor, vUv).rgb;
   if (uOcclusion > 0.0) {
@@ -88,8 +95,6 @@ void main(){
   }
   color += texture2D(tGlow, vUv).rgb * 0.16;
   color = film(color * uExposure);
-  float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(grey), color, 1.12);
   vec2 q = (vUv - 0.5) * vec2(1.0, 0.86);
   color *= 1.0 - dot(q, q) * 0.42;
   gl_FragColor = vec4(color, 1.0);

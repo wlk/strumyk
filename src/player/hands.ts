@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, clamp01, ease, length, lerp, lerp3, minimumJerk, normalize, pulled, scale, smoothstep, sub, vec3, type Moving, type Vec3 } from '../core/math'
-import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
+import { add, clamp, clamp01, ease, length, lerp, lerp3, minimumJerk, normalize, pulled, quatFromYaw, rotate, scale, smoothstep, sub, vec3, type Moving, type Vec3 } from '../core/math'
+import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import { aimAt } from './aiming'
 import { blowAt, isOver } from './blow'
 import { carriedBy, heldAt, holdOf, inPack, mixHolds, placeOf, turnFor, type Hold } from './carrying'
@@ -9,6 +9,7 @@ import { beginDragging, dragOn, type Dragging } from './dragging'
 import type { Lunge } from './gait'
 import { graspOf } from './grasp'
 import { ONE_ARM, TWO_HANDED } from './grips'
+import { bendToLay, beginLaying, isLaid, laidAt, layOn, stillLifted, type Laying } from './layingDown'
 import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, setDownFrom, spinOf, windUp, type InHand, type Launch } from './launch'
 import { stepBeside, stepFor } from './lunge'
 import { Packing, type Stowings } from './packing'
@@ -19,7 +20,7 @@ import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Ra
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
 import { bendForStroke, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
-import { asFarAsPossible, bendTo, bothBends, withRoom } from './stoop'
+import { asFarAsPossible, bendTo, bothBends, withRoom, yawOf } from './stoop'
 import { Unbroken } from './unbroken'
 
 export { THROW } from './launch'
@@ -86,6 +87,8 @@ export interface HandWork {
   readonly launch: Launch | null
   /** Wood that is just being stood up. */
   readonly raising: Raising | null
+  /** Something that is being laid down. */
+  readonly laying: Laying | null
   /** How the thing in the hand is held. A shovel has its own way. */
   readonly hold: Hold | null
   readonly stowing: Stowings
@@ -106,6 +109,10 @@ export class Hands {
   private raising: Raising | null = null
   /** Wood that stands since the last step. */
   private stood: Item | null = null
+  /** It is no longer what the player holds, but the hands still have to lay it down. */
+  private laying: Laying | null = null
+  /** Where the player looked when they asked for that. The left hand has to finish first: a body bends down to one place at a time. */
+  private toLay: View | null = null
   /** The thing in the hand as the player saw it after the last step. */
   private inHand: { readonly item: Item; readonly seen: InHand } | null = null
   /** Strength of a throw that waits until the thing is in the hand. */
@@ -144,18 +151,19 @@ export class Hands {
 
   get state(): HandState { return this.current }
   get work(): HandWork {
-    const { taken, item } = this
+    const { taken, item, laying } = this
+    const held = laying?.item ?? (taken && item)
     return {
-      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, stowing: this.packing.work, shaking: this.shake,
-      hold: taken && item && item.kind !== 'shovel' ? this.holding(item) : null,
+      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, laying, stowing: this.packing.work, shaking: this.shake,
+      hold: held && held.kind !== 'shovel' ? this.holding(held) : null,
     }
   }
 
   get item(): Item | null {
     return this.current.mode === 'empty' ? null : (this.world.items.get(this.current.itemId) ?? null)
   }
-  /** All that these hands have, or are about to take: held, pulled, just being thrown, or on its way into the backpack. */
-  get things(): readonly Item[] { return [this.item, this.launch?.item, this.raising?.item, ...this.packing.items].flatMap((item) => item ?? []) }
+  /** All that these hands have, or are about to take: held, pulled, just being thrown, laid down or stood up, or on its way into the backpack. */
+  get things(): readonly Item[] { return [this.item, this.launch?.item, this.laying?.item, this.raising?.item, ...this.packing.items].flatMap((item) => item ?? []) }
   /** A branch or a log in both hands: it is pulled over the ground, or stood up. */
   get pulling(): Item | null {
     if (this.current.mode === 'dragging') return this.item
@@ -195,7 +203,7 @@ export class Hands {
   /** Reach for a rock or a stick, or for a branch or a log at the given world point. Without a point it comes from the backpack. */
   take(id: number, point?: Vec3): 'held' | 'dragging' | null {
     const item = this.world.items.get(id)
-    if (!item || this.current.mode !== 'empty' || this.launch?.item === item || this.raising?.item === item || this.world.isTaken(id)) return null
+    if (!item || this.current.mode !== 'empty' || [this.launch, this.laying, this.raising].some((work) => work?.item === item) || this.world.isTaken(id)) return null
     this.taken = this.dragged = null
     if (item.shape.kind === 'branch' || item.shape.kind === 'log') {
       this.grabbed = point ?? item.body.translation()
@@ -220,8 +228,8 @@ export class Hands {
     if (!item || this.current.mode !== 'holding') return null
     // What no hand has taken out yet stays in the backpack, and what the left one is bringing there needs no other.
     const isInside = this.fresh === 'pack' && !(taken && isHeld(taken))
-    // The right hand still packs the thing before: then the left one fetches this one.
-    const isWaiting = this.packing.work.right !== null && !(taken && hasBegun(taken))
+    // The right hand still packs the thing before, lays it down or stands it up: then the left one fetches this one.
+    const isWaiting = (this.packing.work.right !== null || this.laying !== null || this.raising !== null) && !(taken && hasBegun(taken))
     if (!isInside && isWaiting) this.packing.collect(item)
     else if (view && !isInside) this.packing.bring(this.asHeld(taken ?? this.begin(item, view), view), this.bentOver(view))
     else if (!this.packing.has(item)) this.world.setStored(item, true)
@@ -236,6 +244,7 @@ export class Hands {
     if (this.item === item) this.letGo()
     if (this.launch?.item === item) this.launch = null
     if (this.raising?.item === item) this.raising = null
+    if (this.laying?.item === item) this.laying = null
     this.packing.takeOut(item)
     // Unless that player carries it, it is a thing of the world again.
     if (item.body.isKinematic() && !this.world.isCarried(id)) this.setLoose(item)
@@ -321,21 +330,25 @@ export class Hands {
     const { item } = this
     this.digging = this.digging && item?.kind === 'shovel' ? digOn(this.digging, dt) : null
     if (this.launch) this.launch = { ...this.launch, time: this.launch.time + dt }
-    const aside = bothBends(this.packing.step(view, dt, !this.isStroking), bothBends(this.push(view, dt), this.standUp(view, dt)))
-    this.bend(view, aside, bothBends(this.digBend(view), item ? this.keep(item, view, dt) : ZERO), charge, dt)
+    this.layNext(view)
+    const isBent = this.isStroking || this.laying !== null || this.raising !== null
+    const aside = bothBends(this.packing.step(view, dt, !isBent), bothBends(this.push(view, dt), this.standUp(view, dt)))
+    const own = bothBends(this.digBend(view), item ? this.keep(item, view, dt) : ZERO)
+    this.bend(view, aside, bothBends(own, this.lay(view, dt)), charge, dt)
     this.place(view, dt)
   }
 
   /** The body follows what the hands do: `own` for the thing in the right one, `aside` for everything else. */
   private bend(view: View, aside: Vec3, own: Vec3, charge: number, dt: number): void {
-    const { item, taken, dragged, launch } = this
+    const { item, taken, dragged, launch, laying } = this
     this.lean = lerp3(this.lean, this.leaning(view), ease(launch || charge > 0 ? RATE.leaning : RATE.straightening, dt))
     this.bending.fade(dt)
     this.bends = [asFarAsPossible(this.bending.follow(add(bothBends(aside, own), this.lean), dt)), this.bends[0]]
     this.elsewhere = sub(this.bends[0], own)
     this.stepped = this.stepAhead(view)
     this.stooped = lerp(this.stooped, this.lightness, ease(RATE.leaning, dt))
-    this.burden = lerp(this.burden, taken && item ? item.mass * liftedAt(taken) : dragged?.pulled ?? 0, ease(RATE.leaning, dt))
+    const carried = laying ? laying.item.mass * stillLifted(laying) : taken && item ? item.mass * liftedAt(taken) : dragged?.pulled ?? 0
+    this.burden = lerp(this.burden, carried, ease(RATE.leaning, dt))
     this.twistBefore = this.shoulders.at
     this.shoulders = pulled(this.shoulders, this.turning, launch ? TWIST.opening / launch.seconds : RATE.turning, dt)
   }
@@ -349,6 +362,7 @@ export class Hands {
     if (taken) this.taken = placeOn(taken, this.carried(taken, view), view, bent)
     this.inHand = this.taken && isHeld(this.taken) ? this.seen(this.taken.item, bent, dt) : null
     if (this.launch) this.fly(this.launch, view)
+    if (this.laying) this.bringDown(this.laying, view)
     if (pending !== null && this.isReady) this.throwHeld(view, pending, this.moving)
   }
 
@@ -359,10 +373,10 @@ export class Hands {
 
   /** How far the body bends for everything that it does, from the first movement until it is almost upright again. */
   private reaching(view: View): Vec3 {
-    const { digging, dragged, packing: { work: { left, right } } } = this
+    const { digging, dragged, laying, packing: { work: { left, right } } } = this
     const pickUps = [this.taken, left, right].flatMap((pickUp) => (pickUp ? [goalOf(pickUp)] : []))
     const stroke = digging && (isStroking(digging) || downOf(digging) > ALMOST_UPRIGHT) ? [this.strokeBend(view)] : []
-    return [...pickUps, ...stroke, ...(dragged ? [dragged.goal] : [])].reduce(bothBends, this.bends[0])
+    return [...pickUps, ...stroke, ...(dragged ? [dragged.goal] : []), ...(laying ? [laying.bend] : [])].reduce(bothBends, this.bends[0])
   }
 
   /** People who use the right hand step forward with the left foot. */
@@ -380,8 +394,10 @@ export class Hands {
     return this.current.mode === 'dragging' ? this.drag(item, view, dt) : this.hold(item, view, dt)
   }
 
-  /** These hands still throw something, or bring it into the backpack: whatever comes next has to wait. */
-  private areBusy(hands: readonly Side[]): boolean { return this.launch !== null || this.raising !== null || hands.some((side) => this.packing.work[side] !== null) }
+  /** These hands still throw something, lay it down, stand it up or bring it into the backpack: whatever comes next has to wait. */
+  private areBusy(hands: readonly Side[]): boolean {
+    return this.launch !== null || this.laying !== null || this.raising !== null || hands.some((side) => this.packing.work[side] !== null)
+  }
 
   private begin(item: Item, view: View): PickUp {
     const turn = turnFor(item, view)
@@ -427,7 +443,7 @@ export class Hands {
     if (this.raising) return PULLING.light
     if (this.dragged) return lerp(PULLING.light, PULLING.heavy, smoothstep(PULLING.from, PULLING.to, this.item?.mass ?? 0))
     if (this.digging) return DIGGING * downOf(this.digging)
-    const item = this.packing.work.left?.item ?? (this.taken ? this.item : null)
+    const item = this.laying?.item ?? this.packing.work.left?.item ?? (this.taken ? this.item : null)
     return item ? 1 - smoothstep(LIGHT.from, LIGHT.to, item.mass) : 0
   }
 
@@ -442,11 +458,11 @@ export class Hands {
   }
 
   private leaning(view: View): Vec3 {
-    const { item, taken, launch, wound, after, burden } = this
+    const { item, taken, launch, laying, wound, after, burden } = this
     const flat = levelOf(view)
     if (launch) return scale(flat, LEAN.into * windUp(launch.charge))
     if (after.left > 0) return scale(flat, LEAN.into * after.strength)
-    const against = taken ? Math.min(AGAINST.most, burden * AGAINST.perKilogram) : 0
+    const against = taken || laying ? Math.min(AGAINST.most, burden * AGAINST.perKilogram) : 0
     return add(scale(flat, -LEAN.back * wound - against), vec3(0, (item?.mass ?? 0) > TWO_HANDED ? -LEAN.down * wound : 0, 0))
   }
 
@@ -461,7 +477,7 @@ export class Hands {
   /** Wood on its way to where it will stand. There it stays by itself, and the hands let go. */
   private standUp(view: View, dt: number): Vec3 {
     if (!this.raising) return ZERO
-    const raising = raiseOn(this.raising, view, dt)
+    const raising = raiseOn(this.raising, view, { view: this.bentOver(view), twist: this.shoulders.at, isSettled: true }, dt)
     const { item } = raising
     this.raising = null
     if (isLeft(raising, view)) {
@@ -493,8 +509,19 @@ export class Hands {
     return this.shake ? scale(leaned, minimumJerk(reachedTrunk(shake))) : ZERO
   }
 
-  /** Let go softly. Returns the item id, if there was one. */
-  drop(view: View): number | null {
+  /** Let go softly, or lay it down `exactly` where the player looks. Returns the item id, if there was one. */
+  drop(view: View, exactly = false): number | null {
+    const { item, taken } = this
+    if (!exactly || !item || item.kind === 'shovel' || !taken || !isHeld(taken)) return this.open(view)
+    this.toLay = this.bentOver(view)
+    // The last word counts, not a throw that was asked for before.
+    this.pending = null
+    this.layNext(view)
+    return item.id
+  }
+
+  /** The hands open where they are. */
+  private open(view: View): number | null {
     const { item, taken, current: { mode } } = this
     this.letGo()
     if (!item) return null
@@ -504,9 +531,50 @@ export class Hands {
     return item.id
   }
 
+  /** Only now is the place looked for: what the left hand has just taken away is no longer there. */
+  private layNext(view: View): void {
+    const { toLay, taken } = this
+    if (!toLay || !taken || this.packing.isCollecting) return
+    const laying = beginLaying(this.world, taken, this.heldNow(taken, view), view, toLay)
+    if (!laying) {
+      this.open(view)
+      return
+    }
+    this.letGo()
+    this.laying = laying
+  }
+
+  /** Where a thing is, and its speed, seen by the same player standing upright, and how far it has been lifted. */
+  private heldNow(taken: PickUp, view: View): Pick<Laying, 'from' | 'lifted'> {
+    const [now, before] = this.bends
+    const seen = this.inHand?.item === taken.item ? this.inHand.seen.speed : ZERO
+    // Whoever still lifts it moves up together with it.
+    const rising = rotate(quatFromYaw(-yawOf(view)), scale(sub(now, before), 1 / STEP))
+    return { from: { ...seenInHand(poseOf(taken.item), view, null, 0), speed: add(seen, rising) }, lifted: liftedAt(taken) }
+  }
+
+  /** Go on with laying something down. Returns how far the body has to bend for it. */
+  private lay(view: View, dt: number): Vec3 {
+    const { laying } = this
+    if (!laying) return ZERO
+    this.laying = layOn(this.world, laying, view, dt)
+    if (!this.laying) this.setDown(laying.item, view, fallsFrom(this.world, laying.item, view))
+    return this.laying ? bendToLay(this.laying) : ZERO
+  }
+
+  private bringDown(laying: Laying, view: View): void {
+    const { item: { body } } = laying
+    const { position, rotation } = laidAt(laying, view)
+    body.setNextKinematicTranslation(position)
+    body.setNextKinematicRotation(rotation)
+    if (!isLaid(laying)) return
+    this.laying = null
+    this.release(laying.item, position, ZERO, ZERO)
+  }
+
   private letGo(): void {
     this.current = EMPTY
-    this.taken = this.dragged = this.pending = this.digging = null
+    this.taken = this.toLay = this.dragged = this.pending = this.digging = null
     this.swing = null
   }
 

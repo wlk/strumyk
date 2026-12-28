@@ -36,7 +36,7 @@ export class Memory {
     }
   }
 
-  /** `inHands`: a hand may still be on its way to what counts as carried. What is just being thrown does not any more: it falls from there. */
+  /** `inHands`: a hand may still be on its way to what counts as carried. What is just being thrown or laid down does not any more: it falls from there. */
   private things(inHands: ReadonlySet<number>, far: readonly LyingThing[]): readonly LyingThing[] {
     const { stage, stage: { physics } } = this
     const lost = stage.get(LostThings)
