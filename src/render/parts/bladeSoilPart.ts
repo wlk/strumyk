@@ -1,5 +1,6 @@
 import type * as THREE from 'three'
 import { add, rotate, vec3, type Vec3 } from '../../core/math'
+import { createRandom } from '../../core/random'
 import type { Item } from '../../physics/physicsWorld'
 import { SHOVEL } from '../../world/itemShapes'
 import { BladeSoil, MOST, type BladeAt } from '../clods/bladeSoil'
@@ -38,6 +39,7 @@ export class BladeSoilPart implements ViewPart {
   private readonly depth = createLooseClodsDepth()
   private readonly drawn = clodMesh(DETAIL, this.material, MOST * SHOVELS)
   private readonly loads = new Map<number, BladeSoil>()
+  private readonly random = createRandom(815)
   /** What was below a blade that had soil on it: wood and stones are higher than the ground. */
   private readonly landings = new Map<number, Vec3>()
 
@@ -87,7 +89,7 @@ export class BladeSoilPart implements ViewPart {
   private loadOf({ id, amount }: Digger): BladeSoil | null {
     const known = this.loads.get(id)
     if (known || amount <= 0) return known ?? null
-    const load = new BladeSoil()
+    const load = new BladeSoil(this.random)
     this.loads.set(id, load)
     return load
   }

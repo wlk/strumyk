@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { add, length, quatFromAxis, quatFromYaw, quatInverse, quatMultiply, rotate, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { createRandom } from '../src/core/random'
 import { BladeSoil, MOST, type BladeAt } from '../src/render/clods/bladeSoil'
 import { NUMBERS } from '../src/render/clods/clodNumbers'
 import { SHOVEL } from '../src/world/itemShapes'
@@ -12,8 +13,8 @@ const held = (position: Vec3, roll = 0, yaw = 0): BladeAt =>
 const middleOf = ({ position, rotation }: BladeAt): Vec3 => add(position, rotate(rotation, vec3((SHOVEL.neck + SHOVEL.tip) / 2, 0, 0)))
 const upOf = (rotation: Quat): number => rotate(rotation, vec3(0, 1, 0)).y
 
-const scene = (ground = 0) => {
-  const soil = new BladeSoil()
+const scene = (ground = 0, random = createRandom(1)) => {
+  const soil = new BladeSoil(random)
   const step = (blade: BladeAt | null, amount: number): void => soil.update(blade, amount, 0.5, { dt: PICTURE, bag: BAG, floorAt: () => ground })
   const places = (): readonly Vec3[] => soil.clods.map(({ at }) => at)
   const onBlade = (): readonly Vec3[] => soil.clods.filter(({ isLoose }) => !isLoose).map(({ at }) => at)
@@ -141,6 +142,18 @@ describe('soil on the blade', () => {
     expect(most).toBeGreaterThan(40)
     expect(inTheAir).toBeGreaterThan(5)
     expect(soil.isGone).toBe(true)
+  })
+
+  it('falls apart in another way with each load', () => {
+    const random = createRandom(1)
+    const fallen = (): readonly Vec3[] => {
+      const { step, places } = scene(-9, random)
+      for (let n = 0; n < 30; n++) step(held(vec3(0, 1, 0), Math.PI / 2), n < 10 ? 1 : 0)
+      return places()
+    }
+    const [one, other] = [fallen(), fallen()]
+    expect(one).toHaveLength(other.length)
+    expect(one.filter((place, n) => length(sub(place, other[n]!)) > 0.01).length).toBeGreaterThan(one.length / 2)
   })
 
   it('is a smaller pile when there is less soil', () => {

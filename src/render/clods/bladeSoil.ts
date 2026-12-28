@@ -153,7 +153,6 @@ const writePlace = (into: Float32Array, row: number, { at, x, y, z }: Frame, p: 
 
 /** The soil on the blade of one shovel, and what has just left it: to the ground, or into the bag. */
 export class BladeSoil {
-  private readonly random = createRandom(815)
   /** The most that lay on the blade since it was empty, 0..1. */
   private full = 0
   private size = 0
@@ -167,6 +166,9 @@ export class BladeSoil {
   private before: Frame | null = null
   private flying: Flying[] = []
   private number = 0
+
+  /** `random`: the same for all loads of a picture, or every one of them would fall apart in the same way. */
+  constructor(private readonly random: Random = createRandom(815)) {}
 
   /**
    * The next picture. `amount`: how much lies on the blade, 0..1, and `ochre`: how much of that is yellow earth from below. Without
