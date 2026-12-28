@@ -18,6 +18,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   Both listen to the events of a step and of soil, and those of other players come the same way, so the water is brown for everybody in a room.
 - Whoever comes down in water after a jump, runs through it or kicks it makes a splash like any other (`systems/paddling.ts`).
   Calm steps only make rings: a walk stays quiet.
+  Only boots do that, and only where they reach the water: not a stick that is swung over it, nor a kick on the footbridge.
 - Rain stands in the hollows of the ground and in holes that somebody dug (`systems/rainwater.ts`).
   There is one number for the whole forest, how many metres of rain have gathered (`sim/rainfall.ts`); it follows the weather, and every season has some that never dries (`standingRain`).
   How high the water stands in a hollow follows from that number and the shape of the hollow, so nothing is kept for single puddles: a saved walk holds the one number, and so does the answer to a player who comes into a room.
@@ -50,6 +51,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 | Wet marks are smaller than the cells of the ground, and hundreds dry at once | A map of 2 cm cells around the player holds for each cell the reading of `dried` at which it is dry. Drying is one number for the shaders; the oldest of 2048 marks goes first |
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
 | Silt would have to be moved in every cell of a stream of 1.1 km | Only the cells between the first and last muddy one of each column are looked at, 15 times a second, and none while the water is clear |
+| Somebody in a room sends steps without end, and every one of them goes on giving off silt | A bed is churned up at a hundred places at most, the newest ones: more than four runners cause |
 | Most of the stream runs the same way for minutes, and costs as much as a flood | Steady columns take turns. A step of theirs counts for all that were left out, so nothing is lost and no wave gets slower |
 | Steady water does not notice that something has changed | `stir` lets those columns answer at once, and a wave wakes the next ones. `tests/steadyWater.test.ts` compares with water that never rests |
 | The gaps of dams clog in every step, although it takes minutes | They clog every 6 seconds, by as much |
@@ -58,6 +60,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 | The search for hollows holds up a step | It goes on in portions of about an eighth of a millisecond. Only where a player arrives all of it is done at once, before the first picture |
 | Puddles rise or vanish before the eyes of whoever has just come | Beyond 45 m, after a jump, a reload or a change of the weather by hand the water is there at once |
 | Every dent of the forest floor becomes a puddle | Hollows less than 4.5 cm deep or smaller than a third of a square metre take the rain at once: that leaves about one puddle every five metres |
+| A long trench is cut open far from its deepest place, and rain goes on filling it to the old brim | Every hollow that touches the changed ground is searched again, wherever it is looked after (`RainPools.reshape`) |
 | Leaves stand out of the water of a puddle | Water soaks the leaves that it reaches: they sink one by one, a few float ([leaves](leaves-and-tracks.md)) |
 
 ## Tests

@@ -80,14 +80,19 @@ export class RainPools {
 
   /** Somebody dug or heaped up soil: the water there moves, and the hollows are others now. The bed of the water has changed already. */
   reshape({ i0, i1, k0, k1 }: Area): void {
-    for (const pools of this.stretches.values()) for (const { hollow: { cells, box } } of pools) {
-      if (box.i0 <= i1 + 1 && box.i1 >= i0 - 1 && box.k0 <= k1 + 1 && box.k1 >= k0 - 1) this.water.wake(cells)
+    for (const [n, pools] of this.stretches) for (const { hollow: { cells, box } } of pools) {
+      if (box.i0 > i1 + 1 || box.i1 < i0 - 1 || box.k0 > k1 + 1 || box.k1 < k0 - 1) continue
+      this.water.wake(cells)
+      // A long trench belongs to the stretch where it is deepest, and that may be far from where somebody cut it open.
+      this.searchAgain(n)
     }
     // Where the ground held no water before, it may now: also in the stretch beside.
-    for (let n = Math.floor(i0 / STRETCH) - 1; n <= Math.floor(i1 / STRETCH) + 1; n++) {
-      if (this.stretches.has(n)) this.stale.add(n)
-      if (this.job?.n === n) this.job = null
-    }
+    for (let n = Math.floor(i0 / STRETCH) - 1; n <= Math.floor(i1 / STRETCH) + 1; n++) this.searchAgain(n)
+  }
+
+  private searchAgain(n: number): void {
+    if (this.stretches.has(n)) this.stale.add(n)
+    if (this.job?.n === n) this.job = null
   }
 
   /** The rows of columns first..last-1 between which water stands in a hollow. */

@@ -85,8 +85,11 @@ export type Switch = (typeof SWITCHES)[number]
 export const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow', 'weatherChanges'] as const satisfies readonly (keyof Settings)[]
 export type Climate = Pick<Settings, (typeof CLIMATE)[number]>
 export const climateOf = ({ season, weather, intensity, wind, flow, weatherChanges }: Settings): Climate => ({ season, weather, intensity, wind, flow, weatherChanges })
+export const isSameClimate = (a: Climate, b: Climate): boolean => CLIMATE.every((key) => a[key] === b[key])
+/** Whether the sky is the same, however the wind blows and the stream runs below it. */
+export const isSameSky = (a: Climate, b: Climate): boolean => a.season === b.season && a.weather === b.weather && a.intensity === b.intensity
 /** Whether the forest looks the same with both. */
-export const isSameWeather = (a: Climate, b: Climate): boolean => CLIMATE.every((key) => key === 'weatherChanges' || a[key] === b[key])
+export const isSameWeather = (a: Climate, b: Climate): boolean => isSameSky(a, b) && a.wind === b.wind && a.flow === b.flow
 
 /** Development has its own: what it stored while sound was still on by default would switch the sound on again. */
 export const STORAGE_KEY = import.meta.env.DEV ? 'strumyk.settings.development.v1' : 'strumyk.settings.v1'

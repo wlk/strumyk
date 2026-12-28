@@ -120,6 +120,15 @@ describe('silt that is stirred up', () => {
     expect(silt.murky).toBe(false)
   })
 
+  it('somebody who stamps about for ever does not keep the whole bed churned up: the places from before calm down first', () => {
+    const { silt, run } = ditch()
+    silt.stir(10, 0.8, 0.4, 1)
+    for (let n = 0; n < 2000; n++) silt.stir(30 + (n % 50) * 0.1, 0.8, 0.4, 1)
+    run(2.5)
+    expect(silt.at(10, 0.8)).toBeLessThan(0.01)
+    expect(silt.at(32, 0.8)).toBeGreaterThan(0.1)
+  })
+
   it('two clouds far apart do not make the water between them muddy', () => {
     const { silt, run } = ditch()
     silt.stir(5, 0.8, 0.3, 1)

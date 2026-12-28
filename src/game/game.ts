@@ -23,7 +23,7 @@ import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
 import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
 import { Album } from './shell/album'
-import { choose, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
+import { choose, choosesWeather, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
@@ -37,6 +37,7 @@ import { belongingsOf, situationOf } from './shell/situation'
 import { listenerOf, soundscapeOf } from './shell/soundscape'
 import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
+import { Skies } from './systems/skies'
 import { Watching } from './systems/watching'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
 import type { WalkShelf, WalkStart } from './walkShelf'
@@ -297,6 +298,7 @@ export class Game implements Commanded {
     saveSettings(this.storage, toSave(this.choices))
     if (concernsClimate(patch)) this.rooms?.shared.changeClimate(climateOf(this.settings))
     this.apply()
+    if (choosesWeather(patch)) this.sim?.get(Skies).choose()
     if (this.settings.quality !== quality) void this.picture.rebuild()
   }
 

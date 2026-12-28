@@ -46,4 +46,24 @@ describe('weather that changed by itself', () => {
   it('stays when the player wants no more changes', () => {
     expect(toSave(choose(sunny, { weatherChanges: false }))).toMatchObject({ weather: 'clear', intensity: 0.4, weatherChanges: false })
   })
+
+  it('is not taken for the own choice when the player only changes the wind, the stream or the season', () => {
+    const windy = choose(choose(sunny, { wind: 0.9 }), { flow: 3 })
+    expect(windy.settings).toMatchObject({ weather: 'clear', intensity: 0.4, wind: 0.9, flow: 3 })
+    expect(toSave(windy)).toEqual({ ...MINE.settings, wind: 0.9, flow: 3 })
+    expect(toSave(choose(windy, { season: 'autumn' }))).toEqual({ ...MINE.settings, wind: 0.9, flow: 3, season: 'autumn' })
+    // The weather goes on, and still nothing of it is saved.
+    expect(toSave(followSky(windy, { type: 'weather', weather: 'fog', intensity: 0.6 }))).toEqual({ ...MINE.settings, wind: 0.9, flow: 3 })
+  })
+
+  it('is the own choice as soon as the player chooses it, or how strong it is', () => {
+    expect(toSave(choose(sunny, { weather: 'clear' }))).toMatchObject({ weather: 'clear', intensity: 0.4 })
+    expect(toSave(choose(sunny, { intensity: 0.9 }))).toMatchObject({ weather: 'clear', intensity: 0.9 })
+  })
+
+  it('is what others in a room have chosen as well: there everything becomes the own choice at once', () => {
+    const together = followRoom(sunny, OF_ROOM)
+    expect(toSave(together)).toEqual(MINE.settings)
+    expect(toSave(choose(together, { wind: 0.7 }))).toEqual({ ...together.settings, wind: 0.7 })
+  })
 })

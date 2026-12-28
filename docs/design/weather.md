@@ -13,10 +13,13 @@ What the sky does, by itself and when the player asks for it.
   Late autumn stays as misty as in the photos.
 - Weather that comes by itself takes about a minute (`Environment.drift`).
   Chosen in the settings it is there within seconds (`Environment.configure`), because the player waits for it.
+  That is also true for the weather that is just coming up: no setting is different then, so whoever hears of the choice calls `Skies.choose`.
+  Wind and stream answer to their sliders at once, and a shower that is on its way stays as slow as it was.
 - The stream follows the rain: it swells within a minute or two, and runs brown as long as water comes down from the slopes (`Rainwater.runoff`).
   Puddles fill and seep away ([water](water.md)).
 - The weather in the settings panel and the music are those of the moment.
   What is saved is the choice of the player: the next walk begins with it.
+  Somebody who changes the wind, the stream or the season during a shower has not chosen the shower (`choose` in `shell/choices.ts`).
 - The season never changes by itself.
 - In a room all have one weather ([rooms](rooms.md)).
   The player who has been there longest decides when it changes; each of the others waits 20 seconds longer.

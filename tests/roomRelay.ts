@@ -1,7 +1,9 @@
 import { climateOf, DEFAULT_SETTINGS, type Climate, type Settings } from '../src/config/settings'
 import type { SavedWalk } from '../src/game/savedWalk'
 import { SharedWorld, type ClimateTurn } from '../src/game/shared/sharedWorld'
+import { choosesWeather } from '../src/game/shell/choices'
 import { Simulation, type GameEvent } from '../src/game/simulation'
+import { Skies } from '../src/game/systems/skies'
 import type { Link } from '../src/net/link'
 import { admit, lock, NEW_ROOM, newsFor, receivers, type Kept, type Member } from '../src/net/relay'
 import { dispatch, type Knock, type RoomEvents, type Wire } from '../src/net/room'
@@ -173,6 +175,7 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
     change: (climate: Partial<Climate>): void => {
       own = { ...own, ...climate }
       sim.configure(own)
+      if (choosesWeather(climate)) sim.get(Skies).choose()
       shared.changeClimate(climateOf(own))
     },
     /** The player gives themselves another name in the settings. */
