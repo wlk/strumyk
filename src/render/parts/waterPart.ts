@@ -7,14 +7,17 @@ export class WaterPart implements ViewPart {
   readonly objects
   readonly hiddenInMirror
   readonly surface: WaterSurface
+  private readonly rain: Rainwater
 
   constructor({ sim, preset }: Studio) {
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, sim.get(Rainwater).pools, preset.reflectionSize)
+    this.rain = sim.get(Rainwater)
+    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, this.rain.pools, preset.reflectionSize)
     this.objects = this.hiddenInMirror = [this.surface.mesh]
   }
 
   update({ dt, sight, env }: Frame): void {
     this.surface.apply(env)
+    this.surface.runoff = this.rain.runoff
     this.surface.update(dt, sight.x)
   }
 

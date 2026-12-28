@@ -187,7 +187,7 @@ export const approachEnvironment = (from: EnvironmentState, to: EnvironmentState
 /** What the sky and the light it sends into the forest are made of. */
 const SKY_KEYS = ['fogColor', 'fogDensity', 'skyTop', 'sunColor', 'clouds', 'snowCover'] as const satisfies readonly (keyof EnvironmentState)[]
 
-/** Biggest change of the sky still to come: lets the renderer skip work once settled. */
+/** Biggest difference between two skies: lets the renderer skip work as long as it is too small to be seen. */
 export const skyDistance = (a: EnvironmentState, b: EnvironmentState): number =>
   SKY_KEYS.reduce((worst, key) => {
     const [va, vb] = [a[key], b[key]].map((v) => (typeof v === 'number' ? [v] : [...v])) as [number[], number[]]

@@ -2,7 +2,7 @@ import { Audio } from '../audio/audio'
 import type { Listener } from '../audio/birds'
 import { soundOf } from '../audio/eventSounds'
 import { ROOMS_ADDRESS } from '../config/rooms'
-import { saveSettings, type Settings } from '../config/settings'
+import { climateOf, saveSettings, type Settings } from '../config/settings'
 import { STEP } from '../physics/physicsWorld'
 import { nextSlot } from '../player/backpack'
 import type { Action, Input } from '../player/input'
@@ -21,7 +21,7 @@ import { START } from '../world/places'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
 import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
-import { choose, climateOf, concernsClimate, followRoom, toSave, walkAlone, type Choices } from './shell/choices'
+import { choose, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
@@ -431,6 +431,10 @@ export class Game implements Commanded {
     view?.handle(events)
     const { ambience } = this.audio
     for (const event of events) {
+      if (event.type === 'weather') {
+        this.choices = followSky(this.choices, event)
+        this.apply()
+      }
       this.overlay.handle(event, this.devices.now)
       if (ambience) soundOf(event, ambience, { listener: this.ears(sim, yaw), env: sim.environment })
     }

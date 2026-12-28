@@ -22,7 +22,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   A player tells only their own changes: what another did to a cell in the same moment is taken out of what they tell (`Ground.applyEdits`).
   The limits of digging hold for each shovel, not for the sum of two at one spot.
 - Whoever leaves, leaves everything in the forest: what they held falls from where they held it, what was in the backpack lies where they stood, and their soil is heaped there by the player with the lowest number who stays.
-- Season, weather, wind and flow belong to the room; picture quality, sound and look speed stay personal, and the weather of a room is never saved as the player's own.
+- Season, weather, wind, flow and whether the weather changes by itself belong to the room; picture quality, sound and look speed stay personal, and the weather of a room is never saved as the player's own.
 - A room keeps nothing of the forest, only its password, and forgets itself after 30 days without anybody.
   Whoever comes later is told the differences by the player who is there longest: things touched, ground, season, the shovel.
   The question travels in the same order as everything else.

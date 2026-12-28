@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { skyDistance, type EnvironmentState } from '../config/environment'
+import type { EnvironmentState } from '../config/environment'
 import { lerp, type Vec3 } from '../core/math'
 import type { GameEvent } from '../game/events'
 import type { Simulation } from '../game/simulation'
@@ -27,7 +27,6 @@ export type { Pose } from './parts/studio'
 
 const NEAR = 0.08
 const FAR = 190
-const SETTLED = 0.002
 /** Strength of the sun from which on shadows are worth their time. */
 const SHADOW_SUN = 0.4
 /** Shadows are drawn in the first pictures, and then in every so many, with sun and without. */
@@ -158,7 +157,7 @@ export class GameView {
     const frame = this.look(pose, alpha, dt, unseen)
     const { env } = frame
     shareEnvironment(env)
-    this.sky.apply(env, dt, skyDistance(this.sim.environment, this.sim.targetEnvironment) > SETTLED)
+    this.sky.apply(env, dt)
     this.sky.follow(pose.eye)
     const arrived = this.making.follow(pose.eye.x)
     for (const part of this.parts) part.update?.(frame)

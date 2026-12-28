@@ -1,4 +1,4 @@
-import { RANGES, SEASONS, WEATHERS, type Season, type Weather } from '../../config/settings'
+import { RANGES, SEASONS, WEATHERS, type Climate } from '../../config/settings'
 import type { Quat, Vec3 } from '../../core/math'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
 import type { GroundEdits } from '../../world/ground'
@@ -22,9 +22,6 @@ export interface ThingState {
   readonly fixed: boolean
 }
 
-/** The part of the settings that all players in a room share: it changes the stream itself. */
-export interface Climate { readonly season: Season; readonly weather: Weather; readonly intensity: number; readonly wind: number; readonly flow: number }
-
 /**
  * What players tell each other. `count` numbers what one player sent of the kind that adds up (soil, broken ice):
  * somebody who arrives later must not apply those twice.
@@ -37,7 +34,8 @@ export type Message =
   | { readonly type: 'deed'; readonly count: number; readonly deed: Deed }
   | { readonly type: 'told'; readonly event: Told }
   | { readonly type: 'op'; readonly op: ThingOp }
-  | { readonly type: 'climate'; readonly climate: Climate }
+  /** `byItself`: nobody chose this weather, and it comes slowly. */
+  | { readonly type: 'climate'; readonly climate: Climate; readonly byItself: boolean }
   /** Somebody who came later asks one player how the forest is now. */
   | { readonly type: 'ask'; readonly of: number }
   /** The answer, in pieces that fit into a frame. */
@@ -87,7 +85,7 @@ export const encode = (message: Message): string => {
     case 'deed': return JSON.stringify(['d', message.count, ...encodeDeed(message.deed)])
     case 'told': return JSON.stringify(['e', ...encodeTold(message.event)])
     case 'op': return JSON.stringify(['o', message.op.type, message.op.id, message.op.type === 'unstow' ? bit(message.op.toHand) : 0])
-    case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate)])
+    case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate), bit(message.byItself)])
     case 'ask': return JSON.stringify(['a', message.of])
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
     case 'name': return JSON.stringify(['n', message.name])
@@ -132,9 +130,12 @@ const parseEdits = (row: Row): GroundEdits => {
   return { cells: cells ?? new Uint32Array(), deltas: deltas ?? new Float32Array() }
 }
 
-export const encodeClimate = ({ season, weather, intensity, wind, flow }: Climate): readonly unknown[] => [season, weather, intensity, wind, flow]
-export const parseClimate = (row: Row): Climate =>
-  ({ season: row.named(SEASONS), weather: row.named(WEATHERS), intensity: row.number(...RANGES.intensity), wind: row.number(...RANGES.wind), flow: row.number(...RANGES.flow) })
+export const encodeClimate = ({ season, weather, intensity, wind, flow, weatherChanges }: Climate): readonly unknown[] =>
+  [season, weather, intensity, wind, flow, bit(weatherChanges)]
+export const parseClimate = (row: Row): Climate => ({
+  season: row.named(SEASONS), weather: row.named(WEATHERS), intensity: row.number(...RANGES.intensity), wind: row.number(...RANGES.wind), flow: row.number(...RANGES.flow),
+  weatherChanges: row.flag(),
+})
 
 const parseOp = (row: Row): ThingOp => {
   const [type, id, toHand] = [row.named(OP_TYPES), row.whole(0, MOST.id), row.flag()]
@@ -152,7 +153,7 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
     case 'd': return { type: 'deed', count: row.whole(0, MOST.count), deed: parseDeed(row) }
     case 'e': return { type: 'told', event: parseTold(row) }
     case 'o': return { type: 'op', op: parseOp(row) }
-    case 'w': return { type: 'climate', climate: parseClimate(row) }
+    case 'w': return { type: 'climate', climate: parseClimate(row), byItself: row.flag() }
     case 'a': return { type: 'ask', of: row.whole(0, 9) }
     case 's': return { type: 'state', part: row.whole(0, MOST.parts), of: row.whole(1, MOST.parts), text: row.text(60_000) }
     case 'n': return { type: 'name', name: row.name() }

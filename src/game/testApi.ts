@@ -17,6 +17,7 @@ import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
 import { Boots } from './systems/boots'
+import { Skies } from './systems/skies'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
 export const createTestApi = (game: Game) => {
@@ -89,6 +90,8 @@ export const createTestApi = (game: Game) => {
     },
     set: (patch: Partial<Settings>) => game.change(patch),
     settle: () => sim().settleEnvironment(),
+    /** The weather begins to change in the next step, as it would by itself some minutes later. */
+    turnWeather: () => sim().get(Skies).hurry(),
     /** Let time pass without drawing. */
     advance: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) game.advance() },
     items: () => [...sim().physics.items.values()].map((item) => {

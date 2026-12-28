@@ -1,4 +1,5 @@
 import { isPlayerName } from '../../config/playerName'
+import type { Climate } from '../../config/settings'
 import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
@@ -6,10 +7,11 @@ import { BEHIND, stepAt } from '../companions'
 import { concernsOthers, type GameEvent, type Told } from '../events'
 import type { Simulation } from '../simulation'
 import { Rainwater } from '../systems/rainwater'
+import { Skies } from '../systems/skies'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
-import { encode, MOST, parseAll, together, type Climate, type Message } from './messages'
+import { encode, MOST, parseAll, together, type Message } from './messages'
 import { OwnPose } from './ownPose'
 import { inParts, readSnapshot, writeSnapshot, type Snapshot } from './snapshot'
 import { SharedThings } from './things'
@@ -220,11 +222,11 @@ export class SharedWorld {
     if (this.waiting) this.ask([...this.waiting.silent, this.waiting.of])
   }
 
-  /** The player changed season or weather: it changes for the whole room. */
-  changeClimate(climate: Climate): void {
+  /** The player changed season or weather, or the weather changed by itself: it changes for the whole room. */
+  changeClimate(climate: Climate, byItself = false): void {
     if (this.isAlone || this.waiting) return
     this.climates++
-    this.link!.toAll(encode({ type: 'climate', climate }))
+    this.link!.toAll(encode({ type: 'climate', climate, byItself }))
   }
 
   /** Something that all players have to hear in the same order. Alone, it happens at once. */
@@ -271,6 +273,7 @@ export class SharedWorld {
     if (this.waiting) return false
     const ops = this.things.ownOps()
     for (const op of ops) this.order(op)
+    for (const event of events) if (event.type === 'weather') this.changeClimate({ ...this.hooks.climate(), weather: event.weather, intensity: event.intensity }, true)
     const changed = ops.length > 0 || events.some((event) => event.type === 'soil' && !this.repeated.has(event))
     // What is hit or kicked goes where it goes for the one who did it.
     for (const event of events) if (event.type === 'strike' && event.target.type === 'item' && this.things.canClaim(event.target.id)) this.order(this.things.claim(event.target.id))
@@ -398,7 +401,10 @@ export class SharedWorld {
     if (message.type === 'climate') {
       // The last change counts for everybody: while an own one is on its way, it is the later one.
       if (from === this.me) this.climates = Math.max(0, this.climates - 1)
-      else if (this.climates === 0) this.hooks.onClimate(message.climate, false)
+      else if (this.climates === 0) {
+        if (message.byItself) this.sim.get(Skies).follow(message.climate)
+        this.hooks.onClimate(message.climate, false)
+      }
       return
     }
     if (message.type === 'things') return this.things.follow(from, message.things)

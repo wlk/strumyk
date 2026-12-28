@@ -50,7 +50,7 @@ describe('what players tell each other', () => {
       { type: 'told', event: { type: 'step', surface: 'mud', pace: 'walk', position: { x: 1, y: 2, z: 3 } } },
       { type: 'told', event: { type: 'leaves', position: { x: 1, y: 2, z: 3 } } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
-      { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1 } },
+      { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1, weatherChanges: true }, byItself: true },
       { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' }, { type: 'name', name: 'Zo\u00eb B.' }, { type: 'name', name: '\u738b\u4f1f' },
     ]
     for (const message of messages) expect(there(message), message.type).toEqual(message)
@@ -265,7 +265,7 @@ describe('the book of who has which thing', () => {
 
 describe('what a late player is told about the forest', () => {
   const snapshot: Snapshot = {
-    climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5 }, seen: new Map([[0, 12], [2, 3]]),
+    climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5, weatherChanges: false }, seen: new Map([[0, 12], [2, 3]]),
     ledger: new Map([[7, { owner: 0, holder: null, packedBy: null }], [8, { owner: 2, holder: 2, packedBy: null }], [9, { owner: null, holder: null, packedBy: null }], [10, { owner: 0, holder: null, packedBy: 0 }]]),
     things: [thing, { ...thing, id: 8, resting: true }], ground: { cells: Uint32Array.of(1, 2, 3), deltas: Float32Array.of(0.5, -0.25, 0.125) }, birdsUp: 12.5, rain: 0.125, spot: { x: 60, z: -2 },
   }

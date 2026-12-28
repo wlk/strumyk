@@ -1,9 +1,9 @@
 import { ROOMS_ADDRESS } from '../../config/rooms'
+import type { Climate } from '../../config/settings'
 import { BUILD } from '../../config/version'
 import { addressWith, invitationIn, type Invitation } from '../../net/invitation'
 import { openWire } from '../../net/room'
 import { Rooms, type RoomEvent, type RoomState } from '../rooms'
-import type { Climate } from '../shared/messages'
 import type { Simulation } from '../simulation'
 import type { WalkShelf } from '../walkShelf'
 

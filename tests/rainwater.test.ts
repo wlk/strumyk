@@ -50,6 +50,19 @@ describe('rain on the ground', () => {
     expect(sim.get(Rainwater).gathered).toBe(0)
   })
 
+  it('a shower makes the stream run brown, until the water has come down from the slopes', () => {
+    const rain = sim.get(Rainwater)
+    expect(rain.runoff).toBe(0)
+    weather(session, RAIN, 20)
+    expect(rain.runoff).toBeLessThan(0.3)
+    weather(session, RAIN, 90)
+    expect(rain.runoff).toBeGreaterThan(0.8)
+    weather(session, CLEAR, 60)
+    expect(rain.runoff).toBeGreaterThan(0.2)
+    weather(session, CLEAR, 400)
+    expect(rain.runoff).toBeLessThan(0.05)
+  })
+
   it('a hole beside the stream fills in the rain, and whoever steps into it steps into water', () => {
     sim.player.teleport(LEVEL.x + 1.6, LEVEL.z)
     dig(sim, LEVEL)

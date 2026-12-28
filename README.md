@@ -468,7 +468,8 @@ the same forest: the same rocks in the same places, the same holes and dams, the
   the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you like the hood
   up. You see your jacket on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
-- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
+- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. When the weather
+  changes by itself, it does so for everybody. Picture quality,
   sound and look speed stay your own.
 - The walker who is in the room longest can **add a password**. It is made up for you, three words like the name, and
   becomes part of the address: `…/?room=fast-spring-duck#key=slow-moon-frog`. Without it nobody gets in.
@@ -506,6 +507,11 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
 With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
 
+**The weather changes by itself.** After some minutes clouds gather, a shower passes and lets the stream swell, and the sun
+comes out again; late autumn is mostly misty, and in winter it snows from time to time. It takes its time: every change needs
+about a minute. The weather that you choose is there within seconds and stays for some minutes. Untick *Weather changes by
+itself* and it stays for good. Your next walk begins with the weather that you chose last.
+
 *Map* shows or hides the round map with the compass.
 
 The loading screen and the top of the settings show which version is running: the date and time when it was built, in
@@ -528,6 +534,7 @@ The same works for the hosted version, for example
 | `intensity` | 0 to 1, strength of the weather | 0.5 |
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
+| `weatherChanges` | `true` `false`, whether other weather comes by itself after some minutes | `true` |
 | `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
 | `musicOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `music` | 0 to 1, volume of the music | 0.5 |

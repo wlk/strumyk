@@ -15,6 +15,8 @@ const NATURAL = { depth: 0.045, area: 0.3 } as const
 const DUG = { depth: 0.03, area: 0.04 } as const
 /** Weather never changes more than this in one step, unless it jumps: shares of 1, and for the season metres of rain. */
 const JUMP = { weather: 0.05, season: 0.001 } as const
+/** Rain runs off when more of it has fallen than the ground takes up, metres: from the first of these on some of it, from the second on much. */
+const RUNS_OFF = [0.015, 0.1] as const
 /** The ground freezes between these amounts of ice on the stream, 0..1. */
 const FREEZES = [0.1, 0.4] as const
 
@@ -38,6 +40,9 @@ export class Rainwater implements System {
 
   /** How much rain stands on the ground, metres. All puddles follow from it. */
   get gathered(): number { return this.metres }
+
+  /** How much of it still runs down the slopes into the stream, 0..1. A shower makes the stream brown for as long as that. */
+  get runoff(): number { return smoothstep(...RUNS_OFF, this.metres - this.before.standingRain) }
 
   /** Somebody who was here before knows how much rain has gathered. */
   stands(metres: number): void {

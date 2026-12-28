@@ -22,6 +22,7 @@ import { Rainwater } from './rainwater'
 import { Settling } from './settling'
 import { ShovelPlace } from './shovelPlace'
 import { Sightseeing } from './sightseeing'
+import { Skies } from './skies'
 import { SnowOnThings } from './snowOnThings'
 import type { SystemType } from './stage'
 import { Stream } from './stream'
@@ -35,6 +36,7 @@ import { Woods } from './woods'
  */
 export const SYSTEMS: readonly SystemType[] = [
   Clock,
+  Skies,
   Environment,
   Company,
   // The player: first the body, then the eyes, then what hands and feet do.

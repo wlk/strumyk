@@ -19,9 +19,10 @@ const RING = { fade: 1.7, seconds: 3, strongest: 1.2 } as const
 const FROTH = { from: 0.35, fade: 1.6, radius: 0.12, spread: 0.4 } as const
 /**
  * Silt in the water: its colour in the light, how much of the light a metre of the muddiest water swallows (as a
- * power of e), and how much thinner the cloud is between its billows.
+ * power of e), and how much thinner the cloud is between its billows. `runoff`: so much of it the stream carries everywhere
+ * while the rain of a heavy shower runs down the slopes, 0..1.
  */
-const SILT = { colour: [0.135, 0.092, 0.05], dense: 45, billows: 0.45 } as const
+const SILT = { colour: [0.135, 0.092, 0.05], dense: 45, billows: 0.45, runoff: 0.07 } as const
 /** Seconds between uploads of the water state. */
 const UPLOAD_SECONDS = 1 / 30
 const VELOCITY_EASE = 0.25
@@ -96,7 +97,7 @@ uniform samplerCube uReflection;
 uniform vec3 uProbe, uSun, uSunColor, uLight, fogColor;
 uniform float uTime, uSunPower, uRain, uIce, uSnowfall, fogDensity;
 uniform sampler2D uSiltMap;
-uniform float uMuddy;
+uniform float uMuddy, uRunoff;
 uniform vec4 uRings[${RINGS}];
 varying vec3 vPos; varying vec2 vVel, vGrad; varying float vEta, vBed, vFogDepth;
 ${GLSL_NOISE}
@@ -175,8 +176,9 @@ void main(){
   float path = depth * (1.0 + 0.6 / max(view.y, 0.25));
   float clear = exp(-path * mix(2.6, 3.8, plain) * (1.0 + uRain * 0.8));
   // Silt that something stirred up from the bed: pale billows that hide what lies below them.
-  if (uMuddy > 0.0) {
-    float silt = texture2D(uSiltMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r;
+  float silt = uRunoff * moves * ${SILT.runoff.toFixed(3)};
+  if (uMuddy > 0.0) silt = max(silt, texture2D(uSiltMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r);
+  if (silt > 0.0) {
     silt *= 1.0 - ${SILT.billows.toFixed(2)} * vnoise(q * 9.0 + uTime * 0.15);
     murk = mix(murk, vec3(${SILT.colour.map((part) => part.toFixed(3)).join(', ')}) * uLight, min(1.0, silt * 2.0));
     clear *= exp(-path * ${SILT.dense.toFixed(1)} * silt);
@@ -273,7 +275,7 @@ export class WaterSurface {
       uniforms: {
         uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
         uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
-        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 },
+        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 }, uRunoff: { value: 0 },
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
     })
@@ -295,6 +297,9 @@ export class WaterSurface {
   }
 
   get probePosition(): THREE.Vector3 { return this.material.uniforms.uProbe!.value as THREE.Vector3 }
+
+  /** How much rain runs down the slopes into the stream, 0..1. */
+  set runoff(share: number) { this.material.uniforms.uRunoff!.value = share }
 
   apply(env: EnvironmentState): void {
     const u = this.material.uniforms
