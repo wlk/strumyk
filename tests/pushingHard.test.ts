@@ -109,7 +109,8 @@ describe('somebody who pushes', () => {
       const at = stone.body.translation()
       for (let t = 0; t < 1; t += STEP) sim.step({ ...IDLE, yaw: YAW }, -0.7)
       expect(sim.hands.shoving).toBeNull()
-      expect(length(sub(stone.body.translation(), at)), `after ${after} s, from ${from.x}`).toBeLessThan(0.03)
+      // It still rolls a little, on some ground up to 4 cm. A stone that is pushed on goes 70 cm in this time.
+      expect(length(sub(stone.body.translation(), at)), `after ${after} s, from ${from.x}`).toBeLessThan(0.08)
       expect(ofType(sim.takeEvents(), 'strike')).toEqual([])
     }
   })
