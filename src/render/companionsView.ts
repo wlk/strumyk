@@ -20,7 +20,6 @@ export class CompanionsView {
   /** Null as long as nobody may come. */
   private rehearsal: Rehearsal | null = null
   private ready = true
-  private isFirstPicture = true
 
   /** `load`: called as soon as somebody may come, and again if that fails. */
   constructor(private readonly load: () => Promise<Skins>, private readonly compile?: Compile) {}
@@ -31,16 +30,13 @@ export class CompanionsView {
   /** Everybody with both boots as they are drawn. */
   get boots(): ReadonlyMap<number, Booted> { return this.walkers }
 
-  /** `drawn` tells where a thing appears in this picture. */
-  update({ companions, physics, environment, footwork }: Pick<Simulation, 'companions' | 'physics' | 'environment'> & Partial<Pick<Simulation, 'footwork'>>, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+  /** `drawn` tells where a thing appears in this picture, `unseen` that the loading screen is in front of it. */
+  update({ companions, physics, environment, footwork }: Pick<Simulation, 'companions' | 'physics' | 'environment'> & Partial<Pick<Simulation, 'footwork'>>, drawn: Drawn, alpha: number, dt: number, shadow: boolean, unseen = false): void {
     const here = companions.all
-    const isFirst = this.isFirstPicture
-    this.isFirstPicture = false
     if (!companions.expected && here.length === 0 && this.walkers.size === 0) return
-    // Whoever comes to others is still behind the loading screen in the first picture. Whoever opens a room is walking already.
-    this.rehearsal ??= new Rehearsal(this.load, this.group, isFirst, this.compile)
+    this.rehearsal ??= new Rehearsal(this.load, this.group, this.compile)
     // Nobody is shown before everything is there that they are drawn with: that takes about a second.
-    const skins = this.rehearsal.step()
+    const skins = this.rehearsal.step(unseen)
     this.ready = skins !== null
     if (!skins) return
     this.keep(here, skins)

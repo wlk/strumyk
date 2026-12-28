@@ -22,21 +22,24 @@ export class Rehearsal {
   private skins: Skins | null = null
   /** A body for nobody, drawn as a point. It stays, and keeps the shaders on the graphics card when everybody has left. */
   private spare: PlayerBody | null = null
+  private unseen = false
 
-  /**
-   * `group`: where the others will be. `inOneGo`: nobody sees how long a picture takes, so it is done in as few of them as possible.
-   * Without `compile` the shaders are built when they are drawn for the first time.
-   */
-  constructor(private readonly load: () => Promise<Skins>, private readonly group: THREE.Group, private readonly inOneGo: boolean, private readonly compile?: Compile) {
+  /** `group`: where the others will be. Without `compile` the shaders are built when they are drawn for the first time. */
+  constructor(private readonly load: () => Promise<Skins>, private readonly group: THREE.Group, private readonly compile?: Compile) {
     this.work = this.prepare()
   }
 
-  /** Call once in every picture. As soon as nothing is left to do, it gives the skins that the others are drawn with. */
-  step(): Skins | null {
+  /**
+   * Call once in every picture. As soon as nothing is left to do, it gives the skins that the others are drawn with.
+   * `unseen`: nobody sees how long this picture takes, so as much as possible is done in it.
+   */
+  step(unseen: boolean): Skins | null {
+    this.unseen = unseen
     while (!this.skins) {
       const { done, value } = this.work.next()
-      if (done) this.skins = value
-      else if (value === 'must' || !this.inOneGo) break
+      // After an error there is no more work, and no result either: the others stay unseen, but the walk goes on.
+      if (done) this.skins = value ?? null
+      if (done || value === 'must' || !unseen) break
     }
     return this.skins
   }
@@ -66,7 +69,7 @@ export class Rehearsal {
     }
   }
 
-  /** Has the shaders of the spare body built, and draws its materials: one after the other, because each may stop the picture for a moment. */
+  /** Has the shaders of the spare body built, and draws its materials: one after the other where somebody would see the picture stop. */
   private *drawSpare(skins: Skins): Generator<Pause, void> {
     const { group } = (this.spare = new PlayerBody(skins))
     const meshes = group.children.filter((child) => child instanceof THREE.SkinnedMesh)
@@ -80,9 +83,11 @@ export class Rehearsal {
     while (!shaders.areBuilt) yield 'must'
 
     const firstOfEach = meshes.filter(({ material }, n) => meshes.findIndex((mesh) => mesh.material === material) === n)
-    for (const shown of this.inOneGo ? [firstOfEach] : firstOfEach.map((mesh) => [mesh])) {
-      show(shown)
+    for (let drawn = 0; drawn < firstOfEach.length;) {
+      const next = this.unseen ? firstOfEach.length : drawn + 1
+      show(firstOfEach.slice(drawn, next))
       for (let n = 0; n < DRAWN; n++) yield 'must'
+      drawn = next
     }
     group.visible = false
   }

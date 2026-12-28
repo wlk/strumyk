@@ -37,6 +37,8 @@ export interface Frame {
   readonly env: EnvironmentState
   /** The sun is strong enough for shadows. */
   readonly sunny: boolean
+  /** The loading screen is in front of it: nobody sees how long it takes. */
+  readonly unseen: boolean
 }
 
 /**
