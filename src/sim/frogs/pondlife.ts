@@ -1,4 +1,4 @@
-import type { FrogLife } from '../../config/frogs'
+import { isTimeOf, type FrogLife } from '../../config/frogs'
 import { between, type Random } from '../../core/random'
 import { canSee, type Watcher } from '../fauna/watcher'
 import { isScared, type Walker } from './alarm'
@@ -45,11 +45,11 @@ export class Pondlife implements Neighbours {
   get frogs(): readonly Frog[] { return this.all }
   get life(): FrogLife | null { return this.season }
 
-  /** Null: it is not the time of frogs. */
+  /** Null: it is not the time of frogs. Also called when other settings have changed: then nobody comes any sooner. */
   configure(life: FrogLife | null): void {
-    const isNew = life?.kind !== this.season?.kind
+    const { season: before } = this
     this.season = life
-    if (life) this.due = Math.min(isNew ? Infinity : this.due, this.waitIn(life))
+    if (life && (life.kind !== before?.kind || life.every !== before.every)) this.due = this.waitIn(life)
   }
 
   /** Returns what is to be heard of them. */
@@ -76,13 +76,15 @@ export class Pondlife implements Neighbours {
   /** Exponential: another one comes at any moment, however long ago the last one came. */
   private waitIn({ every }: FrogLife): number { return -Math.log(1 - this.random()) * every }
 
-  /** Those who are left behind, and those whose season is over as soon as nobody sees them. */
+  /** Those who are left behind, and as soon as nobody sees them those whose season is over and those who are too many for this one. */
   private forget(eyes: Eyes): void {
+    const most = this.season?.most ?? 0
     for (let n = this.all.length - 1; n >= 0; n--) {
       const frog = this.all[n]!
       const hides = frog.doing === 'hides'
       const isLost = Math.hypot(frog.x - eyes.x, frog.z - eyes.z) > (hides ? AROUND.lostHiding : AROUND.lost)
-      if (isLost || (frog.kind !== this.season?.kind && (hides || !this.isSeen(eyes, frog)))) this.all.splice(n, 1)
+      const isOver = this.all.length > most || !isTimeOf(frog, this.season)
+      if (isLost || (isOver && (hides || !this.isSeen(eyes, frog)))) this.all.splice(n, 1)
     }
   }
 

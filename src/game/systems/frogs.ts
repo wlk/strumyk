@@ -9,7 +9,7 @@ import { Shore, type Land } from '../../sim/frogs/shore'
 import { Spawn } from '../../sim/frogs/spawn'
 import { fall, spatter, splashStrength, type Drop } from '../../sim/spatter'
 import { every, NOTICE_SECONDS } from './clock'
-import { Splashes, type SplashEvent } from './splashes'
+import { Splashes } from './splashes'
 import type { Moment, Stage, System } from './stage'
 import { Watching, type Onlooker } from './watching'
 
@@ -26,6 +26,8 @@ const SLENDER = 0.024
 /** How far a splash is noticed, metres: a small one, and so much further the strongest one. Voices fall silent further away. */
 const NOTICED = { least: 1, more: 4 } as const
 const SILENCED = { least: 5, more: 22 } as const
+/** The same for a shovel in the ground. Whoever digs stands still, and could dig a frog away. */
+const SPADE = { noticed: 2, silenced: 8 } as const
 /** Seats are looked at from above for things that lie there: from this height, with so much of a difference to the ground, metres. */
 const OVERHEAD = 1.2
 const FLAT = 0.03
@@ -48,7 +50,8 @@ export class Frogs implements System {
     this.chorus = new FrogChorus(createRandom(SEEDS.chorus))
     this.spawn = new Spawn(sim)
     this.configure(stage.settings)
-    stage.events.on('splash', (splash) => this.startle(splash))
+    stage.events.on('splash', ({ position, strength }) => this.startle(position, NOTICED.least + strength * NOTICED.more, SILENCED.least + strength * SILENCED.more))
+    stage.events.on('soil', ({ position }) => this.startle(position, SPADE.noticed, SPADE.silenced))
   }
 
   configure(settings: Settings): void {
@@ -90,9 +93,10 @@ export class Frogs implements System {
     walker.isCrouching = isCrouching
   }
 
-  private startle({ position: { x, z }, strength }: SplashEvent): void {
-    this.life.startle(x, z, NOTICED.least + strength * NOTICED.more)
-    this.chorus.startle(x, z, SILENCED.least + strength * SILENCED.more)
+  /** A noise there: up to where they notice it, and up to where they fall silent, metres. */
+  private startle({ x, z }: Vec3, noticed: number, silenced: number): void {
+    this.life.startle(x, z, noticed)
+    this.chorus.startle(x, z, silenced)
   }
 
   private tell(news: FrogNews): void {

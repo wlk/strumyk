@@ -41,6 +41,10 @@ const LIVELY: Readonly<Record<FrogKind, Readonly<Record<Weather, number>>>> = {
   waterFrog: { clear: 1, overcast: 0.85, fog: 0.85, rain: 1.2, snow: 0 },
 }
 
+/** Whether it is the time of a frog that looks like this: in autumn the males of the moor frog are as brown as all others. */
+export const isTimeOf = ({ kind, look }: { readonly kind: FrogKind; readonly look: FrogLook }, life: FrogLife | null): boolean =>
+  kind === life?.kind && (look !== 'moorFrogBlue' || life.blue > 0)
+
 /** Null where nobody is about. */
 export const frogsIn = ({ season, weather }: Pick<Settings, 'season' | 'weather'>): FrogLife | null => {
   const found = YEAR[season]

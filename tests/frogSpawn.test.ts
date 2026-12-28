@@ -57,6 +57,20 @@ describe('spawn', () => {
     expect(found(stretch(brookFrom + 5, brookFrom + 35)).clumps).toEqual([])
   })
 
+  it('is not where the water has only not begun to flow yet', () => {
+    // Somebody arrives all at once, and looks around while the stream is still filling its bed.
+    const [from] = extentOf('floodplain')
+    const water = new StreamWater(new Ground({ minX: from, maxX: from + 40 }))
+    const spawn = new Spawn(water.sim)
+    spawn.configure(lifeIn('spring'))
+    water.open(0, water.sim.nx, INFLOW)
+    for (let looks = 0; looks < 60; looks++) {
+      spawn.lookAround(from + 20)
+      water.settle(INFLOW, 0.25)
+    }
+    expect(spawn.clumps).toEqual([])
+  })
+
   it('can be in a puddle in the forest, away from the stream', () => {
     // Many of them, because only some are chosen.
     const bed = (x: number, z: number): number => Math.min(0.3, 0.12 * Math.hypot((((x % 5) + 5) % 5) - 2.5, (((z % 5) + 5) % 5) - 2.5) ** 2 - 0.16)

@@ -4,7 +4,7 @@ import { SEASONS, weathersOf } from '../src/config/settings'
 import { createRandom } from '../src/core/random'
 import { fearOf, hushOf } from '../src/sim/frogs/alarm'
 import { canSee } from '../src/sim/fauna/watcher'
-import { FROGS_SEEN_FROM, Pondlife } from '../src/sim/frogs/pondlife'
+import { FROGS_SEEN_FROM, Pondlife, type Frog } from '../src/sim/frogs/pondlife'
 import { Shore } from '../src/sim/frogs/shore'
 import { WaterSim } from '../src/sim/waterSim'
 import { away, bedOf, behind, costOf, eyesAt, gap, isThere, lifeIn, pond, POND, settled, STEP, visitPond, walkerAt, type Visit } from './frogPond'
@@ -288,7 +288,50 @@ describe('no two frogs are alike', () => {
   })
 })
 
+describe('when the water runs off', () => {
+  it('one that floated sits on the bed, and does not hang in the air', () => {
+    const { water, shore } = pond()
+    const { life, run } = visitPond('spring', { shore })
+    run(40, () => away)
+    life.startle(0, 0, 2 * POND)
+    const floating = (): Frog | undefined => life.frogs.find(({ doing }) => doing === 'floats')
+    for (let n = 0; n < 1200 && !floating(); n++) run(0.1, () => away)
+    const { id } = floating()!
+    water.depth.fill(0)
+    run(0.1, () => away)
+    const { doing, x, y, z } = life.frogs.find((frog) => frog.id === id)!
+    expect(doing).toBe('sits')
+    expect(y).toBeCloseTo(bedOf(x, z), 3)
+  })
+})
+
 describe('when the season changes', () => {
+  it('of those of spring one brown frog at most is still there in autumn', () => {
+    const { life, run } = visitPond('spring', { seed: 5 })
+    run(40, () => away)
+    const blue = (): readonly Frog[] => life.frogs.filter(({ look }) => look === 'moorFrogBlue')
+    expect(life.frogs.length).toBeGreaterThan(2)
+    expect(blue().length).toBeGreaterThan(0)
+    // Somebody looks on: those who do not fit leave by the water, the others may stay as long as they are seen.
+    const { x, z } = blue().find(({ doing }) => doing === 'sits')!
+    const place = behind({ x, z }, 4)
+    life.configure(lifeIn('autumn', 'rain'))
+    run(12, () => ({ eyes: eyesAt(place.x, place.z, Math.atan2(place.x - x, place.z - z)), walkers: [] }))
+    expect(blue()).toEqual([])
+    run(5, () => away)
+    expect(life.frogs.length).toBeLessThanOrEqual(1)
+  })
+
+  it('whoever moves a slider in the settings does not call more of them', () => {
+    // One comes every three minutes on average. The settings are given to everybody whenever any of them changes.
+    const early = Array.from({ length: 20 }, (_, n) => {
+      const { life, run } = visitPond('autumn', { seed: n + 1, weather: 'rain' })
+      run(8, () => away, () => life.configure(lifeIn('autumn', 'rain')))
+      return life.frogs.length
+    }).reduce((sum, count) => sum + count, 0)
+    expect(early).toBeLessThan(6)
+  })
+
   it('those who do not belong to it leave by the water, and nobody follows', () => {
     const { life, run } = settled('spring')
     const { x, z } = life.frogs.find(({ doing }) => doing === 'sits')!

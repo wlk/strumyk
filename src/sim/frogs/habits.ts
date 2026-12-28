@@ -1,4 +1,4 @@
-import type { FrogLife } from '../../config/frogs'
+import { isTimeOf, type FrogLife } from '../../config/frogs'
 import { ease, lerp, smoothstep, turnBetween } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { isHushed, isScared, type Walker } from './alarm'
@@ -22,8 +22,9 @@ export interface Neighbours {
 
 /** A place is safe from somebody who gets this many times as near as one that takes flight. */
 export const SAFE = 1.6
-/** Water in which a frog swims, and in which its head can come up from the mud, metres. */
+/** Water in which a frog swims, and in which its head can come up from the mud, metres. In less than `AGROUND` one that floated lies on the bed. */
 const AFLOAT = 0.03
+const AGROUND = 0.015
 const TO_RISE = 0.06
 /** Whoever hides lies so far below the bed of the water that no picture of the ground is coarse enough to show it, metres. */
 const BURIED = 0.1
@@ -143,6 +144,8 @@ export class Habits {
     },
     floats: (frog, dt, walkers) => {
       if (this.takesFlight(frog, dt, walkers)) return this.dive(frog)
+      // Somebody has opened a dam or dug a trench.
+      if (this.shore.depthAt(frog.x, frog.z) < AGROUND) return this.settle(frog)
       frog.y = this.shore.levelAt(frog.x, frog.z)
       this.sing(frog, dt, walkers)
       if (frog.share < 1) return
@@ -173,7 +176,7 @@ export class Habits {
   private takesFlight(frog: Creature, dt: number, walkers: Walkers): boolean {
     if (frog.flinch === Infinity) {
       if (isScared(walkers, frog.x, frog.z, frog.self.shyness)) frog.flinch = between(this.random, ...FLINCH.scared)
-      else if (frog.kind !== this.others.life?.kind) frog.flinch = between(this.random, ...FLINCH.leaving)
+      else if (!isTimeOf(frog, this.others.life)) frog.flinch = between(this.random, ...FLINCH.leaving)
     }
     frog.flinch -= dt
     return frog.flinch <= 0

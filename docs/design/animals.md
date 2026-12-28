@@ -63,6 +63,8 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 | Nobody ever sees a frog, because all are gone before one is near enough | They stay for somebody who comes slowly or crouches, come up again after less than a minute, and are large ones of their kind |
 | The colour of the water hides the spawn just below its surface | It is drawn after the water and has a sheen of its own |
 | The seams of a body as small as a frog burst open | The slope at a seam is measured over a quarter of its width at most, not over a whole millimetre (`shells.ts`) |
+| Spawn drifts in the current, because it was looked for while the water of that stretch had only begun to flow | Every stretch is looked through again for the first ten seconds; with the same numbers, only other water can bring other places |
+| Frogs of the last season stay on, or everybody who moves a slider in the settings calls new ones | `isTimeOf` also asks for the blue of the males, and the wait for the next frog begins anew only when the season has another number for it |
 | Looking for places at the water costs time in every step | One place is tried eight times a second, only while frogs are missing, and nothing at all happens in a season without them |
 
 ## Tests
