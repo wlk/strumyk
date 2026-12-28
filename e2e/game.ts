@@ -72,7 +72,8 @@ export class GamePage {
       const game = window.__strumyk!
       const { feet } = game.state()
       const item = game.items().filter((i) => i.kind === wanted).sort((a, b) => a.mass - b.mass)[2]!
-      game.moveItem(item.id, feet.x + 1.3, feet.y + 0.6, feet.z)
+      // Round things roll on a little, and beyond about 1.35 m nothing is offered.
+      game.moveItem(item.id, feet.x + 1.1, feet.y + 0.6, feet.z)
       game.advance(1.5)
       const now = game.items().find((i) => i.id === item.id)!
       game.lookAt(now.x, now.y, now.z)
