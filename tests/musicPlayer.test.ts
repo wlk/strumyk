@@ -110,6 +110,18 @@ describe('the player of the music', () => {
     for (const node of fresh) expect(node.begins).toBeGreaterThan(12)
   })
 
+  it('makes the notes of harp and kalimba ahead, one at a time: many at once would hold up the picture', () => {
+    for (const region of ['fen', 'open', 'ruins'] as const) {
+      const { audio, run } = setUp({ season: 'summer', weather: 'clear', region })
+      const create = audio.createBuffer
+      let made = 0
+      audio.createBuffer = (...size) => { made++; return create(...size) }
+      const each = run(200, () => { const count = made; made = 0; return count })
+      expect(Math.max(...each), region).toBe(1)
+      expect(each.filter((count) => count > 0).length, region).toBeGreaterThan(4)
+    }
+  })
+
   it('keeps a bounded number of nodes, however often the land changes', () => {
     const { audio, run } = setUp()
     let most = 0

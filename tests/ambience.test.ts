@@ -60,6 +60,13 @@ describe('the sounds around the player', () => {
     expect(loops(audio).length).toBeGreaterThan(1)
   })
 
+  it('begins one murmur after the other, because each has to be made first', () => {
+    const { audio, run } = setUp()
+    const counts = Array.from({ length: 30 }, () => { run(TICK, { weather: 'rain', wind: 0.8 }); return loops(audio).length })
+    for (const [n, count] of counts.entries()) expect(count - (counts[n - 1] ?? 0)).toBeLessThanOrEqual(1)
+    expect(counts.at(-1)).toBeGreaterThan(5)
+  })
+
   it('plays only what can be heard, and lets go of the rest', () => {
     const { audio, run } = setUp()
     run(20, { season: 'summer', wind: 0.8, weather: 'clear', insects: 1 })

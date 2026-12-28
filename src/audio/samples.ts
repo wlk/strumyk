@@ -1,7 +1,15 @@
 import { smoothstep } from '../core/math'
+import type { Random } from '../core/random'
 
 /** Finished sound, -1..1. */
 export type Samples = Float32Array<ArrayBuffer>
+
+/** Plain noise, -1..1. */
+export const noiseOf = (length: number, random: Random): Samples => {
+  const samples = new Float32Array(length)
+  for (let i = 0; i < length; i++) samples[i] = random() * 2 - 1
+  return samples
+}
 
 /** Makes the loudest moment as loud as `peak`. */
 export const scaledTo = (samples: Samples, peak: number): Samples => {

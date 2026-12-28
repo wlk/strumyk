@@ -31,6 +31,8 @@ export class Surroundings {
   /** When the short sounds are over that still play. */
   private ends: readonly number[] = []
   private looked = 0
+  /** When the last murmur began. Never two at once: what they are made of may have to be made first, which takes some milliseconds. */
+  private began = -1
 
   /** Murmurs play into one node, single sounds into the other. */
   constructor(private readonly context: BaseAudioContext, private readonly murmurs: AudioNode, private readonly singles: AudioNode) {}
@@ -52,7 +54,7 @@ export class Surroundings {
     const now = this.context.currentTime
     const isHeard = level > UNHEARD.level
     const known = this.playing.get(name)
-    if (!known && !isHeard) return
+    if (!known && (!isHeard || this.began === now)) return
     if (known && !isHeard && now > known.heard + UNHEARD.seconds) {
       known.source.stop()
       known.gain.disconnect()
@@ -67,6 +69,7 @@ export class Surroundings {
 
   private begin({ made, filter: type, q }: Murmur, hertz: number): Omit<Playing, 'heard'> {
     const { context } = this
+    this.began = context.currentTime
     const [source, filter, gain] = [context.createBufferSource(), context.createBiquadFilter(), context.createGain()]
     source.buffer = this.loop(made)
     source.loop = true

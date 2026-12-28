@@ -1,7 +1,7 @@
 import type { Season, Weather } from '../config/settings'
 import { clamp01, lerp } from '../core/math'
 import { createRandom, type Random } from '../core/random'
-import { Composer } from './composer'
+import { Composer, type Bar } from './composer'
 import { Instruments, seatsFor, type Seats, type Sounding } from './instruments'
 import { pieceFor } from './pieces'
 import type { Region } from './regions'
@@ -45,6 +45,9 @@ export class MusicPlayer {
   private readonly instruments: Instruments
   private stage: Stage | null = null
   private wanted: Scene | null = null
+  /** What comes after the bar that was written last. */
+  private coming: Bar | null = null
+  private resting = false
   private sounding: readonly Sounding[] = []
   private leaving: readonly { readonly stage: Stage; readonly until: number }[] = []
   private silent = false
@@ -66,7 +69,7 @@ export class MusicPlayer {
   /** How many pieces have begun. */
   get changes(): number { return this.count }
   /** Whether the piece holds its breath. */
-  get isResting(): boolean { return this.stage?.composer.isResting ?? false }
+  get isResting(): boolean { return this.resting }
 
   get level(): number { return this.output.gain.value }
 
@@ -88,14 +91,24 @@ export class MusicPlayer {
     const { stage, wanted, context: { currentTime: time } } = this
     if (!stage || !wanted) return
     this.clear(time)
+    const isElsewhere = wanted.region !== stage.scene.region
     if (this.nextBar < time + LATE) this.nextBar = time + LATE // the page was busy or asleep, or the music switched off
-    else if (this.nextBar > time + LOOKAHEAD && !(wanted.region !== stage.scene.region && stage.composer.isResting)) return
-    if (wanted.region !== stage.scene.region) this.begin(wanted, stage.composer.isResting ? time + LATE : this.nextBar, 'walked')
+    else if (this.nextBar > time + LOOKAHEAD && !(isElsewhere && this.resting)) return this.prepare(stage)
+    if (isElsewhere) this.begin(wanted, this.resting ? time + LATE : this.nextBar, 'walked')
     if (!this.silent) this.write(this.stage!)
   }
 
+  /** A bar is composed long before it is written. Until then its plucked notes are made one by one: all of them at once would hold up the picture. */
+  private prepare({ composer }: Stage): void {
+    if (this.silent) return
+    this.coming ??= composer.next()
+    this.instruments.prepare(this.coming.notes)
+  }
+
   private write({ composer, seats }: Stage): void {
-    const { seconds, notes } = composer.next()
+    const { seconds, notes } = this.coming ?? composer.next()
+    this.coming = null
+    this.resting = notes.length === 0
     this.sounding = [
       ...this.sounding.filter(({ until }) => until > this.context.currentTime),
       ...notes.flatMap((note) => this.instruments.play(note, this.nextBar + note.start, composer.piece.brightness, seats)),
@@ -118,6 +131,8 @@ export class MusicPlayer {
     })
     this.stage = { scene, composer: new Composer(piece, this.random), parts, seats: seatsFor(this.context, ...parts.map(({ gain }) => gain)), begins: at, full: at + FADE[why] }
     this.nextBar = at + PAUSE[why]
+    this.coming = null
+    this.resting = false
     this.count++
   }
 

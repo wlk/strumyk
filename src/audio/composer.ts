@@ -2,6 +2,7 @@ import { clamp, lerp } from '../core/math'
 import { between, pick, type Random } from '../core/random'
 import { midiOf, type Contour, type Figure, type Note, type Piece, type Voice } from './score'
 
+/** Without any notes it is a pause. */
 export interface Bar { readonly seconds: number; readonly notes: readonly Note[] }
 
 /** A piece goes on in sections of about so many seconds. Behind each it breathes: so long that one hears the forest, and never so long that one thinks it has stopped. */
@@ -57,16 +58,11 @@ export class Composer {
   private bar = 0
   /** The step on which the last tune ended: the next one begins near it. */
   private last: number = RANGE.middle
-  private resting = false
 
   constructor(readonly piece: Piece, private readonly random: Random) { this.section = this.begin(null) }
 
-  /** Whether the last bar was a pause: whoever waits for the end of the bar need not wait for this one. */
-  get isResting(): boolean { return this.resting }
-
   next(): Bar {
-    this.resting = this.bar === this.section.bars
-    if (this.resting) {
+    if (this.bar === this.section.bars) {
       this.section = this.begin(this.section.row)
       this.bar = 0
       return { seconds: between(this.random, ...REST), notes: [] }

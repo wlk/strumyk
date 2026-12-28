@@ -1,5 +1,5 @@
 import { between, type Random } from '../../core/random'
-import { buzzAt, evenedTo, type Samples } from '../samples'
+import { buzzAt, evenedTo, noiseOf, type Samples } from '../samples'
 import type { LoopName } from './murmurs'
 
 /*
@@ -13,11 +13,7 @@ interface Loop { readonly rate: number; readonly make: (random: Random) => Sampl
 const STRENGTH = 0.577
 
 const NOISE = { rate: 48_000, seconds: 5 } as const
-const noise = (random: Random): Samples => {
-  const samples = new Float32Array(NOISE.rate * NOISE.seconds)
-  for (let i = 0; i < samples.length; i++) samples[i] = random() * 2 - 1
-  return evenedTo(samples, STRENGTH)
-}
+const noise = (random: Random): Samples => evenedTo(noiseOf(NOISE.rate * NOISE.seconds, random), STRENGTH)
 
 /** Noise that is made of single crackles: so many a second, and each is gone after so many seconds. */
 const CRACKLE = { rate: 32_000, seconds: 5, perSecond: 620, gone: 0.006 } as const

@@ -1,5 +1,6 @@
 import { clamp } from '../core/math'
 import { between, type Random } from '../core/random'
+import { noiseOf } from './samples'
 import type { Note, Voice } from './score'
 import { FLUTE, hertz, PLUCK_RATE, REED, STRINGS, stringSamples, tineSamples, vowelAt, type Harmonics } from './timbres'
 
@@ -70,6 +71,8 @@ const SAMPLED: Readonly<Record<SampledVoice, Sampled>> = {
   kalimba: { level: 0.2, render: tineSamples },
   pluck: { level: 0.3, render: (f, random) => stringSamples(f, STRINGS.pluck, random) },
 }
+const isPlucked = (voice: Voice): voice is SampledVoice => voice in SAMPLED
+const nameOf = (voice: SampledVoice, midi: number): string => `${voice} ${midi}`
 /** So many plucked notes are remembered, at most 400 kB each. A piece has hardly more, and whoever walks on through all keys would fill the memory of a phone. */
 const KEPT = 32
 
@@ -91,8 +94,16 @@ export class Instruments {
     const seat = seats[clamp(home + Math.round((this.random() * 2 - 1) * around), 0, seats.length - 1)]!
     switch (voice) {
       case 'bell': case 'piano': return this.strike(note, at, STRUCK[voice], seat)
-      case 'harp': case 'kalimba': case 'pluck': return this.pluck(note, at, voice, SAMPLED[voice], seat)
+      case 'harp': case 'kalimba': case 'pluck': return this.pluck(note, at, voice, seat)
       default: return this.hold(note, at, HELD[voice], brightness, seat)
+    }
+  }
+
+  /** Makes one of the plucked notes that will be needed, if there is one that nobody has played yet. */
+  prepare(notes: readonly Note[]): void {
+    for (const { voice, midi } of notes) if (isPlucked(voice) && !this.samples.has(nameOf(voice, midi))) {
+      this.plucked(voice, midi)
+      return
     }
   }
 
@@ -168,7 +179,7 @@ export class Instruments {
   private breathe(f: number, amount: number, into: AudioNode): AudioScheduledSourceNode {
     const { context } = this
     const [source, filter, gain] = [context.createBufferSource(), context.createBiquadFilter(), context.createGain()]
-    this.breath ??= this.bufferOf(Float32Array.from({ length: context.sampleRate * BREATH.seconds }, () => this.random() * 2 - 1))
+    this.breath ??= this.bufferOf(noiseOf(context.sampleRate * BREATH.seconds, this.random))
     source.buffer = this.breath
     source.loop = true
     // No two notes breathe alike.
@@ -201,22 +212,21 @@ export class Instruments {
     })
   }
 
-  private pluck({ midi, velocity }: Note, at: number, voice: SampledVoice, { level, render }: Sampled, seat: AudioNode): readonly Sounding[] {
-    const { context } = this
-    const buffer = this.remembered(`${voice} ${midi}`, () => this.bufferOf(render(hertz(midi), this.random), PLUCK_RATE))
-    const [source, gain] = [context.createBufferSource(), context.createGain()]
+  private pluck({ midi, velocity }: Note, at: number, voice: SampledVoice, seat: AudioNode): readonly Sounding[] {
+    const [source, gain, buffer] = [this.context.createBufferSource(), this.context.createGain(), this.plucked(voice, midi)]
     source.buffer = buffer
-    gain.gain.value = velocity * level
+    gain.gain.value = velocity * SAMPLED[voice].level
     source.connect(gain).connect(seat)
     source.start(at)
     return [{ source, until: at + buffer.duration }]
   }
 
-  /** The notes that were played last are at the end of the map, and the first ones are forgotten. */
-  private remembered(key: string, make: () => AudioBuffer): AudioBuffer {
-    const buffer = this.samples.get(key) ?? make()
-    this.samples.delete(key)
-    this.samples.set(key, buffer)
+  /** The samples of a note. Those that were played last are at the end of the map, and the first ones are forgotten. */
+  private plucked(voice: SampledVoice, midi: number): AudioBuffer {
+    const name = nameOf(voice, midi)
+    const buffer = this.samples.get(name) ?? this.bufferOf(SAMPLED[voice].render(hertz(midi), this.random), PLUCK_RATE)
+    this.samples.delete(name)
+    this.samples.set(name, buffer)
     for (const oldest of [...this.samples.keys()].slice(0, -KEPT)) this.samples.delete(oldest)
     return buffer
   }
