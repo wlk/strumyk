@@ -41,6 +41,8 @@ describe('invitations', () => {
 
   it('rooms live under the address of the relay', () => {
     expect(roomAddress('wss://rooms.example.org/', 'fast-spring-duck')).toBe('wss://rooms.example.org/rooms/fast-spring-duck')
+    // The development server passes rooms on under its own address, whatever that is.
+    expect(roomAddress('/', 'fast-spring-duck')).toBe('/rooms/fast-spring-duck')
   })
 })
 

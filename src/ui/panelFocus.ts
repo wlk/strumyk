@@ -55,6 +55,27 @@ const boxOf = (element: HTMLElement): Box => {
   return { left, top, right, bottom, slides: isSlider(element) }
 }
 
+const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+/** What takes keys for itself when it has the focus. The hidden field of the game does not count. */
+const USED_WITH_KEYS = 'button, input, select, summary, a[href]'
+
+/**
+ * A key was pressed while a panel with a few buttons waits for an answer. Tab and Enter work as on every page. The
+ * arrows are what a hand on the keys of the game finds first.
+ */
+export const useWithKeys = (panel: HTMLElement, event: KeyboardEvent): void => {
+  const { activeElement } = document
+  const here = panel.contains(activeElement)
+  // Something else is being used with the keyboard, such as the settings after the picture was lost.
+  if (!here && activeElement instanceof HTMLElement && activeElement.matches(USED_WITH_KEYS)) return
+  const direction = ARROWS[event.code]
+  if (direction) {
+    event.preventDefault()
+    // Without the focus on a button, this gives it to the first one.
+    useWithPad(panel, direction)
+  } else if (event.code === 'Enter' && !here && !event.repeat) panel.querySelector('button')?.click()
+}
+
 /** Moves through a panel and uses it without mouse and keyboard. */
 export const useWithPad = (panel: HTMLElement, press: PanelPress): void => {
   const reachable = [...panel.querySelectorAll<HTMLElement>(REACHABLE)].filter((element) => element.checkVisibility())
