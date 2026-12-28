@@ -108,7 +108,8 @@ export class Sitting implements System {
   private get isFree(): boolean {
     const { player } = this.stage
     const [{ gear: { hands } }, { footwork }] = [this.stage.get(Handiwork), this.stage.get(Treading)]
-    return player.isGrounded && !player.isClimbing && !player.isCrouching && footwork.swingAt() === null && hands.state.mode !== 'dragging' && !hands.shaking && !hands.isStroking && !this.stage.get(Pushing).isPushing
+    const areHandsFree = hands.state.mode !== 'dragging' && !hands.shaking && !hands.isStroking && !hands.isRaising
+    return player.isGrounded && !player.isClimbing && !player.isCrouching && footwork.swingAt() === null && areHandsFree && !this.stage.get(Pushing).isPushing
   }
 
   private hasMoved(yaw: number): boolean {

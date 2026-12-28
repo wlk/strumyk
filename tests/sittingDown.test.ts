@@ -247,6 +247,36 @@ describe('sitting', () => {
     go(0.5)
   })
 
+  it('waits until a stick stands in the ground that somebody has just begun to stand up', () => {
+    const { sim, sitting, look, go, standBefore } = scene
+    standBefore(trunk)
+    const stick = [...sim.physics.items.values()].find(({ kind }) => kind === 'stick')!
+    sim.gear.hands.take(stick.id, stick.body.translation())
+    go(1.5)
+    // Beside the trunk, where there is soil.
+    look.yaw += Math.PI / 2
+    look.pitch = -0.95
+    go(0.2)
+    expect(sim.gear.canStandUp).toBe(true)
+    sim.gear.standUp()
+    go(0.1)
+    expect(sim.gear.hands.work.raising).not.toBeNull()
+    look.yaw = trunk.yaw
+    sitting.switch()
+    while (sim.gear.hands.work.raising) {
+      expect(sitting.isSitting).toBe(false)
+      go(STEP)
+    }
+    expect(sim.physics.isFast(stick)).toBe(true)
+    look.pitch = -0.2
+    go(0.3)
+    sitting.switch()
+    go(1)
+    expect(sitting.isSitting).toBe(true)
+    sitting.rise()
+    go(1.2)
+  })
+
   it('is not saved: whoever comes back stands beside the seat', () => {
     const { sim, sitting, look, sit, standBefore } = scene
     standBefore(trunk)

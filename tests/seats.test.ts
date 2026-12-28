@@ -162,6 +162,11 @@ describe('loose things', () => {
     expect(seat?.item).toBe(5)
     expect(seat!.top.y).toBeGreaterThan(0.24)
   })
+  it('are seats as well when mud holds them in their place', () => {
+    const { world, player, item } = lieAhead(false)
+    world.setFast(item, true)
+    expect(findSeat(world, player.feet, EAST)?.item).toBe(5)
+  })
   it('are none while they move, or while somebody else has them', () => {
     const { world, player } = lieAhead(true)
     expect(findSeat(world, player.feet, EAST)).toBeNull()

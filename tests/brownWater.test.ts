@@ -3,6 +3,7 @@ import type { StepEvent } from '../src/game/systems/footsteps'
 import type { Simulation } from '../src/game/simulation'
 import { terrainMasks } from '../src/world/terrain'
 import { halfWidth, zAt } from '../src/world/stream'
+import { TestRelay, together, walker } from './roomRelay'
 import { ofType, startSession, type Session } from './session'
 
 /** Two stretches where the water covers a boot, metres along the stream: sand in the ravine, and a bend of the floodplain full of silt. */
@@ -117,4 +118,50 @@ describe('water that is stirred up', () => {
     sim.hear(stepIn(x, z, { surface: 'ice' }))
     expect(sim.silt.murky).toBe(false)
   })
+})
+
+describe('a dam of loose soil in a room', () => {
+  /** How brown the water gets within some metres of it. */
+  const brownest = ({ silt, water: { sim: water } }: Simulation): number => {
+    const [first, last] = [water.columnAt(SAND.from - 4), water.columnAt(SAND.from + 8)]
+    return silt.cloud.subarray(first * water.nz, last * water.nz).reduce((most, now) => Math.max(most, now), 0)
+  }
+  /** Two players who stand on the bank beside it. */
+  const onTheBank = () => {
+    const relay = new TestRelay()
+    const both = [walker({ season: 'lateAutumn', weather: 'clear' }, 3), walker({ season: 'lateAutumn', weather: 'clear' }, 5)] as const
+    both.forEach(({ sim: { player } }, n) => {
+      const x = SAND.from + n * 2
+      player.teleport(x, zAt(x, halfWidth(x) + 1))
+    })
+    return { relay, both, enter: (n: 0 | 1): void => { both[n].enter(relay, n === 0 ? { build: 'test', key: null, create: true } : undefined); relay.deliver() } }
+  }
+
+  it('clouds the water for all who are there, though only one of them looks after it', () => {
+    const { relay, both, enter } = onTheBank()
+    enter(0)
+    enter(1)
+    together(relay, both, 3)
+    for (const { sim } of both) expect(brownest(sim)).toBe(0)
+    // Without the event of a shovel: that one makes clouds of its own.
+    const { from: x } = SAND
+    for (let d = -0.8; d <= 0.8; d += 0.2) for (let n = 0; n < 3; n++) both[0].sim.ground.heap(x, zAt(x, d * halfWidth(x)), 0.025)
+    together(relay, both, 4)
+    const [keeper, other] = both.map(({ sim }) => brownest(sim))
+    expect(keeper!).toBeGreaterThan(0.2)
+    expect(other!).toBeGreaterThan(keeper! * 0.6)
+    expect(other!).toBeLessThan(keeper! * 1.6)
+  }, 60_000)
+
+  it('is no cloud for somebody who comes later and is told of the ground as it is by then', () => {
+    const { relay, both, enter } = onTheBank()
+    const { from: x } = SAND
+    both[0].sim.ground.dig(x, zAt(x, 0))
+    enter(0)
+    together(relay, [both[0]], 1)
+    enter(1)
+    together(relay, both, 1)
+    expect(both[1].sim.ground.changeAt(x, zAt(x, 0))).toBeLessThan(-0.02)
+    expect(brownest(both[1].sim)).toBe(0)
+  }, 60_000)
 })

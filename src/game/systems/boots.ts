@@ -2,7 +2,7 @@ import { clamp } from '../../core/math'
 import { STEP } from '../../physics/physicsWorld'
 import { printed, splashed, trodden, WALKED, washed, type Dirt, type Under, type Worn } from '../../player/dirt'
 import type { Side } from '../../player/skeleton'
-import { isSheltered } from '../../world/daylight'
+import { Building } from './building'
 import { Environment } from './environment'
 import type { Stage, System } from './stage'
 import { Stream } from './stream'
@@ -46,7 +46,7 @@ export class Boots implements System {
     const { feet, speed } = stage.player
     const { waterDepth: depth } = stage.get(Walking)
     const { rainRate } = stage.get(Environment).now
-    const rain = rainRate > 0 && !isSheltered(feet) ? rainRate : 0
+    const rain = rainRate > 0 && !stage.get(Building).keepsDry(feet) ? rainRate : 0
     if (depth <= 0) return { depth: 0, speed, flow: 0, murk: 0, rain }
     const { x, z } = stage.water.sim.velocityAt(feet.x, feet.z)
     return { depth, speed, flow: Math.hypot(x, z), murk: stage.get(Stream).silt.at(feet.x, feet.z), rain }

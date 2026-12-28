@@ -35,7 +35,15 @@ export type FootDeed =
 export interface LeavesEvent { readonly type: 'leaves'; readonly position: Vec3; readonly depth: number }
 export type FootworkEvent = IceEvent | LeavesEvent | SwingEvent | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
 
-export interface Terrain { readonly physics: PhysicsWorld; readonly ground: Ground; readonly water: WaterSim; readonly ice: IceSheet; readonly marks: BootMarks }
+export interface Terrain {
+  readonly physics: PhysicsWorld
+  readonly ground: Ground
+  readonly water: WaterSim
+  readonly ice: IceSheet
+  readonly marks: BootMarks
+  /** Whether rain does not get to a place. Left out, only the roof of the tower keeps it away. */
+  readonly keepsDry?: (place: Vec3) => boolean
+}
 
 /** How deep a sole sinks into the deepest mud, and how much higher than the ground something is that lies on it, metres. */
 const SINKS = 0.045
@@ -304,7 +312,7 @@ export class Footwork {
     this.view = view
     this.env = env
     ice.update(env.ice, STEP)
-    marks.update(env, this.waterOver, STEP)
+    marks.update(env, this.waterOver, STEP, this.terrain.keepsDry)
     this.walk(env, stride, lunge)
   }
 
@@ -394,6 +402,7 @@ export class Footwork {
     // Trunks, stones and branches give way to no boot, and keep it off the ice.
     const below = physics.castRay(vec3(x, feet.y + LEVEL, z), DOWN, 2 * LEVEL, FILTER.boots)
     if (below && STAINED.has(below.owner.type)) return this.stain({ x, z, yaw, side, on: below.point.y })
+    if (below?.owner.type === 'mud') return void this.soles(side, { mud: this.clinging(env.wetness), wipes: 'soft' })
     if (below?.owner.type !== 'ground' || Math.abs(ground.heightAt(x, z) - feet.y) > LEVEL) return
     const depth = water.depthAt(x, z)
     if (depth > FLOODED) {
@@ -424,9 +433,12 @@ export class Footwork {
     this.did({ type: 'mark', footfall, print })
   }
 
+  /** How much mud a boot takes up from soil that somebody turned over or threw, 0..1. */
+  private clinging(wetness: number): number { return STICKY.turned * smoothstep(...STICKY.wet, Math.max(STICKY.below, wetness)) }
+
   /** How much mud a boot takes up from bare earth there, 0..1. Frozen earth is hard, but what a shovel turned over is soft in frost too and lies on top of the snow. */
   private stickyAt(x: number, z: number, wetness: number, snowCover: number): number {
-    if (this.isTurned(x, z)) return STICKY.turned * smoothstep(...STICKY.wet, Math.max(STICKY.below, wetness))
+    if (this.isTurned(x, z)) return this.clinging(wetness)
     return this.terrain.ice.isFrozen ? 0 : terrainMasks(x, z).soil * STICKY.earth * (1 - snowCover) * smoothstep(...STICKY.wet, wetness)
   }
 

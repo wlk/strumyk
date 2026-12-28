@@ -74,7 +74,7 @@ export class Footsteps implements System {
     if (waterDepth > SHALLOWEST) return 'water'
     if (this.stage.get(Environment).now.snowCover > CREAKS && daylightAt(feet) > SNOWY) return 'snow'
     if (standsOn === 'stone') return 'stone'
-    if (this.stage.get(Treading).footwork.sinksAt(feet.x, feet.z) > SQUELCHES) return 'mud'
+    if (standsOn === 'mud' || this.stage.get(Treading).footwork.sinksAt(feet.x, feet.z) > SQUELCHES) return 'mud'
     if (this.leavesUnder('leaves', feet) > RUSTLES) return 'leaves'
     // Where somebody has dug or heaped, there is bare soil.
     return Math.abs(this.stage.ground.changeAt(feet.x, feet.z)) > DUG ? 'earth' : groundKindAt(feet.x, feet.z) ?? 'leaves'

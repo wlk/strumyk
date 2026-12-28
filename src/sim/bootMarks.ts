@@ -1,5 +1,5 @@
 import type { EnvironmentState } from '../config/environment'
-import { lerp, smoothstep, vec3 } from '../core/math'
+import { lerp, smoothstep, vec3, type Vec3 } from '../core/math'
 import type { Side } from '../player/skeleton'
 import { isSheltered } from '../world/daylight'
 
@@ -85,8 +85,11 @@ export class BootMarks {
     this.replace((mark) => (mark.on === null && Math.hypot(mark.x - x, mark.z - z) < radius ? null : mark))
   }
 
-  /** `depthAt`: water above the ground there, or above a thing that is so high. */
-  update({ snowCover, snowRate, rainRate }: Pick<EnvironmentState, 'snowCover' | 'snowRate' | 'rainRate'>, depthAt: (x: number, z: number, on: number | null) => number, dt: number): void {
+  /** `depthAt`: water above the ground there, or above a thing that is so high. `keepsDry`: whether rain does not get to a place. */
+  update(
+    { snowCover, snowRate, rainRate }: Pick<EnvironmentState, 'snowCover' | 'snowRate' | 'rainRate'>, depthAt: (x: number, z: number, on: number | null) => number, dt: number,
+    keepsDry: (place: Vec3) => boolean = isSheltered,
+  ): void {
     this.pending += dt
     if (this.pending < UPDATE_SECONDS) return
     const seconds = this.pending
@@ -96,7 +99,7 @@ export class BootMarks {
       const { x, z, on } = mark
       const left = depthAt(x, z, on) > FLOODED ? Math.exp(-FADING.stream * seconds) : 1
       // Under a roof prints stay for good.
-      const open = isSheltered(vec3(x, on ?? -Infinity, z)) ? 0 : seconds
+      const open = keepsDry(vec3(x, on ?? -Infinity, z)) ? 0 : seconds
       const snow = Math.max(0, Math.min(lying, mark.snow - snowRate * FADING.snowfall * open) * left)
       const earth = Math.max(0, (mark.earth - rainRate * FADING.rain * open) * left)
       const leaves = Math.max(0, (mark.leaves - FADING.leaves * seconds) * left)

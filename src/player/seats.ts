@@ -59,7 +59,8 @@ const carries = (world: PhysicsWorld, owner: Owner): boolean => {
   const item = world.items.get(owner.id)
   if (!item || (item.kind !== 'log' && item.kind !== 'rock') || world.isTaken(owner.id)) return false
   const { body } = item
-  return body.isEnabled() && body.isDynamic() && (body.isSleeping() || (length(body.linvel()) < STILL && length(body.angvel()) < STILL))
+  // What mud holds in its place is the best bench of all.
+  return body.isEnabled() && (world.isFast(item) || (body.isDynamic() && (body.isSleeping() || (length(body.linvel()) < STILL && length(body.angvel()) < STILL))))
 }
 
 /** The search for one seat. */

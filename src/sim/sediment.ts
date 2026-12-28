@@ -1,5 +1,5 @@
 import { clamp01 } from '../core/math'
-import type { Current, Ground, Washed } from '../world/ground'
+import type { Current, Ground, GroundEdits, Washed } from '../world/ground'
 import type { Silt } from './silt'
 import type { StreamWater } from './streamWater'
 
@@ -16,6 +16,8 @@ const ABOVE = 0.04
 const AT_ONCE = 0.004
 /** Water that takes this much soil each second is as muddy as can be, cubic metres, and a cloud is this wide, metres. */
 const MURKY = { volume: 0.0012, radius: 0.32 } as const
+/** Clouds that another player's stream makes here at a time, the largest: nobody can make up so many that it takes long. */
+const MOST_CLOUDS = 40
 
 interface Load { readonly x: number; readonly z: number; readonly volume: number }
 
@@ -47,13 +49,27 @@ export class Sediment {
     this.ground.tell()
   }
 
+  /**
+   * Another player looks after a dam and tells what became of the ground there, in `dt` seconds. What was taken from a heap clouds the water
+   * here as well. Where it settles they know, too: nothing drifts here. Before the ground changes.
+   */
+  heard({ cells, deltas }: GroundEdits, dt: number): void {
+    const { change, cell: size } = this.ground
+    const taken = Array.from(cells, (cell, n) => ({ cell, volume: -deltas[n]! * size * size })).filter(({ cell, volume }) => volume > 0 && (change[cell] ?? 0) > 0)
+    this.cloud(this.loadsOf(taken).toSorted((a, b) => b.volume - a.volume).slice(0, MOST_CLOUDS), dt)
+  }
+
   /** Soil that came off something else than the ground. */
   add(x: number, z: number, volume: number, dt: number): void { this.join([{ x, z, volume }], dt) }
 
   private join(loads: readonly Load[], dt: number): void {
     if (loads.length === 0) return
-    for (const { x, z, volume } of loads) this.silt.stir(x, z, MURKY.radius, clamp01(volume / dt / MURKY.volume))
+    this.cloud(loads, dt)
     this.loads = [...this.loads, ...loads]
+  }
+
+  private cloud(loads: readonly Load[], dt: number): void {
+    for (const { x, z, volume } of loads) this.silt.stir(x, z, MURKY.radius, clamp01(volume / dt / MURKY.volume))
   }
 
   private loadsOf(washed: readonly Washed[]): readonly Load[] {

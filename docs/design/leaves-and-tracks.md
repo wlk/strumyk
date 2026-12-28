@@ -11,7 +11,7 @@ What boots do to the ground, and what comes down on it.
 - Boots carry mud around (`player/dirt.ts`, `systems/boots.ts`).
   A sole takes it up from deep mud, wet earth and soil that was turned over, and leaves a share of it with every step, so prints get fainter.
   A print of mud lies on whatever the boot stood on: leaves, snow, and also trunks, stones and floors, which keep no other marks (`BootMark.on` is the height of that thing).
-  Rain washes it off where it falls, and so does water that covers it.
+  Rain washes it off where it falls, which is not below a roof of mud ([building](building.md)), and so does water that covers it.
 - What everybody sees of it is three numbers (`Dirt`): mud on boots and on trousers, and how high the cloth is wet.
   Whoever has just begun to walk is as dirty as in the photos, wading rinses the boots within seconds, and trousers only get clean in deep water.
   Moving water rinses, standing water leaves its own mud: nobody gets clean in a puddle.

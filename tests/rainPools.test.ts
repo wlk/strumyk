@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { HollowFinder } from '../src/sim/hollows'
 import { RainPools } from '../src/sim/rainPools'
 import { WaterSim } from '../src/sim/waterSim'
 
@@ -37,7 +38,7 @@ beforeEach(() => {
       return k >= STREAM ? -0.3 - x * 0.004 : 1 - x * 0.004 + Math.min(...shapes.map((shape) => shape(i, k)))
     },
   })
-  pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, gathers: ({ area }) => area > 0.05, isDug: () => false })
+  pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, catches: ({ area }) => (area > 0.05 ? 1 : 0), isDug: () => false })
 })
 
 describe('rain in hollows', () => {
@@ -86,6 +87,19 @@ describe('rain in hollows', () => {
     expect(looked()).toBe(0)
   })
 
+  it('a hole fills even while the stream carries soil away beside it all the time, and that costs no search for every crumb', () => {
+    run(DT, 0.1)
+    const searches = vi.spyOn(HollowFinder.prototype, 'find')
+    dig(100, 105, 20, 25, () => 0.6)
+    for (let t = 0; t < 12; t += 0.1) {
+      dig(108, 109, 44, 45, () => -0.1 - t * 0.001)
+      run(0.1, 0.1)
+    }
+    expect(water.depth[102 * NZ + 22]!).toBeGreaterThan(0.015)
+    expect(searches.mock.calls.length).toBeLessThan(35)
+    searches.mockRestore()
+  })
+
   it('runs out through a trench to the stream, and does not come back', () => {
     run(1, 0.1)
     const before = depthOf(NEAR)
@@ -116,7 +130,7 @@ describe('rain in hollows', () => {
   })
 
   it('no rain gathers where the ground takes it, and what somebody spilled there seeps away', () => {
-    pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, gathers: () => false, isDug: () => false })
+    pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, catches: () => 0, isDug: () => false })
     run(1, 0.1)
     expect(depthOf(NEAR)).toBe(0)
     for (const c of [60 * NZ + 20, 61 * NZ + 20, 60 * NZ + 21]) water.addWater(c, 0.1)

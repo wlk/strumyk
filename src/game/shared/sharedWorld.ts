@@ -7,6 +7,7 @@ import { BEHIND, stepAt } from '../companions'
 import { concernsOthers, type GameEvent, type Told } from '../events'
 import type { Simulation } from '../simulation'
 import { Building } from '../systems/building'
+import { Erosion } from '../systems/erosion'
 import { Rainwater } from '../systems/rainwater'
 import { Skies, type WeatherEvent } from '../systems/skies'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
@@ -450,6 +451,7 @@ export class SharedWorld {
     this.seen.set(from, message.count)
     if (message.type === 'deed') return this.sim.repeat(message.deed)
     if (message.type === 'mud') return this.daub.apply(message.lumps)
+    this.sim.get(Erosion).heard(message.edits)
     this.sim.ground.applyEdits(message.edits)
   }
 

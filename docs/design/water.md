@@ -16,6 +16,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   Boots and the shovel churn up the bed as well (`systems/churning.ts`).
   A boot raises more from deep silt than from clean sand (`terrainMasks`), and more at a run than on careful feet; the shovel clouds the water wherever it works.
   Both listen to the events of a step and of soil, and those of other players come the same way, so the water is brown for everybody in a room.
+  Soil that the stream takes away by itself clouds it as well (`sim/sediment.ts`).
 - Whoever comes down in water after a jump, runs through it or kicks it makes a splash like any other (`systems/paddling.ts`).
   Calm steps only make rings: a walk stays quiet.
   Only boots do that, and only where they reach the water: not a stick that is swung over it, nor a kick on the footbridge.
@@ -24,8 +25,9 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   How high the water stands in a hollow follows from that number and the shape of the hollow, so nothing is kept for single puddles: a saved walk holds the one number, and so does the answer to a player who comes into a room.
 - `sim/hollows.ts` finds the hollows: ground that is filled up to where water would run away.
   The stream takes all water that reaches it, so hollows end at its bed (`sim/streamBed.ts`).
-  They are looked for in stretches of 4 m around the player, a small portion in every step, and again where somebody has dug.
+  They are looked for in stretches of 4 m around the player, a small portion in every step, and again where the ground has changed, but no stretch more often than every second and a half.
   Only those worth a look hold rain (`NATURAL` in `rainwater.ts`), but every hole that somebody dug does.
+  A roof of mud keeps its share away: what falls beside it still runs down to what is below it.
 - The water of a puddle is ordinary water of the solver that rests (`WaterSim.rest`): it lies outside of the cells that are worked out, and costs nothing.
   Steps, things and ice find it like all water.
   Whatever touches it (`disturb`, a changed bed) wakes it, and `sim/rainPools.ts` puts it to rest again when it is calm.
@@ -63,6 +65,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 | Puddles rise or vanish before the eyes of whoever has just come | Beyond 45 m, after a jump, a reload or a change of the weather by hand the water is there at once |
 | Every dent of the forest floor becomes a puddle | Hollows less than 4.5 cm deep or smaller than a third of a square metre take the rain at once: that leaves about one puddle every five metres |
 | A long trench is cut open far from its deepest place, and rain goes on filling it to the old brim | Every hollow that touches the changed ground is searched again, wherever it is looked after (`RainPools.reshape`) |
+| A dam washes away for minutes and changes the ground several times a second: every change begins the search anew, it is never done, and a hole beside the dam stays dry | A search is finished although the ground changed meanwhile, which finds too little rather than too much, and the next one waits (`REST`). That is also half the work |
 | Leaves stand out of the water of a puddle | Water soaks the leaves that it reaches: they sink one by one, a few float ([leaves](leaves-and-tracks.md)) |
 
 ## Tests
