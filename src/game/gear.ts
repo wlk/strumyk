@@ -13,7 +13,7 @@ import type { Sight } from '../world/sights'
 import { NO_WORKS, type MudSpot, type Works } from './mudWork'
 import type { Carried } from './savedWalk'
 
-export type Notice = StowProblem | Sight | NoProp | 'bothHands' | 'jammed' | 'wontMove' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | NoProp | 'bothHands' | 'jammed' | 'wontMove' | 'roots' | 'masonry' | 'stony' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 /** A boot, or what is in the hand, whirls through the air. Only a boot goes through what lies below: water. */
 export interface SwingEvent { readonly type: 'swing'; readonly by: 'boot' | 'hand' }
 /** What happens to soil: out of the ground and onto it, onto wood or stones and off them again, and what falls off by itself. */

@@ -68,7 +68,7 @@ export const NOTICES: Readonly<Record<Notice, string>> = {
   full: 'No free slot left in the backpack.',
   roots: 'Only roots here. Dig further away from the tree.',
   masonry: 'Old masonry under the leaves. The shovel does not get through.',
-  thicket: 'Nothing but brambles. Dig closer to the stream.',
+  stony: 'Nothing but roots and stones up here. Dig closer to the stream.',
   tooDeep: 'The ground is too hard to dig here.',
   tooHigh: 'The soil slides away. It will not go higher here.',
   noSoil: 'No soil to heap up. Dig some first.',

@@ -14,7 +14,8 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
 - A new form is a row in `KNOLLS`, `CUTS`, `LEDGES` or `PLAINS`, and a place on the map a row in `ON_LAND` (`world/landmarks.ts`).
 - Beyond 14 m from the axis of the world the ground is a net of triangles, half a metre wide (`net.ts`).
   Feet, colliders and the finest tiles of the picture use the same triangles, so nothing floats or sinks in.
-- One can dig only within these 14 m, where the grid of the water is.
+- One can dig only within these 14 m, where the grid of the water is, and only there soil can be put down or stuck to wood and stones.
+  Further out the shovel meets nothing but roots and stones, and says so.
   A grid that fine for the whole land would take ten times the memory.
 - The player gets about 40 m away from the axis of the world, which is 27 to 44 m from the winding stream, and all around the mountain (`range.ts`).
   Trees stand up to 108 m, behind the mountain up to 138 m: from its top one looks over them.
@@ -43,4 +44,6 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
 
 ## Tests
 
-- `npx vitest run land mountain layout landmarks rolling`: the valley is as it was, tiles fit, the way up, what rolls down.
+- `npx vitest run land mountain layout landmarks rolling exploring`: the valley is as it was, tiles fit, the way up, what rolls down, and where the shovel stops.
+- `npx vitest run togetherLand`: a room can be entered while somebody in it stands far away from the stream.
+- `npx playwright test mountain`
