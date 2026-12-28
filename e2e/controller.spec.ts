@@ -40,14 +40,14 @@ test.describe('an Xbox controller', () => {
     const device = page.locator('#ui')
     await expect(device).toHaveAttribute('data-device', 'keys')
     await game.presentItem('rock')
-    await expect(page.getByTestId('prompt')).toHaveText('E Pick up the rock')
+    await expect(page.getByTestId('prompt')).toHaveText('E Pick up the rock   X Hold to push it')
     // Running on the spot: a button that moves nothing, or the eyes would leave the rock.
     await pad.press('lb')
     await expect(device).toHaveAttribute('data-device', 'pad')
-    await expect(page.getByTestId('prompt')).toHaveText('X Pick up the rock')
+    await expect(page.getByTestId('prompt')).toHaveText('X Pick up the rock   RB Hold to push it')
     await page.keyboard.press('KeyC')
     await expect(device).toHaveAttribute('data-device', 'keys')
-    await expect(page.getByTestId('prompt')).toHaveText('E Pick up the rock')
+    await expect(page.getByTestId('prompt')).toHaveText('E Pick up the rock   X Hold to push it')
   })
 
   test('crouches, and stands up again with the same button', async ({ game }) => {
