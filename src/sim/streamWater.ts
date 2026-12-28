@@ -1,4 +1,4 @@
-import type { AddBlockage } from './blockage'
+import type { BlockedCell, Obstacle } from './blockage'
 import { length, type Vec3 } from '../core/math'
 import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { solidOf, type Item } from '../physics/physicsWorld'
@@ -19,18 +19,26 @@ const REBUILD_SECONDS = 0.12
 /** Sand and leaves clog the gaps of a dam: solidity creeps toward 1. */
 const CLOG_SECONDS = 25
 const CLOG_LIMIT = 0.93
+/** It does so in coarse steps, for all things at the same time, or the cells of all of them would be worked out over and over, seconds. */
 const CLOG_STEP = 6
+/** Nothing becomes tighter after so many seconds. */
+const CLOGGED = CLOG_SECONDS * 3
 
-type Cell = Parameters<AddBlockage>
-/** A log or boulder that stays where it is, and how far it reaches along the stream. */
-interface Fixture { readonly solid: Solid; readonly from: number; readonly to: number }
+/** How far something reaches along the stream. */
+interface Reach { readonly from: number; readonly to: number }
+/** A log or boulder that stays where it is. */
+interface Fixture extends Reach { readonly solid: Solid }
 
-const fixtureOf = (solid: Solid): Fixture => {
+/** Things seal a little beyond their shape, metres. */
+const SEAL = 0.1
+
+const reachOf = (solid: Solid): Reach => {
   const ends = solid.kind === 'ellipsoid'
     ? [solid.center.x - solid.radii.x - solid.radii.z, solid.center.x + solid.radii.x + solid.radii.z]
     : solid.segments.flatMap(({ a, b, radius }) => [Math.min(a.x, b.x) - radius, Math.max(a.x, b.x) + radius])
-  return { solid, from: Math.min(...ends), to: Math.max(...ends) }
+  return { from: Math.min(...ends) - SEAL, to: Math.max(...ends) + SEAL }
 }
+const fixtureOf = (solid: Solid): Fixture => ({ solid, ...reachOf(solid) })
 
 const solidOfWood = (wood: FallenWood): Solid => ({
   kind: 'capsules', solidity: 0.92,
@@ -48,6 +56,8 @@ const ADJUSTED = FAR.last + REFOCUS + 2
 const NOTABLE_CHANGE = 0.004
 
 interface Lodged { readonly since: number; readonly x: number; readonly y: number; readonly z: number }
+/** Something loose that holds back water. `since` tells whether it moved, `solidity` how tight it is without sand and leaves. */
+interface Lying extends Reach { readonly since: number; readonly solidity: number; readonly obstacle: Obstacle }
 
 /** Water that stands this much higher than the ordinary stream is held back by something, metres. */
 const HELD_BACK = 0.02
@@ -70,11 +80,12 @@ const isWithin = ({ minX, nx, cell }: Ground, x: number): boolean => x > minX + 
 export class StreamWater {
   readonly sim: WaterSim
   private readonly fixed: readonly Fixture[]
-  /** The cells that each of them blocks, worked out when the player first comes near. */
-  private readonly known = new Map<Fixture, readonly Cell[]>()
-  private fixedIsOld = true
-  /** The same for things that lie still at the moment, `since` tells whether they moved. Solidity 1 throughout. */
-  private itemCells: ReadonlyMap<number, { readonly since: number; readonly solidity: number; readonly cells: readonly Cell[] }> = new Map()
+  /** What each of them blocks, worked out when the player first comes near. */
+  private readonly known = new Map<Fixture, Obstacle>()
+  /** Those near the player, or null after something changed there. */
+  private standing: readonly Obstacle[] | null = null
+  /** The same for things that lie still at the moment. */
+  private lying: ReadonlyMap<number, Lying> = new Map()
   private lodged: ReadonlyMap<number, Lodged> = new Map()
   /** What the blocked cells were worked out for; null forces a new round. */
   private signature: string | null = ''
@@ -156,7 +167,7 @@ export class StreamWater {
   recall(raised: Runs, lying: Iterable<{ readonly id: number; readonly position: Vec3 }>): void {
     eachInRuns(raised, (i, height) => this.heldBack.set(i, height * SAVED_WATER))
     const resting = [...lying].filter(({ position: { x, z } }) => nearWater(x, z))
-    this.lodged = new Map(resting.map(({ id, position: { x, y, z } }) => [id, { since: -CLOG_SECONDS * 3, x, y, z }]))
+    this.lodged = new Map(resting.map(({ id, position: { x, y, z } }) => [id, { since: -CLOGGED, x, y, z }]))
   }
 
   private fillColumn(i: number, level: number): void {
@@ -204,7 +215,7 @@ export class StreamWater {
     this.sim.focusOn(x)
     if (this.focus !== null && Math.abs(x - this.focus) < REFOCUS) return
     this.focus = x
-    this.fixedIsOld = true
+    this.standing = null
     this.signature = null
     this.adjustColumns()
   }
@@ -216,15 +227,17 @@ export class StreamWater {
       const c = i * sim.nz + k
       sim.bed[c] = ground.cellHeight(c)
     }
+    sim.stir(i0, i1)
     // Things lying there now reach a different part of the water.
     this.forgetCells(sim.minX + i0 * sim.cell, sim.minX + (i1 + 1) * sim.cell)
   }
 
   /** Heights count from the bed: where that changed they are worked out anew. */
   private forgetCells(from: number, to: number): void {
-    for (const fixture of this.known.keys()) if (fixture.from < to && fixture.to > from) this.known.delete(fixture)
-    this.fixedIsOld = true
-    this.itemCells = new Map()
+    const isThere = (reach: Reach): boolean => reach.from < to && reach.to > from
+    for (const fixture of this.known.keys()) if (isThere(fixture)) this.known.delete(fixture)
+    this.standing = null
+    this.lying = new Map([...this.lying].filter(([, lying]) => !isThere(lying)))
     this.signature = null
   }
 
@@ -297,57 +310,58 @@ export class StreamWater {
       if (item.body.isSleeping() || this.clock - entry.since > LODGE_SECONDS) blocking.push(item)
     }
     this.lodged = next
-    // Clogging advances in coarse steps, for all at the same time, so a still dam is not worked out over and over.
-    const clogs = blocking.some((item) => this.age(item.id) < CLOG_SECONDS * 3)
+    const clogs = blocking.some((item) => this.age(item.id) < CLOGGED)
     const signature = `${clogs ? Math.floor(this.clock / CLOG_STEP) : 'done'};${blocking.map((item) => `${item.id}:${next.get(item.id)!.since}`).join()}`
     if (signature === this.signature) return
     this.signature = signature
     this.rebuild(blocking)
   }
 
+  /** For how long something has been lying there, seconds, counted in whole steps. */
   private age(id: number): number {
     const entry = this.lodged.get(id)
-    return entry ? Math.min(this.clock - entry.since, CLOG_SECONDS * 3) : 0
+    if (!entry) return 0
+    const steps = Math.floor(this.clock / CLOG_STEP) - Math.floor(entry.since / CLOG_STEP)
+    return Math.min(steps * CLOG_STEP, CLOGGED)
   }
 
   private rebuild(items: readonly Item[]): void {
-    if (this.fixedIsOld) {
-      this.fixedIsOld = false
-      this.sim.setFixedBlockage((add) => { for (const cell of this.fixedCells()) add(...cell) })
-    }
-    const before = this.itemCells
-    this.itemCells = new Map(items.map((item) => {
-      const since = this.lodged.get(item.id)?.since ?? 0
-      const known = before.get(item.id)
-      if (known?.since === since) return [item.id, known]
-      const solid = solidOf(item)
-      return [item.id, { since, solidity: solid.solidity, cells: this.rasterize({ ...solid, solidity: 1 }) }]
-    }))
-    this.sim.setBlockage((add) => {
-      for (const [id, { cells, solidity }] of this.itemCells) {
-        const clogged = CLOG_LIMIT * (1 - Math.exp(-this.age(id) / CLOG_SECONDS))
-        for (const [i, k, bottom, top, share] of cells) add(i, k, bottom, top, share * (solidity + (1 - solidity) * clogged))
-      }
-    })
+    this.standing ??= this.fixtures().map((fixture) => this.obstacleOf(fixture)).toArray()
+    this.lying = new Map(items.map((item) => [item.id, this.lyingOf(item)]))
+    this.sim.place([...this.standing, ...[...this.lying.values()].map(({ obstacle }) => obstacle)])
   }
 
-  private rasterize(solid: Solid): readonly Cell[] {
-    const cells: Cell[] = []
+  /** The same object as before, unless the thing moved or became tighter. */
+  private lyingOf(item: Item): Lying {
+    const since = this.lodged.get(item.id)?.since ?? 0
+    const before = this.lying.get(item.id)
+    const now = before?.since === since ? before : this.measure(item, since)
+    const clogged = CLOG_LIMIT * (1 - Math.exp(-this.age(item.id) / CLOG_SECONDS))
+    const solidity = now.solidity + (1 - now.solidity) * clogged
+    return solidity === now.obstacle.solidity ? now : { ...now, obstacle: { ...now.obstacle, solidity } }
+  }
+
+  private measure(item: Item, since: number): Lying {
+    const solid = solidOf(item)
+    return { ...reachOf(solid), since, solidity: solid.solidity, obstacle: { cells: this.rasterize({ ...solid, solidity: 1 }), solidity: 1 } }
+  }
+
+  private rasterize(solid: Solid): readonly BlockedCell[] {
+    const cells: BlockedCell[] = []
     rasterizeSolids([solid], this.sim, (...cell) => { cells.push(cell) })
     return cells
   }
 
-  private fixedCells(): Iterable<Cell> {
+  private fixtures(): IteratorObject<Fixture> {
     const { focus } = this
-    const near = this.fixed.values().filter(({ from, to }) => focus === null || (from < focus + FIXED_REACH && to > focus - FIXED_REACH))
-    return near.flatMap((fixture) => this.cellsOf(fixture))
+    return this.fixed.values().filter(({ from, to }) => focus === null || (from < focus + FIXED_REACH && to > focus - FIXED_REACH))
   }
 
-  private cellsOf(fixture: Fixture): readonly Cell[] {
+  private obstacleOf(fixture: Fixture): Obstacle {
     const known = this.known.get(fixture)
     if (known) return known
-    const cells = this.rasterize(fixture.solid)
-    this.known.set(fixture, cells)
-    return cells
+    const obstacle = { cells: this.rasterize(fixture.solid), solidity: 1 }
+    this.known.set(fixture, obstacle)
+    return obstacle
   }
 }

@@ -78,6 +78,18 @@ describe('a walker and the ice', () => {
     expect(player.feet.y).toBeCloseTo(0.5, 1)
   })
 
+  it.each([0.01, 0.2, ONTO_ICE + 0.3])('stays dry however long it stands there, and goes down as soon as the ice breaks, %f m above the bed', (depth) => {
+    const { player, move, ice } = scene(depth, true)
+    const onIce: boolean[] = []
+    move(3, {}, () => { onIce.push(player.standsOnIce) })
+    expect(onIce).not.toContain(false)
+    ice.holds = false
+    move(STEP / 2)
+    expect(player.standsOnIce).toBe(false)
+    move(1)
+    expect(player.feet.y).toBeCloseTo(0, 1)
+  })
+
   it('goes down to the bed when the ice under it breaks', () => {
     const { player, move, ice } = scene(ONTO_ICE + 0.3, true)
     ice.holds = false

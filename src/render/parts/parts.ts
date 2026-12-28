@@ -1,0 +1,51 @@
+import { AnimalsPart } from './animalsPart'
+import { BouldersPart } from './bouldersPart'
+import { DriftPart } from './driftPart'
+import { EffectsPart } from './effectsPart'
+import { GroundCoverPart } from './groundCoverPart'
+import { InsectsPart } from './insectsPart'
+import { LeafFallPart } from './leafFallPart'
+import { LitterPart } from './litterPart'
+import { MarksPart } from './marksPart'
+import { MushroomsPart } from './mushroomsPart'
+import { OthersPart } from './othersPart'
+import { PlayerPart } from './playerPart'
+import { PrecipitationPart } from './precipitationPart'
+import { RuinsPart } from './ruinsPart'
+import type { ViewPartType } from './studio'
+import { TerrainPart } from './terrainPart'
+import { ThingsPart } from './thingsPart'
+import { TreesPart } from './treesPart'
+import { WaterPart } from './waterPart'
+import { WoodPart } from './woodPart'
+
+/**
+ * Everything in the picture, in the order in which it is brought up to date. A new part is a file in this folder and one line
+ * here: after the parts that it reads. Of the surroundings, what stands higher up is made first while the player walks.
+ */
+export const PARTS: readonly ViewPartType[] = [
+  // The forest.
+  TerrainPart,
+  BouldersPart,
+  WoodPart,
+  TreesPart,
+  GroundCoverPart,
+  MushroomsPart,
+  RuinsPart,
+  // Things, and the hands that hold them.
+  ThingsPart,
+  PlayerPart,
+  OthersPart,
+  // Leaves, after the boots that go through them.
+  LitterPart,
+  LeafFallPart,
+  // Animals.
+  AnimalsPart,
+  InsectsPart,
+  // Water, and what falls and flies.
+  WaterPart,
+  MarksPart,
+  DriftPart,
+  EffectsPart,
+  PrecipitationPart,
+]

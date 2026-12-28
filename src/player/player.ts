@@ -55,6 +55,11 @@ const MAX_SLOPE = (52 * Math.PI) / 180
 const TURNED_ASIDE = { share: 0.25, rate: 20 } as const
 /** Below this speed without a key pressed the player stands, m/s. */
 const STANDING = 0.12
+/**
+ * Somebody whom no look at the ground has moved by more than this, metres, for so many steps, looks only at every sixth from then on: each
+ * goes through all triangles around the body. Digging, or a stone that is taken away, is still noticed within a tenth of a second.
+ */
+const RESTS = { within: 0.0005, after: 60, every: 6 } as const
 const FOOT = 0.15
 /** Covering less than this share of the wanted way means that something is in the way. */
 const BLOCKED = 0.35
@@ -119,6 +124,8 @@ export class Player {
   private position: Vec3
   private previous: Vec3
   private grounded = true
+  /** For how many steps the player has stood on one spot. */
+  private stood = 0
   private limited = false
   /** Metres walked, drives steps and head movement. */
   private walked = 0
@@ -222,6 +229,7 @@ export class Player {
     this.stop()
     this.climb = this.footing = null
     this.blocked = 0
+    this.stood = 0
     this.lean = [STRAIGHT, STRAIGHT]
     this.hover = [0, 0]
     this.knees = UNBENT
@@ -234,6 +242,7 @@ export class Player {
     const lift = body.half - this.body.half
     const raised = ({ x, y, z }: Vec3): Vec3 => vec3(x, y + lift, z)
     this.body = body
+    this.stood = 0
     this.position = raised(this.position)
     this.previous = raised(this.previous)
     this.collider.setHalfHeight(body.half)
@@ -421,10 +430,11 @@ export class Player {
     const vy = jumping ? JUMP : this.grounded ? (isIndoors(this.position.x, this.position.z) ? PRESS.tower : PRESS.forest) : this.velocity.y + GRAVITY * dt
     this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
 
-    const move = this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
-    this.grounded = this.controller.computedGrounded() && !jumping
-
-    const firm = this.grounded && this.standsFirm(intent)
+    const rests = this.stood > RESTS.after && this.stood % RESTS.every !== 0 && this.standsFirm(intent)
+    const move = rests ? STRAIGHT : this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
+    if (!rests) this.grounded = this.controller.computedGrounded() && !jumping
+    const firm = rests || this.standsFirm(intent)
+    this.stood = firm && Math.abs(move.y) < RESTS.within ? this.stood + 1 : 0
     if (firm) this.velocity = vec3(0, this.velocity.y, 0)
     const next = limitToCorridor(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
     this.limited = next.limited

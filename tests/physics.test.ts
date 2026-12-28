@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { applyWater, type WaterField } from '../src/physics/buoyancy'
 import { Ground } from '../src/world/ground'
+import { LOG_SIZES } from '../src/world/kinds'
 import { zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { addEditableGround } from './streamScene'
@@ -94,8 +95,38 @@ describe('throwing', () => {
   })
 })
 
+describe('the weight of wood', () => {
+  it('a log weighs what its wood weighs, a short thick piece as well as a long pole', () => {
+    const world = flat()
+    for (const [variant, [length, thick, thin]] of LOG_SIZES.entries()) {
+      const log = world.addItem({ id: variant, kind: 'log', variant, scale: 1 }, { x: 0, y: 1 + variant, z: 0 }, level)
+      const wood = (Math.PI * length * (thick * thick + thick * thin + thin * thin)) / 3
+      // Wood that has lain in the wet forest: kilograms in a cubic metre.
+      expect(log.mass / wood, `log ${variant}`).toBeGreaterThan(740)
+      expect(log.mass / wood, `log ${variant}`).toBeLessThan(860)
+    }
+  })
+
+  it('grows with the size of the thing in all three directions', () => {
+    const world = flat()
+    const [small, big] = [1, 2].map((scale) => world.addItem({ id: scale, kind: 'log', variant: 2, scale }, { x: 0, y: scale * 2, z: 0 }, level))
+    expect(big!.mass / small!.mass).toBeCloseTo(8, 3)
+  })
+})
+
 describe('water on bodies', () => {
   const pool = (speed: number): WaterField => ({ surfaceAt: () => 0.6, velocityAt: () => ({ x: speed, z: 0 }) })
+
+  it('every log floats with a part of it above the water, also a short piece of a thick trunk', () => {
+    const world = flat()
+    const logs = [7, 9, 8, 4].map((variant, n) => world.addItem({ id: variant, kind: 'log', variant, scale: 1 }, { x: 0, y: 0.8, z: n * 2 - 3 }, level))
+    run(world, 6, () => { applyWater(logs, pool(0), STEP) })
+    for (const log of logs) {
+      const thick = LOG_SIZES[log.variant]![1]
+      expect(log.body.translation().y, `log ${log.variant}`).toBeGreaterThan(0.6 - thick * 0.8)
+      expect(log.body.translation().y, `log ${log.variant}`).toBeLessThan(0.6)
+    }
+  })
 
   it('sticks float and drift with the stream, rocks sink', () => {
     const world = flat()

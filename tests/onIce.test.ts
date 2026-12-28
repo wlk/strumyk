@@ -227,10 +227,9 @@ describe('on the ice of a clear winter day', () => {
     expect(sim.player.standsOnIce).toBe(true)
     const events: GameEvent[] = []
     let seconds = 0
-    for (; seconds < 12 && sim.player.standsOnIce; seconds += 0.4) events.push(...pace(0.4))
+    // Whoever slides on out of a hole stands on the ice beside it for a moment, until that breaks as well.
+    for (; seconds < 12 && sim.player.standsOnIce; seconds += 0.9) events.push(...pace(0.4), ...run(0.5))
     expect(seconds).toBeLessThan(12)
-    events.push(...run(0.5))
-    expect(sim.player.standsOnIce).toBe(false)
     expect(overWater()).toBeLessThan(0)
     expect(sim.ice.coverAt(sim.player.feet.x, sim.player.feet.z)).toBeLessThan(CARRIES.onto)
     const cracks = iceNear(events)
