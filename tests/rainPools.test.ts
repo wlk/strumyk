@@ -15,7 +15,7 @@ let water: WaterSim
 let pools: RainPools
 const depthOf = ({ i, k }: { readonly i: number; readonly k: number }): number => water.depth[i * NZ + k]!
 /** Rain on the ground stays at `gathered` metres. The bed of the stream is dry: this is only about what stands beside it. */
-const run = (seconds: number, gathered: number, x = HERE): void => {
+const run = (seconds: number, gathered: number, x: number = HERE): void => {
   for (let t = 0; t < seconds; t += DT) {
     water.step(DT, 0)
     pools.update(DT, x, gathered)
@@ -93,6 +93,18 @@ describe('rain in hollows', () => {
     run(30, 0.1)
     expect(before).toBeGreaterThan(0.1)
     expect(depthOf(NEAR)).toBeLessThan(0.02)
+  })
+
+  it('runs out of a long trench wherever somebody cuts it open, also far from its deepest place', () => {
+    // Fifteen metres long, and deepest at its left end.
+    dig(30, 180, 20, 23, (i) => 0.4 + (i - 30) * 0.0002)
+    run(DT, 0.1, 12)
+    run(1, 0.1, 12)
+    const middle = (): number => water.depth[120 * NZ + 21]!
+    expect(middle()).toBeGreaterThan(0.08)
+    dig(175, 178, 23, STREAM - 1, (_, k) => 0.36 - (k - 23) * 0.02)
+    run(150, 0.1, 12)
+    expect(middle()).toBeLessThan(0.04)
   })
 
   it('soil that somebody throws into it lifts the water', () => {

@@ -176,13 +176,14 @@ const approach = <T extends number | readonly number[]>(from: T, to: T, t: numbe
     ? lerp(from, to as number, t)
     : (from as readonly number[]).map((v, i) => lerp(v, (to as readonly number[])[i]!, t))) as T
 
-export const approachEnvironment = (from: EnvironmentState, to: EnvironmentState, dt: number): EnvironmentState =>
+/** One step of all values of `to`: of the whole environment, or of some of it. */
+export const approachEnvironment = <Part extends Partial<EnvironmentState>>(from: Required<Part>, to: Part, dt: number): Part =>
   Object.fromEntries(
     (Object.keys(to) as (keyof EnvironmentState)[]).map((key) => [
       key,
-      approach(from[key], to[key], ease(RATES[key] ?? DEFAULT_RATE, dt)),
+      approach(from[key]!, to[key]!, ease(RATES[key] ?? DEFAULT_RATE, dt)),
     ]),
-  ) as unknown as EnvironmentState
+  ) as unknown as Part
 
 /** What the sky and the light it sends into the forest are made of. */
 const SKY_KEYS = ['fogColor', 'fogDensity', 'skyTop', 'sunColor', 'clouds', 'snowCover'] as const satisfies readonly (keyof EnvironmentState)[]

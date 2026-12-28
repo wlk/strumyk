@@ -1,5 +1,5 @@
 import { isPlayerName } from '../../config/playerName'
-import type { Climate } from '../../config/settings'
+import { isSameClimate, type Climate } from '../../config/settings'
 import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
@@ -403,6 +403,8 @@ export class SharedWorld {
       if (from === this.me) this.climates = Math.max(0, this.climates - 1)
       else if (this.climates === 0) {
         if (message.byItself) this.sim.get(Skies).follow(message.climate)
+        // Whoever changes nothing has chosen the weather that is just coming up.
+        else if (isSameClimate(message.climate, this.hooks.climate())) this.sim.get(Skies).choose()
         this.hooks.onClimate(message.climate, false)
       }
       return

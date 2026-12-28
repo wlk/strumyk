@@ -39,7 +39,7 @@ describe('what happens in the forest', () => {
 
   it('comes before what follows from it', () => {
     const happenings = new Happenings()
-    happenings.on('flush', () => happenings.add({ type: 'swing' }))
+    happenings.on('flush', () => happenings.add({ type: 'swing', by: 'hand' }))
     happenings.add(flush)
     expect(happenings.take().map(({ type }) => type)).toEqual(['flush', 'swing'])
   })

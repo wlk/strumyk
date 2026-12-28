@@ -11,12 +11,14 @@ import type { Sight } from '../world/sights'
 import type { Carried } from './savedWalk'
 
 export type Notice = StowProblem | Sight | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+/** A boot, or what is in the hand, whirls through the air. Only a boot goes through what lies below: water. */
+export interface SwingEvent { readonly type: 'swing'; readonly by: 'boot' | 'hand' }
 export type GearEvent =
   | { readonly type: 'notice'; readonly notice: Notice }
   | { readonly type: 'soil'; readonly action: 'dig' | 'heap'; readonly position: Vec3; readonly volume: number }
   | { readonly type: 'grab'; readonly itemId: number }
   | { readonly type: 'shakeTree'; readonly treeId: number }
-  | { readonly type: 'swing' }
+  | SwingEvent
   | Strike
 
 /** A blow with the thing in the hand, or with a boot, that landed on something. */
@@ -238,7 +240,7 @@ export class Gear {
     if (this.blowNext) return
     this.hands.startSwing()
     this.blow = BLOW_LANDS
-    this.emit({ type: 'swing' })
+    this.emit({ type: 'swing', by: 'hand' })
   }
 
   /** What the thing in the hand comes down on. */

@@ -1,4 +1,4 @@
-import { isSameWeather, type Settings, type Weather } from '../../config/settings'
+import { isSameSky, type Settings, type Weather } from '../../config/settings'
 import { longest, nextSpell } from '../../config/spells'
 import { createRandom, seedOf } from '../../core/random'
 import { STEP } from '../../physics/physicsWorld'
@@ -31,9 +31,15 @@ export class Skies implements System {
   configure(settings: Settings): void {
     const { settings: before } = this
     this.settings = settings
-    if (isSameWeather(settings, before) && settings.weatherChanges === before.weatherChanges) return
-    this.usual = settings.intensity
+    // Not whenever the wind changes: a heavy shower would become what the player likes.
+    if (settings.intensity !== before.intensity) this.usual = settings.intensity
+    if (!isSameSky(settings, before) || settings.weatherChanges !== before.weatherChanges) this.left = CHOSEN
+  }
+
+  /** Somebody chose the weather. It may be the one that is just coming up: then no setting is different, but they want it now, and for a while. */
+  choose(): void {
     this.left = CHOSEN
+    this.stage.get(Environment).hurry()
   }
 
   /** For tests and pictures: nobody waits four minutes. */

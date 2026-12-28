@@ -15,6 +15,8 @@ const LANDING = { speeds: [1.7, 3.5], sizes: [0.08, 0.17] } as const
 const RUNNING = { size: 0.07, share: 0.45, down: 1.5 } as const
 /** A boot that is kicked through water: how far ahead of the body it goes in, metres, and how fast, m/s. In deeper water than this, metres, it is stopped. */
 const KICKING = { ahead: 0.45, size: 0.09, speed: 3.2, down: 0.6, deepest: 0.45 } as const
+/** Somebody whose feet are further above the water than this kicks the air, metres: on a footbridge, a trunk or a steep bank. */
+const ABOVE = 0.08
 /** Less water than this only wets a sole, metres. */
 const SHALLOWEST = 0.02
 /** Under more ice than this there is no way for the water to get out. */
@@ -27,7 +29,7 @@ export class Paddling implements System {
 
   constructor(private readonly stage: Stage) {
     stage.events.on('step', ({ surface, pace }, own) => { if (own && surface === 'water' && pace === 'run') this.run() })
-    stage.events.on('swing', () => this.kick())
+    stage.events.on('swing', ({ by }) => { if (by === 'boot') this.kick() })
   }
 
   step(): void {
@@ -49,7 +51,8 @@ export class Paddling implements System {
     const ahead = aheadOf(Math.atan2(-direction.x, -direction.z))
     const { feet } = this.stage.player
     const at = vec3(feet.x + ahead.x * KICKING.ahead, feet.y, feet.z + ahead.z * KICKING.ahead)
-    if (this.stage.get(Splashes).poolAt(at).depth > KICKING.deepest) return
+    const { surface, depth } = this.stage.get(Splashes).poolAt(at)
+    if (surface === null || depth > KICKING.deepest || feet.y > surface + ABOVE) return
     this.splash(at, KICKING.size, vec3(ahead.x * KICKING.speed, -KICKING.down, ahead.z * KICKING.speed))
   }
 

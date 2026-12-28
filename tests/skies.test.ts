@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, type Settings } from '../src/config/settings'
+import { longest } from '../src/config/spells'
 import { Environment } from '../src/game/systems/environment'
 import { Skies, type WeatherEvent } from '../src/game/systems/skies'
 import { loadRapier } from '../src/physics/physicsWorld'
@@ -52,6 +53,38 @@ describe('weather that changes by itself', () => {
     expect(wait(sim, 4 * MINUTE)?.weather).not.toBe('rain')
   })
 
+  it('wind and stream answer at once while a shower is on its way, and the shower stays what it was', () => {
+    const { sim, run } = session
+    sim.configure({ ...changing, weather: 'overcast', intensity: 0.5, wind: 0.1 })
+    sim.settleEnvironment()
+    sim.get(Skies).follow({ weather: 'rain', intensity: 0.9 })
+    sim.configure({ ...changing, weather: 'rain', intensity: 0.9, wind: 0.1 })
+    run(1)
+    sim.configure({ ...changing, weather: 'rain', intensity: 0.9, wind: 0.6 })
+    run(3)
+    expect(sim.environment.wind).toBeGreaterThan(sim.targetEnvironment.wind * 0.85)
+    expect(sim.environment.rainRate).toBeLessThan(sim.targetEnvironment.rainRate * 0.3)
+    // It is over when it would have been over anyway.
+    expect(wait(sim, longest('rain') - 10)).toBeNull()
+    expect(wait(sim, 20)?.weather).not.toBe('rain')
+  })
+
+  it('whoever chooses the weather that is just coming has it at once, and for as long as any other choice', () => {
+    const { sim, run } = session
+    sim.configure({ ...changing, weather: 'overcast' })
+    sim.settleEnvironment()
+    sim.get(Skies).follow({ weather: 'rain', intensity: 0.9 })
+    sim.configure({ ...changing, weather: 'rain', intensity: 0.9 })
+    run(1)
+    expect(sim.environment.rainRate).toBeLessThan(0.1)
+    // Nothing is different in the settings.
+    sim.get(Skies).choose()
+    run(3)
+    expect(sim.environment.rainRate).toBeGreaterThan(0.8)
+    expect(wait(sim, 4 * MINUTE - 10)).toBeNull()
+    expect(wait(sim, 20)).not.toBeNull()
+  })
+
   it('does not change where the player switched that off', () => {
     const { sim } = session
     sim.configure({ ...changing, weatherChanges: false })
@@ -101,6 +134,24 @@ describe('weather that changes by itself in a room', () => {
     expect(ofType(b.heard, 'weather')).toHaveLength(1)
     expect(a.climate).toEqual(b.climate)
     expect(a.climate.weather).not.toBe('fog')
+  }, 60_000)
+
+  it('comes at once to all when one of them chooses it while it is still on its way', () => {
+    const { relay, walkers } = enter(2)
+    const [a, b] = walkers as [Walker, Walker]
+    a.sim.get(Skies).hurry()
+    together(relay, walkers, 1)
+    expect(b.climate.weather).not.toBe('fog')
+    const away = ({ sim }: Walker): number => Math.abs(sim.environment.fogDensity - sim.targetEnvironment.fogDensity)
+    const before = away(a)
+    b.change({ weather: b.climate.weather })
+    together(relay, walkers, 3)
+    for (const each of walkers) expect(away(each)).toBeLessThan(before * 0.2)
+    // And it stays for as long as whatever somebody chooses.
+    const heard = ofType(a.heard, 'weather').length
+    skies(walkers, 4 * MINUTE - 10)
+    together(relay, walkers, 0.2)
+    expect(ofType(a.heard, 'weather')).toHaveLength(heard)
   }, 60_000)
 
   it('stops for all when one of them switches it off', () => {

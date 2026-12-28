@@ -21,7 +21,7 @@ import { isSheltered } from '../world/daylight'
 import type { Ground } from '../world/ground'
 import { mireAt } from '../world/mires'
 import { terrainMasks } from '../world/terrain'
-import type { Strike } from './gear'
+import type { Strike, SwingEvent } from './gear'
 
 /** What boots, blows and falling things do to the ice. `strength` 0..1: how hard it was hit and how much of it cracked; `opened` says that water shows. */
 export interface IceEvent { readonly type: 'ice'; readonly position: Vec3; readonly strength: number; readonly opened: boolean }
@@ -31,7 +31,7 @@ export type FootDeed =
   | { readonly type: 'mark'; readonly footfall: Footfall; readonly print: Imprint }
 /** A boot sweeps through fallen leaves that are so deep, metres. */
 export interface LeavesEvent { readonly type: 'leaves'; readonly position: Vec3; readonly depth: number }
-export type FootworkEvent = IceEvent | LeavesEvent | { readonly type: 'swing' } | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
+export type FootworkEvent = IceEvent | LeavesEvent | SwingEvent | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
 
 export interface Terrain { readonly physics: PhysicsWorld; readonly ground: Ground; readonly water: WaterSim; readonly ice: IceSheet; readonly marks: BootMarks }
 
@@ -216,7 +216,7 @@ export class Footwork {
 
   /** The boot is on its way: it can be heard, and so can the leaves that it goes through. */
   private whirl(): void {
-    this.emit({ type: 'swing' })
+    this.emit({ type: 'swing', by: 'boot' })
     const [target, depth] = [this.kickTarget(), this.leavesAhead()]
     // Things lie among leaves: the boot goes through those as well.
     if (depth > 0 && target?.type !== 'ice') this.emit({ type: 'leaves', position: this.leafy, depth })

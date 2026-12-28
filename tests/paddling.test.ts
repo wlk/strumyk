@@ -1,8 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { vec3 } from '../src/core/math'
 import type { SplashEvent } from '../src/game/systems/splashes'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { Rainwater } from '../src/game/systems/rainwater'
 import { halfWidth, zAt } from '../src/world/stream'
+import { FOOTBRIDGE } from '../src/world/structures'
 import { ofType, startSession, type Session } from './session'
 
 /** A natural hollow beside the stream, up to 9 cm deep and about 2 m wide, and a place without water. */
@@ -103,5 +106,36 @@ describe('boots in the water', () => {
     expect(ahead.length).toBeGreaterThan(splash!.drops.length * 0.65)
     standAt(DRY)
     expect(kick()).toHaveLength(0)
+  })
+
+  it('a stick that is swung over the water does not splash: only boots do', () => {
+    standAt({ x: PUDDLE.x - 0.4, z: PUDDLE.z })
+    const stick = [...sim.physics.items.values()].find(({ kind }) => kind === 'stick')!
+    expect(sim.gear.hands.take(stick.id)).toBe('held')
+    session.run(0.6, { yaw: EAST }, 0)
+    sim.gear.primaryStart()
+    session.run(0.08, { yaw: EAST }, 0)
+    sim.gear.primaryEnd(vec3(0, 0, 0))
+    const events = session.run(0.8, { yaw: EAST }, 0)
+    expect(ofType(events, 'swing')).toHaveLength(1)
+    expect(splashesOf(events)).toHaveLength(0)
+  })
+
+  it('a kick on the footbridge leaves the water below alone', () => {
+    // The brook is shallow there: with more water a kick would find enough of it.
+    sim.configure({ ...DEFAULT_SETTINGS, season: 'autumn', weather: 'clear', weatherChanges: false, flow: 6 })
+    const { x } = FOOTBRIDGE
+    const z = deepest(x)
+    sim.teleport(x, z)
+    sim.player.resume(vec3(x, sim.ground.heightAt(x, z) + 1.4, z), false)
+    session.run(6)
+    const { surface, depth } = { surface: sim.water.sim.surfaceAt(x, z)!, depth: sim.water.sim.depthAt(x, z) }
+    expect(depth).toBeGreaterThan(0.02)
+    expect(sim.player.feet.y).toBeGreaterThan(surface + 0.3)
+    // Not at the railing, but along the stream: the water goes on below.
+    sim.footwork.kick()
+    const events = session.run(0.8, { yaw: EAST })
+    expect(ofType(events, 'swing')).toHaveLength(1)
+    expect(splashesOf(events)).toHaveLength(0)
   })
 })
