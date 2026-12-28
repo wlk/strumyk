@@ -85,6 +85,18 @@ describe('weather that changes by itself', () => {
     expect(wait(sim, 20)).not.toBeNull()
   })
 
+  it('leaves the player what they like, however they hear of a shower that nobody chose', () => {
+    const { sim } = session
+    const next = (): number => wait(sim, 12 * MINUTE)!.intensity
+    for (const begins of [true, false]) {
+      sim.configure({ ...changing, weather: 'overcast', intensity: 0.5 })
+      sim.get(Skies).follow({ weather: 'rain', intensity: 1 }, begins)
+      sim.configure({ ...changing, weather: 'rain', intensity: 1, wind: 0.4 })
+      // More than this only for those who like it strong.
+      expect(next(), `${begins}`).toBeLessThanOrEqual(0.7)
+    }
+  })
+
   it('does not change where the player switched that off', () => {
     const { sim } = session
     sim.configure({ ...changing, weatherChanges: false })
@@ -196,6 +208,75 @@ describe('weather that changes by itself in a room', () => {
     enters(c)
     expect(c.climate).toEqual(b.climate)
     expect(c.turned).toEqual([{ byItself: true, atOnce: true }])
+  }, 60_000)
+
+  /** Three players, of whom two are in the room; it rains there, and nobody has chosen that. */
+  const inRain = () => {
+    const relay = new TestRelay()
+    const [a, b, c] = [3, 4, 5].map((spot) => walker({ weatherChanges: true, season: 'autumn', weather: 'fog' }, spot)) as [Walker, Walker, Walker]
+    const enters = (who: Walker, create = false): void => {
+      who.enter(relay, { build: 'test', key: null, create })
+      relay.deliver()
+      together(relay, [a, b, c], 0.3)
+    }
+    enters(a, true)
+    enters(b)
+    for (let n = 0; n < 20 && a.climate.weather !== 'rain'; n++) {
+      a.sim.get(Skies).hurry()
+      together(relay, [a, b], 0.1)
+    }
+    for (const { now } of [a, b]) expect(now).toMatchObject({ climate: { season: 'autumn', weather: 'rain' }, byItself: true })
+    return { relay, a, b, c, enters }
+  }
+
+  it('stays nobody\'s choice for all, also when somebody changes the season and it snows instead', () => {
+    const { relay, a, b, c, enters } = inRain()
+    b.change({ season: 'winter' })
+    together(relay, [a, b], 0.2)
+    expect(a.climate).toMatchObject({ season: 'winter', weather: 'snow' })
+    expect(a.now).toEqual(b.now)
+    // Somebody waits for the season: it is there within seconds, for all of them.
+    together(relay, [a, b], 3)
+    for (const { sim } of [a, b]) expect(sim.environment.snowRate).toBeGreaterThan(sim.targetEnvironment.snowRate * 0.9)
+    // The season is the choice of the one who changed it, and the snow of nobody.
+    expect(b.saved).toMatchObject({ season: 'winter', weather: 'fog', intensity: 0.5 })
+    expect(a.saved).toMatchObject({ season: 'autumn', weather: 'fog', intensity: 0.5 })
+    enters(c)
+    expect(c.turned).toEqual([{ byItself: true, atOnce: true }])
+    a.leave()
+    relay.deliver()
+    expect(a.saved).toMatchObject({ season: 'winter', weather: 'fog', intensity: 0.5 })
+    // What then comes by itself is nobody's either.
+    b.sim.get(Skies).hurry()
+    together(relay, [b, c], 0.2)
+    for (const { saved } of [b, c]) expect(saved).toMatchObject({ weather: 'fog', intensity: 0.5 })
+  }, 60_000)
+
+  it('is what it was for all when somebody moves the wind just as another one is on its way', () => {
+    const { relay, a, b } = inRain()
+    const rain = b.climate
+    // The rain is only coming up, and goes on like that, while the wind is there at once.
+    b.change({ wind: 0.8 })
+    together(relay, [a, b], 3)
+    for (const { sim } of [a, b]) {
+      expect(sim.environment.wind).toBeGreaterThan(sim.targetEnvironment.wind * 0.85)
+      expect(sim.environment.rainRate).toBeLessThan(sim.targetEnvironment.rainRate * 0.5)
+    }
+    a.sim.get(Skies).hurry()
+    a.step()
+    expect(a.climate.weather).not.toBe('rain')
+    b.change({ wind: 0.9 })
+    relay.deliver()
+    for (const { now, saved } of [a, b]) {
+      expect(now).toEqual({ climate: { ...rain, wind: 0.9 }, byItself: true })
+      expect(saved).toMatchObject({ weather: 'fog', intensity: 0.5 })
+    }
+    // Somebody wants the weather that is there: then it is chosen, also for the others.
+    b.change({ weather: 'rain' })
+    relay.deliver()
+    for (const { now } of [a, b]) expect(now).toEqual({ climate: { ...rain, wind: 0.9 }, byItself: false })
+    expect(b.saved).toMatchObject({ weather: 'rain', intensity: rain.intensity })
+    expect(a.saved).toMatchObject({ weather: 'fog', intensity: 0.5 })
   }, 60_000)
 
   it('comes as slowly to all when one of them switches it off meanwhile', () => {

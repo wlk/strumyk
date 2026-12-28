@@ -1,17 +1,13 @@
-import type { Climate } from '../../config/settings'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
 import { MOST_PLAYERS } from '../../net/wire'
 import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
 import type { Ledger, Thing } from './ledger'
-import { encodeClimate, encodeThing, MOST, parseClimate, parseThing, type ThingState } from './messages'
+import { encodeClimate, encodeThing, MOST, parseClimate, parseThing, type RoomClimate, type ThingState } from './messages'
 import { bit, Row } from './row'
 
 /** How the forest differs from an untouched one, for a player who arrives later. The forest itself is the same for everybody. */
-export interface Snapshot {
-  readonly climate: Climate
-  /** Nobody has chosen this weather: it came by itself. */
-  readonly byItself: boolean
+export interface Snapshot extends RoomClimate {
   /** The last of the messages that add up which went into this, for every player who sent some. */
   readonly seen: ReadonlyMap<number, number>
   readonly ledger: Ledger

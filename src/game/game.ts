@@ -2,7 +2,7 @@ import { Audio } from '../audio/audio'
 import type { Listener } from '../audio/birds'
 import { soundOf } from '../audio/eventSounds'
 import { ROOMS_ADDRESS } from '../config/rooms'
-import { climateOf, saveSettings, type Settings } from '../config/settings'
+import { saveSettings, type Settings } from '../config/settings'
 import { STEP } from '../physics/physicsWorld'
 import { nextSlot } from '../player/backpack'
 import type { Action, Input } from '../player/input'
@@ -21,7 +21,7 @@ import { START } from '../world/places'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
 import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
-import { choose, choosesWeather, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
+import { choose, choosesWeather, chosen, climateNow, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
@@ -85,7 +85,7 @@ export class Game implements Commanded {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, settings: Settings,
     private readonly storage: Storage | null, private readonly loading: Loading) {
-    this.choices = { settings, own: null }
+    this.choices = chosen(settings)
     this.overlay = new Overlay((slot) => this.selectSlot(slot))
     this.overlay.showMap(settings.mapOn)
     this.introduction = new Introduction(this.overlay.padChart)
@@ -262,9 +262,9 @@ export class Game implements Commanded {
 
   private async openRooms(sim: Simulation, shelf: WalkShelf, door: Door | null): Promise<void> {
     this.lobby = new Lobby(sim, shelf, {
-      climate: () => climateOf(this.settings), onEvent: (event) => this.overlay.notify(ROOM_EVENTS[event]),
-      onClimate: (climate, { byItself, atOnce }) => {
-        this.choices = followRoom(this.choices, climate, byItself)
+      climate: () => climateNow(this.choices), onEvent: (event) => this.overlay.notify(ROOM_EVENTS[event]),
+      onClimate: (now, atOnce) => {
+        this.choices = followRoom(this.choices, now)
         this.apply()
         if (atOnce) this.sim?.settleEnvironment()
       },
@@ -292,7 +292,7 @@ export class Game implements Commanded {
     const { quality } = this.settings
     this.choices = choose(this.choices, patch)
     saveSettings(this.storage, toSave(this.choices))
-    if (concernsClimate(patch)) this.rooms?.shared.changeClimate(climateOf(this.settings))
+    if (concernsClimate(patch)) this.rooms?.shared.changeClimate(choosesWeather(patch))
     this.apply()
     if (choosesWeather(patch)) this.sim?.get(Skies).choose()
     if (this.settings.quality !== quality) void this.picture.rebuild()

@@ -85,7 +85,6 @@ export type Switch = (typeof SWITCHES)[number]
 export const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow', 'weatherChanges'] as const satisfies readonly (keyof Settings)[]
 export type Climate = Pick<Settings, (typeof CLIMATE)[number]>
 export const climateOf = ({ season, weather, intensity, wind, flow, weatherChanges }: Settings): Climate => ({ season, weather, intensity, wind, flow, weatherChanges })
-export const isSameClimate = (a: Climate, b: Climate): boolean => CLIMATE.every((key) => a[key] === b[key])
 /** Whether the sky is the same, however the wind blows and the stream runs below it. */
 export const isSameSky = (a: Climate, b: Climate): boolean => a.season === b.season && a.weather === b.weather && a.intensity === b.intensity
 /** Whether the forest looks the same with both. */

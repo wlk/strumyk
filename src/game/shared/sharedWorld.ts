@@ -1,5 +1,4 @@
 import { isPlayerName } from '../../config/playerName'
-import { isSameClimate, type Climate } from '../../config/settings'
 import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
@@ -7,11 +6,11 @@ import { BEHIND, stepAt } from '../companions'
 import { concernsOthers, type GameEvent, type Told } from '../events'
 import type { Simulation } from '../simulation'
 import { Rainwater } from '../systems/rainwater'
-import { Skies } from '../systems/skies'
+import { Skies, type WeatherEvent } from '../systems/skies'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
-import { encode, MOST, parseAll, together, type Message } from './messages'
+import { encode, MOST, parseAll, together, type Message, type RoomClimate } from './messages'
 import { OwnPose } from './ownPose'
 import { inParts, readSnapshot, writeSnapshot, type Snapshot } from './snapshot'
 import { SharedThings } from './things'
@@ -45,19 +44,11 @@ interface Waiting {
   readonly silent: readonly number[]
 }
 
-/** How the season and the weather of the room come to this player. */
-export interface ClimateTurn {
-  /** Nobody has chosen the weather. */
-  readonly byItself: boolean
-  /** Whoever has just come in finds it like that: no need to watch it change. */
-  readonly atOnce: boolean
-}
-
 export interface SharedHooks {
   /** Season and weather as this player has them. */
-  readonly climate: () => Climate
-  /** The room has another season or weather now. */
-  readonly onClimate: (climate: Climate, turn: ClimateTurn) => void
+  readonly climate: () => RoomClimate
+  /** The room has another season or weather now. `atOnce`: whoever has just come in finds it like that, no need to watch it change. */
+  readonly onClimate: (now: RoomClimate, atOnce: boolean) => void
   /** The player knows what the forest is like and walks in it with the others; or nobody could tell. */
   readonly onArrived?: (found: boolean) => void
   /** Somebody sent far more than a walker would and is not listened to any more. */
@@ -230,11 +221,15 @@ export class SharedWorld {
     if (this.waiting) this.ask([...this.waiting.silent, this.waiting.of])
   }
 
-  /** The player changed season or weather, or the weather changed by itself: it changes for the whole room. */
-  changeClimate(climate: Climate, byItself = false): void {
+  /** The player changed season or weather, or the weather changed by itself: it changes for the whole room. `begins` as in the message. */
+  changeClimate(begins: boolean, now = this.hooks.climate()): void {
     if (this.isAlone || this.waiting) return
     this.climates++
-    this.link!.toAll(encode({ type: 'climate', climate, byItself }))
+    this.link!.toAll(encode({ type: 'climate', ...now, begins }))
+  }
+
+  private weatherBegins({ weather, intensity }: WeatherEvent): void {
+    this.changeClimate(true, { climate: { ...this.hooks.climate().climate, weather, intensity }, byItself: true })
   }
 
   /** Something that all players have to hear in the same order. Alone, it happens at once. */
@@ -281,7 +276,7 @@ export class SharedWorld {
     if (this.waiting) return false
     const ops = this.things.ownOps()
     for (const op of ops) this.order(op)
-    for (const event of events) if (event.type === 'weather') this.changeClimate({ ...this.hooks.climate(), weather: event.weather, intensity: event.intensity }, true)
+    for (const event of events) if (event.type === 'weather') this.weatherBegins(event)
     const changed = ops.length > 0 || events.some((event) => event.type === 'soil' && !this.repeated.has(event))
     // What is hit or kicked goes where it goes for the one who did it.
     for (const event of events) if (event.type === 'strike' && event.target.type === 'item' && this.things.canClaim(event.target.id)) this.order(this.things.claim(event.target.id))
@@ -399,6 +394,15 @@ export class SharedWorld {
     }
   }
 
+  /** Another player tells what season and weather it is now. */
+  private turnTo({ climate, byItself, begins }: Extract<Message, { readonly type: 'climate' }>): void {
+    const skies = this.sim.get(Skies)
+    // Before anybody goes by it, or it would be there at once, and as if somebody liked it as strong as that.
+    if (byItself) skies.follow(climate, begins)
+    this.hooks.onClimate({ climate, byItself }, false)
+    if (begins && !byItself) skies.choose()
+  }
+
   private act(from: number, message: Change): void {
     if (message.type === 'op') {
       if (from === this.me) this.pending = this.pending.slice(1)
@@ -409,12 +413,7 @@ export class SharedWorld {
     if (message.type === 'climate') {
       // The last change counts for everybody: while an own one is on its way, it is the later one.
       if (from === this.me) this.climates = Math.max(0, this.climates - 1)
-      else if (this.climates === 0) {
-        if (message.byItself) this.sim.get(Skies).follow(message.climate)
-        // Whoever changes nothing has chosen the weather that is just coming up.
-        else if (isSameClimate(message.climate, this.hooks.climate())) this.sim.get(Skies).choose()
-        this.hooks.onClimate(message.climate, { byItself: message.byItself, atOnce: false })
-      }
+      else if (this.climates === 0) this.turnTo(message)
       return
     }
     if (message.type === 'things') return this.things.follow(from, message.things)
@@ -433,7 +432,7 @@ export class SharedWorld {
     const { x, z } = this.sim.player.feet
     const birdsUp = this.sim.birdsUp === null ? null : this.sim.time - this.sim.birdsUp
     const { ledger, states } = this.things.everything()
-    const text = writeSnapshot({ climate: this.hooks.climate(), byItself: this.sim.get(Skies).cameByItself, seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
+    const text = writeSnapshot({ ...this.hooks.climate(), seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
     this.answers = [...this.answers.filter((answer) => answer.to !== to), { to, parts: inParts(text).map((part, n, all) => encode({ type: 'state', part: n, of: all.length, text: part })) }]
     this.answerMore(ANSWER.atOnce)
   }
@@ -463,8 +462,8 @@ export class SharedWorld {
     this.waiting = null
     this.later = []
     // Whatever weather they find is no choice of theirs, nor how strong it is.
-    sim.get(Skies).follow(climate, byItself)
-    this.hooks.onClimate(climate, { byItself, atOnce: true })
+    sim.get(Skies).follow(climate)
+    this.hooks.onClimate({ climate, byItself }, true)
     sim.ground.applyEdits(ground)
     const angle = this.me * 2.4
     sim.teleport(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE)
