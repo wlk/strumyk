@@ -21,11 +21,15 @@ export class Skies implements System {
   private usual: number
   /** Seconds until it changes. */
   private left = CHOSEN
+  private byItself = false
 
   constructor(private readonly stage: Stage) {
     this.settings = stage.settings
     this.usual = stage.settings.intensity
   }
+
+  /** Nobody has chosen the weather of this moment. Whoever enters the room later is told so. */
+  get cameByItself(): boolean { return this.byItself }
 
   /** Also called for all other settings, and for every change that came from here. */
   configure(settings: Settings): void {
@@ -33,12 +37,16 @@ export class Skies implements System {
     this.settings = settings
     // Not whenever the wind changes: a heavy shower would become what the player likes.
     if (settings.intensity !== before.intensity) this.usual = settings.intensity
+    const isAnother = settings.weather !== before.weather || settings.intensity !== before.intensity
+    // Whoever wants no more changes has chosen what is there.
+    if (isAnother || !settings.weatherChanges) this.byItself = false
     if (!isSameSky(settings, before) || settings.weatherChanges !== before.weatherChanges) this.left = CHOSEN
   }
 
   /** Somebody chose the weather. It may be the one that is just coming up: then no setting is different, but they want it now, and for a while. */
   choose(): void {
     this.left = CHOSEN
+    this.byItself = false
     this.stage.get(Environment).hurry()
   }
 
@@ -59,11 +67,12 @@ export class Skies implements System {
   }
 
   /**
-   * This weather comes slowly, and nobody here has chosen it. Called from outside when another player in the room told of it, and for
-   * whoever comes in and finds it: the others also say when it goes again.
+   * This weather comes slowly. Called from outside when another player in the room told of it, and for whoever comes in and finds it:
+   * the others also say when it goes again. `byItself`: none of them has chosen it either.
    */
-  follow(climate: Pick<Climate, 'weather' | 'intensity'> & Partial<Climate>): void {
+  follow(climate: Pick<Climate, 'weather' | 'intensity'> & Partial<Climate>, byItself = true): void {
     this.settings = { ...this.settings, ...climate }
+    this.byItself = byItself
     // One of the others may have chosen it a moment ago.
     this.left = Math.max(CHOSEN, longest(climate.weather))
     this.stage.get(Environment).drift(this.settings)

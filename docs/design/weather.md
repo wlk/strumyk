@@ -19,7 +19,7 @@ What the sky does, by itself and when the player asks for it.
   Puddles fill and seep away ([water](water.md)).
 - The weather in the settings panel and the music are those of the moment.
   What is saved is the weather that somebody chose, never one that came by itself: the next walk begins with it (`before` in `shell/choices.ts`).
-  Somebody who changes the wind, the stream or the season during a shower has not chosen the shower, and neither has somebody who opens, enters or leaves a room.
+  Somebody who changes the wind, the stream or the season during a shower has not chosen the shower, and neither has somebody who opens, enters or leaves a room: whoever comes in is told whether the weather came by itself (`Snapshot.byItself`).
   Whoever wants no more changes keeps the weather that is coming up, and it goes on coming as slowly as it was.
 - The season never changes by itself.
 - In a room all have one weather ([rooms](rooms.md)).

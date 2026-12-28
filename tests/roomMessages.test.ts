@@ -279,7 +279,7 @@ describe('the book of who has which thing', () => {
 
 describe('what a late player is told about the forest', () => {
   const snapshot: Snapshot = {
-    climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5, weatherChanges: false }, seen: new Map([[0, 12], [2, 3]]),
+    climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5, weatherChanges: false }, byItself: true, seen: new Map([[0, 12], [2, 3]]),
     ledger: new Map([[7, { owner: 0, holder: null, packedBy: null }], [8, { owner: 2, holder: 2, packedBy: null }], [9, { owner: null, holder: null, packedBy: null }], [10, { owner: 0, holder: null, packedBy: 0 }]]),
     things: [thing, { ...thing, id: 8, resting: true }], ground: { cells: Uint32Array.of(1, 2, 3), deltas: Float32Array.of(0.5, -0.25, 0.125) }, birdsUp: 12.5, rain: 0.125, spot: { x: 60, z: -2 },
   }
@@ -288,6 +288,7 @@ describe('what a late player is told about the forest', () => {
     const text = writeSnapshot(snapshot)
     expect(readSnapshot(text)).toEqual(snapshot)
     expect(readSnapshot(writeSnapshot({ ...snapshot, birdsUp: null }))!.birdsUp).toBeNull()
+    expect(readSnapshot(writeSnapshot({ ...snapshot, byItself: false }))!.byItself).toBe(false)
     const big = writeSnapshot({ ...snapshot, ground: { cells: new Uint32Array(60_000), deltas: new Float32Array(60_000) } })
     const parts = inParts(big)
     expect(parts.length).toBeGreaterThan(5)
@@ -316,6 +317,7 @@ describe('what a late player is told about the forest', () => {
     expect(readSnapshot(broken((values) => { values[7] = 1e9 }))).toBeNull()
     expect(readSnapshot(broken((values) => { values[8] = null }))).toBeNull()
     for (const rain of [undefined, null, -0.1, 5, 'much']) expect(readSnapshot(broken((values) => { values[9] = rain }))).toBeNull()
+    for (const flag of [undefined, null, 2, true, 'yes']) expect(readSnapshot(broken((values) => { values[10] = flag }))).toBeNull()
   })
 })
 

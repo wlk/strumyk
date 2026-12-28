@@ -194,6 +194,31 @@ describe('weather that changes by itself in a room', () => {
     expect(next!.intensity).toBeLessThanOrEqual(0.7)
   }, 60_000)
 
+  it('is told to whoever comes in later as what it is: chosen by somebody, or come by itself', () => {
+    const relay = new TestRelay()
+    const [a, b, c] = [3, 4, 5].map((spot) => walker({ weatherChanges: true }, spot)) as [Walker, Walker, Walker]
+    const enters = (who: Walker, create = false): void => {
+      who.enter(relay, { build: 'test', key: null, create })
+      relay.deliver()
+      together(relay, [a, b, c], 0.3)
+    }
+    enters(a, true)
+    a.change({ weather: 'overcast', intensity: 0.9 })
+    enters(b)
+    expect(b.turned).toEqual([{ byItself: false, atOnce: true }])
+    a.sim.get(Skies).hurry()
+    together(relay, [a, b], 0.3)
+    expect(b.turned.slice(1)).toEqual([{ byItself: true, atOnce: false }])
+    // Somebody changes the season: that is no choice of the weather. The one who tells the newcomer has only heard of it all.
+    a.change({ season: 'autumn' })
+    together(relay, [a, b], 0.3)
+    a.leave()
+    relay.deliver()
+    enters(c)
+    expect(c.climate).toEqual(b.climate)
+    expect(c.turned).toEqual([{ byItself: true, atOnce: true }])
+  }, 60_000)
+
   it('comes as slowly to all when one of them switches it off meanwhile', () => {
     const { relay, walkers } = enter(2)
     const [a, b] = walkers as [Walker, Walker]

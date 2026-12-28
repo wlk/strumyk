@@ -1,5 +1,4 @@
 import { CLIMATE, climateOf, isSameSky, updateSettings, type Climate, type Settings } from '../../config/settings'
-import type { ClimateTurn } from '../shared/sharedWorld'
 import type { WeatherEvent } from '../systems/skies'
 
 /** A weather and how strong it is. */
@@ -29,11 +28,11 @@ export const choose = (choices: Choices, patch: Partial<Settings>): Choices => {
   return { settings, own: null, before: choosesWeather(patch) || patch.weatherChanges === false ? null : choices.before }
 }
 
-/** The room has another season or weather: it is shown and heard, but the player's own choice is what stays saved. */
-export const followRoom = (choices: Choices, climate: Climate, turn: ClimateTurn): Choices => {
+/** The room has another season or weather: it is shown and heard, but the player's own choice is what stays saved. `byItself`: nobody has chosen that weather. */
+export const followRoom = (choices: Choices, climate: Climate, byItself: boolean): Choices => {
   const { settings, own, before } = choices
   // Somebody may have changed the wind only.
-  const chosen = turn === 'byItself' ? before ?? skyOf(settings) : isSameSky(climate, settings) ? before : null
+  const chosen = byItself ? before ?? skyOf(settings) : isSameSky(climate, settings) ? before : null
   return { settings: updateSettings(settings, climate), own: own ?? climateOf(asChosen(choices)), before: chosen }
 }
 

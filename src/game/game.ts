@@ -270,11 +270,10 @@ export class Game implements Commanded {
   private async openRooms(sim: Simulation, shelf: WalkShelf, door: Door | null): Promise<void> {
     this.lobby = new Lobby(sim, shelf, {
       climate: () => climateOf(this.settings), onEvent: (event) => this.overlay.notify(ROOM_EVENTS[event]),
-      onClimate: (climate, turn) => {
-        this.choices = followRoom(this.choices, climate, turn)
+      onClimate: (climate, { byItself, atOnce }) => {
+        this.choices = followRoom(this.choices, climate, byItself)
         this.apply()
-        // No need to watch it change.
-        if (turn === 'found') this.sim?.settleEnvironment()
+        if (atOnce) this.sim?.settleEnvironment()
       },
       onChange: (state, url) => {
         this.menu.syncRoom(state, url)

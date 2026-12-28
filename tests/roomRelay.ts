@@ -140,7 +140,7 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
       own = { ...own, ...climate }
       turned.push(turn)
       sim.configure(own)
-      if (turn === 'found') sim.settleEnvironment()
+      if (turn.atOnce) sim.settleEnvironment()
     },
     onArrived: (found) => said.push(found ? 'arrived' : 'nobody answered'),
     onUnheard: () => said.push('unheard'),
