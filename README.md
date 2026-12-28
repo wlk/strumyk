@@ -605,9 +605,11 @@ The published game only has rooms if it was built with the address of a relay in
    `wss://strumyk-rooms.<name>.workers.dev`. The token belongs nowhere else: not in a file, not in the code.
 4. In `server/wrangler.jsonc` put the address of your pages into `ORIGINS`. Other pages are turned away.
 
-From then on every change of `main` also publishes the relay, and the game is built with its address. Without the
-variable `ROOMS_ADDRESS` both steps are left out, and the game is published without rooms. By hand it is
-`npx wrangler login` and `npm run deploy --prefix server`. Publishing the relay ends the rooms that are open.
+From then on every change of `main` builds the game with the address of the relay. The relay itself is published by
+`tools/publish_relay.sh`, and only when its code has changed, because that ends the rooms that are open: the page of the
+relay names the code that runs there, and the script compares. Without the variable `ROOMS_ADDRESS` both steps are left
+out, and the game is published without rooms. By hand it is `npx wrangler login` and then, with `ROOMS_ADDRESS` set, the
+same script.
 
 ## Textures
 
