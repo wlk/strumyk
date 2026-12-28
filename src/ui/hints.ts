@@ -13,6 +13,11 @@ export interface Situation {
   readonly icy: boolean
   /** Ice, a tree, a loose thing or fallen leaves that a boot can reach. */
   readonly kickable: boolean
+  /** A loose rock that hands can push ahead. */
+  readonly pushable: boolean
+  /** One that belongs to the ground, or a wall: hands can lean against it. */
+  readonly atBoulder: boolean
+  readonly pushing: boolean
   /** The thing in the hand takes both hands: none of them can pack something else. */
   readonly bothHands: boolean
 }
@@ -31,11 +36,11 @@ const PICK_UP: Readonly<Record<ItemKind, string>> = {
   bark: '[E] Pick up the bark', fungus: '[E] Pick up the fungus', moss: '[E] Pick up the moss',
 }
 
-const around = ({ held, target, climbable, icy, bothHands }: Situation): string => {
+const around = ({ held, target, climbable, icy, pushable, bothHands }: Situation): string => {
   if (climbable) return '[Space] Climb onto the trunk'
   // Nobody has to look exactly at a tree. So one is often within reach of somebody who means the ice.
   if (target === null || target === 'tree') return [target && '[E] Shake the tree', icy && `[${held === null ? 'F' : 'X'}] Break the ice`].filter(Boolean).join('   ')
-  if (held === null) return PICK_UP[target]
+  if (held === null) return target === 'rock' && pushable ? `${PICK_UP.rock}   [X] Hold to push it` : PICK_UP[target]
   if (target === 'branch' || target === 'log') return `To drag the ${target}, put the ${held} down first`
   return bothHands ? `To pack the ${target}, put the ${held} down first` : `[E] Put the ${target} into the backpack`
 }
@@ -49,5 +54,8 @@ const inHand = ({ held, canDig, hasSoil }: Situation): string => {
 }
 
 /** The two lines of help above the bar. Keys are in square brackets. */
-export const hints = (now: Situation): Hints =>
-  now.dragging ? { ...NO_HINTS, hand: `Let go of [E] to leave the ${now.held ?? 'branch'} here` } : { around: around(now), hand: inHand(now) }
+export const hints = (now: Situation): Hints => {
+  if (now.dragging) return { ...NO_HINTS, hand: `Let go of [E] to leave the ${now.held ?? 'branch'} here` }
+  // Two keys can push, so it names none.
+  return now.pushing ? { ...NO_HINTS, hand: 'Look where the rock should go, let go to stop' } : { around: around(now), hand: inHand(now) }
+}

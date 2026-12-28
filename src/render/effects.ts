@@ -38,6 +38,9 @@ const JET_RING = { after: 0.1, strength: 0.55 } as const
 /** Rings from drops that fall back into the water: the strength grows with the radius, and of the smallest and of snow only some are seen. */
 const PLOP = { perMetre: 55, least: 0.1, most: 0.5, always: 0.004, seldom: 0.2, snow: 0.5 } as const
 
+/** A rock that is pushed: crumbs at full strength, how high they jump, water that hides them, metres, its rings, and from which cover on it is snow. */
+const SCRAPE = { crumbs: 14, throwUp: 0.55, wet: 0.03, ring: 0.35, snowy: 0.4 } as const
+
 /** Turns game events and weather into falling drops, snow and splashes, and shakes leaves off the trees. */
 export class Effects {
   private readonly random = createRandom(99)
@@ -54,6 +57,7 @@ export class Effects {
   private readonly shown: Handlers<readonly [env: EnvironmentState]> = {
     brush: (event) => this.sprinkled(event),
     ice: ({ position, strength, opened }) => this.splinters(position, strength * (opened ? 1 : 0.5)),
+    scrape: ({ position, strength }, env) => this.scrape(position, strength, env),
     shake: (event, env) => this.shake(event.treeId, event, env),
     soil: ({ position, action }) => (action === 'dig' ? this.clods(position, 26, 1.5) : this.clods(position, 34, 0.7)),
     splash: (event) => this.burst(event),
@@ -115,16 +119,24 @@ export class Effects {
   }
 
   /** Crumbs of earth around the blade. */
-  private clods({ x, y, z }: Vec3, count: number, throwUp: number): void {
+  private clods({ x, y, z }: Vec3, count: number, throwUp: number, kind: ParticleKind = 'soil'): void {
     const { random } = this
     for (let i = 0; i < count * this.amount; i++) {
       const angle = random() * Math.PI * 2
       const out = between(random, 0.1, 0.8)
       this.particles.spawn({
-        kind: 'soil', x: x + Math.cos(angle) * 0.12, y: y + between(random, 0.05, 0.25), z: z + Math.sin(angle) * 0.12,
+        kind, x: x + Math.cos(angle) * 0.12, y: y + between(random, 0.05, 0.25), z: z + Math.sin(angle) * 0.12,
         vx: Math.cos(angle) * out, vy: between(random, 0.2, 1) * throwUp, vz: Math.sin(angle) * out, size: between(random, 0.005, 0.02), floor: y - 0.03, life: 2,
       })
     }
+  }
+
+  /** What a rock pushes up in front of it: crumbs of earth, or snow. Below water there are only rings. */
+  private scrape(position: Vec3, strength: number, { snowCover }: EnvironmentState): void {
+    const { x, z } = position
+    const water = this.sim.surfaceAt(x, z)
+    if (water !== null && water > position.y + SCRAPE.wet) this.surface.addRing(x, z, SCRAPE.ring)
+    else this.clods(position, SCRAPE.crumbs * strength, SCRAPE.throwUp, snowCover > SCRAPE.snowy ? 'snow' : 'soil')
   }
 
   /** Pieces of ice that jump off where something hits it. */

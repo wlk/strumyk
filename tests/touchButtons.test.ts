@@ -3,7 +3,7 @@ import { hints, type Situation } from '../src/ui/hints'
 import { NOTICES, noticeFor, TOUCH_WELCOME } from '../src/ui/messages'
 import { explanation, touchButtons } from '../src/ui/touchButtons'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, bothHands: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false, ...patch })
 const shown = (patch: Partial<Situation>): Record<string, string> =>
   Object.fromEntries(Object.entries(touchButtons(situation(patch))).filter((entry): entry is [string, string] => entry[1] !== null))
 
@@ -38,6 +38,10 @@ describe('buttons on the screen', () => {
   it('offer a kick, with full hands too, when the boot would meet something', () => {
     expect(shown({ kickable: true })).toEqual({ kick: 'Kick', jump: 'Jump', crouch: 'Crouch' })
     expect(shown({ held: 'shovel', canDig: true, hasSoil: true, icy: true, kickable: true })).toMatchObject({ kick: 'Kick', primary: 'Dig', secondary: 'Heap up' })
+  })
+
+  it('offer to push in front of a rock, also of one that will not move, and do not change below the thumb', () => {
+    for (const now of [{ pushable: true, kickable: true }, { atBoulder: true }, { pushing: true }]) expect(shown(now).kick).toBe('Kick / push')
   })
 
   it('while a branch is dragged, the button below the thumb stays the same', () => {

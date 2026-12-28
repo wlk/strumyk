@@ -62,6 +62,8 @@ export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
 export const NOTICES: Readonly<Record<Notice, string>> = {
   tooLong: 'You need both hands for a branch. Put down what you hold first: [G], or [Q] with the shovel.',
   bothHands: 'You need both hands for this rock. Put it down first: [G], or into the backpack: [R].',
+  jammed: 'It does not move. Something holds it here.',
+  wontMove: 'It does not move. That is too heavy.',
   tooHeavy: 'Too heavy. The backpack cannot take more weight.',
   full: 'No free slot left in the backpack.',
   roots: 'Only roots here. Dig further away from the tree.',

@@ -119,6 +119,20 @@ Everything follows from what the player does at the moment, so a new action need
   Somebody who walks makes one last quick step, pushes off with the foot that is behind the body then, and swings it through.
   Until it is back they get no further than the other leg reaches, whatever keys are pressed.
   Steps are only heard when a foot comes down.
+- **A rock is pushed with the hands** (`shoving.ts`, `againstRock.ts`), because hands and arms are what the player sees of the body.
+  The palms lie on the upper edge behind, as far down as a wrist bends back, beside each other and never on each other.
+  The body goes down behind them until the arms are nearly straight, leans into it, and only then the force comes up.
+  How hard it is, 0..1, is the share of the strength that the rock takes: with it the body heaves about once a second, and from half of it on the arms tremble.
+  The feet follow the rock, not the keys, and the hips stay toward it: small steps to the side would swing the bent body around.
+- **Or with a boot** (`game/bootPush.ts`, `bootOnRock.ts`): rocks up to 6 kg, for which nobody bends down, and every rock while the hands hold something.
+  It is a kick that stops where the boot lands (`from: 'against'` of a `Swing`), so gait, balance and the messages to others are those of a kick.
+  The sole goes to the middle of the rock, toes up all the more the higher that is.
+  The leg pushes until it is nearly straight, the foot goes back, the walker steps up, and the next push begins.
+- **One key kicks and pushes** (`game/systems/pushing.ts`).
+  In front of a rock the leg swings back at once and waits there.
+  Whoever lets go within a fifth of a second kicks, no later than ever, and whoever does not puts the foot down again and pushes.
+  Everywhere else the kick waits for nothing.
+  Two keys can do this, and only the one that began a push ends it.
 - **Gloves are sewn leather, not painted hands** (`gloveShape` in `handShape.ts`, `GLOVES` in `bodyMaterial.ts`).
   Fingers are wider than what is in them, a little square and blunt.
   Around a joint the leather is tight on the back and folded inside.
@@ -157,6 +171,17 @@ Everything follows from what the player does at the moment, so a new action need
 - **Dragged wood is moved by forces**, and the hands are drawn on it.
   They take it where it is balanced, if that is close: light wood at the height of the elbows, heavy wood with straight arms.
   Wood that points at the player goes past the hip.
+- **Wood that is taken by its end slopes** (`byItsEnd.ts`), as in reality.
+  This end comes up, the other one stays on the ground, and the friction there turns the wood until it follows whoever pulls it.
+  Nobody carries more than about 30 kg.
+  Of a heavier trunk people lift one end with legs and back, with up to 1100 newtons: a log of 70 kg comes up to the hips, and one of 150 kg can just be dragged.
+  From about 200 kg on the end stays down.
+  Wherever somebody aims at such a trunk, they take it up to 0.3 m closer to its end, but not further: they would have to lean far to the side.
+- **On the way it trails.**
+  Only the hands move it, and its other end follows them over the ground.
+  Hands beside the hip leave it exactly the room that it needs to go past, so it lies straight behind somebody who walks ahead.
+- **Hands slide around wood that slopes** (`easyGrip.ts`) to where it is easy for the wrist, and stay there until it gets hard again.
+  Only on wood that really hangs by its end: otherwise they stay on top of it, where the player sees them.
 - **Nothing jumps, whatever is broken off.**
   Players let go, turn round and press the next key at any moment.
   The body goes on from where it is, with the speed that it has, and what is left of the old movement fades away: `Unbroken` does that for the bending, `HandMotion` for the hands.
@@ -205,6 +230,10 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 | Boots sink into slopes, or go through trunks, trees and the edges of steps | Every step looks for a foothold with room for the whole sole and at the ground in between; tests walk against, over and onto all of it, starting with either foot |
 | Someone who walks gets stuck at a thin trunk | The round end of the capsule rests on it: after 0.15 s without getting on it is climbed like a thicker one |
 | Wood goes through the legs, or a boot steps into it | Its near end is turned past the hip, and whoever grabs it steps beside it; tests try it in every direction |
+| Heavy logs slide along flat, and short ones float level in front of the body, though they are held by one end | The strength of the hands is that of somebody who lifts one end, wrists hardly hold wood level there, and only the inner half of a log is taken where it is balanced; tests drag logs from 7 to 260 kg by their ends |
+| Wood is dragged along askew, with its other end sweeping sideways over the ground | The hands are as far beside the body as hip and wood need; a test turns around with logs from 7 to 150 kg, walks on, and limits the angle and how far the end slips |
+| Hands shake on wood that is hard to hold, between two places that are as bad | A palm stays unless another place is clearly better; a test takes logs from every side and counts jerks |
+| Wood that slopes spins around itself like a top when it is turned past the hip | It is turned at right angles to itself only; a test limits how fast it turns |
 | Wood that is too heavy tears the arms off | It holds the player back instead, and is pulled before it is lifted |
 | What is laid down is pushed away by what it lies in | The place comes from the shapes of the physics, with 2 mm of air; tests lay things onto the ground, onto stones and in front of a trunk and look where they are three seconds later |
 | The shoulder jumps when the hands go from one thing on the ground to the next without coming up in between | It keeps to the first place until it has let go of it (`turnedChest` in `figure.ts`); a test limits how suddenly the hands change their speed |
@@ -215,6 +244,8 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 | Legs cross with every step to the side, and go through each other | The hips turn all the way toward the way, forward or backward, and not across feet that stand; tests walk in all eight directions, change the way from every part of a step, and measure ankles and knees seen from the hips |
 | Feet that never get out of the way hold the hips back for a whole walk, or the body in the picture walks forward while its footprints walk backward | Feet hold the hips back for one step at most; forward or backward is decided by the step counter and sent with the pose; a test walks the same keys at 30, 60 and 144 pictures a second |
 | A kick on the move drags the other foot along | It is put down ahead of the body first, and the body waits for the leg; a test kicks in every part of a step |
+| Every kick at a rock comes late, because the key could mean a push | The leg is drawn back while the game waits, which takes as long anyway; a test measures when a tap lands |
+| Hands on a rock that rolls would be torn around with it | The wrists hold it level, and when it has turned by more than 23 degrees all the same the hands take hold anew |
 | A boot that looks right from the side is a stump for its owner, who sees a kick from above with the foot in line with the shaft | The foot is low and widest at the ball, wider than the ankle, on a sole that shows around it, and mud leaves the rubber on top of it free. Its ends stay where steps, footholds and kicks count on them (`BOOT_SIZE`); a test measures the net |
 | Legs walk into the wall while the body slides along it | Everything that moves with the body gets the way that was really covered; tests compare the two along walls and at the edge of the forest |
 | The view jolts when a runner is stopped, jumps or starts to walk | Size and kind of the bob change like on a spring, whatever the steps do; a test limits how fast, from every part of a step |
@@ -234,7 +265,7 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 ## Tests
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
-- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.

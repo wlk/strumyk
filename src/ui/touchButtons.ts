@@ -22,14 +22,14 @@ const use = ({ held, dragging, target, bothHands }: Situation): string | null =>
 
 /** The buttons for the right thumb: the same as the hints for the keyboard, in one or two words. */
 export const touchButtons = (now: Situation): TouchLabels => {
-  const { held, dragging, climbable, canDig, hasSoil, kickable } = now
+  const { held, dragging, climbable, canDig, hasSoil, kickable, pushable, atBoulder, pushing } = now
   const holding = held !== null && !dragging
   const shovel = held === 'shovel'
   return {
-    use: use(now),
+    use: pushing ? null : use(now),
     primary: !holding ? null : shovel ? (canDig ? 'Dig' : null) : isHard(held) ? 'Hit / throw' : 'Throw',
     secondary: shovel && canDig && hasSoil ? 'Heap up' : null,
-    kick: kickable ? 'Kick' : null,
+    kick: pushable || atBoulder || pushing ? 'Kick / push' : kickable ? 'Kick' : null,
     drop: holding ? 'Put down' : null,
     stow: holding ? 'Put away' : null,
     jump: climbable ? 'Climb' : 'Jump',
