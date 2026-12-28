@@ -71,7 +71,8 @@ export const pushed = (sim: Simulation, { stone, ahead, aside, holds, after = 0,
 /** Somebody takes the thing into the hands, does something, and puts it down again. */
 export const holding = (sim: Simulation, item: Item, act: () => void): void => {
   const wait = (seconds: number): void => { for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw: YAW }, -1) }
-  layAhead(sim, item, 0.8)
+  // Close enough for an arm, also if it rolls on a little.
+  layAhead(sim, item, 0.55)
   // A thin stick lies so deep among bumps that the eyes meet the ground beside it.
   const lies = item.body.translation()
   item.body.setTranslation({ ...lies, y: lies.y + 0.12 }, true)
