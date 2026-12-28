@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { add, lerp, quatFromAxis, quatInverse, quatMix, quatMultiply, rotate, smoothstep, vec3, type Quat } from '../core/math'
 import { hasHood, IN_THE_PHOTOS, isSame, type Clothing } from '../player/clothing'
+import type { Dirt } from '../player/dirt'
 import { lookOf, type Look } from '../player/look'
 import { BODY, BONES, SIDES, type Bone, type BonePose, type FigurePose, type Side } from '../player/skeleton'
-import { createClothes, type Clothes } from './bodyMaterial'
+import { createClothes, type WornClothes } from './bodyMaterial'
 import { ARM_JOINTS } from './bodyShape'
 import { createFace } from './head/faceMaterial'
 import { NAPE } from './head/hoodShape'
@@ -26,13 +27,15 @@ const unseen = (): THREE.Material => new THREE.MeshBasicMaterial({ colorWrite: f
 /** What a body is made of, and a way to give all of it the colours of a look. */
 interface Outfit {
   readonly layers: readonly Layer[]
-  readonly wear: Clothes['wear']
+  readonly wear: WornClothes['wear']
+  readonly dirty: WornClothes['dirty']
   /** How far the hood is over the head, 0..1: it shades the face. */
   readonly hood: THREE.IUniform<number>
 }
 /** The camera sits in the head of the own body: it would only be in the way. */
 const outfitOf = (hasFace: boolean): Outfit => {
   const [clothes, hood, shade] = [createClothes(), { value: 0 }, unseen()]
+  const { dirty } = clothes
   const onHead = { uHood: hood, uPeak: { value: 0 }, uScarfOn: { value: 1 } }
   const cloth = { material: clothes.material, castsShadow: true }
   const shadow = { material: shade, castsShadow: true }
@@ -40,7 +43,7 @@ const outfitOf = (hasFace: boolean): Outfit => {
     { ...cloth, worn: OWN.legs }, { ...cloth, worn: OWN.top }, { ...cloth, worn: OWN.hands },
     { ...shadow, worn: OWN.headShadow }, { ...shadow, worn: OWN.hoodShadow, hood: 'up' },
   ]
-  if (!hasFace) return { layers: [...everybody, { ...shadow, worn: OWN.pack }], wear: clothes.wear, hood }
+  if (!hasFace) return { layers: [...everybody, { ...shadow, worn: OWN.pack }], wear: clothes.wear, dirty, hood }
   const [skin, face] = [createSkin(onHead), createFace(onHead)]
   const above = { material: face.material, castsShadow: false }
   return {
@@ -54,6 +57,7 @@ const outfitOf = (hasFace: boolean): Outfit => {
       onHead.uPeak.value = Number(clothing.hat === 'cap')
       onHead.uScarfOn.value = Number(clothing.scarf)
     },
+    dirty,
     hood,
   }
 }
@@ -163,6 +167,9 @@ export class PlayerBody {
     if (this.group.visible) castSkyShade(pose)
     else clearSkyShade()
   }
+
+  /** Mud and water stick to boots and trousers. */
+  dirty(dirt: Dirt): void { this.outfit.dirty(dirt) }
 
   /**
    * Clothes and face get the colours of this look at once. Other clothes are ordered, and put on when all of them are there: call it

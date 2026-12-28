@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
+import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { GLSL_RUBBED } from './rubbedBark'
+import { GLSL_MUD, GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
 import { GLSL_SPILLED } from './wetMap'
 
@@ -115,12 +117,22 @@ const SURFACE = /* glsl */ `
   mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius) * (1.0 - face * step(vLook.w, 0.5));
   float wet = max(uWet, vLook.y);
   // Splashes show on top of wood that lies where it fell. Trees are too tall for a map of the ground, and loose things move.
-  float spill = vLook.z <= 0.0 && vSpot.w < 0.5 ? spilledAt(vWorldPos.xz) : 0.0;
+  bool lies = vLook.z <= 0.0 && vSpot.w < 0.5;
+  float spill = lies ? spilledAt(vWorldPos.xz) : 0.0;
   if (spill > 0.0) wet = max(wet, soakedBy(spill, vWorldPos.xz) * smoothstep(0.1, 0.6, skyward));
   color *= mix(vec3(1.0), vec3(0.76, 0.69, 0.63), wet * 0.85);
   // Around the wood like its bark: laid on from above, moss was drawn out to long streaks on the sides.
   if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(vBarkUv + 0.37, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
   sRough = mix(mix(0.95, 0.64 + 0.28 * (1.0 - relief.z), wet * 0.8), 1.0, mossy);
+  // Boars that come out of their wallow rub themselves on the trees beside it.
+  float rubbed = vLook.z > 0.0 && vRise < RUBBED_MOST ? rubbedOn(vWorldPos, gNormal, vRise, relief.z) : 0.0;
+  if (rubbed > 0.0) {
+    // Where it is thick it has dried to a pale crust.
+    color = mix(color, mix(RUBBED_DRY, RUBBED_WET, wet) * (0.7 + 0.6 * relief.z) * (0.7 + 0.4 * rubbed), rubbed * 0.92);
+    sRough = mix(sRough, 0.95 - 0.35 * wet, rubbed);
+    sNormal = normalize(mix(sNormal, gNormal, rubbed * 0.55));
+    cavity = mix(cavity, 1.0, rubbed * 0.6);
+  }
 
   // Snow lies on whatever faces up, and thinner on the weather side of trunks.
   float lie = skyward + (fbm(spot.xz * 5.0 + spot.y * 3.0) - 0.47) * 0.5;
@@ -130,6 +142,14 @@ const SURFACE = /* glsl */ `
   sRough = mix(sRough, 0.85, snow);
   sNormal = normalize(mix(sNormal, gNormal, snow * 0.8));
   sAlbedo = color * mix(1.0, cavity, 0.7 * (1.0 - snow));
+  // Whoever steps onto it with muddy boots leaves prints. Mud fills the cracks.
+  if (lies && skyward > 0.25) {
+    float mud = mudOnTop(vWorldPos, far) * smoothstep(0.25, 0.5, skyward);
+    sAlbedo = mix(sAlbedo, MUD_COLOR * (0.9 + 0.4 * relief.z), mud * 0.92);
+    sRough = mix(sRough, 0.75, mud);
+    sNormal = normalize(mix(sNormal, gNormal, mud * 0.6));
+    cavity = mix(cavity, 1.0, mud);
+  }
   sOcclusion = mix(cavity, 1.0, snow) * (0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y));
   sAlpha = vCover;
 `
@@ -141,6 +161,8 @@ uniform float uWet, uSnow;
 ${GLSL_SKIN}
 ${GLSL_NOISE}
 ${GLSL_SPILLED}
+${GLSL_MUD}${GLSL_BOOT_MARKS}
+${GLSL_RUBBED}
 `
 
 /** The finest twigs are a pixel wide and there are 100 000 of them: bark, moss and stains would cost much and show nothing. */

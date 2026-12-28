@@ -17,7 +17,7 @@ export interface RoomCallbacks {
 }
 
 const COPIED_SECONDS = 4
-const EXAMPLE = 'fast-spring-duck'
+const EXAMPLE = 'fast-spring-duck-sings'
 const button = (text: string, id: string): HTMLButtonElement => el('button', { type: 'button', 'data-testid': id }, text)
 /** What people type: capitals, spaces around it, and spaces where the hyphens belong. */
 const tidy = (typed: string): string => typed.trim().toLowerCase().replace(/[\s_]+/g, '-')
@@ -113,7 +113,7 @@ export class RoomPanel {
 
   private join(): void {
     const [room, key] = [tidy(this.nameField.value), tidy(this.keyField.value)]
-    if (!isName(room) || (key !== '' && !isName(key))) return this.say(`Names of rooms and passwords are three words, like ${EXAMPLE}.`, true)
+    if (!isName(room) || (key !== '' && !isName(key))) return this.say(`Names of rooms and passwords are four words, like ${EXAMPLE}.`, true)
     this.callbacks.onJoin({ room, key: key === '' ? null : key })
   }
 

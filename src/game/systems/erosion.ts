@@ -1,6 +1,6 @@
-import { Sediment } from '../../sim/sediment'
+import { Sediment, type Load } from '../../sim/sediment'
 import { FAR } from '../../sim/waterSim'
-import type { Current } from '../../world/ground'
+import type { Current, GroundEdits } from '../../world/ground'
 import { every } from './clock'
 import type { Stage, System } from './stage'
 import { Stream } from './stream'
@@ -16,6 +16,11 @@ export class Erosion implements System {
   constructor(private readonly stage: Stage) { this.sediment = new Sediment(stage.ground, stage.water, stage.get(Stream).silt) }
 
   step(): void { if (this.isDue()) this.sediment.step(WASH_SECONDS, this.ownCurrent()) }
+
+  /** The ground is about to change as another player tells. */
+  heard(edits: GroundEdits): void { this.takenElsewhere(this.sediment.takenBy(edits)) }
+  /** What the stream took from something that another player looks after. It does that only so often, so one message has all of it. */
+  takenElsewhere(loads: readonly Load[]): void { this.sediment.heard(loads, WASH_SECONDS) }
 
   /** Where several players stand at the same dam, one of them washes its soil away for all. */
   private ownCurrent(): Current {

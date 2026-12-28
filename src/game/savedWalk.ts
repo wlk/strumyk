@@ -45,6 +45,8 @@ export interface SavedWalk extends Carried {
   readonly mud: readonly Lump[]
   /** Water behind dams, as in `StreamWater.raised`. */
   readonly water: Runs
+  /** Rain that stood on the ground, metres. Null in walks that were saved before it did. */
+  readonly rain: number | null
   /** Every thing in the places the player has been to, unless it is carried. */
   readonly things: readonly LyingThing[]
   readonly shovelSpot: number
@@ -66,8 +68,9 @@ const PRECISION = 1e4
 const GROUND_SHAPE = 1
 /** Nobody sees a gap below a thing that is smaller than this, metres. */
 const GAP = 0.005
-/** Water is never higher above the ordinary stream than this, metres. */
+/** Water is never higher above the ordinary stream than this, metres, and no rain ever puts more of it on the ground. */
 const HIGHEST_WATER = 5
+const MOST_RAIN = 1
 /** Straight up or down is as far as a head turns, radians. */
 const STEEPEST = Math.PI / 2
 
@@ -77,7 +80,8 @@ const toRow = ({ id, position: p, rotation: q, awake, fast }: LyingThing): Row =
   [id, rounded(p.x), rounded(p.y), rounded(p.z), rounded(q.x), rounded(q.y), rounded(q.z), rounded(q.w), fast ? STANDS_FAST : awake ? MOVES : LIES]
 
 /** Short enough for the few megabytes that browsers give to a page. */
-export const writeWalk = (walk: SavedWalk): string => JSON.stringify({ ...walk, ground: GROUND_SHAPE, mud: walk.mud.map(lumpRow), things: walk.things.map(toRow) })
+export const writeWalk = (walk: SavedWalk): string =>
+  JSON.stringify({ ...walk, ground: GROUND_SHAPE, mud: walk.mud.map(lumpRow), rain: walk.rain === null ? null : rounded(walk.rain), things: walk.things.map(toRow) })
 
 type Raw = Readonly<Record<string, unknown>>
 const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -157,6 +161,7 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
     // Walks from before mud stuck to anything say nothing about it.
     mud: must(parseLumps(saved.mud ?? [], MOST_LUMPS), 'mud'),
     water: must(parseRuns(saved.water, { count: cells, least: 0, most: HIGHEST_WATER / SAVED_WATER }), 'water'),
+    rain: saved.rain === undefined || saved.rain === null ? null : clamp(numberOf(saved.rain, 'rain'), 0, MOST_RAIN),
     places: listOf(saved.places, 'places').filter((id) => typeof id === 'string'),
     sights: SIGHTS.filter((sight) => listOf(saved.sights, 'sights').includes(sight)),
   }

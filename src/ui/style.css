@@ -215,10 +215,11 @@ body:has([data-device='pad']) #view { cursor: none; }
 .stick.run { border-color: var(--leaf); }
 .stick i { position: absolute; inset: 29%; border-radius: 50%; background: rgb(236 232 225 / 0.55); }
 .stick.run i { background: var(--leaf); }
-.actions { position: absolute; right: var(--right); bottom: var(--rest); display: grid; gap: calc(var(--thumb) * 0.16); grid: 'drop stow use' var(--thumb) 'kick secondary primary' var(--thumb) '. crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb); }
+/* On a small lying screen the bar at the bottom reaches as far as the free corner of these. */
+.actions { position: absolute; right: var(--right); bottom: var(--rest); display: grid; gap: calc(var(--thumb) * 0.16); grid: '. drop stow use' var(--thumb) 'sit kick secondary primary' var(--thumb) '. . crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb) var(--thumb); }
 .actions button { border-radius: 50%; font-size: calc(var(--thumb) * 0.215); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
 .actions .use { grid-area: use; } .actions .primary { grid-area: primary; } .actions :is(.secondary, .prop) { grid-area: secondary; } .actions .drop { grid-area: drop; }
-.actions .kick { grid-area: kick; } .actions .stow { grid-area: stow; } .actions .jump { grid-area: jump; } .actions .crouch { grid-area: crouch; }
+.actions .kick { grid-area: kick; } .actions .stow { grid-area: stow; } .actions .sit { grid-area: sit; padding: 0 calc(var(--thumb) * 0.15); } .actions .jump { grid-area: jump; } .actions .crouch { grid-area: crouch; }
 .touch .bar { position: absolute; left: var(--left); top: var(--top); display: flex; gap: 8px; }
 .touch .bar button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
 .touch .bar svg { width: 26px; height: 26px; }
@@ -248,5 +249,7 @@ body:has([data-device='pad']) #view { cursor: none; }
 [data-device='touch']:has(.menu:not([hidden])) .notice { opacity: 0; }
 @media (orientation: portrait) {
   [data-device='touch'] { --slots: calc(100vw - 28px); --rest: calc(var(--bottom) + 72px); }
+  /* Here the bar is below the buttons, and a fourth column would lie where the left thumb walks. */
+  .actions { grid: 'drop stow use' var(--thumb) 'kick secondary primary' var(--thumb) 'sit crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb); }
   [data-device='touch'] .notice { top: calc(var(--top) + var(--map) + 48px); max-width: min(480px, 90vw); }
 }

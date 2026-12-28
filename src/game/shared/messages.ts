@@ -1,4 +1,4 @@
-import { RANGES, SEASONS, WEATHERS, type Season, type Weather } from '../../config/settings'
+import { RANGES, SEASONS, WEATHERS, type Climate } from '../../config/settings'
 import type { Quat, Vec3 } from '../../core/math'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
 import type { Lump } from '../../world/daub'
@@ -6,7 +6,7 @@ import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
 import type { SoilAction } from '../gear'
 import { lumpRow, parseLumps } from '../lumpRow'
-import type { Deed, Told } from '../simulation'
+import type { Deed, StepSurface, Told } from '../simulation'
 import type { WalkerPose } from '../walkerPose'
 import { OP_TYPES, type ThingOp } from './ledger'
 import { encodePose, PACES, parsePose, SIDES } from './poseMessage'
@@ -25,8 +25,12 @@ export interface ThingState {
   readonly fixed: boolean
 }
 
-/** The part of the settings that all players in a room share: it changes the stream itself. */
-export interface Climate { readonly season: Season; readonly weather: Weather; readonly intensity: number; readonly wind: number; readonly flow: number }
+/** Season and weather of a room, and whose choice the weather is. */
+export interface RoomClimate {
+  readonly climate: Climate
+  /** Nobody has chosen this weather: it came by itself. */
+  readonly byItself: boolean
+}
 
 /**
  * What players tell each other. `count` numbers what one player sent of the kind that adds up (soil, broken ice):
@@ -42,7 +46,11 @@ export type Message =
   | { readonly type: 'deed'; readonly count: number; readonly deed: Deed }
   | { readonly type: 'told'; readonly event: Told }
   | { readonly type: 'op'; readonly op: ThingOp }
-  | { readonly type: 'climate'; readonly climate: Climate }
+  /**
+   * `begins`: the weather is news. It has just come up by itself, slowly, or somebody wants it at once. Otherwise only the season, the wind or
+   * the stream was changed, and the weather goes on as it was.
+   */
+  | (RoomClimate & { readonly type: 'climate'; readonly begins: boolean })
   /** Somebody who came later asks one player how the forest is now. */
   | { readonly type: 'ask'; readonly of: number }
   /** The answer, in pieces that fit into a frame. */
@@ -55,9 +63,11 @@ export const MOST = { things: 300, cells: 2000, lumps: 400, parts: 400, id: MOST
 /** Letters of messages that travel in one frame: the relay takes 64,000. */
 export const FRAME_ROOM = 48_000
 const SURFACES = ['wood', 'ground', 'stone'] as const
-const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice', 'mud'] as const
+const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice', 'mud', 'earth', 'grass', 'moss', 'sand'] as const satisfies readonly StepSurface[]
 const ACTIONS = ['dig', 'heap', 'daub', 'scrape', 'crumble'] as const satisfies readonly SoilAction[]
 const ICE_LOADS = ['blow', 'weight'] as const
+/** Nothing that a boot stands on is higher or lower than this, metres. */
+const HIGHEST = 400
 /** No thing that splashes is smaller than this, metres. */
 const SMALLEST = 0.01
 /** And none goes into the water faster than this, m/s: the water it throws up flies as far as the thing was fast. */
@@ -69,8 +79,8 @@ export const encodeThing = ({ id, position, rotation, velocity, spin, resting, f
 const encodeDeed = (deed: Deed): readonly unknown[] => {
   if (deed.type === 'ice') return ['ice', mm(deed.x), mm(deed.z), mm(deed.radius), mm(deed.force), ICE_LOADS.indexOf(deed.load)]
   if (deed.type === 'shake') return ['shake', deed.treeId, mm(deed.strength), mm(deed.x), mm(deed.z)]
-  const { footfall: { x, z, yaw, side }, print: { snow, earth, leaves } } = deed
-  return ['mark', mm(x), mm(z), fine(yaw), SIDES.indexOf(side), mm(snow), mm(earth), mm(leaves)]
+  const { footfall: { x, z, yaw, side, on }, print: { snow, earth, leaves, mud } } = deed
+  return ['mark', mm(x), mm(z), fine(yaw), SIDES.indexOf(side), on === null ? 0 : [mm(on)], mm(snow), mm(earth), mm(leaves), mm(mud)]
 }
 
 const encodeTold = (event: Told): readonly unknown[] => {
@@ -92,7 +102,7 @@ export const encode = (message: Message): string => {
     case 'deed': return JSON.stringify(['d', message.count, ...encodeDeed(message.deed)])
     case 'told': return JSON.stringify(['e', ...encodeTold(message.event)])
     case 'op': return JSON.stringify(['o', message.op.type, message.op.id, message.op.type === 'unstow' ? bit(message.op.toHand) : 0])
-    case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate)])
+    case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate), bit(message.byItself), bit(message.begins)])
     case 'ask': return JSON.stringify(['a', message.of])
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
     case 'name': return JSON.stringify(['n', message.name])
@@ -111,8 +121,11 @@ const parseDeed = (row: Row): Deed => {
   const type = row.named(['ice', 'shake', 'mark'] as const)
   if (type === 'ice') return { type, x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.halfZ, WORLD.halfZ), radius: row.number(0, 3), force: row.number(0, 50), load: row.oneOf(ICE_LOADS) }
   if (type === 'shake') return { type, treeId: row.whole(0, MOST.id), strength: row.number(0, 1), x: row.number(-1, 1), z: row.number(-1, 1) }
-  const footfall = { x: row.number(WORLD.farMinX, WORLD.farMaxX), z: row.number(-WORLD.farHalfZ, WORLD.farHalfZ), yaw: row.number(-1e4, 1e4), side: row.oneOf(SIDES) }
-  return { type, footfall, print: { snow: row.number(0, 1), earth: row.number(0, 1), leaves: row.number(0, 1) } }
+  const footfall = {
+    x: row.number(WORLD.farMinX, WORLD.farMaxX), z: row.number(-WORLD.farHalfZ, WORLD.farHalfZ), yaw: row.number(-1e4, 1e4), side: row.oneOf(SIDES),
+    on: row.maybe((inner) => inner.number(-HIGHEST, HIGHEST)),
+  }
+  return { type, footfall, print: { snow: row.number(0, 1), earth: row.number(0, 1), leaves: row.number(0, 1), mud: row.number(0, 1) } }
 }
 
 const parseTold = (row: Row): Told => {
@@ -135,9 +148,12 @@ const parseEdits = (row: Row): GroundEdits => {
   return { cells: cells ?? new Uint32Array(), deltas: deltas ?? new Float32Array() }
 }
 
-export const encodeClimate = ({ season, weather, intensity, wind, flow }: Climate): readonly unknown[] => [season, weather, intensity, wind, flow]
-export const parseClimate = (row: Row): Climate =>
-  ({ season: row.named(SEASONS), weather: row.named(WEATHERS), intensity: row.number(...RANGES.intensity), wind: row.number(...RANGES.wind), flow: row.number(...RANGES.flow) })
+export const encodeClimate = ({ season, weather, intensity, wind, flow, weatherChanges }: Climate): readonly unknown[] =>
+  [season, weather, intensity, wind, flow, bit(weatherChanges)]
+export const parseClimate = (row: Row): Climate => ({
+  season: row.named(SEASONS), weather: row.named(WEATHERS), intensity: row.number(...RANGES.intensity), wind: row.number(...RANGES.wind), flow: row.number(...RANGES.flow),
+  weatherChanges: row.flag(),
+})
 
 const parseOp = (row: Row): ThingOp => {
   const [type, id, toHand] = [row.named(OP_TYPES), row.whole(0, MOST.id), row.flag()]
@@ -159,7 +175,7 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
     case 'd': return { type: 'deed', count: row.whole(0, MOST.count), deed: parseDeed(row) }
     case 'e': return { type: 'told', event: parseTold(row) }
     case 'o': return { type: 'op', op: parseOp(row) }
-    case 'w': return { type: 'climate', climate: parseClimate(row) }
+    case 'w': return { type: 'climate', climate: parseClimate(row), byItself: row.flag(), begins: row.flag() }
     case 'a': return { type: 'ask', of: row.whole(0, 9) }
     case 's': return { type: 'state', part: row.whole(0, MOST.parts), of: row.whole(1, MOST.parts), text: row.text(60_000) }
     case 'n': return { type: 'name', name: row.name() }

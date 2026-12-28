@@ -202,6 +202,8 @@ const nearestPiece = (rings: readonly FineRing[], { x, y, z }: Vec3, limit: numb
 }
 
 const PROBE = 1e-3
+/** Bodies as small as those of frogs have finer creases: at most this part of the seam. */
+const PROBE_SHARE = 0.25
 /** Fills the crease between two tubes: near it, both surfaces move out to a common one. */
 const melt = (grown: readonly Grown[], { position, out }: Skin): void => {
   const isNear = ({ least, most }: Grown, { x, y, z }: Vec3, k: number): boolean =>
@@ -221,9 +223,10 @@ const melt = (grown: readonly Grown[], { position, out }: Skin): void => {
       }
       const d = distance(at.x, at.y, at.z)
       if (Math.abs(d) >= k) return sum
-      const slope = (x: number, y: number, z: number): number => (distance(at.x + x, at.y + y, at.z + z) - d) / PROBE
+      const probe = Math.min(PROBE, k * PROBE_SHARE)
+      const slope = (x: number, y: number, z: number): number => (distance(at.x + x, at.y + y, at.z + z) - d) / probe
       const h = 0.5 + (0.5 * d) / k
-      const way = along(vec3(slope(PROBE, 0, 0), slope(0, PROBE, 0), slope(0, 0, PROBE)), facing, h)
+      const way = along(vec3(slope(probe, 0, 0), slope(0, probe, 0), slope(0, 0, probe)), facing, h)
       const steep = Math.max(0.35, length(way))
       return add(sum, scale(way, (k * h * (1 - h)) / (steep * steep)))
     }, at)

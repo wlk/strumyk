@@ -17,6 +17,8 @@ const FASTEST = 2.5
  * inner `within` of its radius, and after `seconds` about a third of that.
  */
 const SEEPING = { share: 0.6, within: 0.6, seconds: 3 } as const
+/** At so many places at once: more than the steps of four runners. Somebody who sends more of them only stirs up the newest. */
+const MOST_SEEPS = 100
 
 interface Seep { readonly x: number; readonly z: number; readonly radius: number; readonly amount: number }
 
@@ -77,7 +79,7 @@ export class Silt {
     if (amount <= 0 || radius <= 0) return
     const before = this.changed
     this.add(x, z, radius, amount)
-    if (this.changed > before) this.seeps = [...this.seeps, { x, z, radius: radius * SEEPING.within, amount: amount * SEEPING.share }]
+    if (this.changed > before) this.seeps = [...this.seeps.slice(1 - MOST_SEEPS), { x, z, radius: radius * SEEPING.within, amount: amount * SEEPING.share }]
   }
 
   private add(x: number, z: number, radius: number, amount: number): void {

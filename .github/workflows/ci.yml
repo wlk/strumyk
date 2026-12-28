@@ -33,11 +33,16 @@ jobs:
       - run: npm run typecheck --prefix server
       - run: npm run check --prefix server
 
-  test:
-    name: Unit and simulation tests
+  # One runner alone took half an hour for them. A part takes about seven minutes on a quick runner, but some take half as long again.
+  test-parts:
+    name: Unit and simulation tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
     runs-on: ubuntu-latest
-    # Twelve minutes on a quick runner, but some take half as long again.
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      # What fails in the other parts is worth knowing as well.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,7 +53,47 @@ jobs:
           cache: npm
       - run: npm ci
       # The runner has far fewer cores than a desktop, so the long water simulations get more time.
-      - run: npm run test:coverage -- --testTimeout=180000
+      # A part covers only a part of the code: the limits of the coverage count where all of them are joined.
+      - run: >-
+          npm run test:coverage --
+          --testTimeout=180000
+          --shard=${{ matrix.part }}/${{ strategy.job-total }}
+          --reporter=default --reporter=github-actions --reporter=blob
+          --outputFile.blob=test-reports/part-${{ matrix.part }}.json
+          --coverage.thresholds.lines=0 --coverage.thresholds.functions=0
+          --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-report-${{ matrix.part }}
+          path: test-reports/
+          if-no-files-found: error
+          retention-days: 14
+
+  test:
+    name: Unit and simulation tests
+    needs: test-parts
+    # After a failed part as well: this job then fails too, instead of being left out.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # A part that was cut off leaves no report, and joining the others would not miss it.
+      - name: Every part has passed
+        run: test "${{ needs.test-parts.result }}" = success
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-report-*
+          path: test-reports
+          merge-multiple: true
+      - run: npm run test:coverage -- --merge-reports=test-reports
 
   built:
     name: Built game starts in Chrome, Firefox and WebKit

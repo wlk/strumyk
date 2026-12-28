@@ -1,13 +1,15 @@
 import { lerp, smoothstep } from '../core/math'
 import { noise2 } from '../core/noise'
-import { bedHeight, halfWidth, streamDistance } from './stream'
+import type { Spot } from './site'
+import { bedHeight, halfWidth, streamDistance, zAt } from './stream'
+import { wallowAt } from './wallow'
 
 /**
  * A stretch of bank where the mud is deep. Slow water drops what it carries on the inner side of a bend and along the shore of
  * a pond. All metres: the middle and half of the length along the stream, on the right (1) or the left bank (-1), where it
  * begins beside the bed and how far it goes from there, and how high the water usually stands above the bed.
  */
-interface Mire { readonly x: number; readonly half: number; readonly side: 1 | -1; readonly from: number; readonly reach: number; readonly level: number }
+export interface Mire { readonly x: number; readonly half: number; readonly side: 1 | -1; readonly from: number; readonly reach: number; readonly level: number }
 
 /**
  * Few on purpose, and chosen by hand: mud everywhere would be a nuisance, and here it buries no tree, no boulder and nothing
@@ -55,8 +57,11 @@ const find = (x: number, z: number): Found | null => {
   return { mire, beyond, deep: (1 - smoothstep(...SHALLOW, out)) * smoothstep(-BELOW_WATER, -BELOW_WATER / 2, beyond) }
 }
 
-/** How deep the mud is: 1 in the middle of such a place, 0 everywhere else. */
-export const mireAt = (x: number, z: number): number => find(x, z)?.deep ?? 0
+/** A place in the mud: so far along the stream, and so far from where it begins beside the bed, away from the stream. Metres. */
+export const spotIn = ({ side, from }: Mire, x: number, beyond: number): Spot => [x, zAt(x, side * (halfWidth(x) + from + beyond))]
+
+/** How deep the mud is: 1 in the middle of such a place and of a wallow, 0 everywhere else. */
+export const mireAt = (x: number, z: number): number => Math.max(find(x, z)?.deep ?? 0, wallowAt(x, z))
 
 /** The bank there has no edge: it is worn down to a flat of mud a little above the water. */
 export const flattened = (x: number, z: number, ground: number): number => {

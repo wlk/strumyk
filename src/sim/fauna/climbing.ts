@@ -5,6 +5,7 @@ import { swellAt } from '../../world/treeFoot'
 import { TREE_SHAPES, treeRotation } from '../../world/treeShapes'
 import { SPECIES } from '../../world/treeSkeleton'
 import { move, stay, UP, type Leg, type Waypoint } from './route'
+import { choosiness, nearness } from './trust'
 import { aside, findWay, onGround, sightLine, toward, WALKERS, type Place, type Scene } from './walking'
 import { ahead, distanceTo, type Watcher } from './watcher'
 
@@ -104,18 +105,23 @@ export interface Climbing { readonly legs: readonly Leg[]; /** The trees it clim
 export const climbAway = (scene: Scene, tree: TreePlacement, height: number, angle: number): Leg =>
   move(spiral(tree, [height, angle], [Math.min(HIGHEST + 1.5, Math.max(height + 0.8, bareHeight(tree))), nearestTurn(farSide(tree, scene.watcher), angle)]), 'climb', CLIMB_SPEED)
 
+/** One of them. For somebody who sits still it is the nearest of a few. */
+const pickNear = ({ watcher, random }: Scene, trees: readonly TreePlacement[]): TreePlacement =>
+  Array.from({ length: choosiness(watcher) }, () => pick(random, trees)).reduce((best, tree) => (distanceTo(watcher, tree) < distanceTo(watcher, best) ? tree : best))
+
 /** Down one tree, over the ground and up another one. It appears and disappears behind the trunks. */
 export const squirrelVisit = (scene: Scene): Climbing | null => {
   const { watcher, random } = scene
   const there = ahead(watcher, 3)
-  const [least, most] = WALKERS.squirrel.focus
+  const [usual, most] = WALKERS.squirrel.focus
+  const least = usual * nearness(watcher)
   const inView = trunksNear(scene, there, [least, most]).filter((tree) =>
     distanceTo(watcher, tree) > least && Math.abs(nearestTurn(toward(there, tree), sightLine(watcher)) - sightLine(watcher)) < IN_VIEW)
   if (inView.length === 0) return null
-  const first = pick(random, inView)
+  const first = pickNear(scene, inView)
   const others = trunksNear(scene, first, OTHER_TREE)
   if (others.length === 0) return null
-  const second = pick(random, others)
+  const second = pickNear(scene, others)
   const way = groundWay(scene, first, second)
   if (!way) return null
   const [hidden, down, up] = [farSide(first, watcher), toward(first, second), toward(second, first)]

@@ -8,6 +8,8 @@ Xbox and similar controllers, and the Steam Controller of 2015.
   `ui/controllers.ts` asks the browser for them, once per picture.
   Every kind becomes the same `PadState` (`player/standardPad.ts`, `player/steamController.ts`), all of them together act as one, and `player/padControls.ts` decides what a button does.
   It ends in the same actions as keys and touch.
+- **Sitting down is a click of the right stick**, or of the right pad of a Steam Controller: every kind has it, and nothing else used it.
+  A thumb that looks around can press it by accident, so it does nothing where there is no seat, and any step undoes it.
 - **The picture at the beginning.**
   Whoever begins a walk with a controller sees a drawing of it, with a few words for every button.
   `ui/padPictures.ts` has a drawing for each `PadKind` and the words, `ui/padChart.ts` puts them on the page, and `game/shell/introduction.ts` decides when.

@@ -3,13 +3,11 @@ import { BUILD } from '../../config/version'
 import { addressWith, invitationIn, type Invitation } from '../../net/invitation'
 import { openWire } from '../../net/room'
 import { Rooms, type RoomEvent, type RoomState } from '../rooms'
-import type { Climate } from '../shared/messages'
+import type { SharedHooks } from '../shared/sharedWorld'
 import type { Simulation } from '../simulation'
 import type { WalkShelf } from '../walkShelf'
 
-export interface LobbyHooks {
-  readonly climate: () => Climate
-  readonly onClimate: (climate: Climate, atOnce: boolean) => void
+export interface LobbyHooks extends Pick<SharedHooks, 'climate' | 'onClimate'> {
   /** `url` brings others into the room. */
   readonly onChange: (state: RoomState, url: string | null) => void
   readonly onEvent: (event: RoomEvent) => void

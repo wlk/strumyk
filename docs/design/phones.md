@@ -11,6 +11,7 @@ How the code for touch is divided stands in [CLAUDE.md](../../CLAUDE.md).
 | Phones take the graphics card away from pages in the background | The picture is built again, the simulation is not touched |
 | Every new surface takes graphics memory, and phones close pages that take too much | Phones and tablets load the colours of all surfaces at 768 pixels at most and their relief at 512; `tests/quality.test.ts` adds them up |
 | Few but dense pixels on phones: *low* was a blur of 590 × 270 | Least number of pixels per quality, fewer again if that makes a slow phone faster |
+| A small lying screen has no room for one more button: the slots reach nearly as far as the thumb | Sitting down has its place beside the others there, and below them on an upright screen, where the thumb that walks is beside them; a test shows all buttons and slots at once and looks for overlaps |
 | Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
 
 ## Tests

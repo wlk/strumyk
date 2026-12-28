@@ -1,3 +1,4 @@
+import type { PadKind } from '../../player/pad'
 import type { GameView } from '../../render/gameView'
 import type { Device } from '../../ui/device'
 import { hints, NO_HINTS, type Hints, type Situation } from '../../ui/hints'
@@ -24,12 +25,14 @@ export interface Now {
   readonly playing: boolean
   /** What the player uses at the moment. */
   readonly device: Device
+  /** Which controller is there, if any. */
+  readonly controller: PadKind | null
 }
 
 /** The help on the screen, for every device. The buttons on a touch screen say themselves what they do. */
-const HELP: Readonly<Record<Device, (situation: Situation) => Hints>> = {
+const HELP: Readonly<Record<Device, (situation: Situation, controller: PadKind | null) => Hints>> = {
   keys: hints,
-  pad: (situation) => padHints(hints(situation)),
+  pad: (situation, controller) => padHints(hints(situation), controller ?? undefined),
   touch: (situation) => ({ ...NO_HINTS, around: explanation(situation) }),
 }
 
@@ -68,7 +71,7 @@ export class Overlay {
 
   update(sim: Simulation, view: GameView, now: Now): void {
     const { situation, playing } = now
-    const help = playing ? HELP[now.device](situation) : NO_HINTS
+    const help = playing ? HELP[now.device](situation, now.controller) : NO_HINTS
     this.names.update(namesIn(view, sim, now.alpha))
     this.hud.update({ ...help, charge: sim.gear.charge, atLimit: sim.player.atLimit, canDig: playing && situation.canDig, active: playing })
     this.hotbar.update(now.belongings)

@@ -8,9 +8,16 @@ const member = (id: number, since = id): Member => ({ id, since, build: 'b1' })
 const locked: Kept = { ...NEW_ROOM, key: 'calm-river-otter' }
 
 describe('names of rooms', () => {
-  it('are three plain words that can be read out', () => {
-    expect(nameFrom([0, 0, 0])).toBe('fast-spring-duck')
-    for (let n = 0; n < 50; n++) expect(isName(randomName())).toBe(true)
+  it('are four plain words that can be read out', () => {
+    expect(nameFrom([0, 0, 0, 0])).toBe('fast-spring-duck-sings')
+    for (let n = 0; n < 50; n++) {
+      expect(isName(randomName())).toBe(true)
+      expect(randomName().split('-')).toHaveLength(4)
+    }
+  })
+
+  it('of three words are still names: links that were sent and walks that were saved have them', () => {
+    expect(isName('fast-spring-duck')).toBe(true)
   })
 
   it('come from lists without doubles, so every byte gives another word', () => {
@@ -19,7 +26,7 @@ describe('names of rooms', () => {
       expect(new Set(words).size).toBe(128)
       expect(words.every((word) => /^[a-z]{2,12}$/.test(word))).toBe(true)
     }
-    expect(new Set(WORD_LISTS.flat()).size).toBe(3 * 128)
+    expect(new Set(WORD_LISTS.flat()).size).toBe(4 * 128)
   })
 
   it('are hard to guess', () => {
@@ -28,7 +35,7 @@ describe('names of rooms', () => {
   })
 
   it('are nothing else', () => {
-    for (const text of ['', 'fast-spring', 'Fast-Spring-Duck', 'fast spring duck', 'a-b-c', 'fast-spring-duck-otter', '../etc/passwd', 'fast-spring-duck\n', 7, null]) expect(isName(text)).toBe(false)
+    for (const text of ['', 'fast-spring', 'Fast-Spring-Duck', 'fast spring duck', 'a-b-c', 'fast-spring-duck-sings-otter', 'fast-spring-duck-', '../etc/passwd', 'fast-spring-duck\n', 7, null]) expect(isName(text)).toBe(false)
   })
 })
 
@@ -85,6 +92,8 @@ describe('a room', () => {
     expect(admit([member(0)], NEW_ROOM, hello({ build: 'b2' }), 9)).toMatchObject({ ok: false, why: 'build' })
     expect(admit([], NEW_ROOM, hello({ build: 'b2' }), 9).ok).toBe(true)
     expect(admit([], null, hello({ protocol: PROTOCOL + 1 }), 9)).toMatchObject({ ok: false, why: 'protocol' })
+    // Pages from before cannot read a password of four words: they would lock a room that nobody could enter.
+    expect(admit([], null, hello({ protocol: 1 }), 9)).toMatchObject({ ok: false, why: 'protocol' })
   })
 
   it('asks for its password', () => {

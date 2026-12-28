@@ -57,6 +57,21 @@ describe('songs', () => {
     expect(range('grasshopper')).toBeGreaterThan(5000)
   })
 
+  it('lets moor frogs bubble low and soft, and green frogs croak higher', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const [moor, green] = [strongest('moorFrog', seed, ladder(80, 5000, 20)), strongest('waterFrog', seed, ladder(80, 5000, 20))]
+      expect(moor).toBeGreaterThan(250)
+      expect(moor).toBeLessThan(560)
+      expect(green).toBeGreaterThan(700)
+      expect(green).toBeLessThan(2600)
+      const [bubbles, croaks] = [songOf('moorFrog', createRandom(seed)).notes, songOf('waterFrog', createRandom(seed)).notes]
+      expect(bubbles.length).toBeGreaterThan(5)
+      expect(bubbles.at(-1)!.at).toBeLessThan(4)
+      expect(croaks.length).toBeGreaterThan(4)
+      expect(croaks.at(-1)!.at).toBeLessThan(2)
+    }
+  })
+
   it('lets the chaffinch fall in pitch', () => {
     const { notes } = songOf('chaffinch', createRandom(3))
     expect(notes[0]!.pitch[0]!).toBeGreaterThan(notes[Math.floor(notes.length * 0.7)]!.pitch[0]! * 1.15)

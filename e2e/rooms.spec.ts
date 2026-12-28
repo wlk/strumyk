@@ -28,7 +28,7 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   await page.getByTestId('room-start').click()
   await expect(page.getByTestId('room-current')).toContainText('you are alone in it')
   const address = (await page.getByTestId('room-address').textContent())!
-  expect(address).toMatch(/\?room=[a-z]+-[a-z]+-[a-z]+$/)
+  expect(address).toMatch(/\?room=[a-z]+(-[a-z]+){3}$/)
   expect(page.url()).toContain(new URL(address).search.slice(1))
   await page.getByTestId('room-code').click()
   await expect(page.getByTestId('room-qr')).toBeVisible()
@@ -277,7 +277,7 @@ test('a room with a password lets nobody in without it', async ({ game, browser 
   await page.getByTestId('room-start').click()
   await expect(page.getByTestId('room-lock')).toHaveText('Add a password')
   await page.getByTestId('room-lock').click()
-  await expect(page.getByTestId('room-password')).toContainText(/Password: [a-z]+-[a-z]+-[a-z]+\./)
+  await expect(page.getByTestId('room-password')).toContainText(/Password: [a-z]+(-[a-z]+){3}\./)
   const address = (await page.getByTestId('room-address').textContent())!
   expect(address).toMatch(/\?room=[a-z-]+#key=[a-z-]+$/)
 

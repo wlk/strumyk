@@ -79,7 +79,7 @@ export class Portraits {
     this.film.frustumCulled = false
     this.sky = new Sky(renderer, this.scene, SHADOW.size)
     // It also tells the shaders how strong the sun is, but the sky of the forest does so again before every picture.
-    this.sky.apply(LIGHT, 0, false)
+    this.sky.apply(LIGHT, 0)
     // The light of the sky, but nothing behind the thing.
     this.sky.dome.visible = false
     this.camera.rotation.set(-LOOKS_DOWN, YAW, 0, 'YXZ')

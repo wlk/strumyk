@@ -2,6 +2,7 @@ import { AnimalsPart } from './animalsPart'
 import { BouldersPart } from './bouldersPart'
 import { DriftPart } from './driftPart'
 import { EffectsPart } from './effectsPart'
+import { FrogsPart } from './frogsPart'
 import { GroundCoverPart } from './groundCoverPart'
 import { InsectsPart } from './insectsPart'
 import { LeafFallPart } from './leafFallPart'
@@ -17,6 +18,7 @@ import { RuinsPart } from './ruinsPart'
 import type { ViewPartType } from './studio'
 import { TerrainPart } from './terrainPart'
 import { ThingsPart } from './thingsPart'
+import { TracksPart } from './tracksPart'
 import { TreesPart } from './treesPart'
 import { WaterPart } from './waterPart'
 import { WoodPart } from './woodPart'
@@ -45,6 +47,8 @@ export const PARTS: readonly ViewPartType[] = [
   LeafFallPart,
   // Animals.
   AnimalsPart,
+  TracksPart,
+  FrogsPart,
   InsectsPart,
   // Water, and what falls and flies.
   WaterPart,

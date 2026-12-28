@@ -1,6 +1,7 @@
 /**
- * Names for rooms and their passwords: three plain words like `fast-spring-duck`, easy to read out to somebody.
- * Each list has 128 words, so one byte of chance picks a word without preferring any: about two million names in all.
+ * Names for rooms and their passwords: four plain words like `fast-spring-duck-sings`, easy to read out to somebody.
+ * Each list has 128 words, so one byte of chance picks a word without preferring any: 268 million names in all. Three
+ * words were only two million, too few for a room that anybody may enter who guesses its name.
  */
 const LOOKS = [
   'fast', 'slow', 'calm', 'quiet', 'soft', 'bright', 'dark', 'pale', 'warm', 'cool', 'cold', 'mild', 'wild', 'tame', 'shy', 'bold',
@@ -35,10 +36,24 @@ const CREATURES = [
   'crayfish', 'mussel', 'ladybird', 'firefly', 'hornet', 'gnat', 'midge', 'cicada', 'lamb', 'goat', 'pony', 'horse', 'donkey', 'calf', 'hen', 'ram',
 ] as const
 
-export const WORD_LISTS: readonly (readonly string[])[] = [LOOKS, PLACES, CREATURES]
+const DEEDS = [
+  'sings', 'hums', 'whistles', 'whispers', 'murmurs', 'mumbles', 'chatters', 'chirps', 'calls', 'answers', 'laughs', 'giggles', 'smiles', 'grins', 'yawns', 'sighs',
+  'sleeps', 'dozes', 'naps', 'snores', 'dreams', 'wakes', 'blinks', 'winks', 'nods', 'greets', 'waves', 'waits', 'listens', 'watches', 'looks', 'gazes',
+  'walks', 'strolls', 'marches', 'hikes', 'runs', 'races', 'jogs', 'trots', 'gallops', 'skips', 'hops', 'jumps', 'leaps', 'climbs', 'crawls', 'creeps',
+  'swims', 'dives', 'paddles', 'floats', 'sails', 'bathes', 'bobs', 'splashes', 'flies', 'flaps', 'glides', 'hovers', 'flutters', 'lands', 'swoops', 'circles',
+  'digs', 'builds', 'carries', 'gathers', 'collects', 'stacks', 'sorts', 'counts', 'finds', 'seeks', 'hides', 'follows', 'guides', 'travels', 'returns', 'arrives',
+  'eats', 'nibbles', 'munches', 'feasts', 'drinks', 'sips', 'tastes', 'sniffs', 'snacks', 'picnics', 'shares', 'gives', 'brings', 'borrows', 'trades', 'saves',
+  'plays', 'juggles', 'spins', 'twirls', 'rolls', 'tumbles', 'slides', 'swings', 'sways', 'balances', 'stretches', 'wiggles', 'shivers', 'sneezes', 'tiptoes', 'stumbles',
+  'studies', 'scribbles', 'draws', 'paints', 'mends', 'weaves', 'carves', 'learns', 'teaches', 'thinks', 'wonders', 'remembers', 'forgets', 'guesses', 'ponders', 'believes',
+] as const
 
-/** What a name looks like. The relay accepts nothing else as the name of a room. */
-const NAME = /^[a-z]{2,12}-[a-z]{2,12}-[a-z]{2,12}$/
+export const WORD_LISTS: readonly (readonly string[])[] = [LOOKS, PLACES, CREATURES, DEEDS]
+
+/**
+ * What a name looks like. The relay accepts nothing else as the name of a room. Names once had three words, and links
+ * that were sent, saved walks and passwords of rooms still have them.
+ */
+const NAME = /^[a-z]{2,12}(?:-[a-z]{2,12}){2,3}$/
 export const isName = (text: unknown): text is string => typeof text === 'string' && NAME.test(text)
 
 /** One word from each list, picked by one byte each. */
