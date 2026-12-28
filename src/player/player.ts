@@ -9,6 +9,7 @@ import { alongWalls, brinkAround, type Brink } from './brink'
 import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
 import { HALF_STEP, levelledOut, UNBENT, type Flight, type Way } from './knees'
 import { leanDuring, placeDuring, startClimb, type Climb } from './ontoTrunk'
+import { beginSitting, bootsDuring, goOnSitting, headDuring, rising, type Seat, type Seated, type Sit } from './sitting'
 import { runningAt } from './sway'
 import { wadingPace, wadingStart } from './wading'
 
@@ -56,6 +57,8 @@ const MAX_SLOPE = (52 * Math.PI) / 180
 const TURNED_ASIDE = { share: 0.25, rate: 20 } as const
 /** Below this speed without a key pressed the player stands, m/s. */
 const STANDING = 0.12
+/** Whoever sits stands up for any step that is wanted more than this, 0..1: a stick is never quite in the middle. */
+const WANTS_AWAY = 0.15
 /**
  * Somebody whom no look at the ground has moved by more than this, metres, for so many steps, looks only at every sixth from then on: each
  * goes through all triangles around the body. Digging, or a stone that is taken away, is still noticed within a tenth of a second.
@@ -144,6 +147,9 @@ export class Player {
   private eyesBefore: number = EYES.upright
   private lastPace: Pace = 'walk'
   private climb: Climb | null = null
+  /** On a seat, or on the way there or back, and what `hover` was before. */
+  private sit: Sit | null = null
+  private hovered = 0
   /** For how long something has been in the way of somebody who walks on, seconds. */
   private blocked = 0
   /** How far the head goes ahead and down over a trunk, now and one step ago. */
@@ -151,6 +157,8 @@ export class Player {
   private footing: RayHit | null = null
   /** The feet are on ice, which no collider knows: the water below it is not solid. */
   private onIce = false
+  /** Whoever sits now stood on ice before. */
+  private leftIce = false
   /** Where the feet last stood firmly. */
   private hold: Vec3
 
@@ -189,6 +197,13 @@ export class Player {
   get isClimbing(): boolean { return this.climb !== null }
   /** The climb that is going on, between the last two physics steps. */
   climbAt(alpha = 1): Climb | null { return this.climb && { ...this.climb, time: Math.max(0, this.climb.time - (1 - alpha) * STEP) } }
+  /** On a seat, or on the way there or back. */
+  get isSitting(): boolean { return this.sit !== null }
+  get isRising(): boolean { return this.sit?.rises ?? false }
+  /** How they sit, between the last two physics steps. */
+  seatAt(alpha = 1): Seated | null {
+    return this.sit && { yaw: this.sit.seat.yaw, hangs: this.sit.seat.hangs, share: clamp(lerp(this.sit.before, this.sit.share.at, alpha), 0, 1) }
+  }
   get isCrouching(): boolean { return this.body === CROUCHED }
   /** 0..1: how far the player has gone down to crouch, between the last two physics steps. */
   crouchAt(alpha = 1): number { return clamp((RUNNERS_EYES - lerp(this.eyesBefore, this.eyes.at, alpha)) / (RUNNERS_EYES - EYES.crouched), 0, 1) }
@@ -231,7 +246,7 @@ export class Player {
     this.previous = this.position
     this.hold = this.feet
     this.stop()
-    this.climb = this.footing = null
+    this.climb = this.sit = this.footing = null
     this.blocked = 0
     this.stood = 0
     this.lean = [STRAIGHT, STRAIGHT]
@@ -296,6 +311,35 @@ export class Player {
     this.climb = next.time < next.seconds ? next : null
     this.grounded = this.climb === null
     this.lookDown(dt)
+  }
+
+  /** `turn`: how far the seat makes them turn around, radians. Nobody sits down in the middle of something else. */
+  sitDown(seat: Seat, turn: number): boolean {
+    if (!this.grounded || this.climb || this.sit || this.isCrouching) return false
+    this.sit = beginSitting(seat, turn)
+    this.leftIce = this.onIce
+    this.hovered = this.hover[0]
+    return true
+  }
+  /** Softly, back to where they stood before. */
+  standUp(): void { this.sit = this.sit && rising(this.sit) }
+
+  /** Neither sitting down nor standing up asks what is in the way: the place was looked at before, and they return to where they came from. */
+  private continueSitting(before: Sit, { forward, right, jump, crouch }: MoveIntent, dt: number): void {
+    const sit = goOnSitting(jump || crouch || Math.hypot(forward, right) > WANTS_AWAY ? rising(before) : before, dt)
+    const share = sit?.share.at ?? 0
+    const boots = bootsDuring(before.seat, share)
+    // The seat carries them, and not the ice in front of it. Back on it they are no newcomers: thin ice holds only those who are on it already.
+    this.onIce = sit === null && this.leftIce
+    this.previous = this.position
+    this.bendKnees({ falls: 0, together: true }, dt)
+    this.moveEyes(EYES.upright, dt)
+    this.position = vec3(boots.x, boots.y + this.center, boots.z)
+    this.collider.setTranslation(this.position)
+    this.stop()
+    this.lean = [headDuring(before.seat, share), this.lean[0]]
+    this.hover = [this.hovered * (1 - share), this.hover[0]]
+    this.sit = sit
   }
 
   /** How high something is that carries a foot, seen from the feet of the player, metres. */
@@ -417,6 +461,7 @@ export class Player {
 
   step(intent: MoveIntent, dt: number, around: Surroundings = { waterDepth: 0, load: 1 }): void {
     if (this.climb) return this.continueClimb(this.climb, dt)
+    if (this.sit) return this.continueSitting(this.sit, intent, dt)
     this.lean = [STRAIGHT, this.lean[0]]
     // Nobody ducks where the head would end up under water.
     this.crouch(intent.crouch && around.waterDepth < DUCKING_DEPTH, dt)

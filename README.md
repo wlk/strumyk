@@ -79,8 +79,9 @@ When the forest has grown, you stand in it and the game asks how you want to wal
 With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the others. A controller moves and
 presses as in the settings. The forest does not wait meanwhile: the stream runs and leaves fall.
 
-Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone`,
-`?walk=together` and `?walk=demo` in the address choose in your place. A game that was built without rooms does not
+Nothing is asked where the answer is known. An address with a room in it leads into that room; if you cannot come in, the
+game says why before the walk begins, and you try again or walk alone. `?walk=alone`, `?walk=together` and `?walk=demo` in
+the address choose in your place. A game that was built without rooms does not
 offer to walk together: there the first way is called *Begin the walk*.
 Whoever goes on with another [saved walk](#saved-walks), or begins a new one in the settings, walks alone in it at once.
 
@@ -96,6 +97,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Shift` | hold to walk slowly |
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
+| `Z` | sit down on a trunk, a log, a stump or a boulder; `Z` again, or any step, and you stand up |
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
 | `X` | tap to kick, also with something in your hands; hold in front of a rock to push it, and walk back to pull it |
@@ -121,6 +123,7 @@ counts: a key hides them, a touch brings them back.
 | Rest of the screen | drag to look around |
 | **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
 | **Crouch** | crouch, tap again to stand up |
+| **Sit down**, **Stand up** | when there is something to sit on in front of you |
 | **Pick up**, **Take**, **Shake**, **Collect** | what you can do with the thing in the middle of the picture |
 | **Hold to drag** | a branch comes along until you let go; move the thumb to look around while you do |
 | **Hit / throw** | tap to hit, hold and let go to throw |
@@ -169,6 +172,7 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | Right stick | right pad | look around; the pad rolls on after a flick, like a ball |
 | `A` | `A`, or right grip | jump, or climb onto a trunk in front of you |
 | `B` | `B` | crouch, again to stand up |
+| click the right stick | click the right pad | sit down on what is in front of you, again to stand up |
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: the same as `RB` |
 | `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
@@ -277,6 +281,13 @@ it was: whoever loses the balance on it lands in the leaves. What you throw or k
 hands on the bark, one foot up and the other one after it. On top you keep your balance along the trunk and your feet stay
 dry.
 
+**Sit down.** Fallen trunks, logs, stumps and boulders that are about as high as a chair are good to sit on. Stand before
+one and press `Z`: you turn round and sit down, with your hands on your legs or around what they hold. Look around as you
+like, and stay as long as you like. After a quarter of a minute the forest has got used to you. Animals come closer, and a
+little more often. You hear what is lost between your steps: the stream from further away, the wind in the crowns, birds in
+the distance, and the music steps back. Any step, a jump, a kick or `Z` again, and you stand up. You also do when the water
+rises to your seat, or when what you sit on is taken away. Hands and tools have to wait until then.
+
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
 
@@ -311,7 +322,13 @@ fungi and cushions of moss. These float, and are too soft to hit anything with, 
 down, a big one more than a small one, and a flat throw sends most of it ahead. Where the drops and lumps come down
 on dry ground they leave wet marks, dark on leaves and earth, grey on snow. The marks dry from the rim: within a
 minute or two in the summer sun, after several minutes in cold mist. The rock also churns up the bed: for a while the
-water is muddy there, and the stream takes the cloud along until it has settled.
+water is muddy there, and the stream takes the cloud along until it has settled. Your boots and the shovel do the same:
+a little over the sand of the ravine, much more where the water is slow and silt lies on the bed.
+
+**Puddles.** Rain gathers in the hollows of the forest, and in every hole that you dig. It takes a few minutes until they are
+full, and longer until the ground has taken the water again; in spring and in late autumn some never dry up. A few leaves
+float on them, and in winter they freeze. Jump into one and the water flies to all sides, run through it and every step
+splashes, kick it and it goes ahead of you. If you just walk through, there are only rings.
 
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
@@ -354,11 +371,18 @@ the ice apart.
 - Snow takes every print, exactly where your boots stand. New snow fills it again, and it melts with the snow.
 - Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
 - In a few places beside slow water the bank is deep mud. Your boots sink in a little, squelch, and leave prints that fill
-  with water. It does not slow you down, and you cannot get stuck.
+  with water. It does not slow you down, and you cannot get stuck. Others have been there before you: look for prints of roe
+  deer that came to drink, of a fox along the shore and of wild boar.
 - In the water it is different: see *Wade* below.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
-- Rocks, trunks and the bed under water keep nothing.
+- Deep mud, wet earth and the soil you turned over stick to your boots. You carry them along for some steps and leave brown
+  prints on leaves, snow, trunks, stones and the floors of the tower. Rain washes the prints away, but not under a roof.
+- The bed under water keeps nothing.
+
+**Get dirty, get clean.** Boots and trousers show where you have been: muddy to the ankles after a bog, spotted after a jump
+in a puddle, wet to the knees after the deep pool. The stream washes your boots within a few steps, and in time the cloth
+dries. Others in your room see it too.
 
 **Wade.** The deeper the water, the slower you are. Over the gravel of the stream that is not much. In ponds, in the lake and
 wherever else water stands on soft ground the bed holds your boots: up to the ankles you go at half your speed, up to the knees at
@@ -390,7 +414,8 @@ it next. A rock above 15 kg keeps both hands: pack it or put it down before you 
 to a tree, look at the trunk and press `V`, and it leans there. More branches can lean on the first ones.
 
 **Plaster with mud.** With the shovel in your hands and soil in the bag, look at wood, stones or mud and press `G`: the load
-sticks there and closes the gaps. `F` scrapes it off again. Under a roof of mud it stays dry when it rains or snows.
+sticks there and closes the gaps. `F` scrapes it off again. Under a roof of mud it stays dry when it rains or snows, also in
+the holes that you dug there. A log that you fix in its place with mud makes a good bench.
 
 **What holds, and what falls.** Mud keeps wood in its place, and wood carries the mud. Pull out a branch that
 carries the others, or dig away the ground below, and what has lost its hold comes down. Kicks and blows knock mud off.
@@ -422,18 +447,24 @@ shovel.
 
 **Watch animals.** They live here and want nothing from you, but they are wild. A deer sees somebody who walks up to it from more
 than twenty metres away, looks up for a moment and runs; birds fly off, a squirrel goes up its tree, the hedgehog rolls up. Stand
-still and they stay, sneak and you get closer, run and they are gone before you are near. No two look quite the same.
+still and they stay longer, sit down for a while and they come closer, sneak and you get nearer, run and they are gone before you
+have seen them. No two look quite the same.
 
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
   goes on feeding and wanders off; walk up to it, and it runs. Go after it, and it runs again.
 - Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
-  times an hour, roe deer less often, and wild boar hardly ever.
+  times an hour, roe deer less often, and wild boar hardly ever. But you may find the hollow where they roll in the mud, and
+  the trees they rub it off on.
 - They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,
   and a deer in flight gathers and stretches its body with every leap.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
   bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.
 - Butterflies fly on dry days from spring to autumn, above all in the summer sun, with bumblebees, demoiselles and midges.
+- Frogs live at the pond, the beaver pond and the lake. In spring moor frogs bubble there softly, some of the males are blue,
+  and their spawn floats in the shallows; in summer green frogs croak and bask on the bank. Walk up to one, and it leaps into
+  the water with a plop. Come slowly or crouch, and it stays. When you are near, the chorus falls silent; stand still for a
+  while, and one after the other begins again.
 - Birds sing all around you: cuckoo and chaffinch in spring, the oriole in summer, the robin in autumn. In winter and in
   the rain the forest is nearly silent.
 
@@ -486,7 +517,7 @@ Everything that deletes asks once more. Good to know:
 ## Walking together
 
 **Walk together** on the [start screen](#beginning-a-walk) turns the forest you are in, as it is, into a room for up
-to four. So does **Open a room** in the settings, under *Walk together*, at any time during a walk. It gets a name of three words, such as `fast-spring-duck`. Send its address to the others
+to four. So does **Open a room** in the settings, under *Walk together*, at any time during a walk. It gets a name of four words, such as `fast-spring-duck-sings`. Send its address to the others
 (*Copy the address*), or let them scan it from your screen (*Show a code to scan*). Whoever opens the address walks in
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
@@ -510,10 +541,11 @@ the same forest: the same rocks in the same places, the same holes and dams, the
   one of them takes the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you
   like the hood up. You see your jacket on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
-- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
+- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. When the weather
+  changes by itself, it does so for everybody. Picture quality,
   sound and look speed stay your own.
-- The walker who is in the room longest can **add a password**. It is made up for you, three words like the name, and
-  becomes part of the address: `…/?room=fast-spring-duck#key=slow-moon-frog`. Without it nobody gets in.
+- The walker who is in the room longest can **add a password**. It is made up for you, four words like the name, and
+  becomes part of the address: `…/?room=fast-spring-duck-sings#key=slow-moon-frog-listens`. Without it nobody gets in.
 - With a keyboard you can also enter a room by typing its name. On a phone, open the address or scan the code.
   After five wrong passwords the room lets nobody in for ten minutes.
 - **Leave the room** and you walk on alone, in the forest as it is. The same happens if your connection breaks. For
@@ -541,12 +573,26 @@ kept.
 
 Seasons are spring, summer, autumn, late autumn and winter; weathers are clear, overcast, mist, rain and snow. Snow falls
 only in late autumn and winter, and there is no rain in winter; everything else can be combined, together with weather
-strength, wind and stream flow. The music follows them: calm and airy for
-autumn, winter and mist, brighter for spring and summer. All sounds are generated while you play.
+strength, wind and stream flow. All sounds are generated while you play.
+
+The music follows season, weather and land. A season has its key and its pace: calm and airy for autumn and winter,
+brighter for spring and summer, slower in mist. The land says who plays: a low clarinet at the fen and the ponds, a wooden
+flute and a harp in the meadow, bells and glass between rocks, low voices and a cello in the old forest, a harp in the
+ruins, wet glass at the lake. When you walk from one to the next, the old piece finishes its bar and fades slowly. Now and
+then the music rests for some seconds.
+
+The forest sounds different everywhere, too. Listen for leaves that rush in summer and rattle in autumn, bare twigs in the
+wind, rain on leaves, on water and on your hood, drops that fall from wet trees, trunks that creak, acorns, snow that slides
+off a branch, the singing ice of ponds in frost, the echo in the gorge, and your own steps on leaves, grass, moss and sand.
 
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
-Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+Sound effects are everything but the music: stream, wind, rain, animals, steps, throws and digging.
 With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
+
+**The weather changes by itself.** After some minutes clouds gather, a shower passes and lets the stream swell, and the sun
+comes out again; late autumn is mostly misty, and in winter it snows from time to time. It takes its time: every change needs
+about a minute. The weather that you choose is there within seconds and stays for some minutes. Untick *Weather changes by
+itself* and it stays for good. Your next walk begins with the weather that you chose last.
 
 *Map* shows or hides the round map with the compass.
 
@@ -570,6 +616,7 @@ The same works for the hosted version, for example
 | `intensity` | 0 to 1, strength of the weather | 0.5 |
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
+| `weatherChanges` | `true` `false`, whether other weather comes by itself after some minutes | `true` |
 | `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
 | `musicOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `music` | 0 to 1, volume of the music | 0.5 |
@@ -595,7 +642,7 @@ npm run test:built      # builds the game and starts it once in Chrome, Firefox 
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
-it if necessary. It also starts the relay for rooms on port 8787, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
+it if necessary. The relay for rooms comes with it, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 
 ```sh
 npx playwright test e2e/digging.spec.ts
@@ -613,7 +660,8 @@ npx playwright test e2e/phone.spec.ts --project=iphone-safari
 ```
 
 Imitated phones have the speed and the graphics card of your computer. To try a real one in the same network, run
-`npm run dev -- --host` and open the *Network* address that it prints.
+`npm run dev -- --host` and open the *Network* address that it prints. Open a room there, not under `localhost`, if its address
+is to lead a phone into it.
 
 `test:built` builds the game, serves `dist/` on port 5181 and starts it once in Chrome, Firefox and WebKit, the engine of
 Safari. It only shows that the game would start as it is published; what the player can do is the business of `test:e2e`.
@@ -626,7 +674,8 @@ No test is heard. `npm run dev` is silent too, until you tick *Music* or *Sound 
 GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request:
 
 - type check and production build;
-- all unit and simulation tests with the coverage limit;
+- all unit and simulation tests with the coverage limit. They take long, so four runners share them, and the coverage
+  is checked when their reports are joined;
 - the built game starts in Chrome, Firefox and WebKit (`npm run test:built`). The runners have no graphics card, so the
   browsers draw with the processor, a few pictures a second. One picture of the forest from each engine can be
   downloaded from the run as `built-game`;
@@ -642,11 +691,20 @@ puts it on the branch `gh-pages`, which GitHub Pages serves. That branch holds b
 
 ### The relay for rooms
 
-`server/` is a Cloudflare Worker with one Durable Object per room. It fits the free plan. To try it on your computer:
+`server/` is a Cloudflare Worker with one Durable Object per room. It fits the free plan. To try it on your computer, install it once:
 
 ```sh
 npm install --prefix server
-npm run dev --prefix server   # http://localhost:8787, which `npm run dev` of the game expects
+```
+
+From then on `npm run dev` starts a relay together with the game and ends it again (`tools/devRelay.ts`). It listens on a free
+port, and the page reaches it under its own address, so several checkouts and phones in the same network do not get in
+each other's way. If the game says that the rooms cannot be reached, the reason is in the terminal of `npm run dev`. To run
+a relay by itself:
+
+```sh
+npm run dev --prefix server                    # http://localhost:8787
+VITE_ROOMS=ws://localhost:8787 npm run dev     # the game with that relay instead of its own
 ```
 
 The published game only has rooms if it was built with the address of a relay in `VITE_ROOMS`. To host your own:
@@ -760,7 +818,7 @@ src/
                 flyover/ the way of the camera that shows the forest before the walk
   net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture; parts/ has one file for everything there is to see
-  audio/        generated music and forest sounds
+  audio/        generated music and forest sounds; surroundings/ is what the forest sounds like without anybody in it
   ui/           what is page and not forest: start screen, settings, hints, panels, map, buttons
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox

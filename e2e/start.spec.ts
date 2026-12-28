@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { FakeXbox } from './controllers'
 import { expect, GamePage, test } from './game'
 
-/** Without `walk=`: the player is asked how to begin. Rooms need the relay: Playwright starts it, see playwright.config.ts. */
+/** Without `walk=`: the player is asked how to begin. Rooms need the relay: the development server starts it, see tools/devRelay.ts. */
 const ASKING = '/?test=1&quality=low&season=lateAutumn&weather=overcast&wind=0'
 /** The forest has to grow first. */
 const GROWN = { timeout: 30_000 }
@@ -52,7 +52,7 @@ test('one click walks together: a room opens, its address is shown, and who open
   await expect(page.getByTestId('room-current')).toContainText('you are alone in it')
   await expect(page.getByTestId('room-address')).toBeInViewport({ ratio: 1 })
   const address = (await page.getByTestId('room-address').textContent())!
-  expect(address).toMatch(/\?room=[a-z]+-[a-z]+-[a-z]+$/)
+  expect(address).toMatch(/\?room=[a-z]+(-[a-z]+){3}$/)
   // The walk waits while the address is passed on.
   expect(await game.state()).toMatchObject({ playing: false, room: { status: 'together', players: 1, isHost: true } })
   await expect(page.getByTestId('room-copy')).toBeVisible()

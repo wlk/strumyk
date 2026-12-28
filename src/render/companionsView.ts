@@ -61,6 +61,7 @@ export class CompanionsView {
       const look = companions.lookOf(companion.id)
       const { clothing, hood } = dressing.update(environment, pose.get('head')!.position, look, dt, this.keepsDry)
       body.wear(look, clothing)
+      body.dirty(companion.now.dirt)
       body.update(pose, shadow, hood)
       walker.soles = solesOf(pose)
     }

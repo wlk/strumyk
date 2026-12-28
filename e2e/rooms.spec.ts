@@ -1,6 +1,6 @@
 import { expect, GamePage, test, TEST_PAGE } from './game'
 
-/** Rooms need the relay: Playwright starts it, see playwright.config.ts. */
+/** Rooms need the relay: the development server starts it, see tools/devRelay.ts. */
 const LOOK = '&season=lateAutumn&weather=overcast'
 
 /** How many meshes of other walkers are drawn into the picture of this player. */
@@ -28,7 +28,7 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   await page.getByTestId('room-start').click()
   await expect(page.getByTestId('room-current')).toContainText('you are alone in it')
   const address = (await page.getByTestId('room-address').textContent())!
-  expect(address).toMatch(/\?room=[a-z]+-[a-z]+-[a-z]+$/)
+  expect(address).toMatch(/\?room=[a-z]+(-[a-z]+){3}$/)
   expect(page.url()).toContain(new URL(address).search.slice(1))
   await page.getByTestId('room-code').click()
   await expect(page.getByTestId('room-qr')).toBeVisible()
@@ -277,7 +277,7 @@ test('a room with a password lets nobody in without it', async ({ game, browser 
   await page.getByTestId('room-start').click()
   await expect(page.getByTestId('room-lock')).toHaveText('Add a password')
   await page.getByTestId('room-lock').click()
-  await expect(page.getByTestId('room-password')).toContainText(/Password: [a-z]+-[a-z]+-[a-z]+\./)
+  await expect(page.getByTestId('room-password')).toContainText(/Password: [a-z]+(-[a-z]+){3}\./)
   const address = (await page.getByTestId('room-address').textContent())!
   expect(address).toMatch(/\?room=[a-z-]+#key=[a-z-]+$/)
 
@@ -285,6 +285,10 @@ test('a room with a password lets nobody in without it', async ({ game, browser 
   const other = new GamePage(await context.newPage())
   const [withoutKey] = address.split('#')
   await other.page.goto(`${withoutKey}&test=1&quality=low`)
+  // Told before the walk begins, and still to be read in the settings.
+  await expect(other.page.getByTestId('closed-door')).toContainText('needs a password', { timeout: 30_000 })
+  await expect(other.page.getByTestId('loading')).toBeHidden()
+  await other.page.getByTestId('door-alone').click()
   await other.started()
   expect((await other.state()).room).toMatchObject({ status: 'alone', problem: 'password' })
   await other.menu()

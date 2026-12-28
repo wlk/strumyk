@@ -62,7 +62,7 @@ export const walkScene = ({ groundAt = () => 0, build = () => {}, rate = 1 / STE
     if (Math.abs(player.feet.x - START.x) > SIZE) throw new Error('This walk leads out of the small world')
     const [feet, level, climb] = [player.feetAt(alpha), add(player.eye(alpha), hands.bendAt(alpha)), player.climbAt(alpha)]
     const pose = figure.update({
-      feet, level, ...look, motion: player.motion, grounded: player.isGrounded, climb, crouch: player.crouchAt(alpha), stride: steps.strideAt(alpha),
+      feet, level, ...look, motion: player.motion, grounded: player.isGrounded, climb, seat: player.seatAt(alpha), crouch: player.crouchAt(alpha), stride: steps.strideAt(alpha),
       footing: footingAround(world, feet), kick: null, free: 2, lunge: hands.lunge, twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load,
       ...handlingOf(hands, viewFrom(level), ({ body }) => ({ position: body.translation(), rotation: body.rotation() }), (1 - alpha) * STEP, climb),
     }, dt)

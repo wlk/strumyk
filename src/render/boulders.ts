@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement } from '../world/layout'
-import { GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 import { isInSight, type Sight } from './sight'
 import { GLSL_SPILLED } from './wetMap'
@@ -56,7 +57,8 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
       ${GLSL_SKIN}
       ${GLSL_COVER}
       ${GLSL_NOISE}
-      ${GLSL_SPILLED}`,
+      ${GLSL_SPILLED}
+      ${GLSL_MUD}${GLSL_BOOT_MARKS}`,
     surface: /* glsl */ `
       vec3 upright = normalize(vLocalN);
       // Whole pictures are left out: far from zero the numbers are too coarse to choose the right level of detail.
@@ -80,6 +82,12 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
       float cavity = 0.62 + 0.5 * stone.height;
       sAlbedo = mix(color * mix(cavity, 1.0, moss), vec3(0.83, 0.86, 0.91), snow);
       sRough = mix(sRough, 0.85, snow);
+      // Only fixed boulders keep the prints of muddy boots: a rock that is carried away takes none along.
+      if (vLoad < 0.0 && gNormal.y > 0.25) {
+        float mud = mudOnTop(vWorldPos, length(vFromEye)) * smoothstep(0.25, 0.5, gNormal.y);
+        sAlbedo = mix(sAlbedo, MUD_COLOR * (0.9 + 0.4 * stone.height), mud * 0.92);
+        sRough = mix(sRough, 0.75, mud);
+      }
       sOcclusion = 0.6 + 0.4 * smoothstep(-0.8, 0.4, gNormal.y);`,
   })
 

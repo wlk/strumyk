@@ -1,7 +1,8 @@
 import type { EnvironmentState } from '../config/environment'
-import { add, clamp, dot, lerp3, moveToward, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
-import { FILTER, STEP, type PhysicsWorld } from '../physics/physicsWorld'
+import { add, clamp, dot, lerp3, moveToward, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { FILTER, STEP, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { awayFrom, isBoulderAtBoot, soleOn } from '../player/bootOnRock'
+import type { Under } from '../player/dirt'
 import type { Footing } from '../player/foothold'
 import { footingAround } from '../player/footing'
 import { Gait, LAST_STEP, standingAt, type FootPose, type KickingLeg, type Lunge, type Stride } from '../player/gait'
@@ -14,7 +15,7 @@ import type { Pushable } from '../player/shoving'
 import { ONTO_ICE, RESPONSE, SPEED, type Carrying, type Player } from '../player/player'
 import { SIDES, SOLE, type Side } from '../player/skeleton'
 import type { DrivenStep } from '../player/steps'
-import { FLOODED, imprint, type BootMarks, type Footfall, type Imprint } from '../sim/bootMarks'
+import { FLOODED, imprint, stain, type BootMarks, type Footfall, type Imprint } from '../sim/bootMarks'
 import { CARRIES, THROUGH, WEIGHT, type IceLoad, type IceSheet } from '../sim/iceSheet'
 import { looseDepth } from '../sim/litter/looseDepth'
 import type { WaterSim } from '../sim/waterSim'
@@ -22,7 +23,7 @@ import { isSheltered } from '../world/daylight'
 import type { Ground } from '../world/ground'
 import { mireAt } from '../world/mires'
 import { terrainMasks } from '../world/terrain'
-import type { Strike } from './gear'
+import type { Strike, SwingEvent } from './gear'
 
 /** What boots, blows and falling things do to the ice. `strength` 0..1: how hard it was hit and how much of it cracked; `opened` says that water shows. */
 export interface IceEvent { readonly type: 'ice'; readonly position: Vec3; readonly strength: number; readonly opened: boolean }
@@ -32,9 +33,17 @@ export type FootDeed =
   | { readonly type: 'mark'; readonly footfall: Footfall; readonly print: Imprint }
 /** A boot sweeps through fallen leaves that are so deep, metres. */
 export interface LeavesEvent { readonly type: 'leaves'; readonly position: Vec3; readonly depth: number }
-export type FootworkEvent = IceEvent | LeavesEvent | { readonly type: 'swing' } | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
+export type FootworkEvent = IceEvent | LeavesEvent | SwingEvent | { readonly type: 'splash'; readonly itemId: null; readonly position: Vec3; readonly strength: number; readonly size: number }
 
-export interface Terrain { readonly physics: PhysicsWorld; readonly ground: Ground; readonly water: WaterSim; readonly ice: IceSheet; readonly marks: BootMarks }
+export interface Terrain {
+  readonly physics: PhysicsWorld
+  readonly ground: Ground
+  readonly water: WaterSim
+  readonly ice: IceSheet
+  readonly marks: BootMarks
+  /** Whether rain does not get to a place. Left out, only the roof of the tower keeps it away. */
+  readonly keepsDry?: (place: Vec3) => boolean
+}
 
 /** How deep a sole sinks into the deepest mud, and how much higher than the ground something is that lies on it, metres. */
 const SINKS = 0.045
@@ -58,6 +67,15 @@ const TURNED = 0.01
 const LEVEL = 0.4
 /** The slope is measured across this much ground around the foot, metres. */
 const SLOPE = 0.12
+/** What stays where it is, and so shows the prints of muddy boots. Loose things roll away. */
+const STAINED: ReadonlySet<Owner['type']> = new Set(['wood', 'planks', 'stone'])
+/**
+ * How much mud a boot takes up from bare earth and from soil that was turned over, 0..1, and between which wetness of the ground
+ * it does. What comes from below is always at least so damp.
+ */
+const STICKY = { earth: 0.45, turned: 0.9, wet: [0.25, 0.8], below: 0.6 } as const
+/** More snow than this wipes a boot, 0..1. */
+const SNOWY = 0.3
 /** A foot that moved less than this still stands in its own print: metres and radians. */
 const SAME_PLACE = { metres: 0.03, radians: 0.1 } as const
 /** Where the middle of the sole goes in a kick when there is nothing to hit, seen from the feet. */
@@ -110,6 +128,8 @@ export class Footwork {
     /** A kick that hit something other than ice. */
     private readonly hit: (strike: Strike) => void,
     private readonly did: (deed: FootDeed) => void = () => {},
+    /** A boot comes down there: tells how much mud it leaves, 0..1. */
+    private readonly soles: (side: Side, under: Under) => number = () => 0,
   ) {}
 
   /** The kick that is going on, between the last two steps. */
@@ -140,8 +160,8 @@ export class Footwork {
 
   /** How long this kick takes. */
   private get seconds(): number { return kickTimes(this.manner.goesOn).seconds }
-  /** With both feet on something, and neither up on a trunk nor down on the heels. */
-  get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching }
+  /** With both feet on something, and neither up on a trunk, down on the heels nor on a seat. */
+  get canKick(): boolean { return this.gait.isPlaced && !this.player.isClimbing && !this.player.isCrouching && !this.player.isSitting }
 
   /** Where a boot that does not hit anything goes through the leaves. */
   private get leafy(): Vec3 { return add(this.player.feet, scale(aheadOf(this.yaw), SWEEP.through)) }
@@ -259,7 +279,7 @@ export class Footwork {
 
   /** The boot is on its way: it can be heard, and so can the leaves that it goes through. */
   private whirl(): void {
-    this.emit({ type: 'swing' })
+    this.emit({ type: 'swing', by: 'boot' })
     const [target, depth] = [this.kickTarget(), this.leavesAhead()]
     // Things lie among leaves: the boot goes through those as well.
     if (depth > 0 && target?.type !== 'ice') this.emit({ type: 'leaves', position: this.leafy, depth })
@@ -288,12 +308,18 @@ export class Footwork {
 
   /** `lunge` puts one foot forward while the player bends down for something. */
   step(view: View, env: EnvironmentState, stride: Stride, lunge: Lunge | null = null): void {
-    const { ice, marks, water } = this.terrain
+    const { ice, marks } = this.terrain
     this.view = view
     this.env = env
     ice.update(env.ice, STEP)
-    marks.update(env, (x, z) => water.depthAt(x, z), STEP)
+    marks.update(env, this.waterOver, STEP, this.terrain.keepsDry)
     this.walk(env, stride, lunge)
+  }
+
+  /** Water above the ground, or above a thing that is so high there, metres. */
+  private readonly waterOver = (x: number, z: number, on: number | null): number => {
+    const { water } = this.terrain
+    return on === null ? water.depthAt(x, z) : Math.max(0, (water.surfaceAt(x, z) ?? -Infinity) - on)
   }
 
   /** The same gait that moves the visible boots, so that the marks lie under them. */
@@ -301,7 +327,7 @@ export class Footwork {
     const { player, gait } = this
     const { motion, isGrounded: grounded } = player
     const feet = player.feetAt(1)
-    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: this.footingAround(feet, player.standsOnIce), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner }, STEP)
+    gait.update({ feet, yaw: this.yaw, motion, grounded, stride, footing: this.footingAround(feet, player.standsOnIce), lunge, climb: player.climbAt(), crouch: player.crouchAt(), kick: this.leg.at() && this.manner, seat: player.seatAt() }, STEP)
     if (!grounded) { this.airborne += STEP; return }
     const landed = this.airborne > JUMP
     this.airborne = 0
@@ -369,14 +395,15 @@ export class Footwork {
 
   /** A foot comes down. */
   private tread({ at, yaw }: FootPose, side: Side, env: EnvironmentState, weight: number): void {
-    const { physics, ground, water, marks } = this.terrain
+    const { physics, ground, water } = this.terrain
     const { feet } = this.player
     const { x, z } = add(at, scale(aheadOf(yaw), SOLE))
     if (this.player.standsOnIce) return this.treadOnIce(x, z, weight)
-    if (Math.abs(ground.heightAt(x, z) - feet.y) > LEVEL) return
-    // Trunks, stones and branches take no marks, and keep the foot off the ice.
+    // Trunks, stones and branches give way to no boot, and keep it off the ice.
     const below = physics.castRay(vec3(x, feet.y + LEVEL, z), DOWN, 2 * LEVEL, FILTER.boots)
-    if (below?.owner.type !== 'ground') return
+    if (below && STAINED.has(below.owner.type)) return this.stain({ x, z, yaw, side, on: below.point.y })
+    if (below?.owner.type === 'mud') return void this.soles(side, { mud: this.clinging(env.wetness), wipes: 'soft' })
+    if (below?.owner.type !== 'ground' || Math.abs(ground.heightAt(x, z) - feet.y) > LEVEL) return
     const depth = water.depthAt(x, z)
     if (depth > FLOODED) {
       // Legs that stand in the water up to the knees push the ice apart. A boot that comes down on it from shallow water or from the bank steps on it, and it may hold.
@@ -388,11 +415,31 @@ export class Footwork {
     const bare = this.isTurned(x, z) ? 1 : Math.max(sand, soil)
     const rise = (dx: number, dz: number): number => (ground.heightAt(x + dx, z + dz) - ground.heightAt(x - dx, z - dz)) / (2 * SLOPE)
     const snowCover = isSheltered(vec3(x, feet.y, z)) ? 0 : env.snowCover
-    const wetness = Math.max(env.wetness, this.sinksAt(x, z) / SINKS)
-    const print = imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness })
+    const mire = this.sinksAt(x, z) / SINKS
+    const wetness = Math.max(env.wetness, mire)
+    const mud = this.soles(side, { mud: Math.max(mire, this.stickyAt(x, z, wetness, snowCover)), wipes: snowCover > SNOWY ? 'snow' : 'soft' })
+    this.mark({ x, z, yaw, side, on: null }, imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness, mud }))
+  }
+
+  /** A boot comes down on wood or stone. Where water runs over it no mud stays. */
+  private stain(footfall: Footfall): void {
+    const mud = this.soles(footfall.side, { mud: 0, wipes: 'hard' })
+    if (this.waterOver(footfall.x, footfall.z, footfall.on) === 0) this.mark(footfall, stain(mud))
+  }
+
+  private mark(footfall: Footfall, print: Imprint | null): void {
     if (!print) return
-    marks.add({ x, z, yaw, side }, print)
-    this.did({ type: 'mark', footfall: { x, z, yaw, side }, print })
+    this.terrain.marks.add(footfall, print)
+    this.did({ type: 'mark', footfall, print })
+  }
+
+  /** How much mud a boot takes up from soil that somebody turned over or threw, 0..1. */
+  private clinging(wetness: number): number { return STICKY.turned * smoothstep(...STICKY.wet, Math.max(STICKY.below, wetness)) }
+
+  /** How much mud a boot takes up from bare earth there, 0..1. Frozen earth is hard, but what a shovel turned over is soft in frost too and lies on top of the snow. */
+  private stickyAt(x: number, z: number, wetness: number, snowCover: number): number {
+    if (this.isTurned(x, z)) return this.clinging(wetness)
+    return this.terrain.ice.isFrozen ? 0 : terrainMasks(x, z).soil * STICKY.earth * (1 - snowCover) * smoothstep(...STICKY.wet, wetness)
   }
 
   /**

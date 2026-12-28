@@ -3,6 +3,7 @@ import { lerp, normalize, vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
 import type { Layout, TreePlacement } from '../layout'
 import { litterDepth } from '../litter'
+import { mireAt } from '../mires'
 import { isIndoors, onTrail } from '../site'
 import { wornAt } from '../spots/path'
 import { roomFor } from '../spots/room'
@@ -57,7 +58,7 @@ const belongsToPlace = roomFor([])
 
 export type Free = (x: number, z: number) => boolean
 
-/** Tells where nothing lies, stands or flows. */
+/** Tells where nothing lies, stands, flows or wallows. */
 export const freeGround = ({ trees, boulders, items, wood }: Layout, index = new TreeIndex(trees)): Free => {
   const lying = wood.filter(({ solid }) => solid).flatMap(({ nodes }) => nodes.map((node, n) => ({ node, next: nodes[n + 1] ?? node })))
   const near = <T>(all: readonly T[], place: (one: T) => number): ((x: number) => readonly T[]) => {
@@ -69,7 +70,7 @@ export const freeGround = ({ trees, boulders, items, wood }: Layout, index = new
     const distance = streamDistance(x, z)
     if (Math.abs(distance) < halfWidth(x) + LIMITS.water || Math.abs(distance) > valleyWidth(x, Math.sign(distance))) return false
     if (belongsToPlace(x, z, 0) || isIndoors(x, z) || Math.max(onTrail(x, z), wornAt(x, z)) > LIMITS.trail || meadowWeight(x) > LIMITS.meadow) return false
-    if (terrainNormal(x, z)[1] < LIMITS.upright || litterDepth(x, z) > LIMITS.litter) return false
+    if (mireAt(x, z) > 0 || terrainNormal(x, z)[1] < LIMITS.upright || litterDepth(x, z) > LIMITS.litter) return false
     if (index.between(x - 2, x + 2).some((tree) => Math.hypot(tree.x - x, tree.z - z) < SPECIES[tree.species]!.footprint * tree.scale + thickness(tree) * FOOT.clear)) return false
     if (stones(x).some((stone) => Math.hypot(stone.x - x, stone.z - z) < stone.scale * 0.11 + 0.08)) return false
     if (things(x).some((thing) => Math.hypot(thing.x - x, thing.z - z) < LIMITS.items)) return false

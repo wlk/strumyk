@@ -1,10 +1,13 @@
 import { defineConfig } from 'vitest/config'
+import { devRelay } from './tools/devRelay.ts'
 
 export default defineConfig(({ command }) => ({
   // Relative addresses: the build works in any folder of a host, such as /strumyk/ on GitHub Pages.
   base: './',
   // Shown in the game as its version. A development server has no build time.
   define: { __BUILD_TIME__: JSON.stringify(command === 'build' ? new Date().toISOString() : '') },
+  // `npm run dev` has rooms to walk in together, without starting anything else.
+  plugins: [devRelay()],
   server: { port: 5180, strictPort: true },
   preview: { port: 5181, strictPort: true },
   // Most of the bundle is the physics engine, which is needed from the first frame.
@@ -17,13 +20,9 @@ export default defineConfig(({ command }) => ({
     testTimeout: 40_000,
     coverage: {
       provider: 'v8',
-      // Rendering, audio and UI need a real browser: the Playwright suite covers them.
+      // Rendering and UI need a real browser: the Playwright suite covers them. What plays sound is tested with tests/fakeAudio.ts.
       include: [
-        'src/audio/birdsong.ts',
-        'src/audio/concert.ts',
-        'src/audio/eventSounds.ts',
-        'src/audio/grains.ts',
-        'src/audio/score.ts',
+        'src/audio/**',
         'src/config/**',
         'src/core/**',
         'src/game/*.ts',
@@ -36,6 +35,7 @@ export default defineConfig(({ command }) => ({
         'src/game/shell/loop.ts',
         'src/game/shell/situation.ts',
         'src/game/shell/soundscape.ts',
+        'src/game/shell/turnToSeat.ts',
         'src/game/shell/warmUp.ts',
         'src/game/systems/**',
         'src/net/**',
@@ -44,8 +44,9 @@ export default defineConfig(({ command }) => ({
         'src/sim/**',
         'src/world/**',
       ],
-      // They listen to the page, and the browser tests press the keys.
+      // They listen to the page or start its sound, and the browser tests press the keys.
       exclude: [
+        'src/audio/audio.ts',
         'src/game/game.ts',
         'src/game/testApi.ts',
         'src/game/walkKeeper.ts',

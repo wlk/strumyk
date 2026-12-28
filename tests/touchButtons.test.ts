@@ -3,13 +3,13 @@ import { hints, type Situation } from '../src/ui/hints'
 import { NOTICES, noticeFor, TOUCH_WELCOME } from '../src/ui/messages'
 import { explanation, touchButtons } from '../src/ui/touchButtons'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false, seat: false, sitting: false, ...patch })
 const shown = (patch: Partial<Situation>): Record<string, string> =>
   Object.fromEntries(Object.entries(touchButtons(situation(patch))).filter((entry): entry is [string, string] => entry[1] !== null))
 
 const ALL: readonly Situation[] = ([null, 'rock', 'stick', 'shovel'] as const).flatMap((held) => ([null, 'tree', 'rock', 'stick', 'branch', 'log', 'shovel'] as const).flatMap((target) =>
   [false, true].flatMap((climbable) => [false, true].flatMap((canDig) => [false, true].flatMap((hasSoil) => [false, true].map((icy) =>
-    situation({ held, target, climbable, canDig, hasSoil, icy, canDaub: icy, canStandUp: held === 'stick' && icy, kickable: icy, bothHands: held === 'rock' && icy })))))))
+    situation({ held, target, climbable, canDig, hasSoil, icy, canDaub: icy, canStandUp: held === 'stick' && icy, kickable: icy, bothHands: held === 'rock' && icy, seat: canDig })))))))
 
 describe('buttons on the screen', () => {
   it('always offer to jump and to crouch, and nothing else without a reason', () => {
@@ -57,8 +57,13 @@ describe('buttons on the screen', () => {
     expect(shown({ held: 'branch', dragging: true, target: 'rock' })).toEqual({ use: 'Hold to drag', jump: 'Jump', crouch: 'Crouch' })
   })
 
+  it('offer a seat where there is one, and whoever sits only the way up again', () => {
+    expect(shown({ seat: true })).toEqual({ sit: 'Sit down', jump: 'Jump', crouch: 'Crouch' })
+    for (const now of ALL) expect(shown({ ...now, sitting: true })).toEqual({ sit: 'Stand up' })
+  })
+
   it('are there for every key that the hints for the keyboard name', () => {
-    const keyOf = { E: 'use', V: 'prop', X: 'kick', R: 'stow', Q: 'drop', Space: 'jump' } as const
+    const keyOf = { E: 'use', V: 'prop', X: 'kick', R: 'stow', Q: 'drop', Space: 'jump', Z: 'sit' } as const
     for (const now of ALL) {
       const buttons = touchButtons(now)
       const { around, hand } = hints(now)

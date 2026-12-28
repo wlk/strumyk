@@ -18,6 +18,7 @@ describe('sounds of events', () => {
     const position = { x: 4, y: 7, z: 6 }
     expect(heard({ type: 'impact', surface: 'stone', strength: 3, position })).toEqual([['knock', 'stone', 3, 5]])
     expect(heard({ type: 'step', surface: 'snow', pace: 'run', leaves: 0, position })).toEqual([['step', 'snow', 'run', 0, 5]])
+    expect(heard({ type: 'plop', position, strength: 0.04, drops: [] })).toEqual([['plop', 0.04, 5]])
   })
 
   it('of a rock that is pushed know how hard it is', () => {

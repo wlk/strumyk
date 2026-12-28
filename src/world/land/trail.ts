@@ -1,5 +1,5 @@
 import { lerp, smoothstep } from '../../core/math'
-import { smoothLine } from '../spots/places'
+import { smoothLine } from '../../core/curve'
 import { createWay, type WayPoint } from '../spots/way'
 import type { Spot } from '../site'
 import { HOLLOW_WAY } from './forms'

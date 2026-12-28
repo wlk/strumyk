@@ -6,6 +6,7 @@ import { pondWeight, WORLD, zAt } from '../../world/stream'
 import { TREE_SHAPES, treeRotation } from '../../world/treeShapes'
 import { isClimbable, onTrunk, trunksNear } from './climbing'
 import { move, stay, UP, type Gait, type Leg, type Move, type Waypoint } from './route'
+import { nearness } from './trust'
 import { aside, findWay, onGround, sightLine, toward, wandering, WALKERS, type Place, type Scene } from './walking'
 import { ahead, canSee, distanceTo } from './watcher'
 
@@ -18,6 +19,14 @@ const BOWS = [0, 1.6, -1.6, 3.2, -3.2, 7, -7, 11, -11] as const
 /** Room that wings need, metres. */
 const WINGS = 0.22
 const LEAST_HEIGHT = 0.7
+
+/** Nobody wants wings in their face: this far from the head of somebody who sits, and how high it is above the ground, metres. */
+const FACE = { room: 1.4, height: 1.1 } as const
+
+const isClearOfFace = ({ watcher: { x, z, stillness = 0 }, habitat }: Scene): ((way: readonly Vec3[]) => boolean) => {
+  const [y, room] = [habitat.heightAt(x, z) + FACE.height, FACE.room * stillness]
+  return (way) => way.every((at) => Math.hypot(at.x - x, at.y - y, at.z - z) >= room)
+}
 
 interface Flight { readonly speed: number; readonly gait?: Gait; readonly bounces?: boolean; readonly voice?: Voice }
 
@@ -39,9 +48,11 @@ const isOutside = (way: readonly Vec3[]): boolean => way.slice(1, -1).every(({ x
 const avoidsWalls = ({ points }: Move): boolean => isOutside(points.map(({ at }) => at))
 
 /** Through the forest from one place to another, around trunks where that is possible. */
-export const fly = ({ habitat }: Scene, from: Vec3, to: Vec3, { speed, gait = 'fly', bounces = false, voice }: Flight): Move => {
+export const fly = (scene: Scene, from: Vec3, to: Vec3, { speed, gait = 'fly', bounces = false, voice }: Flight): Move => {
+  const { habitat } = scene
+  const isPolite = isClearOfFace(scene)
   // Made one by one: mostly the first one is good, and a plan has to be ready within one step.
-  const find = (suits: (way: readonly Vec3[]) => boolean): readonly Vec3[] | undefined => BOWS.values().map((sideways) => bow(from, to, sideways, bounces)).find(suits)
+  const find = (suits: (way: readonly Vec3[]) => boolean): readonly Vec3[] | undefined => BOWS.values().map((sideways) => bow(from, to, sideways, bounces)).find((way) => isPolite(way) && suits(way))
   const isOpen = (way: readonly Vec3[]): boolean => way.slice(1, -1).every(({ x, z }) => habitat.isFree(x, z, WINGS))
   // A bird may slip past a trunk that is too close, but not through a wall.
   const way = find(isOpen) ?? find(isOutside) ?? bow(from, to, 0, bounces)
@@ -103,7 +114,7 @@ const perchNear = ({ habitat, random }: Scene, { x, z }: Place, reach: number): 
 
 /** A place in the view of a player who goes on like this. */
 const inView = ({ watcher, random }: Scene, [least, most]: readonly [number, number], seconds = 4): Place =>
-  aside(ahead(watcher, seconds), sightLine(watcher) + between(random, -0.55, 0.55), between(random, least, most))
+  aside(ahead(watcher, seconds), sightLine(watcher) + between(random, -0.55, 0.55), between(random, least, most) * nearness(watcher))
 
 export interface SongbirdHabits {
   readonly speed: number
@@ -117,11 +128,14 @@ export interface SongbirdHabits {
   readonly sings: number
 }
 
+/** Too close to the player for a small bird. */
+const isTooClose = ({ watcher }: Scene, at: Pick<Vec3, 'x' | 'z'>): boolean => distanceTo(watcher, at) < WALKERS.blackbird.shy * nearness(watcher)
+
 /** Pecking and hopping about. Returns null where there is no place to land. */
 const forage = (scene: Scene, at: Place): { readonly landing: Vec3; readonly legs: readonly Leg[]; readonly end: Vec3 } | null => {
   const { random, habitat } = scene
   const walker = WALKERS.blackbird
-  if (!habitat.isFree(at.x, at.z, 0.3) || habitat.depthAt(at.x, at.z) > 0 || distanceTo(scene.watcher, at) < walker.shy) return null
+  if (!habitat.isFree(at.x, at.z, 0.3) || habitat.depthAt(at.x, at.z) > 0 || isTooClose(scene, at)) return null
   const points = onGround(scene, walker, findWay(scene, walker, at, wandering(random() * 6.28, random, 1.2), between(random, 1.6, 4)))
   const legs: Leg[] = [stay('perch', between(random, 0.5, 1.5))]
   for (let n = 0; n < points.length - 1; n += 2) {
@@ -150,7 +164,7 @@ export const songbirdVisit = (scene: Scene, habits: SongbirdHabits, places: read
       continue
     }
     const twig = perchNear(scene, place, reach + 1.5)
-    if (!twig || distanceTo(scene.watcher, twig) < WALKERS.blackbird.shy) continue
+    if (!twig || isTooClose(scene, twig)) continue
     const way = fly(scene, here, twig, flight)
     if (!avoidsWalls(way)) continue
     legs.push(way, stay('perch', between(random, ...habits.seconds), random() < habits.sings ? habits.voice : undefined))
@@ -166,7 +180,7 @@ export const placesInView = (scene: Scene, { stops, focus }: SongbirdHabits): re
 export const woodpeckerVisit = (scene: Scene, drums: boolean): readonly Leg[] | null => {
   const { watcher, random } = scene
   const centre = inView(scene, [7, 15])
-  const trunks = trunksNear(scene, centre, [0, 9]).filter((tree) => isClimbable(tree) && distanceTo(watcher, tree) > 5).toSorted(() => random() - 0.5).slice(0, 2)
+  const trunks = trunksNear(scene, centre, [0, 9]).filter((tree) => isClimbable(tree) && distanceTo(watcher, tree) > 5 * nearness(watcher)).toSorted(() => random() - 0.5).slice(0, 2)
   const start = outOfSight(scene, 7)
   if (!start || trunks.length === 0) return null
   let here = start
@@ -231,7 +245,8 @@ export const mallardVisit = (scene: Scene, places: readonly Place[]): readonly L
 /** Open water close enough to be seen, for so many ducks next to each other. */
 export const pondsInView = (scene: Scene, count: number): readonly (readonly Place[])[] | null => {
   const { watcher, habitat, random } = scene
-  const { focus: [least, most], depth, room } = WALKERS.mallards
+  const { focus: [usual, most], depth, room } = WALKERS.mallards
+  const least = usual * nearness(watcher)
   const isOpen = ({ x, z }: Place): boolean => habitat.depthAt(x, z) > depth && habitat.isFree(x, z, room)
   const middles = Array.from({ length: (2 * POND.search) / POND.step }, (_, n) => watcher.x - POND.search + n * POND.step)
     .filter((x) => pondWeight(x) > POND.share).map((x) => ({ x, z: zAt(x, 0) })).filter((at) => distanceTo(watcher, at) > least && distanceTo(watcher, at) < most && isOpen(at))

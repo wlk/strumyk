@@ -1,5 +1,5 @@
 import { clamp01 } from '../core/math'
-import type { Current, Ground, Washed } from '../world/ground'
+import type { Current, Ground, GroundEdits, Washed } from '../world/ground'
 import type { Silt } from './silt'
 import type { StreamWater } from './streamWater'
 
@@ -16,8 +16,10 @@ const ABOVE = 0.04
 const AT_ONCE = 0.004
 /** Water that takes this much soil each second is as muddy as can be, cubic metres, and a cloud is this wide, metres. */
 const MURKY = { volume: 0.0012, radius: 0.32 } as const
+/** Clouds that another player's stream makes here at a time, the largest: nobody can make up so many that it takes long. */
+const MOST_CLOUDS = 40
 
-interface Load { readonly x: number; readonly z: number; readonly volume: number }
+export interface Load { readonly x: number; readonly z: number; readonly volume: number }
 
 /** One load for each square, where most of it is: a dam that washes away would send off thousands of them otherwise. */
 const merged = (loads: readonly Load[]): readonly Load[] => {
@@ -47,13 +49,30 @@ export class Sediment {
     this.ground.tell()
   }
 
+  /**
+   * Another player looks after a dam, and this is what the stream took there in `dt` seconds: it clouds the water here as well. Where it
+   * settles they tell, too, so nothing drifts here.
+   */
+  heard(taken: readonly Load[], dt: number): void {
+    if (taken.length > 0) this.cloud(merged(taken).toSorted((a, b) => b.volume - a.volume).slice(0, MOST_CLOUDS), dt)
+  }
+  /** What another player's edits take from heaps, as long as the ground here is still what it was before them. */
+  takenBy({ cells, deltas }: GroundEdits): readonly Load[] {
+    const { change, cell: size } = this.ground
+    return this.loadsOf(Array.from(cells, (cell, n) => ({ cell, volume: -deltas[n]! * size * size })).filter(({ cell, volume }) => volume > 0 && (change[cell] ?? 0) > 0))
+  }
+
   /** Soil that came off something else than the ground. */
   add(x: number, z: number, volume: number, dt: number): void { this.join([{ x, z, volume }], dt) }
 
   private join(loads: readonly Load[], dt: number): void {
     if (loads.length === 0) return
-    for (const { x, z, volume } of loads) this.silt.stir(x, z, MURKY.radius, clamp01(volume / dt / MURKY.volume))
+    this.cloud(loads, dt)
     this.loads = [...this.loads, ...loads]
+  }
+
+  private cloud(loads: readonly Load[], dt: number): void {
+    for (const { x, z, volume } of loads) this.silt.stir(x, z, MURKY.radius, clamp01(volume / dt / MURKY.volume))
   }
 
   private loadsOf(washed: readonly Washed[]): readonly Load[] {

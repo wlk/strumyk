@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Stone, StoneKind } from '../world/ruins'
-import { GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 
 const KIND: Readonly<Record<StoneKind, number>> = { stone: 0, brick: 1, slab: 2, mortar: 3 }
@@ -111,12 +112,17 @@ const SURFACE = /* glsl */ `
   float snow = smoothstep(0.4, 0.7, gNormal.y + (vnoise(vWorldPos.xz * 14.0) - 0.5) * 0.4) * smoothstep(0.1, 0.5, uSnow) * smoothstep(0.55, 0.9, open);
   sAlbedo = mix(color * cavity, vec3(0.83, 0.86, 0.91), snow);
   sRough = mix(sRough, 0.85, snow);
+  if (gNormal.y > 0.5) {
+    float mud = mudOnTop(vWorldPos, length(vFromEye));
+    sAlbedo = mix(sAlbedo, MUD_COLOR * (0.9 + 0.4 * stone.height), mud * 0.92);
+    sRough = mix(sRough, 0.75, mud);
+  }
   sOcclusion = mix(cavity, 1.0, snow) * (mortar ? 0.6 : 0.62 + 0.38 * smoothstep(-0.8, 0.4, gNormal.y));
 `
 
 const createMasonryMaterial = (): THREE.MeshStandardMaterial => patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'masonry', {
   vertexHead: VERTEX_HEAD, vertexLocal: VERTEX_LOCAL,
-  fragmentHead: `varying vec4 vStone; varying vec3 vStonePos, vStoneN; flat varying mat3 vTurn; uniform float uWet, uSnow;\n${glslLayers({ ROCK: 'rock', MOSS: 'moss', SAND: 'sand' })}${GLSL_SKIN}${GLSL_COVER}${GLSL_NOISE}`,
+  fragmentHead: `varying vec4 vStone; varying vec3 vStonePos, vStoneN; flat varying mat3 vTurn; uniform float uWet, uSnow;\n${glslLayers({ ROCK: 'rock', MOSS: 'moss', SAND: 'sand' })}${GLSL_SKIN}${GLSL_COVER}${GLSL_NOISE}${GLSL_MUD}${GLSL_BOOT_MARKS}`,
   surface: SURFACE,
 })
 

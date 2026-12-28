@@ -1,13 +1,14 @@
-import { add, clamp, clamp01, cross, dot, ease, length, lerp, normalize, quatBetween, quatFromAxes, quatFromAxis, quatMultiply, rotate, scale, smoothstep, softMin, sub, turnBetween, turnedToward, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, dot, ease, length, lerp, lerp3, normalize, quatBetween, quatFromAxes, quatFromAxis, quatMultiply, rotate, scale, smoothstep, softMin, sub, turnBetween, turnedToward, vec3, type Vec3 } from '../core/math'
 import { aheadOf, nod, rightOf } from './head'
 import type { Kicking } from './kickPose'
+import type { Seated } from './sitting'
 import { BODY, signOf, square, type BonePose, type Side } from './skeleton'
 import type { Sway } from './sway'
 
 const UP = vec3(0, 1, 0)
-const SPINE = BODY.neck - BODY.hip.y
+export const SPINE = BODY.neck - BODY.hip.y
 /** The top of the spine, seen from the level eyes: below and a little behind. Who looks at their feet leans back. Metres. */
-const NECK = { below: 0.215, behind: 0.04, back: 0.05, standing: 1.425 } as const
+export const NECK = { below: 0.215, behind: 0.04, back: 0.05, standing: 1.425 } as const
 /** Height of the eyes above the feet from which on somebody bends down, and that of somebody who crouches. */
 const EYES = { upright: 1.55, crouched: 0.86 } as const
 /** The lower the head, the further the back bends, up to nearly level: radians for every metre. The knees do the rest. */
@@ -82,6 +83,12 @@ export const CHEST_ALONG = 0.5
  */
 const BENT_DOWN = { from: 0.03, to: 0.2 } as const
 export const bentDown = (height: number, crouch: number): number => smoothstep(BENT_DOWN.from, BENT_DOWN.to, lerp(EYES.upright, EYES.crouched, crouch) - height)
+/**
+ * Whoever sits leans ahead a little, and further on the way down and up, or they would fall onto the seat: the weight stays above the feet
+ * until something else carries it. Radians. After the share `all` of the way nothing is left of how they stood.
+ */
+const ON_SEAT = { lean: 0.1, halfway: 0.42, all: 0.3 } as const
+export const leanOnSeat = (share: number): number => ON_SEAT.lean * share + ON_SEAT.halfway * Math.sin(Math.PI * share)
 /** The chest turns toward what a hand reaches for, radians. */
 const REACHING = { share: 0.4, most: 0.4 } as const
 
@@ -116,6 +123,7 @@ export interface TrunkPosture {
   readonly support: readonly Vec3[]
   /** 0..1: how far they have gone down to crouch. */
   readonly crouch: number
+  readonly seat: Seated | null
 }
 
 const crouchedAt = (height: number): number => clamp01((EYES.upright - height) / (EYES.upright - EYES.crouched))
@@ -161,9 +169,18 @@ export const turnToward = (now: Turned, spine: Vec3, yaw: number, hips: number, 
   ({ chest: turnedOn(now.chest, turnToBend(spine, yaw), dt), hips: turnedOn(now.hips, turnToBend(spine, hips), dt) })
 
 /** The top of the back, below and behind the eyes. */
-const neckOf = ({ feet, level, yaw, pitch, sway }: TrunkPosture): Vec3 => {
+const neckOf = ({ feet, level, yaw, pitch, sway, seat }: TrunkPosture): Vec3 => {
   const leftOver = (1 - crouchedAt(level.y - feet.y)) * lerp(1, WALKING_BACK, sway.size)
-  return sub(level, add(scale(UP, NECK.below), scale(aheadOf(yaw), NECK.behind + NECK.back * nod(pitch) * leftOver)))
+  const behind = scale(aheadOf(yaw), NECK.behind + NECK.back * nod(pitch) * leftOver)
+  // The hips of a sitter stay where they are, wherever they look: so the neck does as well.
+  return sub(level, add(scale(UP, NECK.below), seat ? lerp3(behind, scale(aheadOf(seat.yaw), NECK.behind), onSeat(seat)) : behind))
+}
+/** 0..1: how much of the posture is that of a sitter. */
+const onSeat = ({ share }: Seated): number => smoothstep(0, ON_SEAT.all, share)
+/** The back of somebody who sits down, sits or stands up. `standing` is what it would be without a seat. */
+export const seatedSpine = (standing: Vec3, seat: Seated): Vec3 => {
+  const lean = leanOnSeat(seat.share)
+  return normalize(lerp3(standing, add(scale(UP, Math.cos(lean)), scale(aheadOf(seat.yaw), Math.sin(lean))), onSeat(seat)))
 }
 
 /** Direction of the back, from the hips up to the neck: it bends as far as it has to, and the hips stay above the feet. */

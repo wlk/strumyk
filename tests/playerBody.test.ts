@@ -6,6 +6,7 @@ import { quatFromAxis, quatMultiply, vec3, type Vec3 } from '../src/core/math'
 import { Companions, type WalkerPose } from '../src/game/companions'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { clothingFor, IN_THE_PHOTOS, type Clothing } from '../src/player/clothing'
+import { WALKED } from '../src/player/dirt'
 import { Figure, type Posture } from '../src/player/figure'
 import { HALF_CLOSED } from '../src/player/handPose'
 import { lookOf, type Look } from '../src/player/look'
@@ -214,7 +215,7 @@ describe('the body of a walker in the picture', () => {
 
 const pose: WalkerPose = {
   feet: vec3(2, 0, 1), yaw: 0.4, pitch: -0.1, eyes: vec3(0, EYE.y, 0), motion: vec3(0, 0, 0), grounded: true, stride: { count: 0, progress: 0, length: 0.75 }, pace: 'walk',
-  body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null, hands: { left: null, right: null }, held: [], soil: 0,
+  body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null, hands: { left: null, right: null }, held: [], dirt: WALKED, soil: 0, seat: null,
 }
 /** Nobody waits longer than so many pictures to see the others. */
 const PATIENT = 90

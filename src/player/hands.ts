@@ -282,6 +282,8 @@ export class Hands {
   get canRaise(): boolean {
     return this.raising === null && (this.current.mode === 'dragging' ? this.dragged !== null && this.dragged.lift !== null : this.current.mode === 'holding' && this.isReady)
   }
+  /** Wood is on its way up. */
+  get isRaising(): boolean { return this.raising !== null }
   /** Stand it up like this. */
   raise(to: Prop): void {
     const { item, view, taken, dragged } = this

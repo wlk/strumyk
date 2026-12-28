@@ -4,7 +4,7 @@ import { encode } from 'uqr'
 const QUIET = 3
 const COLOURS = { dark: '#1d1914', light: '#f4f1ea' } as const
 
-/** The squares of a code for a text: true is dark. Addresses of rooms need about 37 squares each way. */
+/** The squares of a code for a text: true is dark. Addresses of rooms need about 40 squares each way, with a password about 50. */
 export const codeFor = (text: string): readonly (readonly boolean[])[] => encode(text, { ecc: 'M', border: QUIET }).data
 
 /** Draws the address of a room as a code that the camera of a phone can read. */

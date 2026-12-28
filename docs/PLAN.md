@@ -18,15 +18,16 @@ Read it before you change something there: most odd-looking code answers one of 
 | [places](design/places.md) | locations 3 to 11, built after photos |
 | [land](design/land.md) | hills, gullies and the mountain beside the valley |
 | [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, deep mud |
-| [water](design/water.md) | solver, dams, splashes, silt, wet marks |
+| [water](design/water.md) | solver, dams, splashes, silt, puddles, wet marks |
+| [weather](design/weather.md) | how it changes by itself, and what follows from it |
 | [trees](design/trees.md) | how trees and bushes grow, fallen wood, twigs and leaves |
 | [things](design/things.md) | loose things, physics, coming to rest |
 | [building](design/building.md) | wood that stands and leans, mud on it, shelters, what falls when |
-| [leaves-and-tracks](design/leaves-and-tracks.md) | fallen leaves, boot marks, ice |
+| [leaves-and-tracks](design/leaves-and-tracks.md) | fallen leaves, boot marks, mud on boots, tracks of animals, ice |
 | [ruins](design/ruins.md) | the tower, its light and its ivy |
-| [animals](design/animals.md) | deer, birds, insects and their songs |
+| [animals](design/animals.md) | deer, birds, insects, frogs and their songs |
 | [mushrooms](design/mushrooms.md) | where they grow and what they look like |
-| [body](design/body.md) | feet, hands, head and the way they move |
+| [body](design/body.md) | feet, hands, head and the way they move, sitting |
 | [picture-and-sound](design/picture-and-sound.md) | what concerns the whole picture and all sound |
 | [loading](design/loading.md) | the start of the page and the first pictures |
 | [start-screen](design/start-screen.md) | alone or together, and when nothing is asked |

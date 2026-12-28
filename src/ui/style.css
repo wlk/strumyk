@@ -150,6 +150,15 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 [data-device='touch'] .start button:focus-visible { outline: none; }
 /* Upright phones: one below the other. */
 @media (max-width: 560px) and (orientation: portrait) { .start-choices { grid-auto-flow: row; grid-template-columns: minmax(0, 23em); } }
+/* An invitation that did not lead into its room: a box in front of the forest, until it is answered. */
+.door { position: fixed; inset: 0; display: grid; place-content: center; padding: calc(10px + env(safe-area-inset-top)) calc(10px + var(--right, 14px)) calc(10px + env(safe-area-inset-bottom)) calc(10px + var(--left, 14px)); text-align: center; background: rgb(20 18 16 / 0.45); animation: appear 0.4s ease-out; }
+.door-box { max-width: 27em; padding: 1.5em 1.7em; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(14px); font-size: clamp(16px, 1.8vmin, 24px); }
+.door p { margin: 0 0 1.2em; text-wrap: balance; }
+.door-answers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.7em; }
+.door button { min-height: 48px; padding: 0.5em 1em; font: inherit; font-weight: 600; color: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: transparent; }
+.door button:hover { border-color: var(--leaf); background: rgb(255 255 255 / 0.08); }
+.door button:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+[data-device='touch'] .door button:focus-visible { outline: none; }
 /* The flight over the forest: the name of the place, where the ways to begin were. Nothing here can be pressed. */
 .flight { position: fixed; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; gap: 6px; padding: 12vmin calc(10px + var(--right, 14px)) calc(5vmin + env(safe-area-inset-bottom)) calc(10px + var(--left, 14px)); text-align: center; pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); background: linear-gradient(transparent, rgb(20 18 16 / 0.42)); }
 .flight .place { margin: 0; min-height: 1.2em; font-size: clamp(22px, 5vmin, 40px); line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; opacity: 0; transition: opacity 0.7s; }
@@ -188,7 +197,7 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 [data-device='keys'] :is(.touch-only, .pad-only):not(.keys-only), [data-device='touch'] :is(.keys-only, .pad-only):not(.touch-only), [data-device='pad'] :is(.keys-only, .touch-only):not(.pad-only) { display: none; }
 /* With a controller there is no pointer to aim with, and the focus is the only thing that shows where one is. */
 body:has([data-device='pad']) #view { cursor: none; }
-[data-device='pad'] :is(.menu, .bag, .start) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
+[data-device='pad'] :is(.menu, .bag, .start, .door) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
 
 /* Touch screens. Notches and rounded corners take their part of the edges. */
 [data-device='touch'] {
@@ -206,10 +215,11 @@ body:has([data-device='pad']) #view { cursor: none; }
 .stick.run { border-color: var(--leaf); }
 .stick i { position: absolute; inset: 29%; border-radius: 50%; background: rgb(236 232 225 / 0.55); }
 .stick.run i { background: var(--leaf); }
-.actions { position: absolute; right: var(--right); bottom: var(--rest); display: grid; gap: calc(var(--thumb) * 0.16); grid: 'drop stow use' var(--thumb) 'kick secondary primary' var(--thumb) '. crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb); }
+/* On a small lying screen the bar at the bottom reaches as far as the free corner of these. */
+.actions { position: absolute; right: var(--right); bottom: var(--rest); display: grid; gap: calc(var(--thumb) * 0.16); grid: '. drop stow use' var(--thumb) 'sit kick secondary primary' var(--thumb) '. . crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb) var(--thumb); }
 .actions button { border-radius: 50%; font-size: calc(var(--thumb) * 0.215); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
 .actions .use { grid-area: use; } .actions .primary { grid-area: primary; } .actions :is(.secondary, .prop) { grid-area: secondary; } .actions .drop { grid-area: drop; }
-.actions .kick { grid-area: kick; } .actions .stow { grid-area: stow; } .actions .jump { grid-area: jump; } .actions .crouch { grid-area: crouch; }
+.actions .kick { grid-area: kick; } .actions .stow { grid-area: stow; } .actions .sit { grid-area: sit; padding: 0 calc(var(--thumb) * 0.15); } .actions .jump { grid-area: jump; } .actions .crouch { grid-area: crouch; }
 .touch .bar { position: absolute; left: var(--left); top: var(--top); display: flex; gap: 8px; }
 .touch .bar button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
 .touch .bar svg { width: 26px; height: 26px; }
@@ -239,5 +249,7 @@ body:has([data-device='pad']) #view { cursor: none; }
 [data-device='touch']:has(.menu:not([hidden])) .notice { opacity: 0; }
 @media (orientation: portrait) {
   [data-device='touch'] { --slots: calc(100vw - 28px); --rest: calc(var(--bottom) + 72px); }
+  /* Here the bar is below the buttons, and a fourth column would lie where the left thumb walks. */
+  .actions { grid: 'drop stow use' var(--thumb) 'kick secondary primary' var(--thumb) 'sit crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb); }
   [data-device='touch'] .notice { top: calc(var(--top) + var(--map) + 48px); max-width: min(480px, 90vw); }
 }

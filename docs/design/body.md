@@ -102,6 +102,21 @@ Everything follows from what the player does at the moment, so a new action need
   The head goes ahead over the trunk, and the camera with it.
 - **Crouching** (`trunk.ts`) bends knees and back.
   The feet stand further behind, below the weight of the bent body, and the knees go outward instead of into the ground.
+- **A seat is found and not listed** (`seats.ts`).
+  Rays look at what is in front of the player, and then right behind them: trunks, logs, stumps, boulders and rocks that lie still, 24 to 78 cm above the ground, level, with room for the legs, the upper body and the way of the head.
+  On a thick trunk the hips are in front of its middle and on a stone near its edge, and the legs point away from it.
+  Boots stand on the ground, or hang where it is too far below.
+  Nobody is told of a seat that they could not take.
+- **Sitting down is a plan and a share of it** (`sitting.ts`), as a climb is.
+  The boots take their places, the body turns and the hips follow in an arc, and standing up is the same way back: it can begin at any moment, and ends where the player stood.
+  The view turns along once, as far as the player does not turn round themselves, and they can look elsewhere meanwhile (`game/shell/turnToSeat.ts`).
+- **Whoever sits turns the head, half as far the chest, and the hips not at all** (`lookingAround.ts`).
+  The camera may turn further than a neck does.
+  What they hold stays where the arms of a sitter reach, and free hands rest on the thighs (`lap.ts`).
+- **Nobody digs, throws or kicks from a seat.**
+  There is no weight behind the arms, and no room for a leg: whoever kicks, walks, jumps or crouches gets up first.
+  They also get up when the water rises, or when what they sit on is taken away (`game/systems/sitting.ts`).
+  Whoever stood on ice stands on ice again, also where it is so thin that it would not take a newcomer.
 - **A kick is a whip** (`kickPose.ts`).
   The thigh goes ahead and slows down before the boot lands, so the shin comes last and is the fastest.
   On ice the knee goes up and the boot stamps down in a straight line.
@@ -235,6 +250,9 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 | Risk | Answer |
 | --- | --- |
 | Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
+| Whoever sits down ends inside a tree, over the edge of the forest or behind a wall | A seat needs free room for the body and for the head at several places of its way, and boots no further away than a step; the way back ends where it began. A test sits down on real seats all along the stream and looks where eyes and feet are |
+| A wave of the stream drives somebody from their seat | It has to rise 4 cm higher than for somebody who wants to sit down there |
+| Looking for a seat in every step costs time | It is looked for ten times a second by somebody who moves slowly, and hardly ever by somebody who stands |
 | Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
 | Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
 | An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
@@ -281,8 +299,9 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 ## Tests
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
+- `npx vitest run seats sitting turnToSeat`: seats that are found and those that are not, hips, knees and eyes of a sitter on low, high, thin and thick seats, and what makes them stand up.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
-- `npx playwright test body walking`
+- `npx playwright test body walking sitting`

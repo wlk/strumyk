@@ -16,19 +16,23 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Whoever leads a thing also tells its knocks and splashes; for everybody else these are switched off for that thing (`PhysicsWorld.led`), so nothing is heard twice.
 - Water is not sent at all.
   Everybody computes it from the same bed, the same things in it and the same inflow, and it comes out alike within a few centimetres.
+  Puddles follow from how much rain has gathered: whoever comes later is told that number, and from then on everybody has the same weather.
   Ground is sent as differences per cell, which add up in any order, so soil stays conserved.
   Mud on wood is sent the same way, as differences per lump.
   Where several stand at one dam, only the one with the lowest number lets the stream wash soil away.
   A player tells only their own changes: what another did to a cell in the same moment is taken out of what they tell (`Ground.applyEdits`).
   The limits of digging hold for each shovel, not for the sum of two at one spot.
 - Whoever leaves, leaves everything in the forest: what they held falls from where they held it, what was in the backpack lies where they stood, and their soil is heaped there by the player with the lowest number who stays.
-- Season, weather, wind and flow belong to the room; picture quality, sound and look speed stay personal, and the weather of a room is never saved as the player's own.
+- Season, weather, wind, flow and whether the weather changes by itself belong to the room; picture quality, sound and look speed stay personal, and the weather of a room is never saved as the player's own.
 - A room keeps nothing of the forest, only its password, and forgets itself after 30 days without anybody.
   Whoever comes later is told the differences by the player who is there longest: things touched, ground, season, the shovel.
   The question travels in the same order as everything else.
   What the newcomer hears before it comes back is in the answer already; what comes after it, also that somebody left, is done on top of the answer in the same order.
 - What a player did and the room has not passed on yet is kept (`SharedWorld.pending`).
   If the room is lost, it counts.
+- **Whoever is invited and cannot come in reads why before the walk begins** (`ui/closedDoor.ts`), and tries again or walks alone.
+  It is not a short message: that fades while the player still looks around, and then they wait for others in an empty forest.
+  All other failures stand in the settings, where the room was asked for.
 - Losing the room never stops the walk: the forest stays as it is and the others are gone from it.
 - A splash is told with how the thing went into the water, not with its drops.
   Everybody who hears of it throws the drops up again (`Simulation.hear`), so banks get wet and water muddy for all, alike but not drop for drop.
@@ -37,6 +41,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Only water that flew is counted.
 - **The others have the same body.**
   A player tells what the body does and not what it looks like: feet, eyes, steps, a kick, and what each hand is on and how it lies there (`WalkerPose`).
+  The mud on boots and trousers is told as well, because it comes from the way of the player and not from the name.
   The same `Figure` makes a body of that for everybody who sees it, so their hands really are on the stone that they carry.
 - **Only others have a head.**
   The camera sits in the head of the own body: a face there would be seen from inside.
@@ -59,6 +64,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   A browser draws nothing in a hidden tab, so its player takes no steps and tells nothing, but still hears the room.
   Whoever opens a room usually leaves the tab to send the address, and guests found an empty forest.
   No time passes for a hidden player, so one pose is enough: they stand where they stood.
+  Only sky and rain go on for them by the clock (`game/shared/lostTime.ts`): whoever comes back finds the weather and the puddles that the others have, and whoever asks them meanwhile is told how much rain has fallen.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward.
   All that they do waits just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens.
   Only who has which thing is written down at once, because all have to agree on that.
@@ -106,16 +112,21 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
 | The host is in another tab, sending the address, while the guest arrives | Each player shows themselves to whoever comes in, without waiting for their own next step |
 | Every change of the game ends all rooms, because the relay is published with it | The relay is published only when its bundle has changed (`tools/publish_relay.sh`) |
+| The development server has no relay, and every room "cannot be reached" | It starts one of its own on a free port, and the page asks for rooms under its own address (`tools/devRelay.ts`); an address with `localhost` in it would lead a phone to itself |
 | The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
+| Two players sit down in the same place | A place where somebody sits is offered to nobody else; two who do it at the same moment sit in each other, as they also stand in each other |
 | A saved walk and the forest of a room are laid on top of each other | Who is in the room is asked before the forest is built; with others there it begins untouched |
 | The untouched forest of a visitor is saved over a walk | A visit is a walk of its own, and is not saved before the forest of the room has arrived |
 | What the host moved in an earlier walk lies where it grew for those who come later | Whatever a saved walk moved is in the book of the room from the beginning |
 | Whoever loads the page again in their own room, with a guest in it, loses map and time | The walk of a room remembers places, sights and time; only the forest is told by the others |
 | What was done alone after a lost connection is written over on coming back | With the first change alone the walk is no longer that of the room, and the room becomes another walk |
+| Somebody guesses the name of a room and walks in | Names have four words, one of 128 each: 268 million. The relay limits knocks per address, and a password keeps everybody else out |
+| A link, a saved walk or a password from before has a name of three words | These are still names (`isName`); only new ones have four |
 | Two open the address at the same moment; the first is still growing their forest when the second asks | The last one who could tell is waited for 30 seconds, not 5 |
 
 ## Tests
 
 - `npx vitest run together room allowance companions seenByOthers`: two or more whole simulations over a relay without sockets. Arriving late, carrying, throwing, two hands on one rock, a dam that holds water for both, weather, leaving, lost connection, password, full room, a saved walk as the forest of a room, the saved walk of a visitor.
 - `npx playwright test rooms`: two browsers in one room.
+- `npx playwright test invitation`: an invitation that leads into its room, and one that does not.

@@ -5,6 +5,7 @@ import type { Area } from '../../world/ground'
 import { LeafFlights, loseLeaf, type Forest } from './leafFlights'
 import { fillTile, heightPerLeaf, layLeaf, LEAF, LeafTile, mostLeaves, TILE, yawOf, type LeafPlan, type LitterPlace } from './leafTile'
 import { DUG, SNOWED_IN } from './looseDepth'
+import { soakTile } from './soakedLeaves'
 import { BOOT_SOLE, JUMP, Sweep, type Print } from './sweep'
 
 export type { LeafPlan, LitterPlace } from './leafTile'
@@ -35,6 +36,8 @@ const FOLLOW = { every: 0.3, beyond: 1 } as const
 const ARRIVAL = 4
 /** So many tiles that somebody walked through stay as they are when they are out of reach. */
 const REMEMBERED = 120
+/** Every square is looked at again after so many seconds: rain fills hollows, and the stream comes up. */
+const SOAKING = 1
 const SEED = 8861
 
 const keyOf = (i: number, k: number): number => i * 1000 + k
@@ -58,6 +61,8 @@ export class LeafLitter implements Forest {
   private readonly unused: LeafTile[] = []
   /** Squares in reach that are still empty, the nearest last. */
   private missing: Square[] = []
+  /** Which square water is looked for in next. A part of one counts, too. */
+  private soaking = 0
   private centre: { readonly x: number; readonly z: number } | null = null
   private readonly flights: LeafFlights
   private readonly perLeaf: number
@@ -166,6 +171,7 @@ export class LeafLitter implements Forest {
   update(dt: number, soles: readonly Sole[], weather: LitterWeather): void {
     if (dt <= 0) return
     this.changeShare(weather.fallenLeaves)
+    this.soak(dt)
     soles.forEach((sole, n) => {
       const before = this.last[n]
       if (before) this.move(before, sole, BOOT_SOLE, dt, weather)
@@ -174,6 +180,14 @@ export class LeafLitter implements Forest {
     this.last = soles
     const parts = Math.ceil(dt / LONGEST - 1e-6)
     for (let part = 0; part < parts && this.flights.count > 0; part++) this.flights.step(dt / parts, weather)
+  }
+
+  /** A few squares in every picture: water comes up slowly. */
+  private soak(dt: number): void {
+    const { tiles, flights } = this
+    const to = this.soaking + (tiles.length * Math.min(dt, SOAKING)) / SOAKING
+    for (let n = Math.ceil(this.soaking); n < to; n++) soakTile(tiles[n % tiles.length]!, this, flights)
+    this.soaking = tiles.length > 0 ? to % tiles.length : 0
   }
 
   /** A boot, or a thing of another size, went through the leaves from one place to another. */

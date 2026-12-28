@@ -23,12 +23,16 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
   Beeches are always smooth.
 - Deep mud lies at the ten places in `world/mires.ts`, all beside slow water, about 4 % of the banks.
   They are chosen by hand, so that no tree, boulder or place from the photos stands in one.
+  Each of them has its visitors, whose prints one can find there ([tracks](leaves-and-tracks.md)).
 - The mud is flat and lies just above the usual level of the water.
   `flattened` only takes ground away and only there; everywhere else the shape of the ground is what it was.
 - Mud on the bank never holds the player.
   Only the boots that are drawn sink in (`Footwork.sinksAt`), the body walks on `terrainHeight` as anywhere else.
   Prints are deeper there and fill with water, and steps squelch.
   In the frost it is as hard as other ground, and so is soil that somebody heaped on it.
+- Wild boar have one wallow in the whole forest, beside the outlet of the pond at 155 m (`world/wallow.ts`): a hollow that was there already, between trees, with ways trodden to them and to the stream.
+  For everything that asks `mireAt` it is deep mud, but the shape of the ground stays as it is.
+- The trees beside it have dried mud on their bark, as high as the flanks of a boar and on the side toward the wallow (`render/rubbedBark.ts`).
 - Soil that somebody heaped into the water goes soft and drifts off if nothing holds it (`world/looseSoil.ts`): a shovelful is gone after a minute in the stream, and after about three in a pond.
   Stones, wood and the bank hold it, and then only fast water tears it away.
   So a heap in the middle of the stream vanishes, and a dam between stones stays.
@@ -44,6 +48,8 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
 | Noise that depends on the place on the ground stands upright on a wall | `cutAt` uses the way along the wall and the height |
 | Mud along all the water looks drawn, and is a nuisance | Ordinary mud comes and goes, with more on the inner sides of bends; deep mud only where the list says so |
 | A shelf of mud changes where things lie, and all saved walks end | It keeps away from trees, boulders and fallen wood, which `tests/mires.test.ts` checks, and `forestMark` stays the same; loose rocks and sticks may lie in it |
+| A tree beside the wallow moves with the layout, and its mud stays behind | `tests/wallow.test.ts` looks for a trunk of the same thickness at each of the places |
+| Mud on a trunk looks like a coat of paint with a level edge | It fills the cracks of the bark first, sticks in patches and ends in single strokes; rain and leaves take some of it off again near the ground |
 | What somebody left there in a walk from before the mud hangs in the air | A saved walk names the shape of the ground it was made for (`GROUND_SHAPE`); in older ones `readWalk` wakes what lies where the bank is lower now (`wornDownAt`: mostly a few centimetres, 21 at most), and it falls. All else sleeps on, or dams in the bed beside the mud would move |
 | Heights read slowly: a function for each pixel stopped the page for a second | Plain loops in `reliefMaps.ts` |
 | All pictures unpacked at once fill 240 MB, and phones close pages that take too much | Six surfaces at a time (`core/lanes.ts`), all of them read through one canvas |
@@ -51,5 +57,5 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
 
 ## Tests
 
-- `npx vitest run surfaces reliefMaps litterKinds barks mires deepMud terrain quality`
-- `npx playwright test walking settings`: all looks.
+- `npx vitest run surfaces reliefMaps litterKinds barks mires wallow deepMud terrain quality`
+- `npx playwright test walking settings tracks.spec`: all looks, prints and mud on bark.

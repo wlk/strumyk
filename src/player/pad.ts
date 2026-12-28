@@ -3,7 +3,7 @@ import { leadsAhead, steer, type Steering } from './touchStick'
 
 /** Named after the places on an Xbox controller. The grips are the two levers on the back of a Steam Controller. */
 export type PadButton =
-  | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'view' | 'menu' | 'stick' | 'up' | 'down' | 'left' | 'right' | 'leftGrip' | 'rightGrip'
+  | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'view' | 'menu' | 'stick' | 'rightStick' | 'up' | 'down' | 'left' | 'right' | 'leftGrip' | 'rightGrip'
 
 /** Away from the middle: 1 at the rim, x to the right, y down, as browsers report it. */
 export interface Way { readonly x: number; readonly y: number }

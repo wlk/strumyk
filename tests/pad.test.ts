@@ -56,6 +56,11 @@ describe('an Xbox controller', () => {
     expect(triggers).toEqual({ lt: 0, rt: 0.8 })
   })
 
+  it('has sticks that can be pressed', () => {
+    expect([...readStandard(xbox({ 10: 1 })).pressed]).toEqual(['stick'])
+    expect([...readStandard(xbox({ 11: 1 })).pressed]).toEqual(['rightStick'])
+  })
+
   it('may leave something out', () => {
     expect(readStandard({ axes: [], buttons: [] })).toEqual(NO_PAD)
     expect(readStandard({ axes: [Number.NaN, 5], buttons: [] }).move).toEqual({ x: 0, y: 1 })
