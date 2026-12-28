@@ -1,9 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, dot, length, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
-import { isHeld } from '../src/player/pickUp'
+import { turnFor } from '../src/player/carrying'
+import { onThing } from '../src/player/grasp'
+import { TWO_HANDED } from '../src/player/grips'
+import { fromGround, isHeld, isInReach, poseOf } from '../src/player/pickUp'
+import { SIDES } from '../src/player/skeleton'
+import { getThere } from '../src/player/stoop'
 import { SHOVEL } from '../src/world/itemShapes'
+import { VARIANTS } from '../src/world/kinds'
+import type { ItemKind } from '../src/world/layout'
 import { gearScene, headWatch, palmTo, turningBetween, type GearScene, type Moment } from './gearScene'
 
 beforeAll(loadRapier)
@@ -38,6 +45,122 @@ describe('somebody who walks on while lifting something', () => {
     }
     expect(scene.player.x - begin.x).toBeGreaterThan(1)
     expect(hands.isReady).toBe(true)
+  })
+})
+
+describe('whatever is offered', () => {
+  const kinds = [['bark', 1], ['fungus', 1], ['moss', 1], ['stick', 1], ['rock', 0.5], ['rock', 1.3], ['shovel', 1]] as const
+  const holdsStone = (scene: GearScene): void => {
+    scene.put(2, 'rock', 0.9, 0.1, 0.5)
+    scene.go(0.6)
+    reachFor(scene, 2)
+    scene.go(1.4)
+  }
+  /** Goes backward, away from a thing, and stops where it is offered for the last time. Returns how far away it is there. */
+  const standsAtLimit = (scene: GearScene, kind: ItemKind, size: number, aside: number, turned: number): number => {
+    const { body } = scene.put(1, kind, 1, aside, size, turned)
+    scene.go(0.6)
+    const isOffered = (): boolean => {
+      scene.lookAtItem(1)
+      scene.go(STEP)
+      const target = scene.gear.aim()
+      return target?.type === 'item' && target.id === 1
+    }
+    expect(isOffered()).toBe(true)
+    const steps = (toward: 1 | -1, wanted: boolean): void => {
+      for (let n = 0; n < 60 && isOffered() !== wanted; n++) scene.player.z += toward * 0.02
+      scene.go(0.3)
+    }
+    steps(1, false)
+    steps(-1, true)
+    // Right at the limit it depends on where exactly the eyes are.
+    scene.player.z -= 0.02
+    expect(isOffered()).toBe(true)
+    return flat(body.translation(), scene.player as unknown as Vec3)
+  }
+  const isPacked = ({ gear, world }: GearScene): boolean =>
+    gear.backpack.slots.some((slot) => slot?.items.some(({ id }) => id === 1)) && !world.items.get(1)!.body.isEnabled()
+  const cases = kinds.flatMap(([kind, size]) => [-0.4, 0, 0.4].map((aside) => [kind, size, aside] as const))
+
+  it.each(cases)('gets into the hand: %s, size %d, %d m aside', (kind, size, aside) => {
+    for (const turned of [0.4, 2]) {
+      const scene = gearScene()
+      const far = standsAtLimit(scene, kind, size, aside, turned)
+      scene.gear.use()
+      scene.go(2.4)
+      expect(scene.gear.hands.item?.id, `${far.toFixed(2)} m away`).toBe(1)
+      expect(scene.gear.hands.isReady).toBe(true)
+      // Nobody has to stand right in front of it.
+      expect(far).toBeGreaterThan(1.25)
+    }
+  })
+
+  it.each(cases)('gets into the backpack when it is put away at once: %s, size %d, %d m aside', (kind, size, aside) => {
+    const scene = gearScene()
+    const far = standsAtLimit(scene, kind, size, aside, 0.4)
+    scene.gear.use()
+    scene.go(3 * STEP)
+    scene.gear.stowHeld()
+    scene.go(2.4)
+    expect(isPacked(scene), `${far.toFixed(2)} m away`).toBe(true)
+    expect(far).toBeGreaterThan(1.25)
+  })
+
+  it.each(cases)('gets there with the left hand while the right one holds a stone: %s, size %d, %d m aside', (kind, size, aside) => {
+    const scene = gearScene()
+    holdsStone(scene)
+    const far = standsAtLimit(scene, kind, size, aside, 0.4)
+    scene.gear.use()
+    scene.go(2.4)
+    expect(isPacked(scene), `${far.toFixed(2)} m away`).toBe(true)
+    expect(far).toBeGreaterThan(1.25)
+  })
+
+  const shaped = {
+    'in a hollow': ({ ground, placed }: GearScene): void => { const { x, z } = placed(1, 0); for (let n = 0; n < 4; n++) ground.dig(x, z) },
+    'on a heap': ({ ground, placed }: GearScene): void => { const { x, z } = placed(1, 0); for (let n = 0; n < 4; n++) ground.heap(x, z, 0.01) },
+  } as const
+  const uneven = (['in a hollow', 'on a heap'] as const).flatMap((where) => (['bark', 'moss', 'stick'] as const).map((kind) => [kind, where] as const))
+  it.each(uneven)('gets into the hand from uneven ground: %s %s', (kind, where) => {
+    const scene = gearScene()
+    shaped[where](scene)
+    expect(Math.abs(scene.ground.changeAt(scene.placed(1, 0).x, scene.placed(1, 0).z))).toBeGreaterThan(0.05)
+    const far = standsAtLimit(scene, kind, 1, 0, 0.4)
+    scene.gear.use()
+    scene.go(2.4)
+    expect(scene.gear.hands.item?.id, `${far.toFixed(2)} m away`).toBe(1)
+    // Arms get less far down into a hole.
+    expect(far).toBeGreaterThan(where === 'on a heap' ? 1.2 : 1)
+  })
+
+  it.each(['bark', 'fungus', 'moss', 'rock'] as const)('is never more than the arms can do, for every shape: %s', (kind) => {
+    const scene = gearScene()
+    const view = scene.view()
+    const turns = [0.3, 1.1, 2.2, 3.3, 4.4, 5.5]
+    let id = 0
+    for (let variant = 0; variant < VARIANTS[kind]; variant++) for (const size of [0.7, 1.1, 1.5]) for (const [n, turned] of turns.entries()) {
+      const item = scene.world.addItem({ id: ++id, kind, variant, scale: size }, scene.placed(1, 0), quatFromYaw(turned))
+      const hands = kind === 'rock' && item.mass > TWO_HANDED ? SIDES : [SIDES[n % 2]!]
+      const lieAt = (ahead: number): void => item.body.setTranslation(scene.placed(ahead, ((n % 3) - 1) * 0.35, 0.08), false)
+      // The last place, going away in steps of a centimetre, that would be offered.
+      let ahead = 1
+      for (lieAt(ahead); isInReach(scene.world, item, hands, view); lieAt(ahead)) ahead += 0.01
+      lieAt(ahead - 0.01)
+      const { bend, grasp } = fromGround(scene.world, item, hands, turnFor(item, view, item.body.rotation(), hands[0]), view)
+      expect(getThere(view, bend, onThing(grasp(0), poseOf(item))), `shape ${variant}, size ${size}, turned by ${turned}, ${ahead.toFixed(2)} m ahead`).toBe(true)
+      expect(ahead).toBeGreaterThan(1.1)
+    }
+  })
+
+  it('is not hidden by something out of reach', () => {
+    const scene = gearScene()
+    scene.put(1, 'rock', 1.1, 0, 0.5)
+    scene.put(2, 'rock', 1.62, 0, 0.5)
+    scene.go(0.6)
+    // Between both, and closer to the one further away.
+    scene.lookAt(scene.placed(1.45, 0))
+    scene.go(0.1)
+    expect(scene.gear.aim()).toMatchObject({ type: 'item', id: 1 })
   })
 })
 

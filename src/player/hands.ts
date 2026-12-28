@@ -12,7 +12,7 @@ import { ONE_ARM, TWO_HANDED } from './grips'
 import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, setDownFrom, spinOf, windUp, type InHand, type Launch } from './launch'
 import { stepBeside, stepFor } from './lunge'
 import { Packing, type Stowings } from './packing'
-import { ALMOST_UPRIGHT, bendAt, carryOn, fasten, fromGround, fromHand, fromPack, goalOf, hasBegun, isGivenUp, isHeld, liftedAt, placeOn, poseOf, type PickUp } from './pickUp'
+import { ALMOST_UPRIGHT, bendAt, carryOn, fasten, fromGround, fromHand, fromPack, goalOf, hasBegun, isGivenUp, isHeld, isInReach, liftedAt, placeOn, poseOf, type PickUp } from './pickUp'
 import { heldBack, turnToWood } from './pulling'
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
 import { beginShoving, bentAgainst, endShoving, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
@@ -73,6 +73,8 @@ const FACES: Lunge = { side: 'left', by: ZERO, both: ZERO }
 const BRACES = 12
 /** Whoever throws takes a step, too: for an arm that is drawn back this far, and its length, metres. */
 const THROWING = { from: 0.25, step: 0.3 } as const
+const [LEFT, RIGHT]: readonly (readonly Side[])[] = [['left'], ['right']]
+const handsFor = (item: Item): readonly Side[] => (item.kind === 'rock' && item.mass > TWO_HANDED ? SIDES : RIGHT)
 const shouldersIn = (item: Item | null): number => ((item?.mass ?? 0) > TWO_HANDED ? TWIST.heavy : 1)
 const levelOf = ({ direction }: View): Vec3 => normalize(vec3(direction.x, 0, direction.z))
 /** Nobody is faster than this: it was a jump to another place, m/s. */
@@ -178,7 +180,16 @@ export class Hands {
 
   /** The thing that would react to the action key. */
   aim(view: View): AimTarget | null {
-    return aimAt(this.world, { eye: add(view.eye, this.bends[0]), view, busy: new Set(this.things.map(({ id }) => id)) })
+    return aimAt(this.world, {
+      eye: add(view.eye, this.bends[0]), view, busy: new Set(this.things.map(({ id }) => id)),
+      isInReach: (item) => this.waysToTake(item).every((hands) => isInReach(this.world, item, hands, view)),
+    })
+  }
+
+  /** The hands that may come for a thing. While the right one still packs something, the left one fetches what is put away at once. */
+  private waysToTake(item: Item): readonly (readonly Side[])[] {
+    if (this.item) return [LEFT]
+    return this.packing.work.right ? [handsFor(item), LEFT] : [handsFor(item)]
   }
 
   /** Reach for a rock or a stick, or for a branch or a log at the given world point. Without a point it comes from the backpack. */
@@ -374,7 +385,7 @@ export class Hands {
 
   private begin(item: Item, view: View): PickUp {
     const turn = turnFor(item, view)
-    const hands = item.kind === 'rock' && item.mass > TWO_HANDED ? SIDES : (['right'] as const)
+    const hands = handsFor(item)
     if (this.fresh === 'ground') return fromGround(this.world, item, hands, turn, view)
     const packed = (_: View, now: View): BonePose => inPack(now, 'right', turn)
     this.world.setStored(item, false)
