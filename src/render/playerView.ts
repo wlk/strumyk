@@ -2,6 +2,7 @@ import type * as THREE from 'three'
 import { ownPosture, type Gaze } from '../game/ownPosture'
 import type { Simulation } from '../game/simulation'
 import { Figure } from '../player/figure'
+import { Building } from '../game/systems/building'
 import type { Drawn } from '../player/handling'
 import { fallingOn, HoodMotion } from '../player/hood'
 import type { Bone } from '../player/skeleton'
@@ -25,7 +26,7 @@ export class PlayerView {
     const look = sim.companions.ownLook
     this.body.wear(look)
     const figure = this.figure.update(ownPosture(sim, gaze, drawn, alpha), dt)
-    this.body.update(figure, shadow, this.hood.update(fallingOn(figure.get('head')!.position, sim.environment), look.hood, dt))
+    this.body.update(figure, shadow, this.hood.update(fallingOn(figure.get('head')!.position, sim.environment, sim.get(Building).keepsDry), look.hood, dt))
     this.soles = solesOf(figure)
   }
 

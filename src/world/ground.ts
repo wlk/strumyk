@@ -1,5 +1,6 @@
 import { clamp } from '../core/math'
 import { eachInRuns, toRuns, type Runs } from '../core/runs'
+import { lossRate } from './looseSoil'
 import { WORLD } from './stream'
 import { terrainHeight } from './terrain'
 
@@ -15,8 +16,10 @@ export const DIG = {
 const REPOSE = 1.15
 const SLUMP_PASSES = 14
 const HEAP_RADIUS = 0.34
-/** Current that starts to carry soil away, m/s, and how fast it does. */
-const WASH = { speed: 0.55, rate: 0.035, depth: 0.01, notable: 0.003 } as const
+/** Water shallower than this takes nothing along, and listeners hear of the soil that moves in it when the change is `notable`, metres. */
+const WASH = { depth: 0.01, notable: 0.003 } as const
+/** What the water lets sink comes to lie this far around, metres. */
+const LAID_RADIUS = 0.45
 const EDGE = 4
 const SETTLED = 1e-4
 /** Saved changes are whole numbers of this many metres: nobody sees less, and finer numbers would fill the storage of the browser. */
@@ -38,8 +41,15 @@ export const stretchesOf = ({ cells }: GroundEdits): number => new Set(Array.fro
  * same moment each kept to the limit, and both scoops have to be gone for everybody. Further than this nobody is believed.
  */
 const SHARED_SLACK = 0.5
-const NOTHING_WASHED: { readonly area: Area; readonly depth: number } = { area: { i0: Infinity, i1: -1, k0: Infinity, k1: -1 }, depth: 0 }
-export interface Current { depth(c: number): number; speed(c: number): number }
+const NO_AREA: Area = { i0: Infinity, i1: -1, k0: Infinity, k1: -1 }
+const including = (area: Area, i: number, k: number): Area =>
+  ({ i0: Math.min(area.i0, i), i1: Math.max(area.i1, i), k0: Math.min(area.k0, k), k1: Math.max(area.k1, k) })
+/** The water in a cell, as the soil there feels it. `holds`: stones, wood or the bank keep it in its place. */
+export interface Current { depth(c: number): number; speed(c: number): number; holds(c: number): boolean }
+/** Soil that the water took out of a cell, cubic metres. */
+export interface Washed { readonly cell: number; readonly volume: number }
+/** What moved in a stretch without anybody being told, and how much at the spot that changed most, metres. */
+interface Untold { readonly area: Area; readonly depth: number }
 
 /**
  * The forest floor as it is now: the fixed terrain plus what the player dug out or heaped up.
@@ -60,8 +70,8 @@ export class Ground {
   private readonly heaped = new Set<number>()
   /** Columns in which somebody dug or heaped up soil. */
   private readonly touched: Uint8Array
-  /** Soil that went since the listeners last heard of it: they need not follow every grain. */
-  private washed = NOTHING_WASHED
+  /** What the water did since the listeners last heard of it, by stretch: they need not follow every grain. */
+  private readonly untold = new Map<number, Untold>()
   private readonly listeners = new Set<(area: Area) => void>()
   /** What cells were before this player changed them, since `takeEdits` was last called. */
   private readonly journal = new Map<number, number>()
@@ -173,25 +183,87 @@ export class Ground {
     return volume - left
   }
 
-  /** Fast water carries heaped soil away: an earth dam that overflows for long gives in. */
-  wash(dt: number, water: Current): void {
-    let { i0, i1, k0, k1 } = this.washed.area
-    let deepest = 0
+  /**
+   * Water carries heaped soil away: slowly what nothing holds, and all of it where it runs fast, so an earth dam that overflows
+   * gives in. Returns what it took. Listeners hear of it with `tell`.
+   */
+  wash(dt: number, water: Current): readonly Washed[] {
+    const { change, cell } = this
+    const washed: Washed[] = []
+    const deepest = new Map<number, Untold>()
     for (const c of this.heaped) {
-      if (water.depth(c) < WASH.depth) continue
-      const excess = water.speed(c) - WASH.speed
-      if (excess <= 0) continue
-      const next = Math.max(0, this.change[c]! - excess * WASH.rate * dt)
-      deepest = Math.max(deepest, this.change[c]! - next)
-      this.set(c, next)
-      const i = Math.floor(c / this.nz)
-      const k = c - i * this.nz
-      ;[i0, i1, k0, k1] = [Math.min(i0, i), Math.max(i1, i), Math.min(k0, k), Math.max(k1, k)]
+      const from = this.waterAt(c, water)
+      if (from < 0) continue
+      const now = change[c]!
+      const isHeld = water.holds(c)
+      // At the edge of the water only what is loose gives in, from below.
+      if (isHeld && from !== c) continue
+      const loss = Math.min(now, lossRate(water.speed(from), now, isHeld) * dt)
+      if (loss <= 0) continue
+      this.set(c, now - loss)
+      this.note(deepest, c, loss)
+      washed.push({ cell: c, volume: loss * cell * cell })
     }
-    this.washed = { area: { i0, i1, k0, k1 }, depth: this.washed.depth + deepest }
-    if (this.washed.depth < WASH.notable) return
-    this.washed = NOTHING_WASHED
-    this.announce({ i0, i1, k0, k1 })
+    this.addUntold(deepest)
+    this.tell()
+    return washed
+  }
+
+  /** The cell whose water reaches the soil in a cell: its own, or one beside it where a heap rises above the surface. -1 for none. */
+  private waterAt(c: number, water: Current): number {
+    if (water.depth(c) >= WASH.depth) return c
+    let [best, fastest] = [-1, -1]
+    for (const beside of [c - this.nz, c + this.nz, c - 1, c + 1]) {
+      const depth = beside < 0 || beside >= this.change.length ? 0 : water.depth(beside)
+      if (depth < WASH.depth || this.cellHeight(beside) + depth < this.base[c]!) continue
+      const speed = water.speed(beside)
+      if (speed > fastest) [best, fastest] = [beside, speed]
+    }
+    return best
+  }
+
+  /** Soil sinks out of the water and comes to lie around a spot, in each cell no more than there is `room` for, metres. Returns how much did. */
+  lay(x: number, z: number, volume: number, room: (c: number) => number): number {
+    const area = this.areaAround(x, z, LAID_RADIUS)
+    if (!area || volume <= 0) return 0
+    let share = 0
+    this.each(area, (i, k, c) => { if (room(c) > 0) share += this.bowl(i, k, x, z, LAID_RADIUS) })
+    if (share === 0) return 0
+    const lift = volume / (share * this.cell * this.cell)
+    const deepest = new Map<number, Untold>()
+    let laid = 0
+    this.each(area, (i, k, c) => {
+      const now = this.change[c]!
+      const more = Math.min(room(c), DIG.maxHeight - now, lift * this.bowl(i, k, x, z, LAID_RADIUS))
+      if (more <= 0) return
+      this.set(c, now + more)
+      this.note(deepest, c, more)
+      laid += this.change[c]! - now
+    })
+    this.addUntold(deepest)
+    return laid * this.cell * this.cell
+  }
+
+  private note(deepest: Map<number, Untold>, c: number, by: number): void {
+    const i = Math.floor(c / this.nz)
+    const { area, depth } = deepest.get(stretchAt(i)) ?? { area: NO_AREA, depth: 0 }
+    deepest.set(stretchAt(i), { area: including(area, i, c - i * this.nz), depth: Math.max(depth, by) })
+  }
+
+  private addUntold(more: ReadonlyMap<number, Untold>): void {
+    for (const [stretch, { area, depth }] of more) {
+      const before = this.untold.get(stretch)
+      this.untold.set(stretch, before ? { area: including(including(before.area, area.i0, area.k0), area.i1, area.k1), depth: before.depth + depth } : { area, depth })
+    }
+  }
+
+  /** Listeners hear what the water did where it can be seen by now. What stands too steep then slides down. */
+  tell(): void {
+    for (const [stretch, { area, depth }] of [...this.untold]) {
+      if (depth < WASH.notable) continue
+      this.untold.delete(stretch)
+      this.settle(area)
+    }
   }
 
   /** Net soil added since the start, cubic metres. */
@@ -258,7 +330,7 @@ export class Ground {
   /** What another player did to the ground. Changes add up, so two who dig at the same spot both count. */
   applyEdits({ cells, deltas }: GroundEdits): void {
     const { nz } = this
-    const stretches = new Map<number, { i0: number; i1: number; k0: number; k1: number }>()
+    const stretches = new Map<number, Area>()
     for (let n = 0; n < Math.min(cells.length, deltas.length); n++) {
       const [c, delta] = [cells[n]!, deltas[n]!]
       if (c >= this.change.length || !Number.isFinite(delta)) continue
@@ -269,9 +341,7 @@ export class Ground {
       if (own !== undefined) this.journal.set(c, own + this.change[c]! - before)
       const i = Math.floor(c / nz)
       const k = c - i * nz
-      const area = stretches.get(stretchAt(i))
-      if (area) [area.i0, area.i1, area.k0, area.k1] = [Math.min(area.i0, i), Math.max(area.i1, i), Math.min(area.k0, k), Math.max(area.k1, k)]
-      else stretches.set(stretchAt(i), { i0: i, i1: i, k0: k, k1: k })
+      stretches.set(stretchAt(i), including(stretches.get(stretchAt(i)) ?? NO_AREA, i, k))
     }
     for (const area of stretches.values()) this.announce(area)
   }

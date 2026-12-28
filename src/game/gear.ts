@@ -3,19 +3,25 @@ import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/phy
 import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
 import { BLOW_LANDS } from '../player/blow'
 import { Hands, THROW, type AimTarget, type View } from '../player/hands'
+import { isPropable, propOf, type NoProp } from '../player/propping'
 import { reachedTrunk } from '../player/shaking'
 import type { BranchHit } from '../world/branches'
 import type { Ground } from '../world/ground'
 import { isHard } from '../world/kinds'
 import type { Sight } from '../world/sights'
+import { NO_WORKS, type MudSpot, type Works } from './mudWork'
 import type { Carried } from './savedWalk'
 
-export type Notice = StowProblem | Sight | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | NoProp | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+/** What happens to soil: out of the ground and onto it, onto wood or stones and off them again, and what falls off by itself. */
+export type SoilAction = 'dig' | 'heap' | 'daub' | 'scrape' | 'crumble'
 export type GearEvent =
   | { readonly type: 'notice'; readonly notice: Notice }
-  | { readonly type: 'soil'; readonly action: 'dig' | 'heap'; readonly position: Vec3; readonly volume: number }
+  | { readonly type: 'soil'; readonly action: SoilAction; readonly position: Vec3; readonly volume: number }
   | { readonly type: 'grab'; readonly itemId: number }
   | { readonly type: 'shakeTree'; readonly treeId: number }
+  /** Wood stands where it was stood up. */
+  | { readonly type: 'stood'; readonly item: Item }
   | { readonly type: 'swing' }
   | Strike
 
@@ -33,8 +39,8 @@ const SWING_REACH = { rock: 1.8, stick: 2.35 } as const
 /** Speed of the hand in a blow, and the most that it can give to what it hits, m/s. */
 const BLOW = { speed: 7, most: 5 } as const
 
-/** `left`: seconds until the blade is in the ground, or above it. */
-type Stroke = { readonly action: 'dig' | 'heap'; readonly spot: Vec3; readonly left: number }
+/** `left`: seconds until the blade is in the ground, or above it. `mud`: the spot is on wood or stones, or on mud that sticks to them. */
+type Stroke = { readonly action: 'dig' | 'heap'; readonly spot: Vec3; readonly mud: MudSpot | null; readonly left: number }
 /** A stroke that was asked for too early, and the spot that the player looked at when they pressed the key. */
 type Order = { readonly action: Stroke['action']; readonly spot: Vec3 | null }
 
@@ -66,6 +72,8 @@ export class Gear {
     private readonly emit: (event: GearEvent) => void,
     /** Twigs and branches, which are no part of the physics. */
     private readonly branchAhead: (view: View, reach: number) => BranchHit | null = () => null,
+    /** What somebody built. */
+    private readonly works: Works = NO_WORKS,
   ) { this.hands = new Hands(world, ({ id }) => { this.pack = without(this.pack, id) }) }
 
   get backpack(): Backpack { return this.pack }
@@ -121,6 +129,30 @@ export class Gear {
     return hit?.owner.type === 'ground' && length(sub(hit.point, eye)) < DIG_REACH ? hit.point : null
   }
 
+  /** Where a stroke of the shovel would meet wood, stones or mud on them before it gets to the ground. */
+  mudSpot(action: Stroke['action']): MudSpot | null {
+    if (!this.hasShovel) return null
+    const { eye, direction } = this.view
+    const spot = this.works.sticksAt(add(eye, this.hands.bendAt()), direction, DIG_REACH)
+    return spot && (action === 'heap' || spot.lump !== null) ? spot : null
+  }
+
+  /** What the hands hold is a stick or a branch, and nothing else keeps them busy. */
+  get canStandUp(): boolean { return this.hands.item !== null && this.hands.canRaise && isPropable(this.hands.item) }
+
+  /** Stand the wood in the hands up where the player looks: a stick in the soil, a branch against something. */
+  standUp(): void {
+    const { item } = this.hands
+    if (!item || !this.canStandUp) return
+    const to = propOf(this.world, item, { position: item.body.translation(), rotation: item.body.rotation() }, this.view, (x, z) => this.ground.heightAt(x, z))
+    if (typeof to === 'string') return this.emit({ type: 'notice', notice: to })
+    const { slot } = this
+    this.dropPlans()
+    this.slot = null
+    this.hands.raise(to)
+    if (slot !== null && this.pack.slots[slot]) this.refill = { slot, at: this.clock + REFILL_SECONDS }
+  }
+
   /** The action key goes down: pick up, collect, shake, or grab a branch, which comes along until `useEnd`. */
   use(): void {
     const target = this.aim()
@@ -143,6 +175,8 @@ export class Gear {
       if (!this.stow(item)) return
       this.hands.collect(item)
     } else {
+      // A branch comes along at once, a stick only when the hand has closed around it.
+      if (item.kind === 'branch' || item.kind === 'log') this.works.loosen(item)
       this.hands.take(id, point)
       this.slot = null
     }
@@ -307,9 +341,10 @@ export class Gear {
       return
     }
     this.next = null
-    const spot = this.spotFor(asked)
+    const mud = this.mudSpot(action)
+    const spot = mud?.point ?? this.spotFor(asked)
     if (!spot) return
-    const problem = this.obstacle(spot.x, spot.z)
+    const problem = (mud ? null : this.obstacle(spot.x, spot.z))
       ?? (action === 'heap' && !this.hasSoil ? 'noSoil' : null)
       ?? (action === 'dig' && this.pack.soil > BACKPACK.maxSoil - LOAD * 1.3 ? 'soilFull' : null)
     if (problem) {
@@ -317,7 +352,7 @@ export class Gear {
       this.digging = false
       return
     }
-    this.stroke = { action, spot, left: this.hands.startStroke(action, spot) }
+    this.stroke = { action, spot, mud, left: this.hands.startStroke(action, spot) }
   }
 
   step(view: View, dt: number): void {
@@ -340,6 +375,8 @@ export class Gear {
       this.stroke = left <= 0 ? null : { ...this.stroke, left }
     } else if (this.hasShovel && this.hands.canDig && (this.next || this.digging)) this.beginStroke(this.next?.action ?? 'dig', this.next?.spot)
     this.feelShaking()
+    const stood = this.hands.takeStood()
+    if (stood) this.emit({ type: 'stood', item: stood })
     if (this.refill && this.clock >= this.refill.at && !this.hands.isThrowing) {
       const { slot } = this.refill
       this.refill = null
@@ -355,13 +392,28 @@ export class Gear {
     this.shaken = null
   }
 
-  private finishStroke({ action, spot }: Stroke): void {
+  private finishStroke({ action, spot, mud }: Stroke): void {
     if (!this.hasShovel || length(sub(spot, this.view.eye)) > DIG_REACH + 1) return
+    if (mud) return this.plaster(action, mud)
     const volume = action === 'dig' ? this.scoop(spot) : this.unload(spot)
     if (volume < LEAST) {
       this.emit({ type: 'notice', notice: action === 'dig' ? 'tooDeep' : 'tooHigh' })
       this.digging = false
     } else this.emit({ type: 'soil', action, position: spot, volume })
+  }
+
+  /** Mud goes onto wood or stones, or comes off them again. */
+  private plaster(action: Stroke['action'], spot: MudSpot): void {
+    if (action === 'dig') {
+      const volume = this.works.take(spot, LOAD)
+      this.pack = addSoil(this.pack, volume).pack
+      if (volume > 0) this.emit({ type: 'soil', action: 'scrape', position: spot.point, volume })
+      return
+    }
+    const { pack, volume } = takeSoil(this.pack, LOAD)
+    if (!this.works.put(spot, volume)) return this.emit({ type: 'notice', notice: 'tooHigh' })
+    this.pack = pack
+    this.emit({ type: 'soil', action: 'daub', position: spot.point, volume })
   }
 
   private scoop(spot: Vec3): number {

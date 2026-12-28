@@ -1,5 +1,6 @@
 import { add, clamp, length, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { Gear, type GearEvent } from '../src/game/gear'
+import { NO_WORKS, type Works } from '../src/game/mudWork'
 import { PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
 import { handlingOf, type Handling } from '../src/player/handling'
@@ -20,12 +21,12 @@ const TURNING = 7
 /** What is to be seen after a step, and what the player feels: how far the head is from where it is without bending. */
 export interface Moment { readonly pose: FigurePose; readonly handling: Handling; readonly bend: Vec3; readonly eye: Vec3 }
 
-/** A player with hands, backpack and shovel on ground that can be dug up: the whole gear, but no stream and no picture. */
-export const gearScene = () => {
+/** A player with hands, backpack and shovel on ground that can be dug up: the whole gear, but no stream and no picture. `worksOf`: what soil sticks to. */
+export const gearScene = (worksOf: (world: PhysicsWorld, ground: Ground) => Works = () => NO_WORKS) => {
   const [world, ground] = [new PhysicsWorld(), new Ground({ minX: 50, maxX: 66 })]
   addEditableGround(world, ground)
   const events: GearEvent[] = []
-  const gear = new Gear(world, ground, () => null, (event) => events.push(event))
+  const gear = new Gear(world, ground, () => null, (event) => events.push(event), undefined, worksOf(world, ground))
   const figure = new Figure()
   // Whoever moves the player makes them walk. Toward `looksAt` the view turns by itself, as fast as people do that.
   const player: { x: number; z: number; yaw: number; pitch: number; looksAt: Vec3 | null } = { x: HOME.x, z: HOME.z, yaw: 0, pitch: -0.7, looksAt: null }

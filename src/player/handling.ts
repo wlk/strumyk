@@ -10,6 +10,7 @@ import { holdDuring, liftedDuring, type Launch } from './launch'
 import { pressingDuring, type Climb } from './ontoTrunk'
 import { liftedAt, reachAt, type PickUp } from './pickUp'
 import { gripsOnWood } from './pulling'
+import { gripsRaising, type Raising } from './raising'
 import type { Reach, Reaching, Thing, Things } from './reach'
 import { reachedTrunk } from './shaking'
 import { barOf, gripShovel, sideUp } from './shovelling'
@@ -74,12 +75,19 @@ const throwing = (launch: Launch, view: View, drawn: Drawn): Both => {
   return withElbows(both(onThing(launch.grasp(lifted), at), { what: launch.item, at, id: launch.item.id }, null), view, holdDuring(launch), lifted)
 }
 
+const raisingWood = (raising: Raising, view: View, twist: number, drawn: Drawn): Both => {
+  const at = drawn(raising.item)
+  const { hold } = raising
+  return both(gripsRaising(raising, at, view, twist), { what: hold.type === 'stick' ? raising.item : hold.pull, at, id: raising.item.id }, null)
+}
+
 /** What both hands do at the moment, `ago` seconds before the last step. */
 export const handlingOf = (hands: Hands, view: View, drawn: Drawn, ago: number, climb: Climb | null = null): Handling => {
-  const { taken, dragging, launch, hold, stowing, shaking } = hands.work
+  const { taken, dragging, launch, raising, hold, stowing, shaking } = hands.work
   const twist = hands.twistAt()
   // Whatever was taken in the meantime has to wait until the hand has thrown the last thing.
   const main = launch ? throwing(launch, view, drawn)
+    : raising ? raisingWood(raising, view, twist, drawn)
     : taken ? withElbows(taking(taken, view, twist, drawn, ago), view, hold, liftedAt(taken, ago))
       : dragging && hands.item ? pulling(hands.item, dragging, view, twist, drawn, ago) : NOTHING
   // A hand that brings something into the backpack finishes that first.

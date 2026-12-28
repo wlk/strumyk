@@ -7,7 +7,8 @@
 
 - `Gear` owns hands, backpack and shovel.
   A thing is in exactly one place: the world, the hand or the backpack.
-  Soil is never created or lost: bag plus heaps equals holes, except for what the stream washes away.
+  Soil is never created or lost: bag plus heaps plus the mud on wood equals holes.
+  Only the finest part of what the stream carries is gone for good.
 - What sleeps costs nothing, and one stone that is awake costs more than hundreds that sleep.
   So whatever keeps things awake, or wakes them, needs a good reason.
 - Put things to sleep with `PhysicsWorld.rest` and `layStill`, never with `body.sleep()`: see the risks below.

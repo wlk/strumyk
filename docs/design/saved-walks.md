@@ -4,7 +4,7 @@
 
 ## Rules
 
-- A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers, things as one row each.
+- A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers, things and lumps of mud as one row each.
   Things come back asleep in the section where they lay, not in the one where the layout put them.
 - Changing to another walk loads the page again.
   So there is one way into a walk, and nothing of the old one can stay behind.

@@ -23,7 +23,7 @@ export interface PadCallbacks {
 }
 
 const PRESS: Readonly<Partial<Record<PadButton, Action>>> = {
-  x: 'use', y: 'stow', rt: 'primaryStart', lt: 'secondary', rb: 'kick', down: 'drop', view: 'backpack', menu: 'menu',
+  x: 'use', y: 'stow', rt: 'primaryStart', lt: 'secondary', rb: 'kick', up: 'prop', down: 'drop', view: 'backpack', menu: 'menu',
 }
 /** What ends when its button is let go. */
 const LET_GO: Readonly<Partial<Record<PadButton, Action>>> = { x: 'useEnd', rt: 'primaryEnd' }

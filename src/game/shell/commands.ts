@@ -35,6 +35,7 @@ export const COMMANDS: Readonly<Record<Action, Command>> = {
   primaryEnd: doing(({ gear, player }) => gear.primaryEnd(player.motion)),
   // Empty hands have nothing to hit with, but there are still the boots.
   primaryStart: doing(({ gear, footwork }) => { if (gear.isEmptyHanded) footwork.kick(); else gear.primaryStart() }),
+  prop: doing(({ gear }) => gear.standUp()),
   secondary: doing(({ gear }) => gear.secondary()),
   stow: doing(({ gear }) => gear.stowHeld()),
   use: doing(({ gear }) => gear.use()),

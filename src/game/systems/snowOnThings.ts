@@ -1,7 +1,7 @@
 import { STEP } from '../../physics/physicsWorld'
 import { SnowCaps } from '../../sim/snowCaps'
-import { isSheltered } from '../../world/daylight'
 import { Adrift } from './adrift'
+import { Building } from './building'
 import { Environment } from './environment'
 import type { Stage, System } from './stage'
 
@@ -11,5 +11,5 @@ export class SnowOnThings implements System {
 
   constructor(private readonly stage: Stage) {}
 
-  step(): void { this.caps.update(this.stage.physics.nearby, this.stage.get(Adrift).submerged, this.stage.get(Environment).now, STEP, isSheltered) }
+  step(): void { this.caps.update(this.stage.physics.nearby, this.stage.get(Adrift).submerged, this.stage.get(Environment).now, STEP, this.stage.get(Building).keepsDry) }
 }

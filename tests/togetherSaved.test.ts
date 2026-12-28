@@ -26,12 +26,12 @@ describe('a saved walk as the forest of a room', () => {
     const [grown, thrown] = LAYOUT.items.filter(({ id, kind, x }) => kind === 'rock' && x > START.x + 200 && !guest.sim.physics.items.has(id)) as [ItemSpawn, ItemSpawn]
     const carried = { x: near.position.x + 4, z: near.position.z }
     const moved: readonly LyingThing[] = [
-      { id: near.id, position: { ...carried, y: guest.sim.ground.heightAt(carried.x, carried.z) + 0.4 }, rotation: UPRIGHT, awake: true },
-      { id: grown.id, position: { x: grown.x + 1.5, y: terrainHeight(grown.x + 1.5, grown.z) + 0.3, z: grown.z }, rotation: UPRIGHT, awake: false },
+      { id: near.id, position: { ...carried, y: guest.sim.ground.heightAt(carried.x, carried.z) + 0.4 }, rotation: UPRIGHT, awake: true, fast: false },
+      { id: grown.id, position: { x: grown.x + 1.5, y: terrainHeight(grown.x + 1.5, grown.z) + 0.3, z: grown.z }, rotation: UPRIGHT, awake: false, fast: false },
     ]
     const far = moved[1]!
     // The player went away while this one was still falling.
-    const falling: LyingThing = { id: thrown.id, position: { x: thrown.x, y: terrainHeight(thrown.x, thrown.z) + 2, z: thrown.z }, rotation: UPRIGHT, awake: true }
+    const falling: LyingThing = { id: thrown.id, position: { x: thrown.x, y: terrainHeight(thrown.x, thrown.z) + 2, z: thrown.z }, rotation: UPRIGHT, awake: true, fast: false }
     const walk = readWalk(writeWalk({ ...untouched, things: [...untouched.things.filter(({ id }) => id !== near.id), ...moved, falling] }), LAYOUT)!
 
     const host = walker({}, 0, walk)

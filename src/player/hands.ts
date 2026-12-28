@@ -13,7 +13,9 @@ import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, setDownFrom,
 import { stepBeside, stepFor } from './lunge'
 import { Packing, type Stowings } from './packing'
 import { ALMOST_UPRIGHT, bendAt, carryOn, fasten, fromGround, fromHand, fromPack, goalOf, hasBegun, isGivenUp, isHeld, isInReach, liftedAt, placeOn, poseOf, type PickUp } from './pickUp'
+import type { Prop } from './propping'
 import { heldBack, turnToWood } from './pulling'
+import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Raising } from './raising'
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
 import { bendForStroke, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
@@ -82,6 +84,8 @@ export interface HandWork {
   readonly taken: PickUp | null
   readonly dragging: Dragging | null
   readonly launch: Launch | null
+  /** Wood that is just being stood up. */
+  readonly raising: Raising | null
   /** How the thing in the hand is held. A shovel has its own way. */
   readonly hold: Hold | null
   readonly stowing: Stowings
@@ -99,6 +103,9 @@ export class Hands {
   /** Where the wood was grabbed. */
   private grabbed: Vec3 = ZERO
   private launch: Launch | null = null
+  private raising: Raising | null = null
+  /** Wood that stands since the last step. */
+  private stood: Item | null = null
   /** The thing in the hand as the player saw it after the last step. */
   private inHand: { readonly item: Item; readonly seen: InHand } | null = null
   /** Strength of a throw that waits until the thing is in the hand. */
@@ -139,7 +146,7 @@ export class Hands {
   get work(): HandWork {
     const { taken, item } = this
     return {
-      taken, dragging: this.dragged, launch: this.launch, stowing: this.packing.work, shaking: this.shake,
+      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, stowing: this.packing.work, shaking: this.shake,
       hold: taken && item && item.kind !== 'shovel' ? this.holding(item) : null,
     }
   }
@@ -148,11 +155,16 @@ export class Hands {
     return this.current.mode === 'empty' ? null : (this.world.items.get(this.current.itemId) ?? null)
   }
   /** All that these hands have, or are about to take: held, pulled, just being thrown, or on its way into the backpack. */
-  get things(): readonly Item[] { return [this.item, this.launch?.item, ...this.packing.items].flatMap((item) => item ?? []) }
-  /** The same without wood that is pulled, which stays on the ground, and without what no hand has taken out of the backpack yet. */
+  get things(): readonly Item[] { return [this.item, this.launch?.item, this.raising?.item, ...this.packing.items].flatMap((item) => item ?? []) }
+  /** A branch or a log in both hands: it is pulled over the ground, or stood up. */
+  get pulling(): Item | null {
+    if (this.current.mode === 'dragging') return this.item
+    return this.raising?.item.kind === 'branch' ? this.raising.item : null
+  }
+  /** The same without what is pulled, and without what no hand has taken out of the backpack yet. */
   get carrying(): readonly Item[] {
-    const { current } = this
-    return this.things.filter(({ id, body }) => body.isEnabled() && !(current.mode === 'dragging' && current.itemId === id))
+    const { pulling } = this
+    return this.things.filter((item) => item.body.isEnabled() && item !== pulling)
   }
   /** The thing is in front of the body, and no hand is missing: nobody strikes with what still lies on the ground. */
   get isReady(): boolean {
@@ -183,7 +195,7 @@ export class Hands {
   /** Reach for a rock or a stick, or for a branch or a log at the given world point. Without a point it comes from the backpack. */
   take(id: number, point?: Vec3): 'held' | 'dragging' | null {
     const item = this.world.items.get(id)
-    if (!item || this.current.mode !== 'empty' || this.launch?.item === item || this.world.isTaken(id)) return null
+    if (!item || this.current.mode !== 'empty' || this.launch?.item === item || this.raising?.item === item || this.world.isTaken(id)) return null
     this.taken = this.dragged = null
     if (item.shape.kind === 'branch' || item.shape.kind === 'log') {
       this.grabbed = point ?? item.body.translation()
@@ -223,6 +235,7 @@ export class Hands {
     if (!item) return
     if (this.item === item) this.letGo()
     if (this.launch?.item === item) this.launch = null
+    if (this.raising?.item === item) this.raising = null
     this.packing.takeOut(item)
     // Unless that player carries it, it is a thing of the world again.
     if (item.body.isKinematic() && !this.world.isCarried(id)) this.setLoose(item)
@@ -235,6 +248,26 @@ export class Hands {
   }
   /** What a player sees who is bent as far as after the last step. */
   private bentOver({ eye, direction }: View): View { return { eye: add(eye, this.bends[0]), direction } }
+
+  /** The wood in the hands can be stood up now: they have closed around it. */
+  get canRaise(): boolean {
+    return this.raising === null && (this.current.mode === 'dragging' ? this.dragged !== null && this.dragged.lift !== null : this.current.mode === 'holding' && this.isReady)
+  }
+  /** Stand it up like this. */
+  raise(to: Prop): void {
+    const { item, view, taken, dragged } = this
+    const held = taken?.grasp ?? dragged?.pull
+    if (!item || !view || !held || !this.canRaise) return
+    fasten(this.world, item)
+    this.letGo()
+    this.raising = beginRaising(item, to, held, this.bentOver(view))
+  }
+  /** Wood that stands since the last call. */
+  takeStood(): Item | null {
+    const { stood } = this
+    this.stood = null
+    return stood
+  }
 
   /** One stroke of the shovel at a spot on the ground. Returns the seconds until the blade is there. */
   startStroke(action: Digging['action'], spot: Vec3): number {
@@ -288,7 +321,7 @@ export class Hands {
     const { item } = this
     this.digging = this.digging && item?.kind === 'shovel' ? digOn(this.digging, dt) : null
     if (this.launch) this.launch = { ...this.launch, time: this.launch.time + dt }
-    const aside = bothBends(this.packing.step(view, dt, !this.isStroking), this.push(view, dt))
+    const aside = bothBends(this.packing.step(view, dt, !this.isStroking), bothBends(this.push(view, dt), this.standUp(view, dt)))
     this.bend(view, aside, bothBends(this.digBend(view), item ? this.keep(item, view, dt) : ZERO), charge, dt)
     this.place(view, dt)
   }
@@ -348,7 +381,7 @@ export class Hands {
   }
 
   /** These hands still throw something, or bring it into the backpack: whatever comes next has to wait. */
-  private areBusy(hands: readonly Side[]): boolean { return this.launch !== null || hands.some((side) => this.packing.work[side] !== null) }
+  private areBusy(hands: readonly Side[]): boolean { return this.launch !== null || this.raising !== null || hands.some((side) => this.packing.work[side] !== null) }
 
   private begin(item: Item, view: View): PickUp {
     const turn = turnFor(item, view)
@@ -391,6 +424,7 @@ export class Hands {
 
   /** 1 for a stick, 0 for a load, and for a player who does not take anything. */
   private get lightness(): number {
+    if (this.raising) return PULLING.light
     if (this.dragged) return lerp(PULLING.light, PULLING.heavy, smoothstep(PULLING.from, PULLING.to, this.item?.mass ?? 0))
     if (this.digging) return DIGGING * downOf(this.digging)
     const item = this.packing.work.left?.item ?? (this.taken ? this.item : null)
@@ -422,6 +456,31 @@ export class Hands {
     this.dragged = dragOn(this.world, item, before, { view, twist: this.shoulders.at, moving: this.moving, isWaiting: before.time === 0 && this.areBusy(SIDES) }, dt)
     if (!this.dragged) this.letGo()
     return this.dragged?.bend ?? ZERO
+  }
+
+  /** Wood on its way to where it will stand. There it stays by itself, and the hands let go. */
+  private standUp(view: View, dt: number): Vec3 {
+    if (!this.raising) return ZERO
+    const raising = raiseOn(this.raising, view, dt)
+    const { item } = raising
+    this.raising = null
+    if (isLeft(raising, view)) {
+      this.setLoose(item)
+      return ZERO
+    }
+    if (isRaised(raising)) {
+      const { position, rotation } = raising.to
+      this.release(item, position, ZERO, ZERO)
+      item.body.setRotation(rotation, true)
+      this.world.setFast(item, true)
+      this.stood = item
+      return ZERO
+    }
+    const { position, rotation } = raisedAt(raising)
+    item.body.setNextKinematicTranslation(position)
+    item.body.setNextKinematicRotation(rotation)
+    this.raising = raising
+    return bendRaising(this.world, raising, view, this.shoulders.at)
   }
 
   /** Whoever shakes a trunk leans on it and rocks to and fro. */

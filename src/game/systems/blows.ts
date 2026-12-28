@@ -31,7 +31,7 @@ export class Blows {
       sim.disturb(position.x, position.z, 0.12 + size, strength * 0.004)
       return
     }
-    events.add({ type: 'impact', surface: target.type === 'ground' || (target.type === 'stone' && tool === 'boot') ? 'ground' : target.type === 'stone' && tool === 'rock' ? 'stone' : 'wood', position, strength })
+    events.add({ type: 'impact', surface: target.type === 'ground' || target.type === 'mud' || (target.type === 'stone' && tool === 'boot') ? 'ground' : target.type === 'stone' && tool === 'rock' ? 'stone' : 'wood', position, strength })
     if (target.type === 'tree') this.stage.get(Woods).shakeTree(target.id, Math.min(0.9, BLOW.shake + mass * BLOW.shakePerKilogram), direction.x, direction.z)
   }
 }

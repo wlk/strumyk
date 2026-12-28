@@ -1,7 +1,7 @@
 import type { GameEvent } from '../../game/events'
+import { Building } from '../../game/systems/building'
 import type { Item } from '../../physics/physicsWorld'
 import type { Drawn } from '../../player/handling'
-import { isSheltered } from '../../world/daylight'
 import { ItemRenderer } from '../objects'
 import type { Frame, Studio, ViewPart } from './studio'
 
@@ -25,6 +25,7 @@ export class ThingsPart implements ViewPart {
 
   update({ alpha, dt, env, sight }: Frame): void {
     const { physics, snow } = this.studio.sim
-    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id) }, sight)
+    const { keepsDry } = this.studio.sim.get(Building)
+    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id) }, sight)
   }
 }

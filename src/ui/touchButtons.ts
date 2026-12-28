@@ -3,7 +3,7 @@ import { isHard } from '../world/kinds'
 import { hints, type Situation } from './hints'
 
 /** Every button has its fixed place, so that the thumb finds it without looking. */
-export type TouchButton = 'use' | 'primary' | 'secondary' | 'kick' | 'drop' | 'stow' | 'jump' | 'crouch'
+export type TouchButton = 'use' | 'primary' | 'secondary' | 'kick' | 'prop' | 'drop' | 'stow' | 'jump' | 'crouch'
 /** What is written on a button; null hides it. */
 export type TouchLabels = Readonly<Record<TouchButton, string | null>>
 
@@ -22,14 +22,16 @@ const use = ({ held, dragging, target, bothHands }: Situation): string | null =>
 
 /** The buttons for the right thumb: the same as the hints for the keyboard, in one or two words. */
 export const touchButtons = (now: Situation): TouchLabels => {
-  const { held, dragging, climbable, canDig, hasSoil, kickable } = now
+  const { held, dragging, climbable, canDig, canDaub, canStandUp, hasSoil, kickable } = now
   const holding = held !== null && !dragging
   const shovel = held === 'shovel'
   return {
     use: use(now),
     primary: !holding ? null : shovel ? (canDig ? 'Dig' : null) : isHard(held) ? 'Hit / throw' : 'Throw',
-    secondary: shovel && canDig && hasSoil ? 'Heap up' : null,
+    secondary: !shovel || !hasSoil ? null : canDaub ? 'Plaster' : canDig ? 'Heap up' : null,
     kick: kickable ? 'Kick' : null,
+    // It has the place of the secondary one, which only the shovel needs. For a branch the other thumb lets go of the stick.
+    prop: canStandUp ? 'Prop up' : null,
     drop: holding ? 'Put down' : null,
     stow: holding ? 'Put away' : null,
     jump: climbable ? 'Climb' : 'Jump',

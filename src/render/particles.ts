@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { DROP } from '../sim/spatter'
 import { SHELTERED } from '../world/daylight'
 import { GLSL_DAYLIGHT } from './daylightShader'
+import { GLSL_ROOF } from './mud/roofMap'
 import { shared } from './shaderKit'
 
 /** `spray` is the water of a splash: drops like those from the trees, but seen from close by, where they are no streaks. */
@@ -212,11 +213,12 @@ export class Precipitation {
     geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4))
     const material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true, defines: rain ? { RAIN: 1 } : {},
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: shared.uTime, uWind: shared.uWind, uPixel: shared.uPixel, uAmount: { value: 0 } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: shared.uTime, uWind: shared.uWind, uPixel: shared.uPixel, uRoofMap: shared.uRoofMap, uRoofCorner: shared.uRoofCorner, uAmount: { value: 0 } },
       vertexShader: /* glsl */ `
         attribute vec4 aSeed; varying vec2 vUv; varying float vAlpha;
         uniform float uTime, uWind, uPixel, uAmount;
         ${GLSL_DAYLIGHT}
+        ${GLSL_ROOF}
         #include <fog_pars_vertex>
         void main(){
           vUv = uv;
@@ -235,7 +237,7 @@ export class Precipitation {
           float away = length(cameraPosition - p);
           vAlpha = step(fract(aSeed.w * 7.7), uAmount) * smoothstep(0.35, 1.2, away) * smoothstep(9.9, 6.0, away);
           // It stays outside where a floor is above.
-          vAlpha *= step(${SHELTERED}, daylight(p));
+          vAlpha *= step(${SHELTERED}, daylight(p)) * step(roofAt(p.xz), p.y);
           #ifdef RAIN
             vec3 along = normalize(fall), side = normalize(cross(along, eye));
             float width = max(0.0013, away * uPixel * 0.8);
