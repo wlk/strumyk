@@ -7,6 +7,7 @@ What boots do to the ground, and what comes down on it.
 - `BootMarks` records how deep a boot went into snow, earth and leaves.
   The ground shader shows each of them only where that material really is, so a mark on the edge of a snow patch is right on both sides.
   `Footwork` runs a `Gait` like the one that moves the visible boots, so every mark lies under a boot.
+  In deep mud ([ground](ground.md)) the visible boots sink in, and every print is as deep as in soaked earth.
 - `world/litter.ts` says how deep fallen leaves lie at every place.
   `sim/litter` keeps each leaf around the player: boots and things push it, it flies, comes to rest on the others or floats away.
   The boots are those of the picture, so leaves move once per picture, like the drifting ones on the water, and belong to the view.

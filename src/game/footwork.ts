@@ -18,6 +18,7 @@ import { looseDepth } from '../sim/litter/looseDepth'
 import type { WaterSim } from '../sim/waterSim'
 import { isSheltered } from '../world/daylight'
 import type { Ground } from '../world/ground'
+import { mireAt } from '../world/mires'
 import { terrainMasks } from '../world/terrain'
 import type { Strike } from './gear'
 
@@ -33,6 +34,9 @@ export type FootworkEvent = IceEvent | LeavesEvent | { readonly type: 'swing' } 
 
 export interface Terrain { readonly physics: PhysicsWorld; readonly ground: Ground; readonly water: WaterSim; readonly ice: IceSheet; readonly marks: BootMarks }
 
+/** How deep a sole sinks into the deepest mud, and how much higher than the ground something is that lies on it, metres. */
+const SINKS = 0.045
+const ON_THINGS = 0.03
 /** The ice feels a boot this far around it, metres. */
 const TREAD = 0.3
 /**
@@ -263,15 +267,31 @@ export class Footwork {
 
   /**
    * What a boot can stand on around feet that are here: the ground, things, and ice that carries. Where it is broken the
-   * leg goes down to the bed. The bodies that are drawn ask the same, or their legs reach through the ice.
-   * `onIt`: whether these feet are on the ice already. Of another player only the height of the feet tells.
+   * leg goes down to the bed, and in deep mud the sole sinks in. The bodies that are drawn ask the same, or their legs reach
+   * through the ice. `onIt`: whether these feet are on the ice already. Of another player only the height of the feet tells.
    */
   footingAround(feet: Vec3, onIt: boolean = this.isOnIce(feet)): Footing {
     const solid = footingAround(this.terrain.physics, feet)
-    if (!this.terrain.ice.isFrozen) return solid
+    if (!this.terrain.ice.isFrozen) return this.sinking(solid)
     return (x, z) => {
       const [below, ice] = [solid(x, z), this.carrying(x, z, onIt)]
       return ice !== null && ice > (below ?? -Infinity) && ice - feet.y < ONTO_ICE ? ice : below
+    }
+  }
+
+  /**
+   * How far a sole sinks into the mud at a place, metres. Only the boots do: the player walks over it as over any other ground,
+   * neither slower nor lower. Frozen mud is hard, and so is soil that somebody heaped on it or dug out of it.
+   */
+  sinksAt(x: number, z: number): number { return this.terrain.ice.isFrozen || this.isTurned(x, z) ? 0 : SINKS * mireAt(x, z) }
+
+  private isTurned(x: number, z: number): boolean { return Math.abs(this.terrain.ground.changeAt(x, z)) > TURNED }
+
+  /** Things that lie in the mud carry a boot. */
+  private sinking(solid: Footing): Footing {
+    return (x, z) => {
+      const [below, sinks] = [solid(x, z), this.sinksAt(x, z)]
+      return below === null || sinks === 0 || below - this.terrain.ground.heightAt(x, z) > ON_THINGS ? below : below - sinks
     }
   }
 
@@ -310,10 +330,11 @@ export class Footwork {
       return
     }
     const { sand, soil } = terrainMasks(x, z)
-    const bare = Math.abs(ground.changeAt(x, z)) > TURNED ? 1 : Math.max(sand, soil)
+    const bare = this.isTurned(x, z) ? 1 : Math.max(sand, soil)
     const rise = (dx: number, dz: number): number => (ground.heightAt(x + dx, z + dz) - ground.heightAt(x - dx, z - dz)) / (2 * SLOPE)
     const snowCover = isSheltered(vec3(x, feet.y, z)) ? 0 : env.snowCover
-    const print = imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness: env.wetness })
+    const wetness = Math.max(env.wetness, this.sinksAt(x, z) / SINKS)
+    const print = imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness })
     if (!print) return
     marks.add({ x, z, yaw, side }, print)
     this.did({ type: 'mark', footfall: { x, z, yaw, side }, print })

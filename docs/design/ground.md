@@ -1,6 +1,6 @@
 # The ground and its surfaces
 
-What earth, leaves, moss, bark and stone look like from close by.
+What earth, leaves, moss, bark and stone look like from close by, and where the banks are deep mud.
 
 ## Rules
 
@@ -21,6 +21,14 @@ What earth, leaves, moss, bark and stone look like from close by.
 - Steep ground is a cut through the earth: black and full of roots below the edge, then grey soil with layers of ochre clay, dark at the foot.
 - Trees of one kind differ in their bark (`render/barks.ts`).
   Beeches are always smooth.
+- Deep mud lies at the ten places in `world/mires.ts`, all beside slow water, about 4 % of the banks.
+  They are chosen by hand, so that no tree, boulder or place from the photos stands in one.
+- The mud is flat and lies just above the usual level of the water.
+  `flattened` only takes ground away and only there; everywhere else the shape of the ground is what it was.
+- Mud never holds the player.
+  Only the boots that are drawn sink in (`Footwork.sinksAt`), the body walks on `terrainHeight` as anywhere else.
+  Prints are deeper there and fill with water, and steps squelch.
+  In the frost it is as hard as other ground, and so is soil that somebody heaped on it.
 
 ## Risks
 
@@ -29,12 +37,14 @@ What earth, leaves, moss, bark and stone look like from close by.
 | One sees that a picture repeats | One dark place in it is enough, it shows as rows of spots from afar: the tools level each finished picture of the ground (`SPOTS`), and noise in the shader brings the broad differences back. Leaves also use two shifted copies that take turns |
 | Leaves on a slope look like stripes | The kind of leaves changes over metres, and the border of old leaves is nearly as light as the fresh ones |
 | Noise that depends on the place on the ground stands upright on a wall | `cutAt` uses the way along the wall and the height |
-| Mud along all the water looks drawn, and is a nuisance | Ordinary mud comes and goes, with more on the inner sides of bends |
+| Mud along all the water looks drawn, and is a nuisance | Ordinary mud comes and goes, with more on the inner sides of bends; deep mud only where the list says so |
+| A shelf of mud changes where things lie, and all saved walks end | It keeps away from trees, boulders and fallen wood, which `tests/mires.test.ts` checks, and `forestMark` stays the same; loose rocks and sticks may lie in it |
+| What somebody left there in a walk from before the mud hangs in the air | A saved walk names the shape of the ground it was made for (`GROUND_SHAPE`); in older ones `readWalk` wakes what lies where the bank is lower now (`wornDownAt`: mostly a few centimetres, 21 at most), and it falls. All else sleeps on, or dams in the bed beside the mud would move |
 | Heights read slowly: a function for each pixel stopped the page for a second | Plain loops in `reliefMaps.ts` |
 | All pictures unpacked at once fill 240 MB, and phones close pages that take too much | Six surfaces at a time (`core/lanes.ts`), all of them read through one canvas |
 | Colours for one season are wrong in another | Leaves are tinted by `litterTint`, grass by `uHerbs` |
 
 ## Tests
 
-- `npx vitest run surfaces reliefMaps litterKinds barks terrain quality`
+- `npx vitest run surfaces reliefMaps litterKinds barks mires deepMud terrain quality`
 - `npx playwright test walking settings`: all looks.

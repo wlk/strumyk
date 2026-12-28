@@ -43,6 +43,11 @@ const SPLASH = {
  */
 const ICE_STEP = { thud: [170, 250], knock: [300, 430], crunch: [2300, 3500], creak: [900, 1500], creaks: 0.3 } as const
 /**
+ * A boot in deep mud: the sole squashes it aside with a wet, dull rush (hertz), air bubbles up beside it, and when the boot
+ * comes out again after so many seconds, the mud lets go of it with a smack that rises as the hole fills.
+ */
+const MUD_STEP = { squash: [330, 460], wet: [900, 1400], bubbles: 3, after: [0.24, 0.32], smack: [260, 620] } as const
+/**
  * Ice that is hit. Only a blow of at least `knock` is heard as one: below that it is the ice alone that cracks, as under
  * a boot. A crack is a tick (hertz), and the longer ones sing: a note that falls to `falls` of its pitch within `long` seconds.
  */
@@ -220,6 +225,13 @@ export class Ambience {
       this.burst('bandpass', lerp(...ICE_STEP.crunch, Math.random()), 0.7, 0.07, 0.05 * level, 0.006)
       this.burst('highpass', 4200, 0.5, 0.1, 0.016 * level, 0.02, 0.05 + Math.random() * 0.03)
       if (Math.random() < ICE_STEP.creaks) this.burst('bandpass', lerp(...ICE_STEP.creak, Math.random()), 7, 0.1 + Math.random() * 0.06, 0.05 * level, 0.03, 0.04 + Math.random() * 0.05)
+    } else if (surface === 'mud') {
+      this.burst('lowpass', lerp(...MUD_STEP.squash, Math.random()), 1.6, 0.2, 0.2 * level, 0.035)
+      this.burst('bandpass', lerp(...MUD_STEP.wet, Math.random()), 1.4, 0.13, 0.05 * level, 0.03, 0.03)
+      for (let n = 0; n < MUD_STEP.bubbles; n++) this.bubble(level * Math.random(), 0.05 + Math.random() * 0.15)
+      const after = lerp(...MUD_STEP.after, Math.random())
+      this.tone(...MUD_STEP.smack, 0.06, 0.05 * level, 'sine', after)
+      this.burst('bandpass', lerp(...MUD_STEP.wet, Math.random()) * 1.3, 2.4, 0.05, 0.07 * level, 0.008, after)
     } else {
       this.burst('highpass', 1900 + Math.random() * 900, 0.4, 0.16, 0.05 * level, 0.012)
       this.burst('bandpass', 420, 0.8, 0.1, 0.06 * level)

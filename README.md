@@ -316,6 +316,8 @@ the ice apart.
 
 - Snow takes every print, exactly where your boots stand. New snow fills it again, and it melts with the snow.
 - Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
+- In a few places beside slow water the bank is deep mud. Your boots sink in a little, squelch, and leave prints that fill
+  with water. It does not slow you down, and you cannot get stuck.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
 - Rocks, trunks and the bed under water keep nothing.

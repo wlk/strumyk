@@ -11,7 +11,7 @@ import type { Stage, System } from './stage'
 import { Treading } from './treading'
 import { Walking } from './walking'
 
-export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice'
+export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice' | 'mud'
 /** `leaves` is how deep fallen leaves lie there, metres. */
 export interface StepEvent { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3; readonly leaves: number }
 
@@ -21,6 +21,8 @@ const SNOWY = 0.7
 const SHALLOWEST = 0.02
 /** Less snow than this does not creak, 0..1. */
 const CREAKS = 0.4
+/** Mud squelches where a sole sinks in so far, metres. */
+const SQUELCHES = 0.02
 /** What a foot does to the water: metres around it, and metres up and down. */
 const WADE = { around: 0.18, amount: 0.012 } as const
 
@@ -68,6 +70,7 @@ export class Footsteps implements System {
     if (standsOn === 'wood' || standsOn === 'planks') return 'wood'
     if (waterDepth > SHALLOWEST) return 'water'
     if (this.stage.get(Environment).now.snowCover > CREAKS && daylightAt(feet) > SNOWY) return 'snow'
-    return standsOn === 'stone' ? 'stone' : 'leaves'
+    if (standsOn === 'stone') return 'stone'
+    return this.stage.get(Treading).footwork.sinksAt(feet.x, feet.z) > SQUELCHES ? 'mud' : 'leaves'
   }
 }
