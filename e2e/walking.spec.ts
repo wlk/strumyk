@@ -1,3 +1,4 @@
+import { rangeAt } from '../src/world/land/range'
 import { expect, test, TEST_PAGE } from './game'
 
 test('a computer says that phones work too, but never shows the controls for fingers', async ({ game }) => {
@@ -129,12 +130,15 @@ test.describe('walking', () => {
     })
   }
 
-  test('cannot leave the stream', async ({ game }) => {
-    await game.page.evaluate(() => { const g = window.__strumyk!; g.teleport(60, 11); g.look(Math.PI, 0) })
+  test('cannot leave the forest: thickets close it off', async ({ game }) => {
+    const [x, edge] = [160, rangeAt(160, -1)]
+    await game.page.evaluate(([at, z]) => { const g = window.__strumyk!; g.standAt(at, z); g.look(0, 0) }, [x, 2 - edge] as const)
     await game.page.keyboard.press('KeyW')
     await game.page.keyboard.down('KeyW')
     await expect(game.page.getByTestId('limit')).toHaveClass(/on/, { timeout: 6000 })
     await game.page.waitForTimeout(500)
-    expect(Math.abs((await game.state()).fromStream)).toBeLessThan(12.1)
+    const { feet } = await game.state()
+    expect(-feet.z).toBeLessThan(rangeAt(feet.x, -1) + 0.1)
+    expect(-feet.z).toBeGreaterThan(edge - 2)
   })
 })
