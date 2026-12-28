@@ -652,7 +652,8 @@ No test is heard. `npm run dev` is silent too, until you tick *Music* or *Sound 
 GitHub Actions ([ci.yml](.github/workflows/ci.yml)) checks every pull request:
 
 - type check and production build;
-- all unit and simulation tests with the coverage limit;
+- all unit and simulation tests with the coverage limit. They take long, so four runners share them, and the coverage
+  is checked when their reports are joined;
 - the built game starts in Chrome, Firefox and WebKit (`npm run test:built`). The runners have no graphics card, so the
   browsers draw with the processor, a few pictures a second. One picture of the forest from each engine can be
   downloaded from the run as `built-game`;
