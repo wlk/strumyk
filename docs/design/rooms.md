@@ -61,6 +61,9 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   The boots of the others go through them as they are drawn (`sim/litter/othersInLeaves.ts`), so they fly alike but not leaf for leaf, and only within reach.
   A pose says whether a kick goes along the ground.
   Steps and kicks are told without the depth of the leaves, and everybody who hears of one looks how deep they lie there (`Simulation.hear`).
+- Water that somebody brushes off twigs is not sent either: everybody sees where the others walk, and lets it fall there (`systems/brushing.ts`).
+  Which twigs are empty can differ: nobody follows somebody more than 20 metres away, and for a late player all are full.
+  Only drops depend on it, and rain makes it even again.
 - Deeds are told before events.
   A rock breaks the ice and then the water comes out: heard the other way round, the splash finds the ice whole and throws up nothing.
 - **Saved walks and rooms.**

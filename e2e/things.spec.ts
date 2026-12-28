@@ -184,6 +184,35 @@ test.describe('things that go into the stream', () => {
   })
 })
 
+test.describe('walking through twigs', () => {
+  /** Drops that appear while the player walks past a sapling. Time passes in steps, so a slow computer gets as far as a fast one. */
+  const brush = async (game: import('./game').GamePage, query: string): Promise<number> => {
+    await game.open(`&wind=0${query}`)
+    const start = await game.page.evaluate(() => {
+      const api = window.__strumyk!
+      const sapling = api.trees().find(({ x }) => Math.abs(x - 57.8) < 0.01)!
+      api.standAt(sapling.x - 1.7, sapling.z + 0.45)
+      api.look(-Math.PI / 2, -0.1)
+      api.advance(0.5)
+      return api.state().feet.x
+    })
+    await game.page.keyboard.down('KeyW')
+    // No picture is drawn meanwhile, so nothing lands and nothing drips from the trees above.
+    const { drops, x } = await game.page.evaluate(() => {
+      const api = window.__strumyk!
+      const before = api.particles('drop')
+      api.advance(1.2)
+      return { drops: api.particles('drop') - before, x: api.state().feet.x }
+    })
+    await game.page.keyboard.up('KeyW')
+    expect(x - start).toBeGreaterThan(1.5)
+    return drops
+  }
+
+  test('brushes the rain off them', async ({ game }) => { expect(await brush(game, '&season=summer&weather=rain')).toBeGreaterThan(60) })
+  test('brushes nothing off on a dry day', async ({ game }) => { expect(await brush(game, '&season=summer&weather=clear')).toBe(0) })
+})
+
 test.describe('shaking trees', () => {
   const shake = async (game: import('./game').GamePage, query: string) => {
     await game.open(query)
