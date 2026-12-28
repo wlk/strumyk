@@ -113,6 +113,8 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | What the host moved in an earlier walk lies where it grew for those who come later | Whatever a saved walk moved is in the book of the room from the beginning |
 | Whoever loads the page again in their own room, with a guest in it, loses map and time | The walk of a room remembers places, sights and time; only the forest is told by the others |
 | What was done alone after a lost connection is written over on coming back | With the first change alone the walk is no longer that of the room, and the room becomes another walk |
+| Somebody guesses the name of a room and walks in | Names have four words, one of 128 each: 268 million. The relay limits knocks per address, and a password keeps everybody else out |
+| A link, a saved walk or a password from before has a name of three words | These are still names (`isName`); only new ones have four |
 | Two open the address at the same moment; the first is still growing their forest when the second asks | The last one who could tell is waited for 30 seconds, not 5 |
 
 ## Tests

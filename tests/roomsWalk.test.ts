@@ -17,6 +17,7 @@ describe('invitations', () => {
   it('an address names the room, and the password after the #', () => {
     expect(invitationIn('?room=fast-spring-duck', '#key=slow-moon-frog')).toEqual({ room: 'fast-spring-duck', key: 'slow-moon-frog' })
     expect(invitationIn('?season=winter&room=fast-spring-duck', '')).toEqual({ room: 'fast-spring-duck', key: null })
+    expect(invitationIn('?room=fast-spring-duck-sings', '#key=slow-moon-frog-listens')).toEqual({ room: 'fast-spring-duck-sings', key: 'slow-moon-frog-listens' })
     expect(invitationIn('?season=winter', '#key=slow-moon-frog')).toBeNull()
   })
 
@@ -93,7 +94,7 @@ describe('starting, entering and leaving rooms', () => {
     vi.useRealTimers()
   })
 
-  it('a player walks alone until they open a room, which gets a name of three words', async () => {
+  it('a player walks alone until they open a room, which gets a name of four words', async () => {
     const a = player()
     expect(a.rooms.state).toMatchObject({ status: 'alone', name: null, players: 1 })
     const started = a.rooms.start()

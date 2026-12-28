@@ -467,7 +467,7 @@ Everything that deletes asks once more. Good to know:
 ## Walking together
 
 **Walk together** on the [start screen](#beginning-a-walk) turns the forest you are in, as it is, into a room for up
-to four. So does **Open a room** in the settings, under *Walk together*, at any time during a walk. It gets a name of three words, such as `fast-spring-duck`. Send its address to the others
+to four. So does **Open a room** in the settings, under *Walk together*, at any time during a walk. It gets a name of four words, such as `fast-spring-duck-sings`. Send its address to the others
 (*Copy the address*), or let them scan it from your screen (*Show a code to scan*). Whoever opens the address walks in
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
@@ -493,8 +493,8 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.
-- The walker who is in the room longest can **add a password**. It is made up for you, three words like the name, and
-  becomes part of the address: `…/?room=fast-spring-duck#key=slow-moon-frog`. Without it nobody gets in.
+- The walker who is in the room longest can **add a password**. It is made up for you, four words like the name, and
+  becomes part of the address: `…/?room=fast-spring-duck-sings#key=slow-moon-frog-listens`. Without it nobody gets in.
 - With a keyboard you can also enter a room by typing its name. On a phone, open the address or scan the code.
   After five wrong passwords the room lets nobody in for ten minutes.
 - **Leave the room** and you walk on alone, in the forest as it is. The same happens if your connection breaks. For

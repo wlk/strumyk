@@ -315,7 +315,7 @@ describe('the way to a room', () => {
     socket.toAll('too early')
     expect(sent).toEqual([])
     wire.onopen!()
-    expect(JSON.parse(sent[0]!.slice(1))).toEqual({ type: 'hello', protocol: 1, build: 'b', key: 'slow-moon-frog', create: false })
+    expect(JSON.parse(sent[0]!.slice(1))).toEqual({ type: 'hello', protocol: 2, build: 'b', key: 'slow-moon-frog', create: false })
     wire.onmessage!({ data: control({ type: 'welcome', you: 1, players: [0], host: 0, locked: true, key: null }) })
     wire.onmessage!({ data: control({ type: 'joined', player: 2 }) })
     wire.onmessage!({ data: control({ type: 'left', player: 0, host: 1, locked: true, key: 'slow-moon-frog' }) })
