@@ -16,6 +16,8 @@ import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
+import { Boots } from './systems/boots'
+import { Skies } from './systems/skies'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
 export const createTestApi = (game: Game) => {
@@ -36,7 +38,7 @@ export const createTestApi = (game: Game) => {
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, mood: game.mood, sound: game.sound, soundRunning: game.soundRunning,
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
-        room: game.room, look: s.companions.ownLook,
+        room: game.room, look: s.companions.ownLook, dirt: s.get(Boots).dirt,
         /** The flight over the forest, and where the picture is taken from: the eyes of the player, or the camera of the flight. */
         flight: game.flyover.state, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
         companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
@@ -65,6 +67,13 @@ export const createTestApi = (game: Game) => {
     /** The flight over the forest goes on from so many seconds after its beginning: nobody waits three minutes for its end. */
     skipFlight: (seconds: number) => game.flyover.skip(seconds),
     standAt: (x: number, z: number) => sim().teleport(x, z),
+    /** On top of whatever lies there and can be stood on, up to so many metres above the ground: a trunk, a floor of the tower. */
+    standOn(x: number, z: number, highest = 1) {
+      const { physics, ground, player } = sim()
+      const from = ground.heightAt(x, z) + highest
+      const met = physics.castRay({ x, y: from, z }, { x: 0, y: -1, z: 0 }, highest)
+      player.resume({ x, y: met ? from - met.distance : ground.heightAt(x, z), z }, false)
+    },
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
     /** Where a joint of the player appears in the picture: -1..1 from left to right and from bottom to top. Null behind the camera. */
     onScreen(bone: Bone) {
@@ -81,6 +90,8 @@ export const createTestApi = (game: Game) => {
     },
     set: (patch: Partial<Settings>) => game.change(patch),
     settle: () => sim().settleEnvironment(),
+    /** The weather begins to change in the next step, as it would by itself some minutes later. */
+    turnWeather: () => sim().get(Skies).hurry(),
     /** Let time pass without drawing. */
     advance: (seconds: number) => { for (let t = 0; t < seconds; t += STEP) game.advance() },
     items: () => [...sim().physics.items.values()].map((item) => {

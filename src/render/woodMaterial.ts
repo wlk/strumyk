@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
+import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { GLSL_MUD, GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
 import { GLSL_SPILLED } from './wetMap'
 
@@ -115,7 +116,8 @@ const SURFACE = /* glsl */ `
   mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius) * (1.0 - face * step(vLook.w, 0.5));
   float wet = max(uWet, vLook.y);
   // Splashes show on top of wood that lies where it fell. Trees are too tall for a map of the ground, and loose things move.
-  float spill = vLook.z <= 0.0 && vSpot.w < 0.5 ? spilledAt(vWorldPos.xz) : 0.0;
+  bool lies = vLook.z <= 0.0 && vSpot.w < 0.5;
+  float spill = lies ? spilledAt(vWorldPos.xz) : 0.0;
   if (spill > 0.0) wet = max(wet, soakedBy(spill, vWorldPos.xz) * smoothstep(0.1, 0.6, skyward));
   color *= mix(vec3(1.0), vec3(0.76, 0.69, 0.63), wet * 0.85);
   // Around the wood like its bark: laid on from above, moss was drawn out to long streaks on the sides.
@@ -130,6 +132,14 @@ const SURFACE = /* glsl */ `
   sRough = mix(sRough, 0.85, snow);
   sNormal = normalize(mix(sNormal, gNormal, snow * 0.8));
   sAlbedo = color * mix(1.0, cavity, 0.7 * (1.0 - snow));
+  // Whoever steps onto it with muddy boots leaves prints. Mud fills the cracks.
+  if (lies && skyward > 0.25) {
+    float mud = mudOnTop(vWorldPos, far) * smoothstep(0.25, 0.5, skyward);
+    sAlbedo = mix(sAlbedo, MUD_COLOR * (0.9 + 0.4 * relief.z), mud * 0.92);
+    sRough = mix(sRough, 0.75, mud);
+    sNormal = normalize(mix(sNormal, gNormal, mud * 0.6));
+    cavity = mix(cavity, 1.0, mud);
+  }
   sOcclusion = mix(cavity, 1.0, snow) * (0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y));
   sAlpha = vCover;
 `
@@ -141,6 +151,7 @@ uniform float uWet, uSnow;
 ${GLSL_SKIN}
 ${GLSL_NOISE}
 ${GLSL_SPILLED}
+${GLSL_MUD}${GLSL_BOOT_MARKS}
 `
 
 /** The finest twigs are a pixel wide and there are 100 000 of them: bark, moss and stains would cost much and show nothing. */

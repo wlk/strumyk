@@ -296,7 +296,13 @@ fungi and cushions of moss. These float, and are too soft to hit anything with, 
 down, a big one more than a small one, and a flat throw sends most of it ahead. Where the drops and lumps come down
 on dry ground they leave wet marks, dark on leaves and earth, grey on snow. The marks dry from the rim: within a
 minute or two in the summer sun, after several minutes in cold mist. The rock also churns up the bed: for a while the
-water is muddy there, and the stream takes the cloud along until it has settled.
+water is muddy there, and the stream takes the cloud along until it has settled. Your boots and the shovel do the same:
+a little over the sand of the ravine, much more where the water is slow and silt lies on the bed.
+
+**Puddles.** Rain gathers in the hollows of the forest, and in every hole that you dig. It takes a few minutes until they are
+full, and longer until the ground has taken the water again; in spring and in late autumn some never dry up. A few leaves
+float on them, and in winter they freeze. Jump into one and the water flies to all sides, run through it and every step
+splashes, kick it and it goes ahead of you. If you just walk through, there are only rings.
 
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
@@ -332,7 +338,13 @@ the ice apart.
   with water. It does not slow you down, and you cannot get stuck.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
-- Rocks, trunks and the bed under water keep nothing.
+- Deep mud, wet earth and the soil you turned over stick to your boots. You carry them along for some steps and leave brown
+  prints on leaves, snow, trunks, stones and the floors of the tower. Rain washes the prints away, but not under a roof.
+- The bed under water keeps nothing.
+
+**Get dirty, get clean.** Boots and trousers show where you have been: muddy to the ankles after a bog, spotted after a jump
+in a puddle, wet to the knees after the deep pool. The stream washes your boots within a few steps, and in time the cloth
+dries. Others in your room see it too.
 
 **Shake trees.** Stand close enough to put your hands on a trunk and press `E`. You need not aim exactly: look roughly
 toward the tree, and the closest trunk to the middle of the picture is the one. A wet tree drops water, a snowy one
@@ -463,7 +475,8 @@ the same forest: the same rocks in the same places, the same holes and dams, the
   the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you like the hood
   up. You see your jacket on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
-- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
+- Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. When the weather
+  changes by itself, it does so for everybody. Picture quality,
   sound and look speed stay your own.
 - The walker who is in the room longest can **add a password**. It is made up for you, three words like the name, and
   becomes part of the address: `…/?room=fast-spring-duck#key=slow-moon-frog`. Without it nobody gets in.
@@ -501,6 +514,11 @@ autumn, winter and mist, brighter for spring and summer. All sounds are generate
 Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
 With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
 
+**The weather changes by itself.** After some minutes clouds gather, a shower passes and lets the stream swell, and the sun
+comes out again; late autumn is mostly misty, and in winter it snows from time to time. It takes its time: every change needs
+about a minute. The weather that you choose is there within seconds and stays for some minutes. Untick *Weather changes by
+itself* and it stays for good. Your next walk begins with the weather that you chose last.
+
 *Map* shows or hides the round map with the compass.
 
 The loading screen and the top of the settings show which version is running: the date and time when it was built, in
@@ -523,6 +541,7 @@ The same works for the hosted version, for example
 | `intensity` | 0 to 1, strength of the weather | 0.5 |
 | `wind` | 0 to 1 | 0.25 |
 | `flow` | 0.2 to 6, water in the stream | 1 |
+| `weatherChanges` | `true` `false`, whether other weather comes by itself after some minutes | `true` |
 | `quality` | `low` `medium` `high` | `high`, on phones and tablets `low` |
 | `musicOn` | `true` `false` | `true`, with `npm run dev` `false` |
 | `music` | 0 to 1, volume of the music | 0.5 |

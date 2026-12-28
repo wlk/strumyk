@@ -17,6 +17,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [places](design/places.md) | locations 3 to 11, built after photos |
 | [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, deep mud |
 | [water](design/water.md) | solver, dams, splashes, silt, wet marks |
+| [weather](design/weather.md) | how it changes by itself, and what follows from it |
 | [trees](design/trees.md) | how trees and bushes grow, fallen wood, twigs and leaves |
 | [things](design/things.md) | loose things, physics, coming to rest |
 | [leaves-and-tracks](design/leaves-and-tracks.md) | fallen leaves, boot marks, ice |

@@ -2,7 +2,9 @@ import { Adrift } from './adrift'
 import { Animals } from './animals'
 import { Approach } from './approach'
 import { Blows } from './blows'
+import { Boots } from './boots'
 import { Brushing } from './brushing'
+import { Churning } from './churning'
 import { Clock } from './clock'
 import { Collisions } from './collisions'
 import { Company } from './company'
@@ -15,10 +17,13 @@ import { Footsteps } from './footsteps'
 import { Gaze } from './gaze'
 import { Handiwork } from './handiwork'
 import { LostThings } from './lostThings'
+import { Paddling } from './paddling'
 import { Puddles } from './puddles'
+import { Rainwater } from './rainwater'
 import { Settling } from './settling'
 import { ShovelPlace } from './shovelPlace'
 import { Sightseeing } from './sightseeing'
+import { Skies } from './skies'
 import { SnowOnThings } from './snowOnThings'
 import type { SystemType } from './stage'
 import { Stream } from './stream'
@@ -32,6 +37,7 @@ import { Woods } from './woods'
  */
 export const SYSTEMS: readonly SystemType[] = [
   Clock,
+  Skies,
   Environment,
   Company,
   // The player: first the body, then the eyes, then what hands and feet do.
@@ -40,9 +46,12 @@ export const SYSTEMS: readonly SystemType[] = [
   Handiwork,
   Footsteps,
   Treading,
+  Paddling,
+  Boots,
   // The stream, and everything that can move.
   Adrift,
   Stream,
+  Rainwater,
   Collisions,
   Settling,
   // What weather, water and time do to the forest.
@@ -62,5 +71,6 @@ export const SYSTEMS: readonly SystemType[] = [
   Approach,
   // These do nothing in a step. They wait for something to happen.
   Blows,
+  Churning,
   Digging,
 ]

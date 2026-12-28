@@ -16,12 +16,13 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Whoever leads a thing also tells its knocks and splashes; for everybody else these are switched off for that thing (`PhysicsWorld.led`), so nothing is heard twice.
 - Water is not sent at all.
   Everybody computes it from the same bed, the same things in it and the same inflow, and it comes out alike within a few centimetres.
+  Puddles follow from how much rain has gathered: whoever comes later is told that number, and from then on everybody has the same weather.
   Ground is sent as differences per cell, which add up in any order, so soil stays conserved.
   Where several stand at one dam, only the one with the lowest number lets the stream wash soil away.
   A player tells only their own changes: what another did to a cell in the same moment is taken out of what they tell (`Ground.applyEdits`).
   The limits of digging hold for each shovel, not for the sum of two at one spot.
 - Whoever leaves, leaves everything in the forest: what they held falls from where they held it, what was in the backpack lies where they stood, and their soil is heaped there by the player with the lowest number who stays.
-- Season, weather, wind and flow belong to the room; picture quality, sound and look speed stay personal, and the weather of a room is never saved as the player's own.
+- Season, weather, wind, flow and whether the weather changes by itself belong to the room; picture quality, sound and look speed stay personal, and the weather of a room is never saved as the player's own.
 - A room keeps nothing of the forest, only its password, and forgets itself after 30 days without anybody.
   Whoever comes later is told the differences by the player who is there longest: things touched, ground, season, the shovel.
   The question travels in the same order as everything else.
@@ -36,6 +37,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Only water that flew is counted.
 - **The others have the same body.**
   A player tells what the body does and not what it looks like: feet, eyes, steps, a kick, and what each hand is on and how it lies there (`WalkerPose`).
+  The mud on boots and trousers is told as well, because it comes from the way of the player and not from the name.
   The same `Figure` makes a body of that for everybody who sees it, so their hands really are on the stone that they carry.
 - **Only others have a head.**
   The camera sits in the head of the own body: a face there would be seen from inside.

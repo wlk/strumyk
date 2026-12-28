@@ -3,13 +3,14 @@ import { vec3 } from '../src/core/math'
 import { BEHIND, Companion } from '../src/game/companions'
 import type { WalkerPose } from '../src/game/walkerPose'
 import { STEP } from '../src/physics/physicsWorld'
+import { WALKED } from '../src/player/dirt'
 
 const ROCK = 7
 /** Somebody who has got this far, metres, with the rock in the hand or without it. */
 const at = (x: number, hasRock = false): WalkerPose => ({
   feet: vec3(x, 0, 0), yaw: 0, pitch: 0, eyes: vec3(0, 1.64, 0), motion: vec3(0, 0, 0), grounded: true, stride: { count: 0, progress: 0, length: 0.7 }, pace: 'walk',
   body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null, hands: { left: null, right: null },
-  held: hasRock ? [{ id: ROCK, position: vec3(x, 1, 0), rotation: { x: 0, y: 0, z: 0, w: 1 } }] : [], soil: 0,
+  held: hasRock ? [{ id: ROCK, position: vec3(x, 1, 0), rotation: { x: 0, y: 0, z: 0, w: 1 } }] : [], soil: 0, dirt: WALKED,
 })
 /** What is seen of them when this step is shown. */
 const seenIn = (companion: Companion, step: number): WalkerPose => {

@@ -39,13 +39,15 @@ export interface EnvironmentState {
   readonly ice: number
   /** Water entering the stream, cubic metres per second. */
   readonly inflow: number
+  /** Rain that stands on the ground even when none has fallen for long, metres: the wet and the dry times of the year. */
+  readonly standingRain: number
   readonly wind: number
   readonly treeWetTarget: number
   readonly treeSnowTarget: number
 }
 
 interface SeasonLook extends Pick<EnvironmentState,
-  'foliage' | 'understorey' | 'foliageColorA' | 'foliageColorB' | 'litterTint' | 'fallenLeaves' | 'leafFall' | 'herbs' | 'flowers'> {
+  'foliage' | 'understorey' | 'foliageColorA' | 'foliageColorB' | 'litterTint' | 'fallenLeaves' | 'leafFall' | 'herbs' | 'flowers' | 'standingRain'> {
   readonly snow: number
   /** Ice on the stream in dry weather, and while snow falls. */
   readonly ice: number
@@ -58,27 +60,27 @@ interface SeasonLook extends Pick<EnvironmentState,
 const SEASON_LOOKS: Record<Season, SeasonLook> = {
   spring: {
     foliage: 0.42, understorey: 0.75, foliageColorA: [0.115, 0.2, 0.035], foliageColorB: [0.21, 0.29, 0.07],
-    litterTint: [0.76, 0.69, 0.6], fallenLeaves: 0.6, leafFall: 0.004, herbs: 0.9, flowers: 1, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.024,
+    litterTint: [0.76, 0.69, 0.6], fallenLeaves: 0.6, leafFall: 0.004, herbs: 0.9, flowers: 1, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.024, standingRain: 0.02,
     sun: [1, 0.93, 0.82], warmth: [0.98, 1.02, 0.98],
   },
   summer: {
     foliage: 1, understorey: 1, foliageColorA: [0.035, 0.085, 0.018], foliageColorB: [0.085, 0.15, 0.03],
-    litterTint: [0.66, 0.58, 0.48], fallenLeaves: 0.42, leafFall: 0.003, herbs: 1, flowers: 0.08, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.013,
+    litterTint: [0.66, 0.58, 0.48], fallenLeaves: 0.42, leafFall: 0.003, herbs: 1, flowers: 0.08, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.013, standingRain: 0,
     sun: [1, 0.95, 0.86], warmth: [0.97, 1.02, 0.96],
   },
   autumn: {
     foliage: 0.5, understorey: 0.8, foliageColorA: [0.4, 0.11, 0.015], foliageColorB: [0.6, 0.32, 0.04],
-    litterTint: [1.12, 1.0, 0.88], fallenLeaves: 0.9, leafFall: 0.4, herbs: 0.3, flowers: 0, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.017,
+    litterTint: [1.12, 1.0, 0.88], fallenLeaves: 0.9, leafFall: 0.4, herbs: 0.3, flowers: 0, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.017, standingRain: 0.004,
     sun: [1, 0.87, 0.68], warmth: [1.03, 1, 0.95],
   },
   lateAutumn: {
     foliage: 0.012, understorey: 0.3, foliageColorA: [0.42, 0.11, 0.015], foliageColorB: [0.75, 0.34, 0.04],
-    litterTint: [1, 1, 1], fallenLeaves: 1, leafFall: 1, herbs: 0.12, flowers: 0, snow: 0, ice: 0, snowIce: 0.62, baseInflow: 0.02,
+    litterTint: [1, 1, 1], fallenLeaves: 1, leafFall: 1, herbs: 0.12, flowers: 0, snow: 0, ice: 0, snowIce: 0.62, baseInflow: 0.02, standingRain: 0.01,
     sun: [1, 0.88, 0.74], warmth: [1, 1, 1],
   },
   winter: {
     foliage: 0, understorey: 0.08, foliageColorA: [0.24, 0.1, 0.03], foliageColorB: [0.36, 0.18, 0.06],
-    litterTint: [0.8, 0.78, 0.78], fallenLeaves: 1, leafFall: 0.2, herbs: 0, flowers: 0, snow: 0.85, ice: 0.45, snowIce: 1, baseInflow: 0.014,
+    litterTint: [0.8, 0.78, 0.78], fallenLeaves: 1, leafFall: 0.2, herbs: 0, flowers: 0, snow: 0.85, ice: 0.45, snowIce: 1, baseInflow: 0.014, standingRain: 0.01,
     sun: [1, 0.9, 0.8], warmth: [0.96, 0.99, 1.05],
   },
 }
@@ -149,6 +151,7 @@ export const targetEnvironment = (settings: Settings): EnvironmentState => {
     leafFall: look.leafFall,
     herbs: look.herbs,
     flowers: look.flowers,
+    standingRain: look.standingRain,
     mushrooms: mushroomsUp(season, snowCover),
     rainRate,
     snowRate: snowing ? lerp(0.35, 1, intensity) : 0,
@@ -184,7 +187,7 @@ export const approachEnvironment = (from: EnvironmentState, to: EnvironmentState
 /** What the sky and the light it sends into the forest are made of. */
 const SKY_KEYS = ['fogColor', 'fogDensity', 'skyTop', 'sunColor', 'clouds', 'snowCover'] as const satisfies readonly (keyof EnvironmentState)[]
 
-/** Biggest change of the sky still to come: lets the renderer skip work once settled. */
+/** Biggest difference between two skies: lets the renderer skip work as long as it is too small to be seen. */
 export const skyDistance = (a: EnvironmentState, b: EnvironmentState): number =>
   SKY_KEYS.reduce((worst, key) => {
     const [va, vb] = [a[key], b[key]].map((v) => (typeof v === 'number' ? [v] : [...v])) as [number[], number[]]

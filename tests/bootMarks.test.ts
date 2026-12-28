@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { targetEnvironment } from '../src/config/environment'
 import { DEFAULT_SETTINGS, updateSettings } from '../src/config/settings'
-import { BOOT, BootMarks, imprint, MARKS_KEPT, type Underfoot } from '../src/sim/bootMarks'
+import { BOOT, BootMarks, imprint, MARKS_KEPT, stain, type Imprint, type Underfoot } from '../src/sim/bootMarks'
 import { CELLS, cellIndex, cellsOf } from '../src/render/bootMarkCells'
 
 const env = (patch: object) => targetEnvironment(updateSettings(DEFAULT_SETTINGS, patch))
-const under = (patch: Partial<Underfoot>): Underfoot => ({ bare: 0, steepness: 0, depth: 0, snowCover: 0, wetness: 0.5, ...patch })
+const under = (patch: Partial<Underfoot>): Underfoot => ({ bare: 0, steepness: 0, depth: 0, snowCover: 0, wetness: 0.5, mud: 0, ...patch })
 const DRY = () => 0
 
 describe('what a boot leaves behind', () => {
@@ -42,6 +42,12 @@ describe('what a boot leaves behind', () => {
     }
   })
 
+  it('the mud that it brings along, wherever it stands on something', () => {
+    for (const patch of [{ bare: 1 }, { snowCover: 0.9 }, { bare: 0, wetness: 0 }]) expect(imprint(under({ ...patch, mud: 0.6 }))!.mud).toBe(0.6)
+    expect(stain(0.6)).toEqual({ snow: 0, earth: 0, leaves: 0, mud: 0.6 })
+    expect(stain(0.02)).toBeNull()
+  })
+
   it('nothing in the stream', () => {
     expect(imprint(under({ bare: 1, depth: 0.05 }))).toBeNull()
     expect(imprint(under({ snowCover: 0.9, depth: 0.05 }))).toBeNull()
@@ -50,15 +56,16 @@ describe('what a boot leaves behind', () => {
 
 describe('the trail', () => {
   let marks: BootMarks
-  const at = (x: number, z = 0) => ({ x, z, yaw: 0.3, side: 'left' as const })
-  const wait = (seconds: number, patch: object, depthAt: (x: number, z: number) => number = DRY) => {
+  const at = (x: number, on: number | null = null) => ({ x, z: 0, yaw: 0.3, side: 'left' as const, on })
+  const print = (patch: Partial<Imprint>): Imprint => ({ snow: 0, earth: 0, leaves: 0, mud: 0, ...patch })
+  const wait = (seconds: number, patch: object, depthAt: (x: number, z: number, on: number | null) => number = DRY) => {
     for (let t = 0; t < seconds; t += 0.25) marks.update(env(patch), depthAt, 0.25)
   }
   const alive = () => marks.slots.filter((m) => m !== null)
   beforeEach(() => { marks = new BootMarks() })
 
   it('stays in dry frost and fills up in snowfall', () => {
-    marks.add(at(1), { snow: 1, earth: 0, leaves: 0 })
+    marks.add(at(1), print({ snow: 1 }))
     wait(300, { season: 'winter', weather: 'clear' })
     expect(alive()[0]!.snow).toBe(1)
     wait(20, { season: 'winter', weather: 'snow', intensity: 1 })
@@ -69,14 +76,14 @@ describe('the trail', () => {
   })
 
   it('goes with the snow it was made in', () => {
-    marks.add(at(1), { snow: 1, earth: 0, leaves: 0 })
+    marks.add(at(1), print({ snow: 1 }))
     wait(2, { season: 'spring', weather: 'clear' })
     expect(alive()).toHaveLength(0)
   })
 
   it('in earth: stays in dry weather, is washed out by rain and by the stream', () => {
-    marks.add(at(1), { snow: 0, earth: 1, leaves: 0 })
-    marks.add(at(9), { snow: 0, earth: 1, leaves: 0 })
+    marks.add(at(1), print({ earth: 1 }))
+    marks.add(at(9), print({ earth: 1 }))
     wait(300, { season: 'summer', weather: 'clear' })
     expect(alive()).toHaveLength(2)
     wait(5, { season: 'summer', weather: 'clear' }, (x) => (x > 5 ? 0.1 : 0))
@@ -86,22 +93,37 @@ describe('the trail', () => {
   })
 
   it('leaves spring back within a minute, also in dry weather', () => {
-    marks.add(at(1), { snow: 0, earth: 0, leaves: 0.6 })
+    marks.add(at(1), print({ leaves: 0.6 }))
     wait(8, { season: 'autumn', weather: 'overcast' })
     expect(alive()[0]!.leaves).toBeGreaterThan(0.3)
     wait(60, { season: 'autumn', weather: 'overcast' })
     expect(alive()).toHaveLength(0)
   })
 
-  it('is gone where somebody digs', () => {
-    for (const x of [1, 1.2, 3]) marks.add(at(x), { snow: 0, earth: 1, leaves: 0 })
+  it('is gone where somebody digs, but not from the trunk above', () => {
+    for (const x of [1, 1.2, 3]) marks.add(at(x), print({ earth: 1 }))
+    marks.add(at(1.1, 0.6), print({ mud: 1 }))
     marks.erase(1.1, 0, 0.3)
-    expect(alive().map((m) => m.x)).toEqual([3])
+    expect(alive().map((m) => m.x)).toEqual([3, 1.1])
+  })
+
+  it('of mud on a stone is washed off by the rain, and by the stream only where it runs over the stone', () => {
+    const level = (_x: number, _z: number, on: number | null) => Math.max(0, 0.4 - (on ?? 0))
+    marks.add(at(1, 0.6), print({ mud: 1 }))
+    marks.add(at(2, 0.3), print({ mud: 1 }))
+    wait(6, { season: 'summer', weather: 'clear' }, level)
+    expect(alive().map((m) => m.x)).toEqual([1])
+    wait(120, { season: 'summer', weather: 'clear' }, level)
+    expect(alive()[0]!.mud).toBe(1)
+    wait(60, { season: 'summer', weather: 'rain', intensity: 1 }, level)
+    expect(alive()[0]!.mud).toBeLessThan(0.8)
+    wait(300, { season: 'summer', weather: 'rain', intensity: 1 }, level)
+    expect(alive()).toHaveLength(0)
   })
 
   it('keeps the newest marks and says when something changed', () => {
     const { version } = marks
-    for (let n = 0; n < MARKS_KEPT + 5; n++) marks.add(at(n), { snow: 1, earth: 0, leaves: 0 })
+    for (let n = 0; n < MARKS_KEPT + 5; n++) marks.add(at(n), print({ snow: 1 }))
     expect(marks.version).toBeGreaterThan(version)
     expect(marks.total).toBe(MARKS_KEPT + 5)
     expect(alive()).toHaveLength(MARKS_KEPT)

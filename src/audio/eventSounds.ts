@@ -30,6 +30,8 @@ const SOUNDS: Required<Handlers<readonly [ambience: Ambience, ear: Ear]>> = {
   step: ({ surface, pace, leaves, position }, ambience, ear) => ambience.step(surface, pace, leaves, apart(position, ear)),
   strike: silent,
   swing: (_event, ambience) => ambience.swing(),
+  // Rain and wind are heard as the forest gets them, little by little.
+  weather: silent,
 }
 
 export const soundOf = (event: GameEvent, ambience: Ambience, ear: Ear): void => handleWith(SOUNDS, event, ambience, ear)

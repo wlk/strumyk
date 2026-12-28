@@ -6,10 +6,10 @@ import { createLayout } from '../src/world/layout'
 
 export const ofType = <T extends GameEvent['type']>(events: readonly GameEvent[], type: T) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type)
 
-/** The whole game in one season, ready to be played by a test. */
+/** The whole game in one season, ready to be played by a test. The weather stays as it is, unless the test wants something else. */
 export const startSession = async (settings: Partial<Settings>) => {
   await loadRapier()
-  const sim = new Simulation(createLayout(7), { ...DEFAULT_SETTINGS, ...settings }, { settleSeconds: 1.5, waterSeconds: 2 })
+  const sim = new Simulation(createLayout(7), { ...DEFAULT_SETTINGS, weatherChanges: false, ...settings }, { settleSeconds: 1.5, waterSeconds: 2 })
   const run = (seconds: number, intent: Partial<MoveIntent> = {}, pitch = -0.6): readonly GameEvent[] => {
     const events: GameEvent[] = []
     for (let t = 0; t < seconds; t += STEP) {

@@ -8,10 +8,19 @@ What boots do to the ground, and what comes down on it.
   The ground shader shows each of them only where that material really is, so a mark on the edge of a snow patch is right on both sides.
   `Footwork` runs a `Gait` like the one that moves the visible boots, so every mark lies under a boot.
   In deep mud ([ground](ground.md)) the visible boots sink in, and every print is as deep as in soaked earth.
+- Boots carry mud around (`player/dirt.ts`, `systems/boots.ts`).
+  A sole takes it up from deep mud, wet earth and soil that was turned over, and leaves a share of it with every step, so prints get fainter.
+  A print of mud lies on whatever the boot stood on: leaves, snow, and also trunks, stones and floors, which keep no other marks (`BootMark.on` is the height of that thing).
+  Rain washes it off where it falls, and so does water that covers it.
+- What everybody sees of it is three numbers (`Dirt`): mud on boots and on trousers, and how high the cloth is wet.
+  Whoever has just begun to walk is as dirty as in the photos, wading rinses the boots within seconds, and trousers only get clean in deep water.
+  Moving water rinses, standing water leaves its own mud: nobody gets clean in a puddle.
 - `world/litter.ts` says how deep fallen leaves lie at every place.
   `sim/litter` keeps each leaf around the player: boots and things push it, it flies, comes to rest on the others or floats away.
   The boots are those of the picture, so leaves move once per picture, like the drifting ones on the water, and belong to the view.
   The rest of the simulation knows only how deep they lie (`looseDepth`), for the sound and for the kick.
+- Where water comes up, in a puddle or beside a stream that swells, leaves are soaked and lie on the bottom, where the picture of the ground shows them (`soakedLeaves.ts`).
+  A few float: on still water they stay where they are and follow its level, a stream takes them along.
 - `sim/leafFall` brings new leaves down from the trees around the player.
   How many let go follows the season (`EnvironmentState.leafFall`), the leaves that a tree still has, gusts and rain.
   Every leaf swings, tumbles or circles (`manners.ts`), lands on what is really there, and the boots of all players throw it up like the others.
@@ -31,6 +40,9 @@ What boots do to the ground, and what comes down on it.
 | Risk | Answer |
 | --- | --- |
 | Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
+| A print on the floor of the tower also shows on the ground below it, and one on a trunk beside the trunk | Every mark knows the height of what it lies on. The ground shows only marks of the ground, a thing only marks at its own height |
+| Mud on the boots of a player looks different for everybody | It travels with the pose like the steps do, in whole hundredths. The marks are deeds that the others repeat |
+| All prints in the forest are brown | Dry earth and frozen mud do not stick, and after about six steps the soles are clean again |
 | Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
 | One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
 | Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
@@ -48,5 +60,5 @@ What boots do to the ground, and what comes down on it.
 
 ## Tests
 
-- `npx vitest run bootMark litter leaf fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
-- `npx playwright test leaves ice walking`
+- `npx vitest run bootMark dirt muddyBoots togetherMud litter leaf soakedLeaves fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
+- `npx playwright test leaves ice walking muddyBoots`

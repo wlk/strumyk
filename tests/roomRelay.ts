@@ -1,7 +1,6 @@
-import { DEFAULT_SETTINGS, type Settings } from '../src/config/settings'
+import { climateOf, DEFAULT_SETTINGS, type Climate, type Settings } from '../src/config/settings'
 import type { SavedWalk } from '../src/game/savedWalk'
 import { SharedWorld } from '../src/game/shared/sharedWorld'
-import type { Climate } from '../src/game/shared/messages'
 import { Simulation, type GameEvent } from '../src/game/simulation'
 import type { Link } from '../src/net/link'
 import { admit, lock, NEW_ROOM, newsFor, receivers, type Kept, type Member } from '../src/net/relay'
@@ -124,11 +123,10 @@ export class TestRelay {
 }
 
 export const LAYOUT = createLayout(7)
-const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
 
 /** One player with a simulation of their own, as the game sets it up. With a `walk`, an earlier walk goes on. */
 export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: SavedWalk | null = null) => {
-  let own = { ...DEFAULT_SETTINGS, ...settings }
+  let own: Settings = { ...DEFAULT_SETTINGS, weatherChanges: false, ...settings }
   const sim = new Simulation(LAYOUT, own, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
   const said: string[] = []
   let seat: Seat | null = null
@@ -183,6 +181,7 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
       sim.step(full, pitch)
       const events = sim.takeEvents()
       heard.push(...events)
+      for (const event of events) if (event.type === 'weather') own = { ...own, weather: event.weather, intensity: event.intensity }
       shared.update(full.yaw, pitch, events)
     },
   }

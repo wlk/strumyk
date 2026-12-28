@@ -18,6 +18,6 @@ export const createStorage = (room = Infinity): ShelfStorage & { readonly data: 
 
 /** Somebody at that place along the stream, who has changed nothing. */
 export const walkAt = (x: number, seconds = 60): SavedWalk => ({
-  seconds, player: { x, y: 0, z: 0, yaw: 1, pitch: 0, crouching: false }, soil: [], water: [], things: [], pack: { slots: Array.from({ length: 8 }, () => null), soil: 0 },
+  seconds, player: { x, y: 0, z: 0, yaw: 1, pitch: 0, crouching: false }, soil: [], water: [], rain: null, things: [], pack: { slots: Array.from({ length: 8 }, () => null), soil: 0 },
   hand: null, shovelSpot: 1, places: [], sights: [],
 })

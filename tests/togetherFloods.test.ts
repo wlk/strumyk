@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { climateOf, DEFAULT_SETTINGS } from '../src/config/settings'
 import { encode } from '../src/game/shared/messages'
 import { SharedWorld } from '../src/game/shared/sharedWorld'
 import { Simulation } from '../src/game/simulation'
@@ -19,11 +19,10 @@ const WHOLE = 100
 /** A player to whom the test tells what others do. The clock of the browser is another one than that of the forest: in a hidden tab it goes on alone. */
 const listener = () => {
   const sim = new Simulation(LAYOUT, DEFAULT_SETTINGS, { settleSeconds: 0.5, waterSeconds: 0.5 })
-  const { season, weather, intensity, wind, flow } = DEFAULT_SETTINGS
   const [unheard, answers]: [number[], string[]] = [[], []]
   let [now, built] = [0, 0]
   const shared = new SharedWorld(sim, {
-    climate: () => ({ season, weather, intensity, wind, flow }), onClimate: () => {}, onUnheard: (player) => { unheard.push(player) }, now: () => now,
+    climate: () => climateOf(DEFAULT_SETTINGS), onClimate: () => {}, onUnheard: (player) => { unheard.push(player) }, now: () => now,
   })
   sim.ground.onChange(() => { built++ })
   return {

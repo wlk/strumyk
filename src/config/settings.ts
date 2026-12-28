@@ -27,6 +27,8 @@ export interface Settings {
   readonly wind: number
   /** Multiplier on the water entering the stream. */
   readonly flow: number
+  /** Another weather comes by itself after some minutes, and goes again. */
+  readonly weatherChanges: boolean
   readonly quality: Quality
   /** Volume of everything but the music: stream, weather, birds, steps, impacts. */
   readonly volume: number
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   intensity: 0.5,
   wind: 0.25,
   flow: 1,
+  weatherChanges: true,
   quality: 'high',
   volume: 0.7,
   effectsOn: true,
@@ -75,8 +78,15 @@ export const RANGES = {
   sensitivity: [0.2, 3],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-export const SWITCHES = ['effectsOn', 'musicOn', 'mapOn'] as const satisfies readonly (keyof Settings)[]
+export const SWITCHES = ['weatherChanges', 'effectsOn', 'musicOn', 'mapOn'] as const satisfies readonly (keyof Settings)[]
 export type Switch = (typeof SWITCHES)[number]
+
+/** The settings that belong to a room and not to a player: they change the forest itself. */
+export const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow', 'weatherChanges'] as const satisfies readonly (keyof Settings)[]
+export type Climate = Pick<Settings, (typeof CLIMATE)[number]>
+export const climateOf = ({ season, weather, intensity, wind, flow, weatherChanges }: Settings): Climate => ({ season, weather, intensity, wind, flow, weatherChanges })
+/** Whether the forest looks the same with both. */
+export const isSameWeather = (a: Climate, b: Climate): boolean => CLIMATE.every((key) => key === 'weatherChanges' || a[key] === b[key])
 
 /** Development has its own: what it stored while sound was still on by default would switch the sound on again. */
 export const STORAGE_KEY = import.meta.env.DEV ? 'strumyk.settings.development.v1' : 'strumyk.settings.v1'
@@ -104,6 +114,7 @@ export const parseSettings = (input: unknown, fallback: Settings = DEFAULT_SETTI
     intensity: numberIn(raw.intensity, RANGES.intensity, fallback.intensity),
     wind: numberIn(raw.wind, RANGES.wind, fallback.wind),
     flow: numberIn(raw.flow, RANGES.flow, fallback.flow),
+    weatherChanges: booleanOf(raw.weatherChanges, fallback.weatherChanges),
     volume: numberIn(raw.volume, RANGES.volume, fallback.volume),
     effectsOn: booleanOf(raw.effectsOn, fallback.effectsOn),
     music: numberIn(raw.music, RANGES.music, fallback.music),
