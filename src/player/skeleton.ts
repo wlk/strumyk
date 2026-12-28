@@ -22,7 +22,7 @@ export const SOLE = 0.056
 /** The joint of the toes, seen from the ankle above flat ground: a foot bends there when the heel is lifted. */
 export const TOES = { ahead: 0.115, up: 0.03 } as const
 /** The middle of an eye. It sees with its front, which is `r` further ahead. */
-export const EYE = { x: 0.0318, y: 1.64, ahead: 0.0868, r: 0.0127 } as const
+export const EYE = { x: 0.03025, y: 1.64, ahead: 0.0853, r: 0.0147 } as const
 export const UPPER_ARM = BODY.shoulder.y - BODY.elbow
 export const FOREARM = BODY.elbow - BODY.wrist
 

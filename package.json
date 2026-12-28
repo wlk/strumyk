@@ -19,7 +19,8 @@
     "test:e2e": "playwright test",
     "test:built": "playwright test --config playwright.built.config.ts",
     "textures": "uv run tools/build_textures.py",
-    "seasons": "uv run tools/build_seasons.py"
+    "seasons": "uv run tools/build_seasons.py",
+    "heads": "uv run tools/build_heads.py"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

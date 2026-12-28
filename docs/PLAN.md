@@ -169,13 +169,17 @@ overgrown with ivy.
   and what each hand is on and how it lies there (`WalkerPose`). The same `Figure` makes a body of that for everybody who sees
   it, so their hands really are on the stone that they carry.
 - **Only others have a head.** The camera sits in the head of the own body: a face there would be seen from inside. So the
-  own `PlayerBody` ends at the collar and throws the shadow of a whole one, and everybody else is seen with a face.
+  own `PlayerBody` ends at the collar and throws the shadow of a whole one, with the hood up or down, and everybody else is
+  seen with a face.
 - **Free arms are held in two ways** (`Manner` in `armPose.ts`). The arms of others hang, swing far, and are bent by runners.
   From the eyes nobody would ever see arms like that, so the own ones are carried with the elbows bent. They are never held up
   in the picture, though: that looks like a sleepwalker. Whoever stands and looks ahead sees no hands, a walker sees them touch
   the lower edge where the arms swing ahead, a runner sees the fists, and whoever looks down sees both beside the body.
-- **Nobody stops the picture by coming in.** The shapes and the shader of a head take more than a tenth of a second. They are made
-  when the player enters a room, with a body for nobody that is drawn as a single point (`CompanionsView.rehearse`).
+- **Nobody stops the picture by coming in.** Faces, shapes and shaders of the others take several tenths of a second. They are
+  made as soon as the player enters a room, one step in every picture (`rehearsal.ts`): the faces are loaded, the shapes made, the
+  shaders built while pictures go on, and then each material is drawn once, with a body for nobody that is a single point. Until
+  that is done, for about a second, nobody is shown, and the loading screen of a guest waits for it. Whoever walks alone needs
+  none of it and loads no faces.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward. All that they do waits
   just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens. Only who has which thing is written
   down at once, because all have to agree on that. Usually they tell of themselves 15 times a second; a hand that opens, a foot
@@ -208,7 +212,8 @@ overgrown with ivy.
 - What a walker looks like follows from their name (`player/look.ts`), and nothing of it is sent. In a room, the lowest
   number keeps the jacket and the hat of their name and whoever has the same takes the next free one, so with eight jackets
   and five hats four walkers are always told apart, and every computer comes to the same result. A jacket and a hat can
-  change when somebody comes or goes, a face never does. The name is told when a room is entered, to each newcomer by all
+  change when somebody comes or goes, a face never does. New things are drawn from the name last, or everybody would get other
+  clothes. The name is told when a room is entered, to each newcomer by all
   who are there, and whenever it changes.
 - Names over heads are page elements above the picture (`game/nameTags.ts` says which, `ui/nameTags.ts` shows them):
   sharp at every resolution, and nothing to keep on the graphics card. They fade with distance and where the mist ends,
@@ -239,9 +244,19 @@ Everything follows from what the player does at the moment, so a new action need
 - **The eyes look first, then the head follows** (`headPose.ts`), and the neck bends for a part of it. Up and down the lids go with
   the eyes. Somebody who looks at nothing in particular glances aside now and then, by a few degrees, and blinks every few seconds:
   a face without that is a mask. All of it comes from a seed, not from the player, who only turns the camera.
-- **A head is made like the rest of the body** (`headShape.ts`, `eyeShape.ts`). Lips, brows and lashes are painted (`faceMaterial.ts`):
-  they are thinner than the net of the shape. The hat hides the line of the hair, and the scarf the bend of the neck. The head
-  throws the shadow of a simpler and smaller one, or the nose would lie in its own shadow.
+- **Faces are those of people** (`render/head/`). A face made of distance shapes looked like a mannequin, and everybody had the
+  same one. The heads come from MakeHuman, whose mesh and targets are in the public domain (CC0). `tools/build_heads.py` mixes ten
+  people of different age, sex and origin, gives all of them the same skull below the hat and the same neck in the scarf, lids that
+  lie on the eyes, and measures as studies give them, and writes one small file. No face is the same on both sides: one that is
+  looks like a mask. The file holds a coarse mesh, which is made finer once when the game loads (`subdivision.ts`).
+- **All faces are painted at once.** They have the same corners, so lips, brows, lashes, beard, freckles and hair are painted on the
+  head that all have in common (`aRest` in `skinMaterial.ts`) and fit every one of them. Light that goes into skin comes out again
+  beside that place, red light furthest: without the soft red edge between sun and shade skin looks like plaster.
+- **Hat, scarf and hood are made like the rest of the body** (`headShape.ts`, `hoodShape.ts`). The hat hides the line of the hair, and
+  the scarf the bend of the neck. Head and hood throw the shadow of simpler and smaller ones, or the nose would lie in its own shadow.
+- **A hood is a rule, not a message** (`player/hood.ts`). The look says who always has it up, and rain or snow puts up everybody
+  else's, each after a time of their own. A room has one weather, so all see the same. There are two shapes, over the head and behind
+  the neck. On its way the first one turns on a joint at the nape that only the picture has: no pose has to tell of it.
 - **The knees level out the ground** (`knees.ts`). A head is heavy and goes on the way it goes. Over a branch, a step or a ledge it
   rises and sinks softly, and less than the feet do, because the hips stay between what is below both of them. The slope is felt
   half a step ahead and behind, not where the capsule of the player touches something: the round side of a branch is no slope. Whoever

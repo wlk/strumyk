@@ -63,6 +63,8 @@ const SHORTEST_FRAME = 10
 const PATIENCE = 5000
 
 const WARM_UP_PICTURES = 3
+/** After so many pictures the walk begins, whatever is still missing for the others in the room. */
+const WARM_UP_ENDS = 300
 /** The part of the settings that belongs to the room and not to the player. */
 const CLIMATE = ['season', 'weather', 'intensity', 'wind', 'flow'] as const
 const climateOf = ({ season, weather, intensity, wind, flow }: Settings): Climate => ({ season, weather, intensity, wind, flow })
@@ -391,9 +393,9 @@ export class Game {
     this.audio.apply(this.current)
   }
 
-  /** The first pictures take long, because the graphics card gets its programs then. Nobody should be walking yet. */
+  /** The first pictures take long, because the graphics card gets its programs then, and in a room also what the others are drawn with. Nobody should be walking yet. */
   private async warmUp(): Promise<void> {
-    for (let i = 0; i < WARM_UP_PICTURES; i++) {
+    for (let i = 0; i < WARM_UP_PICTURES || (this.view?.isReady === false && i < WARM_UP_ENDS); i++) {
       this.view?.render(this.pose(1), 1, STEP)
       await new Promise(requestAnimationFrame)
     }

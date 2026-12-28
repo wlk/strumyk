@@ -17,7 +17,7 @@ const GLANCE = { soonest: 0.6, latest: 3, aside: 0.1, up: 0.045, speed: 7 } as c
 /** Seconds between two blinks, and those in which the lids close and open again. */
 const BLINK = { soonest: 1.8, latest: 6, closing: 0.06, opening: 0.13 } as const
 /** The upper lid goes along with the eye by this share, but only so far up and down. `closed` it lies on the lower one. Radians. */
-const LID = { share: 0.85, up: 0.16, down: 0.45, closed: 0.7 } as const
+export const LID = { share: 0.85, up: 0.16, down: 0.45, closed: 0.78 } as const
 
 const RIGHT = vec3(1, 0, 0)
 const [WAIST, THROAT, JOINT] = [BODY.waist, BODY.throat, BODY.head].map((y) => vec3(0, y, 0)) as [Vec3, Vec3, Vec3]

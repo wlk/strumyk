@@ -18,6 +18,7 @@ import { adaptEyes, settledEyes } from './eyes'
 import { FloatingLeaves } from './floatingLeaves'
 import { GroundCover } from './groundCover'
 import { DugMap } from './dugMap'
+import { loadSkins } from './head/skinGeometry'
 import { BootMarkMap } from './bootMarkMap'
 import { Boulders } from './boulders'
 import { riseAbove, THIN } from './mist'
@@ -98,7 +99,7 @@ export class GameView {
   private readonly spot = new THREE.Vector3()
   private mist = 0
   /** The other players of the room. They are also seen in the water. */
-  readonly others = new CompanionsView()
+  readonly others: CompanionsView
   private readonly ruins: RuinsView
   /** Fungi and sawn ends at the places of the photos 3 to 11. */
   private readonly spotDetails: THREE.Group
@@ -128,6 +129,8 @@ export class GameView {
   private eyes = 0
 
   static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
+    // A guest shall see the others as soon as the walk begins. What fails here is tried again when they are drawn.
+    if (sim.companions.expected) loadSkins().catch(() => undefined)
     const textures = await loadTextures(preset.textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
@@ -135,6 +138,7 @@ export class GameView {
   private constructor(readonly renderer: THREE.WebGLRenderer, private readonly sim: Simulation, layout: Layout,
     private readonly preset: QualityPreset, private readonly textures: GameTextures) {
     installShaderChunks(renderer)
+    this.others = new CompanionsView(loadSkins, (group) => this.compiled(group))
     this.sharpness = preset.adaptive ? new Sharpness() : null
     shared.uAlbedo.value = textures.albedo
     shared.uRelief.value = textures.relief
@@ -187,6 +191,9 @@ export class GameView {
     return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
   }
 
+  /** False while it still makes what it is about to need: that may stop the picture for a moment. */
+  get isReady(): boolean { return this.others.isReady }
+
   get drawInfo(): { readonly calls: number; readonly triangles: number } {
     const { calls, triangles } = this.renderer.info.render
     return { calls, triangles }
@@ -228,6 +235,18 @@ export class GameView {
       this.effects.handle(event, this.sim.environment)
       if (event.type === 'splash' && event.itemId !== null) this.items.markWet(event.itemId)
     }
+  }
+
+  /** Has the shaders of something built while pictures go on. Resolves when they are ready. */
+  private compiled(group: THREE.Object3D): Promise<unknown> {
+    // Everything is drawn into a texture first. A shader that writes onto the screen itself would be another one.
+    const { renderer, camera, scene } = this
+    renderer.setRenderTarget(this.surface.probe)
+    // Firefox does not tell when a shader is ready, and three.js would complain about that: there the first drawing waits for it.
+    const canTell = renderer.extensions.has('KHR_parallel_shader_compile')
+    const ready = canTell ? renderer.compileAsync(group, camera, scene) : Promise.resolve(renderer.compile(group, camera, scene))
+    renderer.setRenderTarget(null)
+    return ready
   }
 
   render(pose: Pose, alpha: number, dt: number): void {
