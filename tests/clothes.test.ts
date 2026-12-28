@@ -1,12 +1,17 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { BONES, EYE } from '../src/player/skeleton'
 import { CLOTH } from '../src/render/bodyShape'
+import type { Skins } from '../src/render/head/skinGeometry'
 import { PlayerBody } from '../src/render/playerBody'
 import { HANDS_FREE } from './handScene'
+import { testSkins } from './heads'
+
+let skins: Skins
+beforeAll(async () => { skins = await testSkins() })
 
 const standing: Posture = {
   feet: vec3(0, 0, 0), level: vec3(0, EYE.y, 0), yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: true,
@@ -43,7 +48,7 @@ const trousersSeen = (body: PlayerBody): number => {
 
 describe('the clothes of a walker', () => {
   it('fit over each other: no trousers come through the jacket of somebody who stands', () => {
-    const [body, figure] = [new PlayerBody(false), new Figure(1, 'hanging')]
+    const [body, figure] = [new PlayerBody(skins), new Figure(1, 'hanging')]
     const pose = Array.from({ length: 60 }, () => figure.update(standing, STEP)).at(-1)!
     body.update(pose, false)
     expect(trousersSeen(body)).toBe(0)
@@ -51,7 +56,7 @@ describe('the clothes of a walker', () => {
   })
 
   it('stay so, but for a corner here and there, while their owner walks', () => {
-    const [body, figure] = [new PlayerBody(false), new Figure(1, 'hanging')]
+    const [body, figure] = [new PlayerBody(skins), new Figure(1, 'hanging')]
     const [speed, length] = [1.4, 0.75]
     const seen = Array.from({ length: 128 }, (_, n) => {
       const way = (n + 1) * speed * STEP

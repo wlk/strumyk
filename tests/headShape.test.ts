@@ -1,150 +1,166 @@
-import { describe, expect, it } from 'vitest'
-import { add, cross, dot, quatFromAxis, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { add, quatFromAxis, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { FACES } from '../src/player/face'
+import { LID } from '../src/player/headPose'
 import { BODY, BONES, EYE, signOf, SIDES } from '../src/player/skeleton'
 import { bodyParts, CLOTH, type Cloth, type Part } from '../src/render/bodyShape'
-import { crudeHead, headParts } from '../src/render/headShape'
-import type { Surface } from '../src/render/surfaceNets'
+import { crudeHead, HEAD_PARTS } from '../src/render/head/headShape'
+import type { Skins } from '../src/render/head/skinGeometry'
+import { testSkins } from './heads'
+import { cornersOf, front, met, netOf, onlyNear, openEdges, turnedAway, type Net } from './nets'
 
-const parts = headParts()
-const cornersOf = ({ surface: { position } }: Pick<Part, 'surface'>): readonly Vec3[] =>
-  Array.from({ length: position.length / 3 }, (_, i) => vec3(position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!))
+const parts = HEAD_PARTS.flatMap((made) => made())
 const madeOf = (cloth: Cloth): readonly Part[] => parts.filter((part) => part.cloth === cloth)
-const [skin, hat, scarf, hair] = [CLOTH.skin, CLOTH.hat, CLOTH.scarf, CLOTH.hair].map((cloth) => madeOf(cloth)[0]!) as [Part, Part, Part, Part]
+const [hat, scarf] = [madeOf(CLOTH.hat)[0]!.surface, madeOf(CLOTH.scarf)[0]!.surface]
+const eyes = madeOf(CLOTH.eyes).map(({ surface }) => surface)
+const jacket = bodyParts()[0]!.surface
 
-interface Triangle { readonly corners: readonly [Vec3, Vec3, Vec3]; readonly normal: Vec3 }
-const trianglesOf = (surface: Surface): readonly Triangle[] => {
-  const places = cornersOf({ surface })
-  return Array.from({ length: surface.index.length / 3 }, (_, t) => {
-    const [a, b, c] = [0, 1, 2].map((n) => surface.index[t * 3 + n]!) as [number, number, number]
-    const [n, corners] = [vec3(surface.normal[a * 3]!, surface.normal[a * 3 + 1]!, surface.normal[a * 3 + 2]!), [places[a]!, places[b]!, places[c]!] as const]
-    return { corners, normal: n }
-  })
-}
-/** Everything that a straight line along the z axis meets from the front, the closest first: how far ahead it is. */
-const metFrom = (surface: Surface, x: number, y: number): readonly number[] =>
-  trianglesOf(surface).flatMap(({ corners: [a, b, c] }) => {
-    const side = (p: Vec3, q: Vec3) => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x)
-    const [u, v, w] = [side(b, c), side(c, a), side(a, b)]
-    if (!((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) || u + v + w === 0) return []
-    return [-(a.z * u + b.z * v + c.z * w) / (u + v + w)]
-  }).sort((a, b) => b - a)
-const front = (part: Part, x: number, y: number): number => metFrom(part.surface, x, y)[0] ?? -Infinity
-/** Edges that only one triangle has. */
-const openEdges = ({ surface }: Part): readonly Vec3[] => {
-  const [seen, places] = [new Map<string, number>(), cornersOf({ surface })]
-  const { index } = surface
-  for (let i = 0; i < index.length; i += 3) for (let n = 0; n < 3; n++) {
-    const [a, b] = [index[i + n]!, index[i + ((n + 1) % 3)]!]
-    const key = a < b ? `${a}-${b}` : `${b}-${a}`
-    seen.set(key, (seen.get(key) ?? 0) + 1)
-  }
-  return [...seen].filter(([, count]) => count === 1).map(([key]) => places[Number(key.split('-')[0])]!)
-}
+let skins: Skins
+/** The skin of everybody, with a name for the messages. */
+let everybody: readonly (readonly [who: string, skin: Net])[]
+beforeAll(async () => {
+  skins = await testSkins()
+  everybody = FACES.map((face, n) => [`face ${n}`, netOf(skins.of(face))])
+})
 
-/** Is there something of these parts further away from the middle of the head, in the direction of this place? */
-const isUnder = (place: Vec3, above: readonly Triangle[]): boolean => {
-  const [from, way] = [vec3(0, place.y, 0), vec3(place.x, 0, place.z)]
-  return above.some(({ corners: [a, b, c] }) => {
-    const [u, v] = [sub(b, a), sub(c, a)]
-    const across = cross(way, v)
-    const det = dot(u, across)
-    if (Math.abs(det) < 1e-12) return false
-    const off = sub(from, a)
-    const [s, turned] = [dot(off, across) / det, cross(off, u)]
-    const t = dot(way, turned) / det
-    // 1 is the place itself.
-    return s >= 0 && t >= 0 && s + t <= 1 && dot(v, turned) / det > 1
-  })
-}
+const aroundEye = (net: Net): Net => onlyNear(net, ({ y, z }) => Math.abs(y - EYE.y) < 0.03 && z < -0.05)
 
 describe('shape of the head', () => {
-  it('has a face, a hat, some hair, a scarf, and two eyes with lids', () => {
-    expect([skin, hat, scarf, hair].every(Boolean)).toBe(true)
-    expect(madeOf(CLOTH.eyes)).toHaveLength(2)
-    expect(madeOf(CLOTH.lids)).toHaveLength(4)
+  it('has a hat, a scarf and two eyes', () => {
+    expect(parts).toHaveLength(4)
+    expect(eyes).toHaveLength(2)
   })
 
   it('faces outward everywhere', () => {
-    for (const { surface, cloth } of parts) {
-      const all = trianglesOf(surface).map(({ corners: [a, b, c], normal }) => dot(cross(sub(b, a), sub(c, a)), normal))
-      expect(all.filter((side) => side < -1e-9).length / all.length, `cloth ${cloth}`).toBeLessThan(0.02)
-    }
+    for (const { surface, cloth } of parts) expect(turnedAway(surface), `cloth ${cloth}`).toBeLessThan(0.02)
+    for (const [who, skin] of everybody) expect(turnedAway(skin), who).toBeLessThan(0.02)
   })
 
-  it('has holes only where hat and hair hide them', () => {
-    for (const cloth of [CLOTH.hat, CLOTH.scarf] as const) expect(openEdges(madeOf(cloth)[0]!)).toHaveLength(0)
-    const [under, over] = [[...trianglesOf(hat.surface), ...trianglesOf(hair.surface)], trianglesOf(hat.surface)]
-    expect(openEdges(skin).length).toBeGreaterThan(50)
-    for (const edge of openEdges(skin)) expect(isUnder(edge, under), JSON.stringify(edge)).toBe(true)
-    for (const edge of openEdges(hair)) expect(isUnder(edge, over), JSON.stringify(edge)).toBe(true)
+  it('has holes only where hat, scarf and eyes hide them', () => {
+    for (const net of [hat, scarf]) expect(openEdges(net)).toHaveLength(0)
+    for (const [who, skin] of everybody) {
+      const [ends, near] = [openEdges(skin), aroundEye(skin)]
+      expect(ends.length).toBeGreaterThan(50)
+      for (const end of ends) {
+        // Lids are turned in: they end inside of the eyeball, or close to it, but then behind themselves.
+        const inEye = SIDES.some((side) => {
+          const far = Math.hypot(end.x - signOf(side) * EYE.x, end.y - EYE.y, end.z + EYE.ahead)
+          return far < EYE.r - 0.0001 || (far < EYE.r + 0.004 && front(near, end.x, end.y) > -end.z + 0.0002)
+        })
+        // Out from the middle of the head there is the hat, and out from the neck the scarf or the collar of the jacket.
+        const under = (end.y > EYE.y ? [hat] : [scarf, jacket]).some((net) => met(net, vec3(0, end.y, 0), vec3(end.x, 0, end.z)).some((far) => far > 1))
+        if (!inEye && !under) throw new Error(`${who} ends at ${JSON.stringify(end)}`)
+      }
+    }
   })
 
   it('has eyes where the player sees from, and nothing in front of them', () => {
     for (const [n, side] of SIDES.entries()) {
-      const eye = madeOf(CLOTH.eyes)[n]!
       const x = signOf(side) * EYE.x
-      expect(front(eye, x, EYE.y)).toBeCloseTo(0.1, 2)
-      for (const part of parts) if (part !== eye) expect(front(part, x, EYE.y), `cloth ${part.cloth}`).toBeLessThan(front(eye, x, EYE.y) - 0.002)
+      expect(front(eyes[n]!, x, EYE.y)).toBeCloseTo(0.1, 3)
+      for (const [who, skin] of [...everybody, ['hat', hat], ['scarf', scarf]] as const) expect(front(skin, x, EYE.y), who).toBeLessThan(0.098)
+    }
+  })
+
+  it('shows eyes only between the lids: no eyeball comes through the skin around them', () => {
+    for (const [who, whole] of everybody) {
+      const skin = aroundEye(whole)
+      for (const [n, side] of SIDES.entries()) for (let x = -0.018; x <= 0.018; x += 0.0029) for (const y of [-0.0125, -0.0105, 0.0075, 0.0095, 0.0125, 0.015]) {
+        const at = [signOf(side) * EYE.x + x, EYE.y + y] as const
+        expect(front(skin, ...at), `${who} ${side} ${x.toFixed(4)} ${y}`).toBeGreaterThan(front(eyes[n]!, ...at))
+      }
     }
   })
 
   it('has lids that hide the eyes when they turn down', () => {
-    const lids = madeOf(CLOTH.lids)
-    const eye = madeOf(CLOTH.eyes)[1]!
-    const centre = vec3(EYE.x, EYE.y, -EYE.ahead)
-    const right = lids.filter((lid) => cornersOf(lid)[0]!.x > 0)
-    const turned = (part: Part, angle: number): Surface => {
+    // As the graphics card does it: each corner is moved by both of its bones, with their shares.
+    const blinked = (geometry: ReturnType<Skins['of']>, angle: number): Net => {
+      const [net, bones, shares] = [netOf(geometry), geometry.getAttribute('skinIndex'), geometry.getAttribute('skinWeight')]
       const turn = quatFromAxis(vec3(1, 0, 0), angle)
-      const isUpper = part.follow(0, 0, 0)[0] === 'right:lid'
-      return { ...part.surface, position: Float32Array.from(cornersOf(part).flatMap((p) => { const { x, y, z } = isUpper ? add(centre, rotate(turn, sub(p, centre))) : p; return [x, y, z] })) }
+      const moved = (p: Vec3, bone: string): Vec3 => {
+        if (!bone.endsWith(':lid')) return p
+        const centre = vec3(bone === 'left:lid' ? -EYE.x : EYE.x, EYE.y, -EYE.ahead)
+        return add(centre, rotate(turn, sub(p, centre)))
+      }
+      const position = cornersOf(net).flatMap((p, n) => {
+        const [one, other, share] = [moved(p, BONES[bones.getX(n)]!), moved(p, BONES[bones.getY(n)]!), shares.getY(n)]
+        return [one.x + (other.x - one.x) * share, one.y + (other.y - one.y) * share, one.z + (other.z - one.z) * share]
+      })
+      return aroundEye({ ...net, position })
     }
-    const isHidden = (x: number, y: number, angle: number) => right.some((lid) => (metFrom(turned(lid, angle), EYE.x + x, EYE.y + y)[0] ?? -Infinity) > front(eye, EYE.x + x, EYE.y + y))
-    for (const x of [-0.006, 0.0003, 0.006]) for (let y = -0.009; y <= 0.009; y += 0.0015) expect(isHidden(x, y, -0.7), `${x} ${y.toFixed(4)}`).toBe(true)
-    expect(isHidden(0.0003, 0.002, 0)).toBe(false)
-    expect(isHidden(0.0003, 0.009, 0)).toBe(true)
+    FACES.forEach((face, person) => {
+      const [open, closed] = [blinked(skins.of(face), 0), blinked(skins.of(face), -LID.closed)]
+      for (const [n, side] of SIDES.entries()) for (const x of [-0.009, -0.005, 0, 0.005, 0.009]) {
+        const seen = (net: Net): number => {
+          const at = signOf(side) * EYE.x + x
+          return Array.from({ length: 25 }, (_, k) => EYE.y + (k - 12) * 0.0008).filter((y) => front(net, at, y) < front(eyes[n]!, at, y)).length
+        }
+        if (Math.abs(x) < 0.006) expect(seen(open), `open ${person} ${side} ${x}`).toBeGreaterThan(3)
+        expect(seen(closed), `closed ${person} ${side} ${x}`).toBe(0)
+      }
+    })
   })
 
   it('has a hat over the whole skull, and a scarf over the open top of the jacket', () => {
-    // From above only the hat is seen, except for the tip of the nose, the ears and what the scarf covers.
-    const hatTop = cornersOf(hat)
-    for (const { x, y, z } of cornersOf(skin).filter(({ y }) => y > EYE.y + 0.04)) {
-      const over = hatTop.filter((p) => Math.hypot(p.x - x, p.z - z) < 0.008 && p.y > y)
-      expect(over.length, `${x} ${y} ${z}`).toBeGreaterThan(0)
+    for (const [who, skin] of everybody) for (const [n, { x, y, z }] of cornersOf(skin).entries()) {
+      // Ears stand out below the hat, and so does the forehead.
+      if (n % 7 !== 0 || y < EYE.y + 0.045) continue
+      const out = met(hat, vec3(0, EYE.y + 0.02, 0), vec3(x, y - EYE.y - 0.02, z))
+      expect(out.at(-1) ?? 0, `${who} ${x} ${y} ${z}`).toBeGreaterThan(1)
     }
-    const top = cornersOf(bodyParts()[0]!).filter(({ y }) => y > 1.452)
-    const around = cornersOf(scarf)
-    for (const { x, z } of top.filter(({ x, z }) => Math.hypot(x, z) > 0.03)) {
+    const top = cornersOf(jacket).filter(({ x, y, z }) => y > 1.452 && Math.hypot(x, z) > 0.03)
+    const around = cornersOf(scarf).filter(({ y }) => y > 1.45)
+    for (const { x, z } of top) {
       const angle = Math.atan2(x, z)
-      const reach = Math.max(...around.filter((p) => p.y > 1.45 && Math.cos(Math.atan2(p.x, p.z) - angle) > 0.99).map((p) => Math.hypot(p.x, p.z)))
+      const reach = Math.max(...around.filter((p) => Math.cos(Math.atan2(p.x, p.z) - angle) > 0.99).map((p) => Math.hypot(p.x, p.z)))
       expect(reach, `${x} ${z}`).toBeGreaterThan(Math.hypot(x, z))
     }
   })
 
   it('hangs on bones that exist: the face on the head, the scarf on neck and chest', () => {
     const known = new Set<string>(BONES)
-    for (const { surface, follow } of parts) for (const { x, y, z } of cornersOf({ surface })) {
+    for (const { surface, follow } of parts) for (const { x, y, z } of cornersOf(surface)) {
       const [bone, next, share] = follow(x, y, z)
       if (!known.has(bone) || !known.has(next) || !(share >= 0 && share <= 1)) throw new Error(`${bone} ${next} ${share}`)
     }
+    const geometry = skins.of(FACES[0]!)
+    const [bones, shares] = [geometry.getAttribute('skinIndex'), geometry.getAttribute('skinWeight')]
+    const follows = cornersOf(netOf(geometry)).map((place, n) => ({ place, bone: BONES[bones.getX(n)]!, next: BONES[bones.getY(n)]!, share: shares.getY(n), sum: shares.getX(n) + shares.getY(n) }))
+    expect(new Set(follows.flatMap(({ bone, next }) => [bone, next]))).toEqual(new Set(['neck', 'head', 'left:lid', 'right:lid']))
+    for (const { sum } of follows) expect(sum).toBeCloseTo(1, 5)
     // The chin is lower than the back of the neck, but does not bend with it.
-    const chin = cornersOf(skin).filter(({ y, z }) => z < -0.08 && y < 1.55)
+    const chin = follows.filter(({ place: { y, z } }) => z < -0.08 && y < 1.55)
     expect(chin.length).toBeGreaterThan(20)
-    for (const { x, y, z } of chin) { const [, next, share] = skin.follow(x, y, z); expect([next, share > 0.97]).toEqual(['head', true]) }
+    for (const { next, share } of chin) expect([next, share > 0.97]).toEqual(['head', true])
+    // Both lids of a side go with the eye of that side.
+    for (const { place, bone } of follows) if (bone.endsWith(':lid')) expect(bone).toBe(place.x > 0 ? 'right:lid' : 'left:lid')
   })
 
   it('is affordable', () => {
-    expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(60_000)
+    const triangles = parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0) + skins.of(FACES[0]!).index!.count / 3
+    expect(triangles).toBeLessThan(60_000)
   })
 
   it('throws the shadow of something that is simpler, and lies inside of it', () => {
-    const crude = crudeHead()
-    expect(crude.surface.index.length / 3).toBeLessThan(3000)
+    const crude = crudeHead().surface
+    expect(crude.index.length / 3).toBeLessThan(3000)
     const heights = cornersOf(crude).map(({ y }) => y)
     const crown = Math.max(...cornersOf(hat).map(({ y }) => y))
     expect(Math.max(...heights)).toBeLessThan(crown)
     expect(Math.max(...heights)).toBeGreaterThan(crown - 0.03)
     expect(Math.min(...heights)).toBeLessThan(BODY.neck + 0.03)
     // Otherwise the face would always lie in the shadow of its own head.
-    for (const { x, y, z } of cornersOf(crude).filter(({ y, z }) => y > 1.56 && y < 1.66 && z < -0.05)) expect(Math.max(...parts.map((part) => front(part, x, y))), `${x} ${y} ${z}`).toBeGreaterThan(-z)
+    const facing = cornersOf(crude).filter(({ y, z }) => y > 1.56 && y < 1.66 && z < -0.05)
+    expect(facing.length).toBeGreaterThan(10)
+    for (const [who, skin] of everybody) for (const { x, y, z } of facing) expect(Math.max(front(skin, x, y), ...eyes.map((eye) => front(eye, x, y))), `${who} ${x} ${y} ${z}`).toBeGreaterThan(-z)
+  })
+
+  it('is raised a little where short hair grows, and nowhere else', () => {
+    const geometry = skins.of(FACES[1]!)
+    const [hair, corners] = [geometry.getAttribute('aHair'), cornersOf(netOf(geometry))]
+    const grown = corners.filter((_, n) => hair.getX(n) > 0.9 && corners[n]!.y < EYE.y)
+    expect(grown.length).toBeGreaterThan(100)
+    for (const { z } of grown) expect(z).toBeGreaterThan(0)
+    for (const [n, { y, z }] of corners.entries()) if (z < -0.06 && y < EYE.y + 0.02) expect(hair.getX(n)).toBe(0)
   })
 })

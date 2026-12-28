@@ -1,6 +1,6 @@
 import { STEP } from '../../physics/physicsWorld'
 import type { Layout } from '../../world/layout'
-import type { Onlooker } from '../simulation'
+import type { Onlooker } from '../systems/watching'
 import { planFlight, type Flight, type FlightPose } from './flight'
 
 /** The part of the simulation that a flight needs: the forest is alive where the camera is, or with null around the player again. */

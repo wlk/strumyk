@@ -8,18 +8,18 @@ import { stepLength, type Stride } from '../src/player/sway'
 const [SNEAK, WALK, RUN] = [1.05, 2.1, 4.3]
 
 interface Moment extends Stride { readonly landed: boolean; readonly distance: number; readonly time: number }
-interface Way { readonly grounded?: boolean; readonly kick?: DrivenStep }
+interface Way { readonly grounded?: boolean; readonly kick?: DrivenStep; readonly aside?: number }
 
 /** Somebody who goes along with a given speed, m/s, which may change with the time. */
 const walker = () => {
   const steps = new Steps()
   let [distance, time] = [0, 0]
-  const go = (seconds: number, speed: number | ((since: number) => number), { grounded = true, kick }: Way = {}): readonly Moment[] =>
+  const go = (seconds: number, speed: number | ((since: number) => number), { grounded = true, kick, aside = 0 }: Way = {}): readonly Moment[] =>
     Array.from({ length: Math.round(seconds / STEP) }, (_, i) => {
       const now = typeof speed === 'number' ? speed : speed(i * STEP)
       time += STEP
       if (grounded) distance += now * STEP
-      const landed = steps.update({ distance, speed: now, forward: 1, grounded }, kick ?? null, STEP)
+      const landed = steps.update({ distance, speed: now, forward: aside ? 0 : 1, aside, grounded }, kick ?? null, STEP)
       return { ...steps.stride, landed, distance, time }
     })
   return { steps, go }
@@ -139,6 +139,9 @@ describe('the view', () => {
       hops: (walk) => { walk(0.1, speed, { grounded: false }); walk(0.6, speed) },
       'is stopped': (walk) => { walk(0.6, 0) },
       'goes on again': (walk) => { walk(0.15, 0); walk(0.6, speed) },
+      // Not even for a step with the other foot: that waits until the body swings no more.
+      'goes on to the side': (walk) => { walk(0.05, 0); walk(0.6, speed, { aside: 1 }) },
+      'goes on to the other side': (walk) => { walk(0.05, 0); walk(0.6, speed, { aside: -1 }) },
     }
     for (const [name, act] of Object.entries(ways)) for (let late = 0; late < 0.8; late += 2 * STEP) {
       expect(jolts(act, late, speed), `${name} after ${late.toFixed(2)} s`).toBeLessThan(most)
@@ -157,11 +160,48 @@ it('nobody swings with their steps in the air', () => {
   }
 })
 
+describe('the first step to one side', () => {
+  it.each(SIDES)('is made with the foot of that side, the %s one, whichever came down last', (side) => {
+    for (const count of [0, 1]) {
+      const steps = new Steps(count)
+      let distance = 0
+      for (let since = 0; since < 0.2; since += STEP) {
+        const speed = WALK * (1 - Math.exp(-9 * since))
+        distance += speed * STEP
+        steps.update({ distance, speed, forward: 0, aside: side === 'right' ? 1 : -1, grounded: true }, null, STEP)
+      }
+      expect(landingAt(steps.stride.count + 1), `after ${count} steps`).toBe(side)
+    }
+  })
+
+  it('is made with the foot whose turn it is by somebody who goes ahead', () => {
+    for (const count of [0, 1]) {
+      const steps = new Steps(count)
+      steps.update({ distance: 0.01, speed: WALK, forward: 1, aside: 0.2, grounded: true }, null, STEP)
+      expect(steps.stride.count).toBe(count)
+    }
+  })
+})
+
+describe('whoever walks to one side and back', () => {
+  it.each([1, -1])('makes the steps back backward, and tells everybody who draws them: to side %i', (aside) => {
+    const { steps, go } = walker()
+    for (const { backwards } of go(1, WALK, { aside })) expect(backwards).toBe(false)
+    // The speed goes through nothing in between.
+    go(0.2, (since) => WALK * Math.abs(1 - since / 0.1), { aside: -aside })
+    expect(go(1, WALK, { aside: -aside }).at(-1)!.backwards).toBe(true)
+    expect(steps.strideAt(0.5).backwards).toBe(true)
+    // Whoever has stood in between sets off forward.
+    go(0.5, 0)
+    expect(go(1, WALK, { aside: -aside }).at(-1)!.backwards).toBe(false)
+  })
+})
+
 describe('the step of somebody who kicks', () => {
   it.each(SIDES)('is made with the leg that kicks, the %s one, if they stand', (side) => {
     for (const count of [0, 1]) {
       const steps = new Steps(count)
-      steps.update({ distance: 0, speed: 0, forward: 1, grounded: true }, { side, share: null, pace: WALK }, STEP)
+      steps.update({ distance: 0, speed: 0, forward: 1, aside: 0, grounded: true }, { side, share: null, pace: WALK }, STEP)
       expect(landingAt(steps.stride.count + 1)).toBe(side)
     }
   })

@@ -4,8 +4,8 @@ import { FACES, WOOL, type Face, type Wool } from './face'
 /** A colour of cloth as the light finds it where it is worn most: red, green and blue, 0..1, before any light. */
 export type Cloth = readonly [red: number, green: number, blue: number]
 
-/** What tells one walker from another. Of their own look players see jacket and trousers. */
-export interface Look { readonly jacket: Cloth; readonly trousers: Cloth; readonly wool: Wool; readonly face: Face }
+/** What tells one walker from another. Of their own look players see jacket and trousers. `hood`: some like it over the head in dry weather too. */
+export interface Look { readonly jacket: Cloth; readonly trousers: Cloth; readonly wool: Wool; readonly face: Face; readonly hood: boolean }
 
 /**
  * Waxed jackets as they are worn in a forest. The first is the olive one of the photos. They are few and far apart,
@@ -21,15 +21,18 @@ export const TROUSERS: readonly Cloth[] = [
   [0.155, 0.124, 0.088], [0.075, 0.075, 0.082], [0.24, 0.2, 0.125], [0.04, 0.055, 0.105], [0.075, 0.1, 0.05],
 ]
 
+/** This share of people walks with the hood up whatever the weather. */
+const HOODED = 0.4
+
 /** Looks are their own sequence: another use of names must not change what anybody wears. */
 const LOOK_SEED = 5179
 
 /** What somebody of this name looks like. Without a name it is what the photos show. */
 export const lookOf = (name: string): Look => {
-  if (name === '') return { jacket: JACKETS[0]!, trousers: TROUSERS[0]!, wool: WOOL[0]!, face: FACES[0]! }
+  if (name === '') return { jacket: JACKETS[0]!, trousers: TROUSERS[0]!, wool: WOOL[0]!, face: FACES[0]!, hood: false }
   const random = createRandom(seedOf(name) ^ LOOK_SEED)
   // What is new is picked last: everybody keeps what they wore before.
-  return { jacket: pick(random, JACKETS), trousers: pick(random, TROUSERS), wool: pick(random, WOOL), face: pick(random, FACES) }
+  return { jacket: pick(random, JACKETS), trousers: pick(random, TROUSERS), wool: pick(random, WOOL), face: pick(random, FACES), hood: random() < HOODED }
 }
 
 /** The one that is wanted, or else the next one that nobody has taken. */

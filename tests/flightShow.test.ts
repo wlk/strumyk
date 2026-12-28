@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Onlooker } from '../src/game/simulation'
 import { FlightShow, type FlightStage } from '../src/game/flyover/show'
+import type { Onlooker } from '../src/game/systems/watching'
 import { STEP } from '../src/physics/physicsWorld'
 import { createLayout, type Layout } from '../src/world/layout'
 

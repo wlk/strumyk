@@ -5,8 +5,10 @@ import type { Sole } from '../src/player/soles'
 import { CompanionsView } from '../src/render/companionsView'
 import { LeafLitter } from '../src/sim/litter/leafLitter'
 import { OthersInLeaves } from '../src/sim/litter/othersInLeaves'
+import type { Skins } from '../src/render/head/skinGeometry'
 import { DEEP, litterDepth } from '../src/world/litter'
 import { zAt } from '../src/world/stream'
+import { testSkins } from './heads'
 import { TestRelay, walker, type Walker } from './roomRelay'
 import { ofType } from './session'
 
@@ -16,7 +18,11 @@ const ALONG = -Math.PI / 2
 const PLAN = { perMetre: 300, reach: 5, size: 1 } as const
 const LOOK = { season: 'lateAutumn', weather: 'overcast', wind: 0 } as const
 
-beforeAll(loadRapier)
+let skins: Skins
+beforeAll(async () => {
+  await loadRapier()
+  skins = await testSkins()
+})
 
 describe('two players in fallen leaves', () => {
   let relay: TestRelay
@@ -42,13 +48,17 @@ describe('two players in fallen leaves', () => {
     }
     return most
   }
-  const standInLeaves = (): void => {
+  const standInLeaves = async (): Promise<void> => {
     a.sim.teleport(DEEP_AT.x, DEEP_AT.z)
     b.sim.teleport(DEEP_AT.x - 2, DEEP_AT.z)
     litter = new LeafLitter({ ground: b.sim.ground, water: b.sim.water.sim, depthAt: litterDepth }, PLAN)
-    others = new CompanionsView()
+    others = new CompanionsView(() => Promise.resolve(skins))
     boots = new OthersInLeaves(litter)
+    // Whoever is not drawn yet pushes no leaves aside: their faces have to arrive first.
+    play(2 * STEP)
+    await new Promise((resolve) => setTimeout(resolve))
     play(1.5)
+    expect(others.isReady).toBe(true)
     a.heard.length = b.heard.length = 0
   }
 
@@ -62,16 +72,16 @@ describe('two players in fallen leaves', () => {
     relay.deliver()
   }, 120_000)
 
-  it('the steps of the other push leaves aside, and nothing moves while they stand', () => {
-    standInLeaves()
+  it('the steps of the other push leaves aside, and nothing moves while they stand', async () => {
+    await standInLeaves()
     expect(play(1)).toBe(0)
     expect(play(1.2, { forward: 1 })).toBeGreaterThan(40)
     play(3)
     expect(litter.flying).toBe(0)
   })
 
-  it('a kick of the other sweeps through the leaves, and both hear it once', () => {
-    standInLeaves()
+  it('a kick of the other sweeps through the leaves, and both hear it once', async () => {
+    await standInLeaves()
     const { feet } = a.sim.player
     const loft = (): number => litter.loftAt(feet.x + 0.5, feet.z)
     const before = loft()

@@ -26,6 +26,35 @@ test.describe('things on the ground', () => {
     })
   }
 
+  test('a kick sends a small log rolling, and a heavy trunk stays nearly where it lies', async ({ game }) => {
+    await game.openGround()
+    /** Lays the lightest or the heaviest log of the forest across the way, kicks it, and tells how far it went, metres. */
+    const kicked = async (which: 'lightest' | 'heaviest'): Promise<{ readonly way: number; readonly mass: number }> => {
+      const id = await game.page.evaluate((wanted) => {
+        const g = window.__strumyk!
+        const { feet } = g.state()
+        const logs = g.items().filter(({ kind }) => kind === 'log').sort((a, b) => a.mass - b.mass)
+        const log = wanted === 'lightest' ? logs[0]! : logs.at(-1)!
+        g.moveItem(log.id, feet.x + 0.85, feet.y + 0.35, feet.z, Math.PI / 2)
+        g.advance(2.5)
+        return log.id
+      }, which)
+      const before = await game.item(id)
+      await game.page.keyboard.press('KeyF')
+      await game.advance(3)
+      const after = await game.item(id)
+      // Out of the way of the next one.
+      await game.page.evaluate(([n, x, y, z]) => { window.__strumyk!.moveItem(n!, x! - 8, y! + 0.4, z!) }, [id, before.x, before.y, before.z])
+      return { way: Math.hypot(after.x - before.x, after.z - before.z), mass: before.mass }
+    }
+    const [light, heavy] = [await kicked('lightest'), await kicked('heaviest')]
+    expect(light.mass).toBeLessThan(12)
+    expect(heavy.mass).toBeGreaterThan(100)
+    // The ground is uneven here, and a small log rolls back a little from where it got to.
+    expect(light.way).toBeGreaterThan(0.2)
+    expect(heavy.way).toBeLessThan(0.05)
+  })
+
   test('a rock thrown at a tree bounces back and shakes it', async ({ game }) => {
     const id = await game.presentItem('rock')
     await game.page.keyboard.press('KeyE')

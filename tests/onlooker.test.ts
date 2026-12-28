@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { Simulation, type Onlooker } from '../src/game/simulation'
+import { Simulation } from '../src/game/simulation'
+import { Watching, type Onlooker } from '../src/game/systems/watching'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { LANDMARKS } from '../src/world/landmarks'
@@ -9,6 +10,7 @@ import { START } from '../src/world/places'
 import { centerZ, zAt } from '../src/world/stream'
 
 let sim: Simulation
+const watch = (onlooker: Onlooker | null): void => sim.get(Watching).watch(onlooker)
 const run = (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { sim.step(IDLE, 0); sim.takeEvents() } }
 const over = (x: number): Onlooker => ({ x, z: centerZ(x), yaw: Math.PI / 2 })
 const water = () => sim.water.sim
@@ -31,7 +33,7 @@ beforeAll(async () => {
 describe('a camera that looks at the forest from elsewhere', () => {
   it('finds a place that nobody has been to alive: the water runs, and things lie there', () => {
     expect(water().isOpen(water().columnAt(POLES.x))).toBe(false)
-    sim.watch(over(POLES.x))
+    watch(over(POLES.x))
     run(2)
     expect(depth(POLES.x)).toBeGreaterThan(0.02)
     expect(flows(POLES.x)).toBe(true)
@@ -41,9 +43,9 @@ describe('a camera that looks at the forest from elsewhere', () => {
   it('only looks: no time passes for the forest because a camera turns up or goes away', () => {
     // After a jump by `teleport` the things come to rest and the water runs for seconds, without what holds it back.
     const [things, stream] = [vi.spyOn(sim.physics, 'step'), vi.spyOn(water(), 'step')]
-    sim.watch(null)
-    sim.watch(over(POLES.x - 150))
-    sim.watch(over(POLES.x))
+    watch(null)
+    watch(over(POLES.x - 150))
+    watch(over(POLES.x))
     expect(things).not.toHaveBeenCalled()
     expect(stream).not.toHaveBeenCalled()
     vi.restoreAllMocks()
@@ -52,7 +54,7 @@ describe('a camera that looks at the forest from elsewhere', () => {
   it('leaves the player where they are, and finds no places for them', () => {
     const { x, z } = sim.player.feet
     expect(Math.abs(x - START.x)).toBeLessThan(0.1)
-    sim.watch({ x: POLES.x, z: POLES.z, yaw: 0 })
+    watch({ x: POLES.x, z: POLES.z, yaw: 0 })
     run(1)
     expect(sim.player.feet.x).toBeCloseTo(x, 3)
     expect(sim.player.feet.z).toBeCloseTo(z, 3)
@@ -64,7 +66,7 @@ describe('a camera that looks at the forest from elsewhere', () => {
     for (let second = 0; second < 24; second++) {
       for (let t = 0; t < 1; t += STEP) {
         x -= FLIGHT_SPEED * STEP
-        sim.watch(over(x))
+        watch(over(x))
         sim.step(IDLE, 0)
         sim.takeEvents()
       }
@@ -79,12 +81,12 @@ describe('a camera that looks at the forest from elsewhere', () => {
   it('gives the forest back to the player when it is gone', () => {
     const { x } = sim.player.feet
     // While the camera is far away, the water around the player stands still.
-    sim.watch(over(POLES.x))
+    watch(over(POLES.x))
     run(0.2)
     const left = waterAt(x)
     run(0.5)
     expect(waterAt(x)).toBe(left)
-    sim.watch(null)
+    watch(null)
     run(1)
     expect(flows(x)).toBe(true)
     expect(waterAt(x)).not.toBe(left)
@@ -100,9 +102,9 @@ describe('a camera that looks at the forest from elsewhere', () => {
     const { x } = sim.player.feet
     sim.welcome('lateAutumn', START.yaw)
     expect(animalsNear(x)).toBeGreaterThan(0)
-    sim.watch(over(POLES.x))
+    watch(over(POLES.x))
     run(0.2)
-    sim.watch(null)
+    watch(null)
     run(0.2)
     // Left behind: nobody stays where nobody looks.
     expect(animalsNear(x)).toBe(0)

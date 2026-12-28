@@ -185,24 +185,14 @@ export class SharedThings {
   /** `exactly` for a thing that is found, not followed: it has to be there, not on its way. */
   private place(item: Item, state: ThingState, exactly = false): void {
     const { body } = item
-    const { led } = this.sim.physics
-    const stay = (): void => {
-      body.setTranslation(state.position, false)
-      body.setRotation(state.rotation, false)
+    const { physics, physics: { led } } = this.sim
+    const isFar = this.isFar(state.position.x)
+    if (body.isFixed() !== state.fixed) body.setBodyType(state.fixed ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, false)
+    if (state.fixed || state.resting || isFar) {
       this.fresh.delete(item.id)
       led.delete(item.id)
-    }
-    if (state.fixed) {
-      body.setBodyType(RAPIER.RigidBodyType.Fixed, false)
-      return stay()
-    }
-    if (body.isFixed()) body.setBodyType(RAPIER.RigidBodyType.Dynamic, false)
-    // Far away there is no ground yet that could hold it.
-    if (state.resting || this.isFar(state.position.x)) {
-      stay()
-      body.setLinvel(vec3(0, 0, 0), false)
-      body.setAngvel(vec3(0, 0, 0), false)
-      body.sleep()
+      // Far away there is no ground yet that could hold it: it falls on when this player comes near.
+      physics.layStill(item, state.position, state.rotation, isFar && !state.resting && !state.fixed)
       return
     }
     const here = body.translation()
@@ -337,7 +327,7 @@ export class SharedThings {
     const states = [...new Set([...this.book.keys(), shovelId])].flatMap((id): readonly ThingState[] => {
       const item = physics.items.get(id)
       const left = before.get(id)
-      const state = item ? this.stateOf(item, item.body.isSleeping() || !item.body.isEnabled()) : this.told.get(id) ?? (left && lying(id, left.position, left.rotation, true))
+      const state = item ? this.stateOf(item, physics.isAtRest(item) || !item.body.isEnabled()) : this.told.get(id) ?? (left && lying(id, left.position, left.rotation, !left.awake))
       return state ? [state] : []
     })
     return { ledger: this.book, states }
@@ -349,7 +339,7 @@ export class SharedThings {
     return [...this.awaited].flatMap((id): readonly LyingThing[] => {
       const state = this.told.get(id)
       const { holder, packedBy } = this.book.get(id) ?? UNTOUCHED
-      return state && !items.has(id) && holder === null && packedBy === null ? [{ id, position: state.position, rotation: state.rotation, awake: false }] : []
+      return state && !items.has(id) && holder === null && packedBy === null ? [{ id, position: state.position, rotation: state.rotation, awake: !state.resting }] : []
     })
   }
 

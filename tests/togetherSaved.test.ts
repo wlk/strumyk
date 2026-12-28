@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { readWalk, writeWalk, type LyingThing } from '../src/game/savedWalk'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { LANDMARKS } from '../src/world/landmarks'
+import type { ItemSpawn } from '../src/world/layout'
 import { START } from '../src/world/places'
 import { terrainHeight } from '../src/world/terrain'
 import { LAYOUT, TestRelay, together, walker, type Walker } from './roomRelay'
@@ -22,14 +23,16 @@ describe('a saved walk as the forest of a room', () => {
     // The earlier walk: this forest, with one rock carried along the bank and another one moved far down the stream.
     const untouched = guest.sim.remember(VIEW)
     const near = untouched.things.find(({ id, position }) => LAYOUT.items[id]?.kind === 'rock' && Math.abs(position.x - START.x) < 12)!
-    const grown = LAYOUT.items.find(({ id, kind, x }) => kind === 'rock' && x > START.x + 200 && !guest.sim.physics.items.has(id))!
+    const [grown, thrown] = LAYOUT.items.filter(({ id, kind, x }) => kind === 'rock' && x > START.x + 200 && !guest.sim.physics.items.has(id)) as [ItemSpawn, ItemSpawn]
     const carried = { x: near.position.x + 4, z: near.position.z }
     const moved: readonly LyingThing[] = [
       { id: near.id, position: { ...carried, y: guest.sim.ground.heightAt(carried.x, carried.z) + 0.4 }, rotation: UPRIGHT, awake: true },
       { id: grown.id, position: { x: grown.x + 1.5, y: terrainHeight(grown.x + 1.5, grown.z) + 0.3, z: grown.z }, rotation: UPRIGHT, awake: false },
     ]
     const far = moved[1]!
-    const walk = readWalk(writeWalk({ ...untouched, things: [...untouched.things.filter(({ id }) => id !== near.id), ...moved] }), LAYOUT)!
+    // The player went away while this one was still falling.
+    const falling: LyingThing = { id: thrown.id, position: { x: thrown.x, y: terrainHeight(thrown.x, thrown.z) + 2, z: thrown.z }, rotation: UPRIGHT, awake: true }
+    const walk = readWalk(writeWalk({ ...untouched, things: [...untouched.things.filter(({ id }) => id !== near.id), ...moved, falling] }), LAYOUT)!
 
     const host = walker({}, 0, walk)
     expect(host.sim.waiting.map(({ id }) => id)).toContain(far.id)
@@ -44,6 +47,8 @@ describe('a saved walk as the forest of a room', () => {
     // Too far away to exist for either of them: the guest knows it by word, and their own saved walk holds it.
     expect(guest.sim.physics.items.has(far.id)).toBe(false)
     expect(apart(lying(guest.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
+    // Nobody may be told that it lies there, or it would hang in the air for them.
+    expect(guest.shared.farThings.filter(({ id }) => id === far.id || id === falling.id).map(({ id, awake }) => [id, awake])).toEqual([[far.id, false], [falling.id, true]])
     const kept = readWalk(writeWalk(guest.sim.remember(VIEW, guest.shared.farThings)), LAYOUT)!
     expect(apart(lying(kept.things, far.id), far.position)).toBeLessThan(0.01)
     expect(apart(lying(kept.things, near.id), at(host, near.id))).toBeLessThan(0.05)

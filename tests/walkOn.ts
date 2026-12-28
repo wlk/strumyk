@@ -1,6 +1,6 @@
 import { dot, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
-import { aheadOf } from '../src/player/head'
+import { aheadOf, rightOf } from '../src/player/head'
 import { Steps } from '../src/player/steps'
 import type { Stride } from '../src/player/sway'
 
@@ -20,7 +20,7 @@ export const walkerFrom = (from: Vec3): ((feet: Vec3, yaw: number) => Walk) => {
     const speed = length(motion)
     before = feet
     distance += speed * STEP
-    steps.update({ distance, speed, forward: speed > 0.01 ? dot(motion, aheadOf(yaw)) / speed : 1, grounded: true }, null, STEP)
+    steps.update({ distance, speed, forward: speed > 0.01 ? dot(motion, aheadOf(yaw)) / speed : 1, aside: speed > 0.01 ? dot(motion, rightOf(yaw)) / speed : 0, grounded: true }, null, STEP)
     return { feet, motion, stride: steps.stride }
   }
 }

@@ -1,76 +1,42 @@
 import * as THREE from 'three'
 import { skyDistance, type EnvironmentState } from '../config/environment'
-import { clamp, lerp, type Vec3 } from '../core/math'
-import { createRandom } from '../core/random'
-import type { AnyRow } from '../core/rolling'
-import type { GameEvent, Simulation } from '../game/simulation'
-import { STEP } from '../physics/physicsWorld'
-import { DriftingLeaves } from '../sim/drift'
-import type { Bone } from '../player/skeleton'
-import { daylightAt, isSheltered } from '../world/daylight'
-import type { Layout, TreePlacement } from '../world/layout'
-import { growMushrooms } from '../world/mushrooms'
-import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
-import { AnimalRenderer } from './animals/animalRenderer'
-import { InsectRenderer } from './animals/insectRenderer'
-import { Effects, treesNear } from './effects'
-import { adaptEyes, settledEyes } from './eyes'
-import { FloatingLeaves } from './floatingLeaves'
-import { GroundCover } from './groundCover'
-import { DugMap } from './dugMap'
-import { BootMarkMap } from './bootMarkMap'
-import { Boulders } from './boulders'
+import { lerp, type Vec3 } from '../core/math'
+import type { GameEvent } from '../game/events'
+import type { Simulation } from '../game/simulation'
+import { daylightAt } from '../world/daylight'
+import type { Layout } from '../world/layout'
+import { bedHeight, centerZ, WORLD } from '../world/stream'
+import { Eyes } from './eyes'
+import { loadSkins } from './head/skinGeometry'
+import { Making } from './making'
 import { riseAbove, THIN } from './mist'
-import { createFallenWood, ItemRenderer } from './objects'
-import { Particles, Precipitation } from './particles'
-import { CompanionsView } from './companionsView'
-import { LeafFallView } from './leafFallView'
-import { LitterView } from './litterView'
-import { MushroomsView } from './mushrooms/mushroomsView'
-import { PlayerView } from './playerView'
+import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
+import { LitterPart } from './parts/litterPart'
+import { PARTS } from './parts/parts'
+import { Studio, type Frame, type Pose, type ViewPart, type ViewPartType } from './parts/studio'
+import { WaterPart } from './parts/waterPart'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
 import { Reflection } from './reflection'
-import { RuinsView } from './ruins'
-import { createSpotDetails } from './spotDetails'
 import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
+import { shareEnvironment } from './shareEnvironment'
 import { Sky } from './sky'
-import { Terrain } from './terrainMesh'
-import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
 import { loadTextures, type GameTextures } from './textures'
-import { TreeRenderer } from './treeRenderer'
-import { WaterSurface } from './waterSurface'
-import { WetMap } from './wetMap'
+
+export type { Pose } from './parts/studio'
 
 const NEAR = 0.08
 const FAR = 190
 const SETTLED = 0.002
-/** Leaves on the water, up to this far up and down the stream, metres. */
-const LEAF_COUNT = 300
-const LEAF_REACH = 45
-/** The ring around a leaf that comes down on the water. */
-const LEAF_RING = 0.16
-/** Time for new pieces of the surroundings in one picture, milliseconds. */
-const MAKING = 2.5
-/** After a jump over more than this many metres everything is made at once. */
-const JUMP = 24
+/** Strength of the sun from which on shadows are worth their time. */
 const SHADOW_SUN = 0.4
-/** Leaves per metre of the setting that draws all of the ivy. */
-const LUSH = 30
-/** With fewer leaves than this share the ivy looks like large paper stars. */
-const SPARSE = 0.55
-
-export interface Pose {
-  readonly eye: THREE.Vector3
-  /** The eyes while the head is held level: the body hangs below them. */
-  readonly level: Vec3
-  readonly yaw: number
-  readonly pitch: number
-  readonly roll: number
-  /** The camera is not in the head of the player: it flies by itself. The body, which has no head, is not drawn then. */
-  readonly apart?: boolean
-}
+/** Shadows are drawn in the first pictures, and then in every so many, with sun and without. */
+const SHADOWS = { first: 3, sunny: 2, dull: 120 } as const
+/** One side of the mirror image in every so many pictures. */
+const MIRROR_EVERY = 2
+/** The mirror image is made so far ahead of the player, and so far above bed and water, metres. */
+const MIRROR = { ahead: 2.5, aboveBed: 0.35, aboveWater: 0.25 } as const
 
 const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
@@ -82,56 +48,39 @@ const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
   return renderer
 }
 
-/** Everything visible. Reads the simulation, never changes it. */
+const freeMeshes = (scene: THREE.Scene): void => scene.traverse((object) => {
+  if (!(object instanceof THREE.Mesh)) return
+  object.geometry.dispose()
+  for (const material of [object.material, object.customDepthMaterial ?? []].flat() as THREE.Material[]) material.dispose()
+  if (object instanceof THREE.InstancedMesh) object.dispose()
+})
+
+/**
+ * Everything visible. What there is to see is told by `PARTS`, one file for each part; here they come together under one sky
+ * and in one camera. Reads the simulation, never changes it.
+ */
 export class GameView {
   readonly camera = new THREE.PerspectiveCamera(fieldOfView(1), 1, NEAR, FAR)
-  readonly particles: Particles
   private readonly scene = new THREE.Scene()
-  private readonly sky: Sky
-  private readonly terrain: Terrain
-  private readonly boulders: Boulders
-  private readonly trees: TreeRenderer
-  private readonly ground: GroundCover
-  readonly mushrooms: MushroomsView
-  readonly litter: LitterView
-  readonly leafFall: LeafFallView
-  private readonly items: ItemRenderer
-  readonly body = new PlayerView()
-  private readonly spot = new THREE.Vector3()
-  private mist = 0
-  /** The other players of the room. They are also seen in the water. */
-  readonly others = new CompanionsView()
-  private readonly ruins: RuinsView
-  /** Fungi and sawn ends at the places of the photos 3 to 11. */
-  private readonly spotDetails: THREE.Group
-  private readonly animals: AnimalRenderer
-  private readonly insects: InsectRenderer
-  private readonly surface: WaterSurface
-  private readonly dug: DugMap
-  private readonly bootMarks: BootMarkMap
-  private readonly wetMarks: WetMap
-  /** Pieces of the surroundings that are made while the player walks, the most important ones first. */
-  private readonly rows: readonly AnyRow[]
-  private madeFor = Infinity
+  private readonly studio: Studio
+  private readonly parts: readonly ViewPart[]
+  private readonly making: Making
+  private readonly hiddenInMirror: readonly THREE.Object3D[]
   private readonly noise: NoiseTextures = createNoiseTextures()
-  private readonly drift: DriftingLeaves
-  private readonly floating: FloatingLeaves
-  private readonly weather: Precipitation
-  private readonly effects: Effects
+  private readonly sky: Sky
   private readonly post: PostPipeline
   private readonly reflection: Reflection
-  private readonly hiddenInMirror: readonly THREE.Object3D[]
-  /** The camera flies by itself, away from the head of the player. */
-  private apart = false
   private readonly sharpness: Sharpness | null
+  private readonly eyes = new Eyes()
+  private readonly spot = new THREE.Vector3()
   /** CSS pixels, and drawn pixels for each of them. */
   private size = { width: 0, height: 0, ratio: 0 }
-  private near: readonly TreePlacement[] = []
+  private mist = 0
   private frame = 0
-  /** How far the eyes got used to the dark. 0 = not looked yet. */
-  private eyes = 0
 
   static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
+    // A guest shall see the others as soon as the walk begins. What fails here is tried again when they are drawn.
+    if (sim.companions.expected) loadSkins().catch(() => undefined)
     const textures = await loadTextures(preset.textureSize, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
@@ -145,45 +94,19 @@ export class GameView {
     shared.uNoise.value = this.noise.value
     shared.uFbm.value = this.noise.fbm
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
-    this.dug = new DugMap(sim.ground)
-    this.bootMarks = new BootMarkMap(sim.marks)
-    this.wetMarks = new WetMap(sim.wetMarks)
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, preset.reflectionSize)
-    this.terrain = new Terrain(sim.trees, preset.terrainCell)
-    this.boulders = new Boulders(layout.boulders)
-    this.trees = new TreeRenderer(layout.trees, sim.trees, textures.sprays, preset.nearTrees)
-    this.ground = new GroundCover(textures.leaves, preset.leavesPerMetre, preset.litter.reach)
-    this.litter = new LitterView(textures.leaves, sim, preset.litter)
-    this.leafFall = new LeafFallView(textures.leaves, sim, preset.leafFall, (x, z) => this.litter.loftSeen(x, z), (x, z) => this.surface.addRing(x, z, LEAF_RING))
-    this.mushrooms = new MushroomsView(growMushrooms(layout))
-    this.rows = [...this.terrain.rows, ...this.ground.rows, this.mushrooms.row]
-    this.items = new ItemRenderer(layout.items)
-    this.animals = new AnimalRenderer(preset.furLayers)
-    this.insects = new InsectRenderer((x, z) => Math.max(sim.water.sim.surfaceAt(x, z) ?? -Infinity, sim.ground.heightAt(x, z)))
-    this.particles = new Particles(Math.floor(5000 * preset.particles))
-    const random = createRandom(12)
-    const spawn = () => {
-      const x = clamp(this.camera.position.x + (random() * 2 - 1) * LEAF_REACH, WORLD.minX + 6, WORLD.maxX - 6)
-      return { x, z: centerZ(x) + (random() - 0.5) * halfWidth(x) }
-    }
-    this.drift = new DriftingLeaves(LEAF_COUNT, spawn, random)
-    this.floating = new FloatingLeaves(textures.leaves, this.drift.poses)
-    this.weather = new Precipitation(preset.particles)
-    this.effects = new Effects(layout.trees, this.particles, this.leafFall.fall, sim.water.sim, sim.ground, this.surface, preset.particles)
+    this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group))
+    this.parts = PARTS.map((type) => this.get(type))
+    this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
+    this.hiddenInMirror = this.parts.flatMap(({ hiddenInMirror }) => hiddenInMirror ?? [])
+    for (const { objects } of this.parts) if (objects) this.scene.add(...objects)
+    const { surface } = this.get(WaterPart)
+    this.reflection = new Reflection(renderer, surface.probe, surface.probePosition)
     this.post = new PostPipeline(renderer, preset.samples, preset.occlusion)
-    this.reflection = new Reflection(renderer, this.surface.probe, this.surface.probePosition)
-    this.ruins = new RuinsView(layout.ruins, Math.min(1, Math.max(SPARSE, preset.leavesPerMetre / LUSH)))
-    this.spotDetails = createSpotDetails(layout.spots)
-    this.scene.add(
-      this.terrain.group, this.ruins.group, createFallenWood(layout.wood), this.spotDetails, this.boulders.group, this.trees.group, this.ground.group, this.mushrooms.group, this.litter.group,
-      this.items.group, this.body.group, this.others.group, this.animals.group, this.insects.group, this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow,
-    )
-    this.hiddenInMirror = [
-      this.surface.mesh, this.floating.mesh, this.leafFall.mesh, this.particles.mesh, this.weather.rain, this.weather.snow, this.ground.group, this.mushrooms.group, this.litter.group, this.items.group,
-      this.ruins.details, this.spotDetails, this.body.group, this.animals.group, this.insects.group,
-    ]
     this.camera.rotation.order = 'YXZ'
   }
+
+  /** A part of the picture, by its class. */
+  get<T extends ViewPart>(type: ViewPartType<T>): T { return this.studio.get(type) }
 
   get gpu(): string {
     const gl = this.renderer.getContext()
@@ -191,13 +114,16 @@ export class GameView {
     return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
   }
 
+  /** False while a part of it still makes what it is about to need. */
+  get isReady(): boolean { return this.parts.every(({ isReady }) => isReady !== false) }
+
   get drawInfo(): { readonly calls: number; readonly triangles: number } {
     const { calls, triangles } = this.renderer.info.render
     return { calls, triangles }
   }
 
-  /** Where a joint of the player is in the picture, -1..1, or null behind the camera. */
-  onScreen(bone: Bone): { readonly x: number; readonly y: number } | null { return this.inPicture(this.body.placeOf(bone)) }
+  /** How thick the mist was in the last picture. What is written over the picture fades where the picture does. */
+  get fogDensity(): number { return this.mist }
 
   /** Where a place of the forest is in the picture: -1..1 from the left and from the bottom, beyond that outside of it. Null behind the camera. */
   inPicture({ x, y, z }: Vec3): { readonly x: number; readonly y: number } | null {
@@ -221,73 +147,51 @@ export class GameView {
     shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, height) * ratio)
   }
 
-  /** Butterflies, demoiselles and bumblebees in the picture. */
-  get insectCount(): number { return this.insects.count }
-
   /** Call before every physics step. */
-  beforeStep(): void { this.items.beforeStep(this.sim.physics.nearby) }
+  beforeStep(): void { for (const part of this.parts) part.beforeStep?.() }
 
-  handle(events: readonly GameEvent[]): void {
-    for (const event of events) {
-      this.effects.handle(event, this.sim.environment)
-      if (event.type === 'splash' && event.itemId !== null) this.items.markWet(event.itemId)
-    }
-  }
+  handle(events: readonly GameEvent[]): void { for (const event of events) for (const part of this.parts) part.handle?.(event) }
 
   render(pose: Pose, alpha: number, dt: number): void {
-    const { sim, camera, scene } = this
-    const env = this.seenFrom(pose.eye)
-    this.mist = env.fogDensity
+    const { renderer, scene, camera } = this
     this.frame++
     if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
-    this.renderer.info.reset()
+    renderer.info.reset()
     shared.uTime.value += dt
-    this.applyEnvironment(env, dt)
-    camera.position.copy(pose.eye)
-    camera.rotation.set(pose.pitch, pose.yaw, pose.roll)
-    camera.updateMatrixWorld()
-
-    const sight = { x: pose.eye.x, z: pose.eye.z, yaw: pose.yaw }
-    const arrived = this.prepare(sight.x)
-    this.terrain.update()
-    this.boulders.assign(sight)
-    this.trees.assign(pose.eye, pose.yaw)
-    this.trees.update((id) => sim.forest.motion(id), (id) => sim.forest.load(id), env.foliage, env.understorey)
-    this.ground.update(env)
-    this.mushrooms.update(env)
-    this.items.update(sim.physics.nearby, { alpha, dt, cover: (place) => (isSheltered(place) ? 0 : env.snowCover), snowOn: (id) => sim.snow.of(id) }, sight)
-    const apart = pose.apart === true
-    // Only when the camera leaves the head or comes back: somebody else may have hidden the body for a reason of their own.
-    if (apart !== this.apart) {
-      this.apart = apart
-      this.body.group.visible = !apart
-    }
-    if (!apart) this.body.update(sim, pose, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
-    this.others.update(sim, (item) => this.items.poseOf(item, alpha), alpha, dt, env.sunIntensity > SHADOW_SUN)
-    this.litter.update(dt, pose.eye, this.body.soles, this.others.boots, env)
-    this.leafFall.update(dt, pose.eye, this.body.soles, this.others.boots, env)
-    this.ruins.update(pose.eye, env, sim.birdsUp === null ? null : sim.time + alpha * STEP - sim.birdsUp)
-    this.animals.update(sim.wildlife.animals, alpha, dt, pose.eye)
-    this.insects.update(Math.min(dt, 0.05), pose.eye, sim.insects)
-    this.surface.update(dt, pose.eye.x)
-    this.bootMarks.update(pose.eye.x)
-    this.wetMarks.update(pose.eye.x, pose.eye.z, dt)
-    this.drift.update(Math.min(dt, 0.05), sim.water.sim, pose.eye.x, LEAF_REACH + 3)
-    this.floating.update(0.35 + env.understorey * 0.25 + env.foliage * 0.4 - env.snowCover * 0.25 - env.ice * 0.6)
-    if (this.frame % 20 === 1) this.near = treesNear(sim.trees, pose.eye.x, pose.eye.z)
-    this.effects.update(Math.min(dt, 0.05), env, sim.forest, this.near)
-    this.weather.update(env.rainRate, env.snowRate)
-
-    this.adaptTo(pose.eye, env, dt)
+    const frame = this.look(pose, alpha, dt)
+    const { env } = frame
+    shareEnvironment(env)
+    this.sky.apply(env, dt, skyDistance(this.sim.environment, this.sim.targetEnvironment) > SETTLED)
     this.sky.follow(pose.eye)
-    this.renderer.shadowMap.needsUpdate = this.frame < 3 || (env.sunIntensity > SHADOW_SUN ? this.frame % 2 === 0 : this.frame % 120 === 0)
-    // The first picture of a place needs a complete mirror image; later one side every other frame is enough.
-    if (arrived || this.frame % 2 === 0) this.litter.leaveOut(() => this.reflection.update(this.renderer, scene, this.mirrorPoint(pose), this.hiddenInMirror, arrived))
-    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.eyes, time: shared.uTime.value })
+    const arrived = this.making.follow(pose.eye.x)
+    for (const part of this.parts) part.update?.(frame)
+    renderer.shadowMap.needsUpdate = this.frame < SHADOWS.first || this.frame % (frame.sunny ? SHADOWS.sunny : SHADOWS.dull) === 0
+    // The first picture of a place needs a complete mirror image; later one side now and then is enough.
+    if (arrived || this.frame % MIRROR_EVERY === 0) this.mirror(pose, arrived)
+    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value })
   }
 
-  /** How thick the mist was in the last picture. What is written over the picture fades where the picture does. */
-  get fogDensity(): number { return this.mist }
+  private compiled(group: THREE.Object3D): Promise<unknown> {
+    // Everything is drawn into a texture first. A shader that writes onto the screen itself would be another one.
+    const { renderer, camera, scene } = this
+    renderer.setRenderTarget(this.get(WaterPart).surface.probe)
+    // Firefox does not tell when a shader is ready, and three.js would complain about that: there the first drawing waits for it.
+    const canTell = renderer.extensions.has('KHR_parallel_shader_compile')
+    const ready = canTell ? renderer.compileAsync(group, camera, scene) : Promise.resolve(renderer.compile(group, camera, scene))
+    renderer.setRenderTarget(null)
+    return ready
+  }
+
+  /** Turn the camera there. */
+  private look(pose: Pose, alpha: number, dt: number): Frame {
+    const { eye, pitch, yaw, roll } = pose
+    this.camera.position.copy(eye)
+    this.camera.rotation.set(pitch, yaw, roll)
+    this.camera.updateMatrixWorld()
+    const env = this.seenFrom(eye)
+    this.mist = env.fogDensity
+    return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN }
+  }
 
   /** The mist lies low: from high up one looks over a part of it. */
   private seenFrom(eye: THREE.Vector3): EnvironmentState {
@@ -296,74 +200,24 @@ export class GameView {
     return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, THIN, rise) }
   }
 
-  private adaptTo(eye: THREE.Vector3, env: EnvironmentState, dt: number): void {
+  private exposure({ pose, env, dt }: Frame): number {
     const [red, green, blue] = env.skyTop
-    const settled = settledEyes(daylightAt(eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure)
-    this.eyes = this.eyes === 0 ? settled : adaptEyes(this.eyes, settled, dt)
+    return this.eyes.look(daylightAt(pose.eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure, dt)
   }
 
-  /** Make what comes into reach and give up what is left behind. Returns whether the player just arrived from far away. */
-  private prepare(x: number): boolean {
-    this.dug.follow(x)
-    for (const row of this.rows) row.follow(x)
-    const all = Math.abs(x - this.madeFor) > JUMP
-    this.madeFor = x
-    const until = performance.now() + MAKING
-    const isTimeUp = () => !all && performance.now() > until
-    for (const row of this.rows) {
-      row.work(isTimeUp)
-      if (isTimeUp()) break
-    }
-    return all
-  }
-
-  /** On the stream, a little ahead of the player: the reflections there matter most. */
-  private mirrorPoint({ eye, yaw }: Pose): THREE.Vector3 {
-    const x = Math.min(WORLD.maxX, Math.max(WORLD.minX, eye.x - Math.sin(yaw) * 2.5))
+  /** Taken on the stream, a little ahead of the player: the reflections there matter most. */
+  private mirror({ eye, yaw }: Pose, whole: boolean): void {
+    const x = Math.min(WORLD.maxX, Math.max(WORLD.minX, eye.x - Math.sin(yaw) * MIRROR.ahead))
     const z = centerZ(x)
-    return new THREE.Vector3(x, Math.max(bedHeight(x) + 0.35, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + 0.25), z)
-  }
-
-  private applyEnvironment(env: EnvironmentState, dt: number): void {
-    shared.uWind.value = env.wind
-    shared.uSnow.value = env.snowCover
-    shared.uIce.value = env.ice
-    shared.uSnowfall.value = env.snowRate
-    shared.uWet.value = env.wetness
-    shared.uRain.value = env.rainRate
-    shared.uLitterTint.value.setRGB(...env.litterTint)
-    shared.uHerbs.value = env.herbs
-    shared.uFlowers.value = env.flowers
-    shared.uLeafA.value.setRGB(...env.foliageColorA)
-    shared.uLeafB.value.setRGB(...env.foliageColorB)
-    this.sky.apply(env, dt, skyDistance(this.sim.environment, this.sim.targetEnvironment) > SETTLED)
-    this.surface.apply(env)
-    for (const mesh of [this.particles.mesh, this.weather.rain, this.weather.snow]) {
-      const u = (mesh.material as THREE.ShaderMaterial).uniforms
-      u.fogColor!.value.setRGB(...env.fogColor)
-      u.fogDensity!.value = env.fogDensity
-    }
+    const y = Math.max(bedHeight(x) + MIRROR.aboveBed, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + MIRROR.aboveWater)
+    const { view: litter } = this.get(LitterPart)
+    litter.leaveOut(() => this.reflection.update(this.renderer, this.scene, new THREE.Vector3(x, y, z), this.hiddenInMirror, whole))
   }
 
   /** Free the GPU before building a view with another quality. The renderer itself is kept. */
   dispose(): void {
-    this.scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return
-      object.geometry.dispose()
-      for (const material of [object.material, object.customDepthMaterial ?? []].flat() as THREE.Material[]) material.dispose()
-      if (object instanceof THREE.InstancedMesh) object.dispose()
-    })
-    this.animals.dispose()
-    this.body.dispose()
-    this.others.dispose()
-    this.terrain.dispose()
-    this.ground.dispose()
-    this.mushrooms.dispose()
-    this.litter.dispose()
-    this.surface.dispose()
-    this.dug.dispose()
-    this.bootMarks.dispose()
-    this.wetMarks.dispose()
+    freeMeshes(this.scene)
+    for (const part of this.parts) part.dispose?.()
     for (const texture of [...Object.values(this.textures), ...Object.values(this.noise)] as THREE.Texture[]) texture.dispose()
     this.post.dispose()
     this.sky.dispose()

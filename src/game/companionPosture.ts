@@ -1,5 +1,7 @@
+import type { Vec3 } from '../core/math'
 import type { PhysicsWorld } from '../physics/physicsWorld'
 import type { Posture } from '../player/figure'
+import type { Footing } from '../player/foothold'
 import { footingAround, roomAhead } from '../player/footing'
 import { FIXED, type Drawn, type Handling } from '../player/handling'
 import { placedAt, type HandPose } from '../player/handPose'
@@ -35,14 +37,17 @@ const handlingIn = (physics: PhysicsWorld, pose: WalkerPose, drawn: Drawn): Hand
 
 /**
  * What the body of another player does, between the last two steps: from here on it is moved like the own one.
- * `drawn` tells where a thing appears in this picture.
+ * `drawn` tells where a thing appears in this picture. `footing`: what boots can stand on around feet, where
+ * that is more than the solid things: the game knows the ice that carries.
  */
-export const postureOf = (companion: Companion, physics: PhysicsWorld, drawn: Drawn, alpha: number): Posture => {
+export const postureOf = (
+  companion: Companion, physics: PhysicsWorld, drawn: Drawn, alpha: number, footing: (feet: Vec3) => Footing = (feet) => footingAround(physics, feet),
+): Posture => {
   const pose = companion.poseAt(alpha)
   const { feet, yaw, pitch, motion, grounded, stride, body, lunge, kick } = pose
   const level = companion.levelIn(pose, alpha)
   return {
     feet, level, yaw, pitch, motion, grounded, stride, lunge, kick, climb: companion.climbIn(pose),
-    footing: footingAround(physics, feet), free: roomAhead(physics, level, yaw), ...body, ...handlingIn(physics, pose, drawn),
+    footing: footing(feet), free: roomAhead(physics, level, yaw), ...body, ...handlingIn(physics, pose, drawn),
   }
 }

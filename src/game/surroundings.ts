@@ -94,10 +94,13 @@ export class Surroundings {
     this.addOuterGround(n)
     yield
     yield* this.addSolids(this.layoutOf(n))
+    physics.groundAppeared(WORLD.minX + n * LENGTH, WORLD.minX + (n + 1) * LENGTH)
     water.open(first, Math.min(ground.nx, first + TILE), this.inflow())
     yield
-    for (const spawn of this.layoutOf(n).items) {
-      this.place(spawn)
+    const { items } = this.layoutOf(n)
+    if (this.layDown(items)) yield
+    for (const spawn of items) if (!physics.items.has(spawn.id)) {
+      this.drop(spawn)
       yield
     }
     return true
@@ -132,13 +135,18 @@ export class Surroundings {
     yield
   }
 
-  private place({ id, kind, variant, scale, x, z, yaw }: ItemSpawn): void {
-    const before = this.left.get(id)
-    if (before) {
+  /** Things of an earlier walk lie as they lay. They come all at once: half a pile would not stand. Returns whether there were any. */
+  private layDown(items: readonly ItemSpawn[]): boolean {
+    const moved = items.filter(({ id }) => this.left.has(id))
+    for (const { id, kind, variant, scale } of moved) {
+      this.physics.addLying({ id, kind, variant, scale }, this.left.get(id)!)
       this.left.delete(id)
-      this.physics.addItem({ id, kind, variant, scale }, before.position, before.rotation, true)
-      return
     }
+    return moved.length > 0
+  }
+
+  /** What nobody has touched yet falls onto the ground from a small height. */
+  private drop({ id, kind, variant, scale, x, z, yaw }: ItemSpawn): void {
     this.physics.addItem({ id, kind, variant, scale }, vec3(x, terrainHeight(x, z) + 0.16 * scale + 0.06, z), quatFromYaw(yaw))
   }
 }

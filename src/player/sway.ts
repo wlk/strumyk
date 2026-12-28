@@ -1,8 +1,11 @@
 import { add, clamp01, lerp, pulled, scale, smoothstep, vec3, type Moving, type Vec3 } from '../core/math'
 import { rightOf } from './head'
 
-/** The step that is being made: how many were made before, how much of it is done, and its length in metres. */
-export interface Stride { readonly count: number; readonly progress: number; readonly length: number }
+/**
+ * The step that is being made: how many were made before, how much of it is done, and its length in metres. `backwards`: whoever
+ * goes straight to the side makes it backward. The step counter decides that once, for everybody who draws the walker.
+ */
+export interface Stride { readonly count: number; readonly progress: number; readonly length: number; readonly backwards?: boolean }
 
 /** Between these speeds a walk turns into a run, m/s. */
 const RUN = { from: 2.3, to: 3.2 } as const

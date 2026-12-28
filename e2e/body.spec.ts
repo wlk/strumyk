@@ -13,7 +13,7 @@ const inPicture = async (game: GamePage, bones: readonly Bone[]): Promise<boolea
 const look = (game: GamePage, pitch: number, yaw = -Math.PI / 2) =>
   game.page.evaluate(([y, p]) => window.__strumyk!.look(y, p), [yaw, pitch] as const)
 
-const hideBody = (game: GamePage) => game.page.evaluate(() => { window.__strumyk!.view()!.body.group.visible = false })
+const hideBody = (game: GamePage) => game.page.evaluate(() => { window.__strumyk!.body()!.group.visible = false })
 
 /** Average brightness, 0..1, of a part of the picture that is given in shares of its size. */
 const brightness = async ({ page }: GamePage, [left, top, right, bottom]: readonly [number, number, number, number]): Promise<number> => {
@@ -74,7 +74,7 @@ const fromHand = (game: GamePage, bone: Bone, id: number) =>
   game.page.evaluate(([name, n]) => {
     const api = window.__strumyk!
     const thing = api.items().find((i) => i.id === n)!
-    const hand = api.view()!.body.placeOf(name)
+    const hand = api.body()!.placeOf(name)
     return { apart: Math.hypot(thing.x - hand.x, thing.y - hand.y, thing.z - hand.z), height: thing.y - api.state().feet.y }
   }, [bone, id] as const)
 
@@ -109,8 +109,8 @@ const wayOfHand = (game: GamePage, seconds: number) =>
     const places: { readonly ahead: number; readonly up: number }[] = []
     const begin = performance.now()
     const look = (): void => {
-      const { body, camera } = window.__strumyk!.view()!
-      const at = body.placeOf('right:hand')
+      const { camera } = window.__strumyk!.view()!
+      const at = window.__strumyk!.body()!.placeOf('right:hand')
       places.push({ ahead: at.x - camera.position.x, up: at.y - camera.position.y })
       if (performance.now() - begin < duration * 1000) requestAnimationFrame(look)
       else resolve(places)

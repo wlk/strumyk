@@ -11,7 +11,7 @@ describe('what a walker looks like', () => {
   })
 
   it('is the jacket and the trousers of the photos for somebody without a name', () => {
-    expect(lookOf('')).toEqual({ jacket: JACKETS[0], trousers: TROUSERS[0], wool: WOOL[0], face: FACES[0] })
+    expect(lookOf('')).toEqual({ jacket: JACKETS[0], trousers: TROUSERS[0], wool: WOOL[0], face: FACES[0], hood: false })
   })
 
   it('differs from name to name: all jackets and trousers are worn by somebody', () => {
@@ -26,6 +26,16 @@ describe('what a walker looks like', () => {
     expect(new Set(olive.map((look) => look.trousers)).size).toBe(TROUSERS.length)
   })
 
+  it('has the hood up in dry weather for some, but not for most', () => {
+    const worn = Array.from({ length: 400 }, (_, n) => lookOf(nameFrom([n * 7, n * 13 + Math.floor(n / 3)])))
+    const hooded = worn.filter(({ hood }) => hood)
+    expect(hooded.length / 400).toBeGreaterThan(0.3)
+    expect(hooded.length / 400).toBeLessThan(0.5)
+    // Whatever the jacket and the face.
+    expect(new Set(hooded.map(({ jacket }) => jacket)).size).toBe(JACKETS.length)
+    expect(new Set(hooded.map(({ face }) => face)).size).toBe(FACES.length)
+  })
+
   it('has colours that can be told apart', () => {
     const apart = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
     for (const [n, a] of JACKETS.entries()) for (const b of JACKETS.slice(n + 1)) expect(apart(a, b), `${a} and ${b}`).toBeGreaterThan(0.07)
@@ -33,7 +43,7 @@ describe('what a walker looks like', () => {
   })
 
   it('has colours that light can fall on', () => {
-    for (const tint of [...JACKETS, ...TROUSERS, ...WOOL.flatMap((wool) => Object.values(wool)), ...FACES.flatMap((face) => Object.values(face))]) {
+    for (const tint of [...JACKETS, ...TROUSERS, ...WOOL.flatMap((wool) => Object.values(wool)), ...FACES.flatMap(({ skin, hair, eyes }) => [skin, hair, eyes])]) {
       expect(tint).toHaveLength(3)
       for (const part of tint) { expect(part).toBeGreaterThan(0.01); expect(part).toBeLessThan(0.8) }
     }
@@ -50,11 +60,11 @@ describe('walkers in one room', () => {
     expect(looks.get(0)).toEqual(lookOf('Anna'))
   })
 
-  it('may have to change their clothes when somebody comes, but nobody gets another face', () => {
+  it('may have to change their clothes when somebody comes, but nobody gets another face or changes how they wear the hood', () => {
     const names = Array.from({ length: 40 }, (_, n) => nameFrom([n * 7, n * 13]))
     names.slice(3).forEach((name, n) => {
       const room = [...names.slice(n, n + 3), name]
-      for (const [id, look] of looksOf(walkers(...room))) expect(look.face).toBe(lookOf(room[id]!).face)
+      for (const [id, look] of looksOf(walkers(...room))) expect([look.face, look.hood]).toEqual([lookOf(room[id]!).face, lookOf(room[id]!).hood])
     })
   })
 
