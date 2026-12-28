@@ -10,3 +10,15 @@ export const settledEyes = (daylight: number, sky = 1): number => 1 + SENSITIVIT
 /** Exposure after another `dt` seconds on the way to the settled one. */
 export const adaptEyes = (exposure: number, settled: number, dt: number): number =>
   exposure + (settled - exposure) * (1 - Math.exp(-dt / (settled > exposure ? SECONDS.darker : SECONDS.brighter)))
+
+/** The eyes of the player, which need a while to get used to other light. */
+export class Eyes {
+  /** 0 = not looked yet: the first picture is seen at once. */
+  private exposure = 0
+
+  look(daylight: number, sky: number, dt: number): number {
+    const settled = settledEyes(daylight, sky)
+    this.exposure = this.exposure === 0 ? settled : adaptEyes(this.exposure, settled, dt)
+    return this.exposure
+  }
+}

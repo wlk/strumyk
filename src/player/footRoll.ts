@@ -2,7 +2,7 @@ import { clamp, lerp, smoothstep } from '../core/math'
 import { BODY, TOES } from './skeleton'
 
 /** The round edge of the heel, seen from the ankle, and the tip of the boot, seen from the joint of the toes. Metres. */
-const HEEL = { behind: 0.032, below: BODY.ankle - 0.045, radius: 0.045 } as const
+export const HEEL_EDGE = { behind: 0.032, below: BODY.ankle - 0.045, radius: 0.045 } as const
 const TIP = { ahead: 0.07, up: 0.01 } as const
 /** The toes stay on the ground until the foot is this steep, radians. */
 const TOE_BEND = 0.7
@@ -28,7 +28,7 @@ export interface Ankle { readonly ahead: number; readonly up: number }
 export const ankleAt = (tilt: number): Ankle => {
   if (tilt <= 0) {
     const [sin, cos] = [Math.sin(-tilt), Math.cos(tilt)]
-    return { ahead: -HEEL.behind + HEEL.radius * tilt + HEEL.behind * cos - HEEL.below * sin, up: HEEL.radius + HEEL.below * cos + HEEL.behind * sin }
+    return { ahead: -HEEL_EDGE.behind + HEEL_EDGE.radius * tilt + HEEL_EDGE.behind * cos - HEEL_EDGE.below * sin, up: HEEL_EDGE.radius + HEEL_EDGE.below * cos + HEEL_EDGE.behind * sin }
   }
   const { ahead, up } = toesAt(tilt)
   const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)]

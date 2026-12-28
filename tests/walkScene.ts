@@ -4,7 +4,7 @@ import { Figure } from '../src/player/figure'
 import { footingAround } from '../src/player/footing'
 import { handlingOf } from '../src/player/handling'
 import { Hands, type View } from '../src/player/hands'
-import { aheadOf, eyesAt } from '../src/player/head'
+import { aheadOf, eyesAt, rightOf } from '../src/player/head'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { BODY, TOES, type FigurePose, type Side } from '../src/player/skeleton'
 import { Steps } from '../src/player/steps'
@@ -53,7 +53,7 @@ export const walkScene = ({ groundAt = () => 0, build = () => {}, rate = 1 / STE
   const step = (intent: Partial<MoveIntent>): void => {
     player.step({ ...IDLE, yaw: look.yaw, ...intent }, STEP)
     const { motion, speed, distanceWalked: distance, isGrounded: grounded } = player
-    steps.update({ distance, speed, forward: speed > 0.01 ? dot(motion, aheadOf(look.yaw)) / speed : 1, grounded }, null, STEP)
+    steps.update({ distance, speed, forward: speed > 0.01 ? dot(motion, aheadOf(look.yaw)) / speed : 1, aside: speed > 0.01 ? dot(motion, rightOf(look.yaw)) / speed : 0, grounded }, null, STEP)
     hands.step(viewFrom(player.eye()), STEP, 0)
     world.step()
   }

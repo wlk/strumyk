@@ -1,7 +1,8 @@
 import { lerp, smoothstep, vec3, type Vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
-import { BODY, fingerBone, HAND, PHALANGES, square, TOES, type Bone, type Side } from '../player/skeleton'
-import { cut, limb, union, type Point } from './shapes'
+import { HEEL_EDGE } from '../player/footRoll'
+import { BODY, BOOT_SIZE, fingerBone, HAND, PHALANGES, square, TOES, type Bone, type Side } from '../player/skeleton'
+import { cut, egg, limb, union, type Point } from './shapes'
 import { openness, surfaceNet, type Box, type Shape, type Surface } from './surfaceNets'
 
 /** What covers a part; the shaders know it by number. From `hat` on it belongs to the head, which has shaders of its own. */
@@ -132,19 +133,50 @@ const seat = (): Part => make({
 
 /** The sole bends over this much of its length to each side of the joint, metres. */
 const SOLE_BENDS = 0.03
-/** Rubber boots: the right thing to wear in a stream. */
-const shaft = limb([HIP, 0.42, 0.006], 0.072, [HIP, 0.13, 0.004], 0.052)
-const heel = limb([HIP, 0.12, 0.004], 0.05, [HIP, 0.045, 0.032], 0.046)
-const instep = limb([HIP, 0.1, 0], 0.047, [HIP + 0.004, 0.048, -0.105], 0.046)
-const toes = limb([HIP - 0.008, 0.046, -0.11], 0.044, [HIP + 0.008, 0.042, -0.148], 0.043)
+/**
+ * The sole of a boot, metres: how thick it is, how far its tip is off the ground, and the hollow below the arch of the foot, which
+ * leaves a heel standing: so deep, around this place ahead (-) of the ankle, over this length.
+ */
+export const SOLE_PLATE = { top: 0.024, spring: 0.01, arch: 0.007, archAt: -0.052, archLong: 0.028 } as const
+/** Rubber boots: the right thing to wear in a stream. They are narrowest around the ankle. */
+const shaft = limb([HIP, 0.42, 0.006], 0.072, [HIP, 0.14, 0.004], 0.047)
+const heel = limb([HIP, 0.125, 0.006], 0.045, [HIP, 0.046, 0.032], 0.044)
+/**
+ * The foot is low over the toes and widest at the ball. Whoever kicks sees it from above, in line with the shaft: a foot as round
+ * as that one, and narrower than the ankle, looked like the end of a stump.
+ */
+const instep = limb([HIP, 0.092, -0.02], 0.044, [HIP + 0.002, 0.04, -0.105], 0.037)
+const toeBox = egg([HIP - 0.001, 0.034, -0.138], [0.046, 0.034, 0.049])
+/** Parts of the boot melt into each other over this distance, metres. More of it makes the ankle thick. */
+const MELTS = 0.03
+/** The sole from above: narrow below the heel, widest below the ball, and with its tip toward the other foot. Radii in metres. */
+const OUTLINE = { heel: 0.046, ball: BOOT_SIZE.width / 2, ballAt: -TOES.ahead, tip: 0.048 } as const
+const heelToBall = limb([HIP, 0, BOOT_SIZE.heel - OUTLINE.heel], OUTLINE.heel, [HIP + 0.003, 0, OUTLINE.ballAt], OUTLINE.ball)
+const ballToTip = limb([HIP + 0.003, 0, OUTLINE.ballAt], OUTLINE.ball, [HIP - 0.004, 0, OUTLINE.tip - BOOT_SIZE.tip], OUTLINE.tip)
+const soleOutline = (x: number, z: number): number => Math.min(heelToBall(x, 0, z), ballToTip(x, 0, z))
+/** The sole begins to rise toward the tip this far ahead of the ankle, metres. */
+const SPRING_FROM = 0.125
+/**
+ * Height of the underside of the sole above flat ground. Behind the ankle it is as round as the edge that a walker comes down on:
+ * a square heel went into the ground with every step.
+ */
+const underSole = (z: number): number => {
+  const { spring, arch, archAt, archLong } = SOLE_PLATE
+  const { behind, radius } = HEEL_EDGE
+  const rolled = radius - Math.sqrt(Math.max(0, radius * radius - Math.max(0, z - behind) ** 2))
+  return 0.002 + rolled + spring * smoothstep(-SPRING_FROM, -BOOT_SIZE.tip, z) ** 2 + arch * Math.exp(-(((z - archAt) / archLong) ** 2))
+}
 const bootShape: Shape = (x, y, z) => {
-  // A thick rim at the top, a sole that stands out, and soft dents where the ankle bends.
-  const rim = 0.004 * smoothstep(BOOT_TOP - 0.026, BOOT_TOP - 0.02, y) + 0.0055 * smoothstep(0.026, 0.021, y)
-  const body = union(union(shaft(x, y, z), heel(x, y, z), 0.05), union(instep(x, y, z), toes(x, y, z), 0.03), 0.045)
-  return cut(cut(body - rim + folds(x, y, z, [0.15], 0.006) * smoothstep(0.05, 0.1, y), y - BOOT_TOP, 0.008), 0.002 - y, 0.008)
+  // A thick rim at the top, and soft dents where the ankle bends.
+  const rim = 0.004 * smoothstep(BOOT_TOP - 0.026, BOOT_TOP - 0.02, y)
+  const upper = union(union(shaft(x, y, z), heel(x, y, z), MELTS), union(instep(x, y, z), toeBox(x, y, z), MELTS), MELTS)
+  const rubber = upper - rim + folds(x, y, z, [0.15], 0.006) * smoothstep(0.05, 0.1, y)
+  // The sole stands out all around, with an edge that is seen from above.
+  const sole = cut(soleOutline(x, z), y - SOLE_PLATE.top, 0.004)
+  return cut(cut(union(rubber, sole, 0.006), y - BOOT_TOP, 0.008), underSole(z) - y, 0.006)
 }
 const boot = (): Part => make({
-  shape: bootShape, beside: legShape, cloth: CLOTH.boots, cell: CELL.boot, box: { min: [HIP - 0.1, -0.02, -0.22], max: [HIP + 0.1, BOOT_TOP + 0.03, 0.11] },
+  shape: bootShape, beside: legShape, cloth: CLOTH.boots, cell: CELL.boot, box: { min: [HIP - 0.1, -0.02, -BOOT_SIZE.tip - 0.03], max: [HIP + 0.1, BOOT_TOP + 0.03, 0.11] },
   // The sole bends below the ball of the foot, the shaft around the ankle.
   follow: (_, y, z) => (z < -TOES.ahead + SOLE_BENDS ? ['right:foot', 'right:toes', smoothstep(SOLE_BENDS, -SOLE_BENDS, z + TOES.ahead)] : ['right:shin', 'right:foot', below(y, 0.125, 0.045)]),
 })

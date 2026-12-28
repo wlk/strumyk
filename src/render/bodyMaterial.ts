@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Look } from '../player/look'
 import { BODY } from '../player/skeleton'
-import { CLOTH, GLOVE_HEM } from './bodyShape'
+import { CLOTH, GLOVE_HEM, SOLE_PLATE } from './bodyShape'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 const number = (value: number): string => value.toFixed(4)
@@ -87,13 +87,16 @@ Cloth trousers(float worn){
   return c;
 }`
 
-/** Rubber: smooth and a little shiny where no mud has dried. */
+/**
+ * Rubber: smooth and a little shiny where no mud has dried. That is thick around the sole and only in patches on top of the foot:
+ * a foot that was all mud looked like the end of a stump among the leaves.
+ */
 const BOOTS = /* glsl */ `
 Cloth boots(float worn){
   Cloth c = Cloth(mix(vec3(0.026, 0.042, 0.028), vec3(0.05, 0.07, 0.047), worn), 0.4, cloth(38.0) * 0.0009);
-  c.color = mix(c.color, vec3(0.017), smoothstep(0.026, 0.022, vRest.y));
-  c.height -= 0.0009 * line(vRest.y - 0.031, 0.0012) + 0.0008 * line(vRest.y - 0.338, 0.0011);
-  float mud = smoothstep(0.48, 0.72, cloth(21.0) * 0.75 + cloth(85.0) * 0.25 + 0.5 * smoothstep(0.13, 0.02, vRest.y));
+  c.color = mix(c.color, vec3(0.017), smoothstep(${number(SOLE_PLATE.top + 0.002)}, ${number(SOLE_PLATE.top - 0.002)}, vRest.y));
+  c.height -= 0.0009 * line(vRest.y - ${number(SOLE_PLATE.top + 0.007)}, 0.0012) + 0.0008 * line(vRest.y - 0.338, 0.0011);
+  float mud = smoothstep(0.48, 0.72, cloth(21.0) * 0.75 + cloth(85.0) * 0.25 + 0.5 * smoothstep(0.065, 0.02, vRest.y));
   c.color = mix(c.color, vec3(0.082, 0.06, 0.041) * (0.75 + 0.5 * cloth(120.0)), mud * 0.88);
   c.height += mud * (0.0006 + cloth(95.0) * 0.0009);
   c.rough = mix(c.rough, 0.93, mud);

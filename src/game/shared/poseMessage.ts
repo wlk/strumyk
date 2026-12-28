@@ -78,6 +78,7 @@ export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, p
   stride.count % STRIDES, share(stride.progress), mm(within(stride.length, STRIDE)), PACES.indexOf(pace), fine(clamp(soil, 0, BACKPACK.maxSoil)),
   writeBody(body), orNone(lunge, writeLunge), climb ? writeClimb(climb) : 0, kick && isKick(kick, feet) ? writeKick(kick) : 0,
   orNone(hands.left, writeHand), orNone(hands.right, writeHand), held.length === 0 ? 0 : held.slice(0, MOST_HELD).map(writeHeld),
+  bit(stride.backwards ?? false),
 ]
 
 const STRAIGHT: BodyDoing = { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }
@@ -123,5 +124,6 @@ export const parsePose = (row: Row): WalkerPose => {
     hands: { left: row.maybe(readHand), right: row.maybe(readHand) }, held: row.list(MOST_HELD, readHeld),
   }
   if (pose.kick && !isKick(pose.kick, pose.feet)) row.ok = false
-  return pose
+  // Which way round they walk to the side. It comes last, so that everything before it keeps its place.
+  return { ...pose, stride: { ...pose.stride, backwards: row.flag() } }
 }

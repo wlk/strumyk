@@ -197,9 +197,11 @@ void main(){
     // Thin ice lets the bed show through; thick ice is milky, with fine cracks, and snow stays on it.
     float crack = smoothstep(0.03, 0.0, abs(vnoise(q * 2.3 + cloudy) - 0.5)) * 0.35;
     vec3 frost = mix(vec3(0.5, 0.57, 0.62), vec3(0.78, 0.82, 0.86), cloudy + crack) * 0.75;
-    float dusting = smoothstep(0.35, 0.65, cloudy + uSnowfall * 0.55 - 0.15 + (uIce - 0.5) * 0.3) * step(0.01, uSnowfall);
+    // Dark ice is thin ice: where it takes less the bed shows through more, and the snow has not stayed on it.
+    float patchy = icePatch(q);
+    float dusting = smoothstep(0.35, 0.65, cloudy + uSnowfall * 0.55 - 0.15 + (uIce - 0.5) * 0.3 + (patchy - 0.6) * 0.55) * step(0.01, uSnowfall);
     frost = mix(frost, vec3(0.8, 0.84, 0.89), dusting) * uLight;
-    float thick = ice * mix(0.62, 0.94, max(uIce * uIce, dusting * 0.9));
+    float thick = ice * clamp(mix(0.62, 0.94, max(uIce * uIce, dusting * 0.9)) + (patchy - 0.6) * 0.45, 0.3, 0.97);
     // Cracks look white from above; at the edge of a hole the ice shows how thick it is.
     frost = mix(frost, vec3(0.9, 0.94, 0.98) * uLight, broken.crack * 0.7);
     frost = mix(frost, vec3(0.36, 0.48, 0.55) * uLight, broken.rim * 0.8);
@@ -239,7 +241,7 @@ export class WaterSurface {
     this.data = new Float32Array(this.columns * nz * 4)
     this.texture = new THREE.DataTexture(this.data, nz, this.columns, THREE.RGBAFormat, THREE.FloatType)
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
-    this.holes = new IceMap(ice, this.columns, nz)
+    this.holes = new IceMap(ice, sim, this.columns, nz)
     this.mud = new SiltMap(silt, this.columns, nz)
     this.velocity = new Float32Array(nz * 2)
     this.oldLo = new Int16Array(this.columns)
@@ -260,7 +262,7 @@ export class WaterSurface {
       uniforms: {
         uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
         uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
-        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 },
+        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 },
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
     })

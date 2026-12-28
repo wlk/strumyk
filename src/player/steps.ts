@@ -1,5 +1,6 @@
 import { lerp } from '../core/math'
-import { landingAt } from './gait'
+import { FACING_AHEAD, facingOn, type Facing } from './facing'
+import { landingAt, WALKING } from './gait'
 import type { Side } from './skeleton'
 import { sizeAt, stepLength, swayOf, swingingAt, swingingBetween, swungOn, type Stride, type Sway, type Swinging } from './sway'
 
@@ -13,6 +14,12 @@ const SETTING_OFF = 2.1
 /** One, but for the last digits. In the air a step comes no further than this: the foot waits for the ground. */
 const COMPLETE = 1 - 1e-6
 const WAITING = 1 - 1e-5
+/** Whoever sets off further to one side than this does so with the foot of that side: share of the way, 0..1. */
+const TO_THE_SIDE = 0.3
+/** Only a body that swings less than this with its steps can begin with the other foot without a jolt of the view, 0..1. */
+const STILL = 0.2
+/** After this part of a step the foot in the air has passed the one that stands, and is ahead of it, 0..1. */
+const PASSING = 0.5
 
 /** What the player has done since the last movement. */
 export interface Walked {
@@ -21,6 +28,8 @@ export interface Walked {
   readonly speed: number
   /** 1 for somebody who walks where they look, 0 to the side, -1 backwards. */
   readonly forward: number
+  /** 1 for somebody who walks to their right, -1 to their left. */
+  readonly aside: number
   readonly grounded: boolean
 }
 /** The step of somebody who kicks goes on with the leg, and not with the way. */
@@ -43,6 +52,10 @@ export class Steps {
   private walked = 0
   /** Steps that were complete before the last movement, with the part of the next one. */
   private before: number
+  /** They were as good as standing a moment ago: whoever sets off again may choose the foot. */
+  private slow = true
+  /** Which way round they walk to the side. Decided here, with the steps of the simulation, and not by whoever draws them. */
+  private facing: Facing = FACING_AHEAD
   /** How the head swings with the steps, now and one movement ago. */
   private swinging: readonly [now: Swinging, before: Swinging] = [swingingAt(0), swingingAt(0)]
 
@@ -50,11 +63,11 @@ export class Steps {
   constructor(private count = 0) { this.before = count }
 
   /** The step that is being made. */
-  get stride(): Stride { return { count: this.count, length: this.length, progress: this.progress } }
+  get stride(): Stride { return { count: this.count, length: this.length, progress: this.progress, backwards: this.facing.backwards } }
   /** `alpha`: a moment between the last two movements, 0..1. */
   strideAt(alpha: number): Stride {
     const steps = lerp(this.before, this.count + this.progress, alpha)
-    return { count: Math.floor(steps), progress: steps % 1, length: this.length }
+    return { count: Math.floor(steps), progress: steps % 1, length: this.length, backwards: this.facing.backwards }
   }
   swayAt(alpha: number): Sway {
     const [now, before] = this.swinging
@@ -62,7 +75,7 @@ export class Steps {
   }
 
   /** One movement later. Tells whether a foot has come down. */
-  update({ distance, speed, forward, grounded }: Walked, kick: DrivenStep | null, dt: number): boolean {
+  update({ distance, speed, forward, aside, grounded }: Walked, kick: DrivenStep | null, dt: number): boolean {
     // A jump is nothing but a long step.
     const way = grounded ? distance - this.walked : speed * dt
     this.walked = distance
@@ -74,6 +87,10 @@ export class Steps {
     const longest = (): number => stepLength(Math.max(speed, felt.speed.at, this.least), forward)
     // But whoever slows down does not end a long one in slow motion.
     this.length = Math.min(this.length, longest())
+    if (speed < WALKING.from) this.slow = true
+    else if (this.slow) this.setOff(kick || felt.size.at > STILL ? 0 : aside)
+    const ahead = landingAt(this.progress < PASSING ? this.count : this.count + 1)
+    this.facing = facingOn(this.facing, this.slow ? null : Math.atan2(-aside, forward), ahead, dt)
     if (speed < STANDING && felt.size.at < sizeAt(speed) + CALM) this.stand(kick)
     else this.progress = driven === null ? this.progress + way / this.length : lerp(this.progress, 1, driven)
     if (!grounded) this.progress = Math.min(this.progress, WAITING)
@@ -94,5 +111,13 @@ export class Steps {
     this.length = stepLength(SETTING_OFF)
     this.progress = SIDE_BY_SIDE
     this.before = this.count + SIDE_BY_SIDE
+  }
+
+  /** The first step to one side is made by the foot of that side: the other one would have to cross it. Not while the body still swings with other steps. */
+  private setOff(aside: number): void {
+    this.slow = false
+    if (Math.abs(aside) < TO_THE_SIDE || landingAt(this.count + 1) === (aside > 0 ? 'right' : 'left')) return
+    this.count++
+    this.before++
   }
 }

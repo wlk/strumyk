@@ -4,8 +4,9 @@ A first-person walk along a small forest stream, in the browser. TypeScript, thr
 backend. Walks are saved in the browser. Every merge to `main` publishes the game to <https://wlk.github.io/strumyk/>.
 
 - [README.md](README.md): what the player can do, controls, settings, URL parameters, troubleshooting.
-- [docs/PLAN.md](docs/PLAN.md): design rules and the risks that shaped them. Read it before you change water, physics,
-  climbing or level of detail: most odd-looking code there answers a risk in that table.
+- [docs/PLAN.md](docs/PLAN.md): the list of design topics. Each has a file in `docs/design` with its rules and the risks that shaped
+  them. Read the one of your topic before you change something: most odd-looking code answers a risk in its table.
+- [docs/design/structure.md](docs/design/structure.md): how the code is divided, and where something new goes.
 
 ## The game in short
 
@@ -60,20 +61,24 @@ All paths from here on are inside `src/` unless they start with another folder o
 ```
 config, core, world, sim, physics, player   no DOM, no renderer; run in Vitest
         ↓
-game/simulation.ts   the whole game without picture or sound: step(intent, pitch) in, events out
+game/simulation.ts   the whole game without picture or sound: step(intent, pitch) in, events out. One file per part in game/systems/
         ↓
-game/game.ts         main loop; connects the simulation with render/, audio/ and ui/
+game/game.ts         connects the simulation with render/, audio/ and ui/. One file per task in game/shell/
 ```
 
+- **New things are new files, and one line in a list.** What happens in a step is a class in `game/systems/` (`SYSTEMS`), what there
+  is to see one in `render/parts/` (`PARTS`), what the player can do an entry in `COMMANDS`. `Simulation`, `GameView` and `Game` know no
+  single feature: do not add fields or methods for one there, ask with `sim.get(…)` and `view.get(…)`. Several branches are always in work,
+  and these files used to be where they collided.
 - **Start.** `opening.ts` shows the loading screen and then loads `main.ts` with the rest of the game. It stays small: what
   it imports delays the first picture. While the forest grows the page is blocked for seconds, so the loading screen may
   only move by `opacity` and `transform`, given to the browser beforehand.
 - **Layers.** The first six folders must not import from `game`, `render`, `audio` or `ui`. The one exception is
-  `player/input.ts`, which listens to the browser.
+  `player/input.ts`, which listens to the browser. In `game/` only `shell/`, `game.ts` and `testApi.ts` know picture, sound and page.
 - **Fixed steps.** `Simulation.step` always advances 1/60 s (`STEP`). The picture is interpolated between two steps.
   Never put a frame's duration into the simulation.
-- **Events.** The simulation reports what happened as `GameEvent`s. `GameView.handle` and `Game.hear` turn them into
-  particles, sound and messages. `render/` reads the simulation and never changes it.
+- **Events.** The simulation reports what happened as `GameEvent`s. The parts of the picture (`handle`), `audio/eventSounds.ts` and
+  `game/shell/overlay.ts` turn them into particles, sound and messages. `render/` reads the simulation and never changes it.
 - **One ground.** `terrainHeight(x, z)` is the original ground, `Ground` adds what was dug or heaped up. Water,
   colliders and picture all follow `Ground.onChange`. Never compute a ground height anywhere else.
 - **One place per thing.** `Gear` owns hands, backpack and shovel. A thing is in the world, in the hand or in the
@@ -90,8 +95,8 @@ game/game.ts         main loop; connects the simulation with render/, audio/ and
 
 ## Walking together
 
-Up to four players share a forest. Read the rules under *Walking together* in [docs/PLAN.md](docs/PLAN.md) before you
-change anything that more than one player can touch.
+Up to four players share a forest. Read [docs/design/rooms.md](docs/design/rooms.md) before you change anything that more than one
+player can touch.
 
 - **Every browser runs the whole simulation.** `game/shared/` tells the others what this player did and applies what
   they did. `net/` is the way there: names, frames, and the rules of the relay (`net/relay.ts`), which `server/` (a
@@ -110,7 +115,7 @@ change anything that more than one player can touch.
 - **Others are drawn from what they tell about their body** (`WalkerPose`), a tenth of a second later. `postureOf` makes the
   same `Posture` of it that `ownPosture` makes for the own body, and `SharedWorld.whenSeen` holds back whatever else they do.
 - **Others have a head, and arms that hang**; the own body has neither, because the camera sits in it (`own` of `PlayerBody`, `Manner`
-  of `Figure`). Look at both after a change of the body. `__strumyk.view().others` are the others in the picture.
+  of `Figure`). Look at both after a change of the body. `__strumyk.others()` are the others in the picture.
 - **A late player is told how the forest differs from an untouched one**, so nobody may hear that on top of a saved
   walk. `knockAt` asks who is in the room before the forest is built: with others there it begins untouched, alone the
   saved walk goes on. Whatever a saved walk brings back must be told to those who come later (`Simulation.movedBefore`),
@@ -141,7 +146,7 @@ change anything that more than one player can touch.
 ## Phones and tablets
 
 - **Two different questions.** `isHandheld()` (`ui/device.ts`) is the device: it decides once about quality, resolution and
-  sound in the background. `Game.device` (`keys`, `touch` or `pad`) is what the player uses right now and changes at any
+  sound in the background. `Devices.now` (`keys`, `touch` or `pad`) is what the player uses right now and changes at any
   time, because tablets have keyboards. Controls and texts follow it, through `data-device` on `#ui` and the classes
   `keys-only`, `touch-only` and `pad-only`; an element may have several of them.
 - **Where things are.** `player/touchStick.ts` turns the way of the thumb into a `Steering`, `ui/touchButtons.ts` decides
@@ -153,7 +158,7 @@ change anything that more than one player can touch.
   takes care of the hidden one.
 - **Missing on iPhones:** pointer lock, full screen, linear filtering of 32-bit float textures. Ask before using them. In
   shaders, read float textures with `smoothTexel` or `texelFetch`; render targets are half float.
-- **The graphics card can be taken away** at any time (`webglcontextlost`). `Game.regainSight` builds a new `GameView`. So
+- **The graphics card can be taken away** at any time (`webglcontextlost`). `game/shell/picture.ts` builds a new `GameView`. So
   nothing that must survive may exist only on the graphics card.
 - **Layout.** Use `--left`, `--right`, `--top` and `--bottom` for distances to the edges, they include the notch. The upper
   right corner belongs to the map. `everything fits on every screen` in `e2e/phone.spec.ts` checks sizes and overlaps from
@@ -185,6 +190,8 @@ change anything that more than one player can touch.
   shaders, geometry or the simulation step: `__strumyk.state()` has `fps`, `draw` (calls and triangles) and `gpu` (the
   name of the graphics card).
 - Avoid creating objects in code that runs per cell, per instance or per frame. Reuse buffers and scratch vectors.
+- **Let rest what rests.** Things that sleep, steady water and somebody who stands cost next to nothing, and one stone that is kept awake
+  costs more than all the water around it. See [things](docs/design/things.md) and [water](docs/design/water.md) before you wake anything.
 - Extend three.js materials with `patchMaterial` from `render/shaderKit.ts`. Its `key` identifies the compiled program:
   two materials with different shader code need different keys, or one gets the shader of the other.
 - Values that many shaders need belong in `shared` in the same file.
@@ -217,17 +224,18 @@ change anything that more than one player can touch.
 | Change | Also update |
 | --- | --- |
 | Setting | `config/settings.ts` (type, default, range or switch, `parseSettings`), `ui/menu.ts`, `tests/settings.test.ts`, README table |
-| Key or action | `player/input.ts`, `Game.handle`, `player/padControls.ts`, `CONTROLS`, `TOUCH_CONTROLS` and `PAD_CONTROLS` in `ui/menu.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, all README tables |
+| Key or action | `player/input.ts`, `COMMANDS` in `game/shell/commands.ts`, `player/padControls.ts`, the lists in `ui/controls.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, all README tables |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only`, `touch-only` and `pad-only`; the key in `ui/padTexts.ts` |
 | Way to begin a walk | `StartId` with its texts and place in `ui/startChoices.ts`, `Game.beginnings`, `tests/startChoices.test.ts`, `e2e/start.spec.ts`, README |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
-| Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `Simulation.remember` and `resume`, `tests/savedWalk.test.ts` |
+| Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `game/systems/memory.ts`, `tests/savedWalk.test.ts` |
 | Face | `FACES` in `player/face.ts` and `PEOPLE` in `tools/build_heads.py`, in the same order, then `npm run heads` |
 | Solid object in the world | collider **and** water blockage **and** picture, from the same numbers |
 | Something players can change | ledger or keeper, `Message` with its checks, `Snapshot`, a test with two walkers; if it is saved: told to late players after a reload, `tests/togetherSaved.test.ts` |
 | Something new that the body does | `ownPosture`, `WalkerPose` with its checks in `shared/poseMessage.ts`, `OwnPose`, `postureOf`, a scene in `tests/seenByOthers.test.ts` |
 | Look of the forest, or the ground near the footbridge | `npm run seasons`: the loading screen shows it |
-| Design rule or new risk | `docs/PLAN.md` |
+| Design rule or new risk | the file of the topic in `docs/design` |
+| Something new in a step, in the picture, or an event | see *Adding something* in [docs/design/structure.md](docs/design/structure.md) |
 
 ## Git and pull requests
 

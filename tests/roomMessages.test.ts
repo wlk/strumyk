@@ -10,13 +10,13 @@ import type { FingerBends } from '../src/player/handPose'
 
 const pose: WalkerPose = {
   feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
-  stride: { count: 42, progress: 0.5, length: 0.78 }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
+  stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
   hands: { left: null, right: null }, held: [], soil: 0,
 }
 const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
 /** Everything at once, more than anybody can do. */
 const busy: WalkerPose = {
-  ...pose, grounded: false, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5 },
+  ...pose, grounded: false, stride: { ...pose.stride, backwards: true }, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5 },
   lunge: { side: 'right', by: { x: 0.25, y: 0, z: -0.5 }, both: { x: 0, y: 0, z: -0.125 } },
   climb: { from: { x: 12.5, y: 1.25, z: -3.5 }, to: { x: 13, y: 2, z: -3.5 }, yaw: -1.5, time: 0.25, wood: { a: { x: 13, y: 1.75, z: -6 }, b: { x: 13, y: 1.75, z: 1 }, radius: 0.25 } },
   kick: { side: 'left', onto: { x: 12, y: 1.25, z: -3.5 }, walking: true, time: 0.25, at: { x: 13, y: 1.5, z: -3.5 }, over: 0.25, from: 'along', goesOn: 0.5, share: 1 },
@@ -37,7 +37,7 @@ describe('what players tell each other', () => {
       { type: 'pose', pose, ago: 0 }, { type: 'pose', pose: busy, ago: 1 },
       { type: 'things', things: [thing, { ...thing, id: 8, resting: true, fixed: true }] },
       { type: 'ground', count: 3, edits: { cells: Uint32Array.of(5, 70_000, 3_000_000), deltas: Float32Array.of(-0.125, 0.25, 0.5) } },
-      { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } },
+      { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3, load: 'weight' } },
       { type: 'deed', count: 5, deed: { type: 'shake', treeId: 17, strength: 0.5, x: 1, z: 0 } },
       { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left' }, print: { snow: 0.5, earth: 0.25, leaves: 0 } } },
       { type: 'told', event: { type: 'impact', surface: 'stone', position: { x: 1, y: 2, z: 3 }, strength: 4 } },
@@ -113,6 +113,15 @@ describe('what players tell each other', () => {
     expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
   })
 
+  it('a way round that is neither forward nor backward is no message', () => {
+    const values = (walker: WalkerPose): unknown[] => JSON.parse(encode({ type: 'pose', pose: walker, ago: 0 })) as unknown[]
+    const [forward, backward] = [values(pose), values({ ...pose, stride: { ...pose.stride, backwards: true } })]
+    const place = forward.findIndex((value, n) => value !== backward[n])
+    expect(parse(JSON.stringify(backward))).not.toBeNull()
+    expect(parse(JSON.stringify(backward.with(place, 2)))).toBeNull()
+    expect(parse(JSON.stringify(backward.with(place, 'yes')))).toBeNull()
+  })
+
   it('turns of more than a whole circle arrive as the same direction', () => {
     const turned = there({ type: 'pose', pose: { ...pose, yaw: 0.5 + 40 * Math.PI }, ago: 0 }) as Extract<Message, { type: 'pose' }>
     expect(turned.pose.yaw).toBeCloseTo(0.5, 4)
@@ -122,7 +131,7 @@ describe('what players tell each other', () => {
     const nonsense = [
       '', 'x', '{}', 'null', '[]', '["?"]', '["p"]', '["p",1,2]', '{"type":"pose"}', '["o","steal",7,0]', '["o","hold",-1,0]', '["o","hold",1.5,0]', '["o","hold","7",0]',
       '["a",9.5]', '["a",-1]', '["a",null]', '["s",0,0,"x"]', '["s",5,401,"x"]', '["s",0,1,7]', '["w","monsoon","clear",0.5,0.5,1]', '["w","winter","snow",99,0.5,1]',
-      '["g",1,"!!!","AAAA"]', '["g",1,"AAAAAA==","AAAA"]', '["g",-1,"AAAAAA==","AAAAAA=="]', '["d",1,"ice",1e99,0,1,1]', '["d",1,"shake",3,2,0,0]', '["e","impact",9,0,0,0,1]',
+      '["g",1,"!!!","AAAA"]', '["g",1,"AAAAAA==","AAAA"]', '["g",-1,"AAAAAA==","AAAAAA=="]', '["d",1,"ice",1e99,0,1,1,0]', '["d",1,"ice",60000,2000,500,3000,2]', '["d",1,"ice",60000,2000,500,3000]', '["d",1,"shake",3,2,0,0]', '["e","impact",9,0,0,0,1]',
       '["i",[7,0,1,2,3]]', '["i",7]', '["i",[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]', '["e","step",0,0,null,0,0]',
     ]
     for (const text of nonsense) expect(parse(text), text).toBeNull()
@@ -157,7 +166,7 @@ describe('what players tell each other', () => {
   })
 
   it('travels together in one frame, as long as it fits', () => {
-    const messages: readonly Message[] = [{ type: 'pose', pose, ago: 0 }, { type: 'things', things: [thing] }, { type: 'deed', count: 1, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } }]
+    const messages: readonly Message[] = [{ type: 'pose', pose, ago: 0 }, { type: 'things', things: [thing] }, { type: 'deed', count: 1, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3, load: 'blow' } }]
     const frames = together(messages.map(encode))
     expect(frames).toHaveLength(1)
     expect(parseAll(frames[0]!)).toEqual(messages)

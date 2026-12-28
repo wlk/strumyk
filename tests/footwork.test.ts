@@ -208,15 +208,21 @@ describe('in a frozen forest', () => {
     sim.gear.putDown()
   })
 
-  it('walking through the stream breaks the ice under every step', () => {
+  it('walking over the stream leaves its ice whole: in such a frost it carries, and sounds of ice', () => {
     const x = 64
     const z = zAt(x, -3)
     sim.player.teleport(x, z)
     const before = holes()
     const events = run(3.2, { yaw: Math.PI, forward: 1 })
-    expect(streamDistance(sim.player.feet.x, sim.player.feet.z)).toBeGreaterThan(-1)
-    expect(iceNear(events).length).toBeGreaterThan(0)
-    expect(holes()).toBeGreaterThan(before)
+    const { feet } = sim.player
+    expect(streamDistance(feet.x, feet.z)).toBeGreaterThan(-1)
+    // Nothing cracked anywhere along the way.
+    const alongTheWay = ofType(events, 'ice').filter(({ position }) => Math.abs(position.x - x) < 1.5 && position.z > z - 1 && position.z < feet.z + 1)
+    expect(alongTheWay).toEqual([])
+    // The holes of earlier kicks freeze over meanwhile.
+    expect(holes()).toBeLessThanOrEqual(before)
+    expect(ofType(events, 'step').map(({ surface }) => surface)).toContain('ice')
+    expect(ofType(events, 'step').map(({ surface }) => surface)).not.toContain('water')
   })
 
   it('leaves a trail in the snow, left and right in turn, but none in the stream', () => {

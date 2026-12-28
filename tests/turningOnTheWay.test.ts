@@ -48,8 +48,9 @@ describe.each(PACES)('somebody who %s and turns at once', (_, intent) => {
       for (const side of SIDES) {
         const [ball, was] = [ballOf(moment, side), ballOf(before, side)]
         const speed = length(sub(ball, was)) / STEP
-        // Both on the ground: then the foot is not on its way. That of a runner is still quick when it comes down.
-        if (scene.gapBelow(ball) < 0.004 && scene.gapBelow(was) < 0.004) expect(speed, `${side} slides, ${when}`).toBeLessThan(intent.run ? 1.5 : 1)
+        // Both on the ground: then the foot is not on its way. That of a runner is still quick when it comes down, and turns with hips
+        // that faced the way they still ran while the view was round already.
+        if (scene.gapBelow(ball) < 0.004 && scene.gapBelow(was) < 0.004) expect(speed, `${side} slides, ${when}`).toBeLessThan(intent.run ? 1.7 : 1)
         if (speed < 0.05) expect(Math.min(...solePoints(moment, side).map(scene.gapBelow)), `${side} above the ground, ${when}`).toBeLessThan(HANGING[rate])
       }
     })

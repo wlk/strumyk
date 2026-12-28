@@ -1,17 +1,22 @@
 import * as THREE from 'three'
-import { LOOSE, type IceSheet } from '../sim/iceSheet'
+import { LOOSE, PATCHES, type IceSheet } from '../sim/iceSheet'
+import type { WaterSim } from '../sim/waterSim'
 import { shared } from './shaderKit'
 
 /** Plates of broken ice per metre. */
 const PLATES = 6.5
+/** Thin and thick ice lie in patches that never move. One texel of their map is this wide, metres: a few for every patch. */
+const PATCH_TEXEL = PATCHES.size / 4
 
 /**
  * brokenIce(q, ice, tilt): what is left of the ice at world position q. It breaks in angular plates, and a whole plate
  * holds or gives way: cracks run between them, then dark gaps, then open water. `tilt` is how loose plates lie askew.
  */
 export const GLSL_BROKEN_ICE = /* glsl */ `
-uniform sampler2D uIceMap;
-uniform vec4 uWaterRect;
+uniform sampler2D uIceMap, uIcePatches;
+uniform vec4 uWaterRect, uIceGrid;
+/** How thick the ice is at q next to the ice elsewhere: 0 the thinnest, 1 the thickest. The simulation breaks it by the same patches. */
+float icePatch(vec2 q){ return texture2D(uIcePatches, vec2((q.y - uIceGrid.y) / uIceGrid.w, (q.x - uIceGrid.x) / uIceGrid.z)).r; }
 float iceDamage(vec2 q){ return texture2D(uIceMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r; }
 #define PLATES ${PLATES.toFixed(1)}
 /** Damage at which a piece gives way: each has its own. */
@@ -47,13 +52,30 @@ BrokenIce brokenIce(vec2 q){
 }
 `
 
-/** The holes in the ice as a texture, for the same part of the grid as the water map. */
+/** Where the ice is thin and where thick, for all of the water grid at once. */
+const patchesOf = (sheet: IceSheet, { minX, minZ, nx, nz, cell }: WaterSim): { readonly texture: THREE.DataTexture; readonly grid: THREE.Vector4 } => {
+  const [columns, rows] = [Math.ceil((nx * cell) / PATCH_TEXEL), Math.ceil((nz * cell) / PATCH_TEXEL)]
+  const data = new Uint8Array(columns * rows)
+  for (let i = 0; i < columns; i++) for (let k = 0; k < rows; k++) {
+    data[i * rows + k] = Math.round(sheet.patchAt(minX + (i + 0.5) * PATCH_TEXEL, minZ + (k + 0.5) * PATCH_TEXEL) * 255)
+  }
+  const texture = new THREE.DataTexture(data, rows, columns, THREE.RedFormat, THREE.UnsignedByteType)
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.unpackAlignment = 1
+  texture.needsUpdate = true
+  return { texture, grid: new THREE.Vector4(minX, minZ, columns * PATCH_TEXEL, rows * PATCH_TEXEL) }
+}
+
+/** The holes in the ice as a texture, for the same part of the grid as the water map, and its thin and thick patches. */
 export class IceMap {
   private readonly texture: THREE.DataTexture
   private readonly data: Uint8Array<ArrayBuffer>
   private drawn = { version: -1, first: -1 }
+  /** For the material that draws the ice: `uIcePatches` and `uIceGrid`, min x, min z, size x, size z. */
+  readonly patches: { readonly texture: THREE.DataTexture; readonly grid: THREE.Vector4 }
 
-  constructor(private readonly sheet: IceSheet, columns: number, private readonly rows: number) {
+  constructor(private readonly sheet: IceSheet, water: WaterSim, columns: number, private readonly rows: number) {
+    this.patches = patchesOf(sheet, water)
     this.data = new Uint8Array(columns * rows)
     this.texture = new THREE.DataTexture(this.data, rows, columns, THREE.RedFormat, THREE.UnsignedByteType)
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
@@ -75,5 +97,8 @@ export class IceMap {
     this.texture.needsUpdate = true
   }
 
-  dispose(): void { this.texture.dispose() }
+  dispose(): void {
+    this.texture.dispose()
+    this.patches.texture.dispose()
+  }
 }

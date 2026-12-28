@@ -1,0 +1,83 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../src/config/settings'
+import type { Vec3 } from '../src/core/math'
+import { gazeOf } from '../src/game/ownPosture'
+import { belongingsOf, situationOf } from '../src/game/shell/situation'
+import { soundscapeOf } from '../src/game/shell/soundscape'
+import { Simulation } from '../src/game/simulation'
+import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { IDLE } from '../src/player/player'
+import { createLayout } from '../src/world/layout'
+import { streamDistance, zAt } from '../src/world/stream'
+
+/** One forest for all of these tests, which build on each other. */
+const layout = createLayout(7)
+let sim: Simulation
+let view = { yaw: 0, pitch: -0.1 }
+const wait = (seconds: number): void => {
+  for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw: view.yaw }, view.pitch)
+  sim.takeEvents()
+}
+/** The eyes move when the head turns: a few rounds get close enough. */
+const lookAt = ({ x, y, z }: Vec3): void => {
+  for (let n = 0; n < 6; n++) {
+    const { eye } = gazeOf(sim, view.yaw, view.pitch)
+    const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z]
+    view = { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }
+  }
+}
+/** Goes to the flattest place without anything else within reach, with a light rock just ahead, and looks at it. */
+const meetRock = (): number => {
+  const things = [...sim.physics.items.values()]
+  const all = [...things.map(({ body }) => body.translation()), ...layout.trees]
+  const { ground } = sim
+  const slope = ({ x, z }: Pick<Vec3, 'x' | 'z'>): number =>
+    Math.max(...[[0, -1], [-0.4, -0.6], [0.4, -0.6]].map(([dx, dz]) => Math.abs(ground.heightAt(x + dx!, z + dz!) - ground.heightAt(x, z))))
+  const { x, z } = Array.from({ length: 400 }, (_, n) => ({ x: 12 + (n % 80) / 2, z: zAt(12 + (n % 80) / 2, 3 + n / 80) }))
+    .filter((at) => all.every((other) => Math.hypot(other.x - at.x, other.z - at.z) > 1.8))
+    .reduce((best, at) => (slope(at) < slope(best) ? at : best))
+  const rock = things.find(({ kind, mass }) => kind === 'rock' && mass < 3)!
+  sim.teleport(x, z)
+  rock.body.setTranslation({ x, y: ground.heightAt(x, z - 0.6) + 0.1, z: z - 0.6 }, true)
+  rock.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+  wait(1)
+  lookAt(rock.body.translation())
+  wait(0.2)
+  return rock.id
+}
+
+describe('what the player can do', () => {
+  beforeAll(async () => {
+    await loadRapier()
+    sim = new Simulation(layout, DEFAULT_SETTINGS, { settleSeconds: 1, waterSeconds: 1 })
+    wait(0.5)
+  }, 60_000)
+
+  it('changes with what lies ahead and with what is in the hand', () => {
+    const id = meetRock()
+    expect(situationOf(sim, view.yaw)).toMatchObject({ held: null, dragging: false, target: 'rock', canDig: false, hasSoil: false })
+    sim.gear.use()
+    wait(1.5)
+    expect(situationOf(sim, view.yaw).held).toBe('rock')
+    expect(belongingsOf(sim)).toMatchObject({ held: 'rock' })
+    expect(sim.gear.hands.item?.id).toBe(id)
+    sim.gear.stowHeld()
+    wait(1)
+    expect(belongingsOf(sim)).toMatchObject({ held: null })
+    expect(belongingsOf(sim).pack.slots.some((slot) => slot?.kind === 'rock')).toBe(true)
+  })
+})
+
+describe('what the player hears', () => {
+  it('is the stream, the closer the louder', () => {
+    const { feet } = sim.player
+    const here = soundscapeOf(sim, DEFAULT_SETTINGS, 0.4)
+    expect(here.listener).toEqual({ x: feet.x, z: feet.z, yaw: 0.4 })
+    expect(here.streamSpeed).toBeGreaterThan(0.1)
+    const side = Math.sign(streamDistance(feet.x, feet.z))
+    sim.teleport(feet.x, feet.z + side * 3)
+    const further = soundscapeOf(sim, DEFAULT_SETTINGS, 0)
+    expect(further.streamDistance - here.streamDistance).toBeCloseTo(3, 0)
+    expect(further.streamSpeed).toBeCloseTo(here.streamSpeed, 1)
+  })
+})
