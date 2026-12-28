@@ -4,7 +4,7 @@ import { EYE } from '../../player/skeleton'
 import { GLSL_CLOTH, GLSL_PARTS, type Clothes } from '../bodyMaterial'
 import { CLOTH } from '../bodyShape'
 import { patchMaterial } from '../shaderKit'
-import { GLSL_FACE, number } from './faceShader'
+import { GLSL_FACE, number, type OnHead } from './faceShader'
 
 /** Radians from the front of an eye to the rim of the iris (a circle of 11.8 mm in everybody) and to that of the pupil, which is wide in the dusk of a forest. */
 const IRIS = Math.asin(0.0059 / EYE.r)
@@ -54,31 +54,44 @@ Cloth hat(){
   float out_ = max(length(vRest.xz), 0.0001), down = atan(out_, vRest.y - ${number(EYE.y + 0.045)}) * 0.098;
   return knitted(uHat, vec2(around() * ${KNIT.ribs}.0, (down + 0.2 * vRest.z * smoothstep(0.05, 0.09, out_)) / ${number(KNIT.row)}), min(${number(KNIT.row)}, out_ * ${number((2 * Math.PI) / KNIT.ribs)}));
 }
+/** Six pieces of cotton that meet below a button, and a peak with rows of stitches that follow its edge. */
+Cloth cap(){
+  vec3 p = onFace();
+  float crumpled = cloth(60.0), out_ = max(length(vRest.xz), 0.0001);
+  Cloth c = Cloth((uHat * 1.45 + 0.02) * (0.72 + 0.28 * crumpled), 0.93, crumpled * 0.0008 + cloth(260.0) * 0.0002);
+  bool isPeak = p.z > 0.1 && p.y < 0.042 + 0.1 * (0.1 - p.z);
+  float seam = (abs(fract(around() * 6.0) - 0.5) - 0.5) * out_ * 1.0472;
+  float rows = length(vec2(p.x * 1.1, p.z - 0.093));
+  float thread = isPeak ? stitches(abs(fract(rows / 0.0085) - 0.5) * 0.0085, atan(p.x, p.z - 0.093) * 0.06, 0.004) : stitches(abs(seam) - 0.0032, p.y + out_, 0.004);
+  c.height -= (isPeak ? 0.0 : 0.0011 * line(seam, 0.0011)) + 0.0003 * thread * near(0.002);
+  c.color *= 1.0 - 0.25 * min(thread, 1.0) * near(0.002);
+  return c;
+}
 Cloth scarf(){ return knitted(uScarf, vec2((vRest.y - 0.25 * vRest.z) / ${number(KNIT.rib)}, around() * ${KNIT.rows}.0), 0.0058); }`
 
-/** Hat, scarf and eyes: what others see of a walker above the collar besides the skin. As with the clothes, everybody has a material of their own. */
-export const createFace = (look: Look, hood: THREE.IUniform<number>): Clothes => {
+/** Hat or cap, scarf and eyes: what others see of a walker above the collar besides the skin. As with the clothes, everybody has a material of their own. */
+export const createFace = (onHead: OnHead): Clothes => {
   const [eyes, hat, scarf] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
   const wear = ({ face, wool }: Look): void => { eyes.set(...face.eyes); hat.set(...wool.hat); scarf.set(...wool.scarf) }
-  wear(look)
   const material = patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'face', {
     unshaded: true,
-    uniforms: { uEyes: { value: eyes }, uHat: { value: hat }, uScarf: { value: scarf }, uHood: hood },
+    uniforms: { uEyes: { value: eyes }, uHat: { value: hat }, uScarf: { value: scarf }, ...onHead },
     vertexHead: 'attribute float aCloth, aOpen; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = vec4(0.0);',
     fragmentHead: `${GLSL_PARTS}${GLSL_CLOTH}${GLSL_FACE}${EYES}${WOOL}`,
     surface: /* glsl */ `
       Cloth c;
       if (vCloth < ${CLOTH.hat}.5) c = hat();
+      else if (vCloth < ${CLOTH.cap}.5) c = cap();
       else if (vCloth < ${CLOTH.scarf}.5) c = scarf();
       else c = eye();
-      bool isEye = vCloth > ${CLOTH.scarf}.5, isScarf = !isEye && vCloth > ${CLOTH.hat}.5;
+      bool isEye = vCloth > ${CLOTH.scarf}.5, isScarf = !isEye && vCloth > ${CLOTH.cap}.5;
       vec3 place = onFace();
       float shade = isScarf ? mix(hooded(place), 1.0, smoothstep(${number(SCARF.inside)}, ${number(SCARF.outside)}, length(place.xz))) : hooded(place);
       sNormal = relief(gNormal, c.height);
       float open = smoothstep(0.1, 0.95, vOpen);
       // Brows and lids keep the light of the sky away from the upper half of an eye.
-      sOcclusion = (isEye ? mix(0.8, 0.22, smoothstep(-0.15, 0.3, gNormal.y)) : mix(0.25, 1.0, open)) * shade;
+      sOcclusion = (isEye ? mix(0.8, 0.22, smoothstep(-0.15, 0.3, gNormal.y)) * mix(1.0, 0.75, uPeak) : mix(0.25, 1.0, open)) * shade;
       sAlbedo = isEye ? c.color : fluffy(c.color, gNormal) * mix(0.55, 1.0, open) * mix(1.0, 0.7, uWet);
       sRough = isEye ? c.rough : c.rough * mix(1.0, 0.72, uWet);`,
   })

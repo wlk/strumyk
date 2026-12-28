@@ -6,11 +6,14 @@ import { ThingsPart } from './thingsPart'
 export class PlayerPart implements ViewPart {
   readonly objects
   readonly hiddenInMirror
-  readonly body = new PlayerView()
+  readonly body: PlayerView
   /** The camera flies by itself, away from the head of the player. */
   private apart = false
 
-  constructor(private readonly studio: Studio) { this.objects = this.hiddenInMirror = [this.body.group] }
+  constructor(private readonly studio: Studio) {
+    this.body = new PlayerView(studio.sim)
+    this.objects = this.hiddenInMirror = [this.body.group]
+  }
 
   update({ pose, alpha, dt, sunny }: Frame): void {
     this.hide(pose.apart === true)

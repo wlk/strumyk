@@ -70,11 +70,12 @@ test('a room is opened in the settings, and whoever opens its address walks in t
 
   // The second player looks the first one in the face: there is a body, a backpack, skin, what is worn on the head, what throws its shadow, and the hood behind the neck. Behind the player nobody is drawn.
   await other.page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y! + 1.6, z!); g.advance(0.1) }, [mine.feet.x, mine.feet.y, mine.feet.z] as const)
-  await expect.poll(() => othersInPicture(other)).toBe(6)
+  // Legs, jacket, gloves, backpack, face, eyes, hat, scarf, the hood behind the neck, and the shadow of the head.
+  await expect.poll(() => othersInPicture(other)).toBe(10)
   await other.page.screenshot({ path: 'test-results/rooms-other-walker.png' })
   // It begins to rain, and the hood goes over the head. It throws a shadow of its own there.
   await page.evaluate(() => window.__strumyk!.set({ weather: 'rain', intensity: 1 }))
-  await expect.poll(() => othersInPicture(other), { timeout: 30_000 }).toBe(7)
+  await expect.poll(() => othersInPicture(other), { timeout: 30_000 }).toBe(11)
   await other.page.screenshot({ path: 'test-results/rooms-hood.png' })
   await other.page.evaluate(() => { const g = window.__strumyk!; g.look(g.state().yaw + Math.PI, 0) })
   await expect.poll(() => othersInPicture(other)).toBe(0)
