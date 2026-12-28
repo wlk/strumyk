@@ -10,6 +10,16 @@ export const el = <K extends keyof HTMLElementTagNameMap>(
   return element
 }
 
+/** The same for drawings. */
+export const svg = <K extends keyof SVGElementTagNameMap>(
+  tag: K, attributes: Readonly<Record<string, string | number>> = {}, ...children: readonly Child[]
+): SVGElementTagNameMap[K] => {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value))
+  element.append(...children)
+  return element
+}
+
 /**
  * Reacts to a tap or click on the element. Browsers make clicks only from the first finger on the screen, but buttons
  * must also work for the right thumb while the left one walks.

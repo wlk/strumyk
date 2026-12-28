@@ -136,6 +136,9 @@ Plug in an **Xbox controller**, or connect it by Bluetooth, and press any button
 buttons of the controller. The last thing you used counts: a key or a touch brings the other help back. Everything works
 from the controller alone, also the settings and the backpack; only typing a name needs a keyboard.
 
+When the walk begins, a picture of the controller says what each button does. It goes away as soon as you walk, look
+around or use something. The settings have the same list.
+
 Which controller works depends on the browser:
 
 | Browser | Xbox and similar controllers | Steam Controller (2015) |

@@ -6,6 +6,7 @@ import { Hud } from '../../ui/hud'
 import { noticeFor } from '../../ui/messages'
 import { Minimap } from '../../ui/minimap'
 import { NameTags } from '../../ui/nameTags'
+import { PadChart } from '../../ui/padChart'
 import { padHints } from '../../ui/padTexts'
 import { explanation } from '../../ui/touchButtons'
 import { handleWith, type GameEvent, type Handlers } from '../events'
@@ -38,6 +39,8 @@ export class Overlay {
   private readonly hud: Hud
   private readonly map = new Minimap()
   private readonly names = new NameTags()
+  /** At the beginning, for those with a controller. The help waits below it. */
+  readonly padChart = new PadChart()
   /** From the back to the front. */
   readonly roots: readonly HTMLElement[]
   /** Short messages. They also show while a panel is open, so they belong in front of the panels. */
@@ -48,7 +51,7 @@ export class Overlay {
     this.hud = new Hud(this.hotbar.root)
     this.hud.root.append(this.map.root)
     this.hud.update({ ...NO_HINTS, charge: 0, atLimit: false, canDig: false, active: false })
-    this.roots = [this.names.root, this.hud.root]
+    this.roots = [this.names.root, this.hud.root, this.padChart.root]
     this.notice = this.hud.notice
   }
 

@@ -12,7 +12,7 @@ import { BackpackPanel } from '../ui/backpackPanel'
 import { isHandheld } from '../ui/device'
 import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
-import { FLIGHT_ALONE, FLIGHT_FAILED, padWelcome, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { FLIGHT_ALONE, FLIGHT_FAILED, NO_SOUND_YET, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { useWithPad } from '../ui/panelFocus'
 import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
@@ -25,6 +25,7 @@ import { choose, climateOf, concernsClimate, followRoom, toSave, walkAlone, type
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
+import { Introduction } from './shell/introduction'
 import { Lobby, visit } from './shell/lobby'
 import { Loop } from './shell/loop'
 import { Overlay } from './shell/overlay'
@@ -59,6 +60,8 @@ export class Game implements Commanded {
   private readonly handheld = isHandheld()
   private readonly audio = new Audio()
   private readonly overlay: Overlay
+  /** What the buttons of a controller do. */
+  private readonly introduction: Introduction
   private readonly devices: Devices
   private readonly bag: BackpackPanel
   private readonly menu: Menu
@@ -76,14 +79,15 @@ export class Game implements Commanded {
   private started = false
   /** How the walk began, until the player has read it: with the first step into the forest. */
   private unwelcomed: WalkStart | null = null
-  /** The buttons of a controller were explained already. */
-  private padExplained = false
+  /** Somebody with a controller was told already why there is no sound. */
+  private silenceExplained = false
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, settings: Settings,
     private readonly storage: Storage | null, private readonly loading: Loading) {
     this.choices = { settings, own: null }
     this.overlay = new Overlay((slot) => this.selectSlot(slot))
     this.overlay.showMap(settings.mapOn)
+    this.introduction = new Introduction(this.overlay.padChart)
     this.bag = this.createBag()
     this.menu = this.createMenu()
     this.devices = this.createDevices()
@@ -313,13 +317,21 @@ export class Game implements Commanded {
     this.input.listen(true)
     if (navigator.userActivation?.hasBeenActive) this.audio.start(this.settings)
     this.greet()
+    // Also for somebody who came here with a click: whoever has switched a controller on wants to use it.
+    this.introduceController()
   }
 
   /** The keys, and how the walk began. Once, with the first step into the forest: nobody reads this while still choosing how to begin. */
   private greet(): void {
     if (this.unwelcomed === null) return
-    this.overlay.notify(welcomeFor(this.unwelcomed, this.devices.now), WELCOME_SECONDS)
+    const words = welcomeFor(this.unwelcomed, this.devices.now)
+    if (words !== '') this.overlay.notify(words, WELCOME_SECONDS)
     this.unwelcomed = null
+  }
+
+  private introduceController(): void {
+    const { controller } = this.devices
+    if (controller) this.introduction.give(controller)
   }
 
   play(): void {
@@ -339,9 +351,11 @@ export class Game implements Commanded {
 
   private capturePointer(): void { if (this.devices.now === 'keys') this.pointer.capture() }
 
+  /** A panel opens. */
   private letGoOfControls(): void {
     this.input.listen(false)
     this.pointer.letGo()
+    this.introduction.cover()
   }
 
   private toggleBag(open: boolean): void {
@@ -362,8 +376,17 @@ export class Game implements Commanded {
 
   releaseDevices(): void { this.devices.release() }
 
-  private act(action: Action): void { COMMANDS[action](this) }
-  private selectSlot(slot: number): void { if (this.playing) this.sim?.gear.selectSlot(slot) }
+  private act(action: Action): void {
+    // Nobody has pressed `cancel`: another device is used now, or the window has lost the focus.
+    if (action !== 'cancel') this.introduction.acted()
+    COMMANDS[action](this)
+  }
+
+  private selectSlot(slot: number): void {
+    if (!this.playing) return
+    this.introduction.acted()
+    this.sim?.gear.selectSlot(slot)
+  }
 
   /** The next thing from the backpack comes into the hand, or the one before. */
   private stepSlot(step: 1 | -1): void {
@@ -385,9 +408,11 @@ export class Game implements Commanded {
     // Not every browser counts the buttons of a controller as somebody who may switch the sound on.
     const mayPlay = navigator.userActivation?.hasBeenActive ?? true
     if (this.started && mayPlay && !this.audio.running) this.audio.start(this.settings)
-    if (this.padExplained || !this.playing) return
-    this.padExplained = true
-    this.overlay.notify(padWelcome(!mayPlay && (this.settings.musicOn || this.settings.effectsOn)), WELCOME_SECONDS)
+    if (!this.playing) return
+    this.introduceController()
+    if (mayPlay || this.silenceExplained || !(this.settings.musicOn || this.settings.effectsOn)) return
+    this.silenceExplained = true
+    this.overlay.notify(NO_SOUND_YET, WELCOME_SECONDS)
   }
 
   /** One fixed step of everything. */
@@ -400,6 +425,7 @@ export class Game implements Commanded {
     const intent = input.intent(STEP)
     // Only now: keys that are held have just turned the view.
     const { yaw, pitch } = input
+    this.introduction.step(intent, pitch, this.devices.controller)
     sim.step(intent, pitch)
     const events = sim.takeEvents()
     view?.handle(events)
