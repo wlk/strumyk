@@ -61,7 +61,7 @@ export class SnowCaps {
     const next = new Map(this.caps)
     for (const { id, body } of items) {
       const stored = !body.isEnabled()
-      const state = { rotation: body.rotation(), resting: !stored && body.isDynamic() && body.isSleeping(), submerged: stored ? 0 : submerged.get(id) ?? 0, sheltered: isSheltered(body.translation()) }
+      const state = { rotation: body.rotation(), resting: !stored && (body.isFixed() || (body.isDynamic() && body.isSleeping())), submerged: stored ? 0 : submerged.get(id) ?? 0, sheltered: isSheltered(body.translation()) }
       const known = this.caps.get(id)
       // Things far away are looked at again when the player comes back: then all the snow since that time counts.
       if (known) next.set(id, { cap: nextCap(known.cap, state, { cover, rise: cover - known.cover, snowRate }, this.pending), cover })

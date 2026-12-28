@@ -3,6 +3,7 @@ import { Animals } from './animals'
 import { Approach } from './approach'
 import { Blows } from './blows'
 import { Brushing } from './brushing'
+import { Building } from './building'
 import { Clock } from './clock'
 import { Collisions } from './collisions'
 import { Company } from './company'
@@ -47,6 +48,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Stream,
   Collisions,
   Settling,
+  Building,
   // What weather, water and time do to the forest.
   Woods,
   Brushing,

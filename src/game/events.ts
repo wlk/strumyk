@@ -20,7 +20,7 @@ export type GameEvent =
   | CallEvent
   | DiscoveryEvent
   | FlushEvent
-  | Exclude<GearEvent, { readonly type: 'shakeTree' }>
+  | Exclude<GearEvent, { readonly type: 'shakeTree' | 'stood' }>
   | IceEvent
   | ImpactEvent
   | LeavesEvent

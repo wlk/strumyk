@@ -45,6 +45,9 @@ export const shared = {
   uWetMap: { value: null as THREE.DataTexture | null },
   uWetCorner: { value: new THREE.Vector2() },
   uWetDried: { value: 0 },
+  /** How high mud lies above the ground around the camera, and where that map begins (x, z). */
+  uRoofMap: { value: null as THREE.DataTexture | null },
+  uRoofCorner: { value: new THREE.Vector2() },
   ...shadeUniforms,
 }
 

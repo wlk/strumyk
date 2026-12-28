@@ -7,8 +7,8 @@ import type { Message } from './messages'
  * more than a walker causes; `seconds` is for how long it can be saved up, for a computer that stood still for a while.
  */
 export const HEARING = { perSecond: 1000, seconds: 15 } as const
-/** What a frame costs that makes no sense, one stretch of ground that has to be built again, and a splash with all its drops and marks. */
-export const WORK = { nonsense: 100, stretch: 6, splash: 30 } as const
+/** What a frame costs that makes no sense, one stretch of ground that has to be built again, a splash with all its drops and marks, and a lump of mud, whose surroundings are drawn anew. */
+export const WORK = { nonsense: 100, stretch: 6, splash: 30, lump: 12 } as const
 
 /**
  * What a message costs, all of it. It has to be known when the message is heard: most of what others do happens a moment
@@ -24,6 +24,7 @@ const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { r
   climate: () => 8,
   things: ({ things }) => 1 + things.length / 8,
   ground: ({ edits }) => 4 + edits.cells.length / 40 + stretchesOf(edits) * WORK.stretch,
+  mud: ({ lumps }) => 2 + lumps.length * WORK.lump,
   state: () => 1,
   // Everybody may have to change their jacket.
   name: () => 4,

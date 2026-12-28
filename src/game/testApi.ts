@@ -1,4 +1,4 @@
-import { quatFromYaw } from '../core/math'
+import { quatFromYaw, type Vec3 } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
 import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
@@ -7,6 +7,7 @@ import { EffectsPart } from '../render/parts/effectsPart'
 import { InsectsPart } from '../render/parts/insectsPart'
 import { LeafFallPart } from '../render/parts/leafFallPart'
 import { LitterPart } from '../render/parts/litterPart'
+import { MudPart } from '../render/parts/mudPart'
 import { MushroomsPart } from '../render/parts/mushroomsPart'
 import { OthersPart } from '../render/parts/othersPart'
 import { PlayerPart } from '../render/parts/playerPart'
@@ -16,6 +17,7 @@ import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
+import { Building } from './systems/building'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
 export const createTestApi = (game: Game) => {
@@ -110,6 +112,16 @@ export const createTestApi = (game: Game) => {
     dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),
     /** Raise or lower the ground without walking there. */
     heap: (x: number, distance: number, volume: number) => sim().ground.heap(x, zAt(x, distance), volume),
+    /** What was built: sticks and branches that stand by themselves, and the mud on them. */
+    built() {
+      const { physics } = sim()
+      const { daub } = sim().get(Building)
+      return { standing: [...physics.items.values()].filter((item) => physics.isFast(item)).map(({ id }) => id), lumps: [...daub.all].map(({ at: { x, y, z }, volume }) => ({ x, y, z, volume })), mud: daub.volume() }
+    },
+    /** Triangles that the mud is drawn with. */
+    mudDrawn: () => seen(MudPart)?.view.triangles ?? 0,
+    /** Throw mud at a point without a shovel. `out`: where the surface faces. */
+    plaster: (at: Vec3, out: Vec3, volume: number) => sim().get(Building).daub.put(at, out, volume),
     /** Ice at world x, z: 0 open water, 1 closed. */
     iceAt: (x: number, z: number) => sim().ice.coverAt(x, z),
     /** How much the ice takes there, in kicks: 0 where there is none. */

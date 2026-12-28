@@ -1,8 +1,9 @@
 import type { BlockedCell, Obstacle } from './blockage'
-import { length, type Vec3 } from '../core/math'
+import { length, vec3, type Vec3 } from '../core/math'
 import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { solidOf, type Item } from '../physics/physicsWorld'
 import type { FallenWood } from '../world/layout'
+import { sizeOf, turnOf, type Daub, type Lump } from '../world/daub'
 import type { Area, Current, Ground } from '../world/ground'
 import { BROOK_AREA, BROOK_DEPTH, brookAt, isNearBrook, SPRING } from '../world/spots/brook'
 import { centerZ, halfWidth, SOURCE_X, streamDistance } from '../world/stream'
@@ -45,12 +46,24 @@ const solidOfWood = (wood: FallenWood): Solid => ({
   segments: wood.nodes.slice(1).map((b, i) => ({ a: wood.nodes[i]!, b, radius: (wood.nodes[i]!.r + b.r) / 2 })),
 })
 
+/** Mud is as tight as anything in the stream gets. */
+const solidOfMud = (lump: Lump): Solid => {
+  const { wide, thick } = sizeOf(lump)
+  return { kind: 'ellipsoid', center: lump.at, rotation: turnOf(lump), radii: vec3(wide, thick, wide), solidity: 0.98 }
+}
+
 const SOURCE_RADIUS = 0.28
 /** Logs and boulders are only worked out near the player, anew after so many metres. */
 const REFOCUS = 8
 const FIXED_REACH = FAR.last + REFOCUS + 6
 /** Water up to here has the present flow: all that moves before the next look around. */
 const ADJUSTED = FAR.last + REFOCUS + 2
+
+/**
+ * Soil holds to what stands at most so many cells beside it and leaves less than this share `open` of the lowest `height`, metres.
+ * A single stick is not enough.
+ */
+const HOLD = { cells: 2, height: 0.1, open: 0.65 } as const
 
 /** Smaller changes of the flow are collected first. */
 const NOTABLE_CHANGE = 0.004
@@ -84,6 +97,9 @@ export class StreamWater {
   private readonly known = new Map<Fixture, Obstacle>()
   /** Those near the player, or null after something changed there. */
   private standing: readonly Obstacle[] | null = null
+  /** Mud on wood and stones, and what each lump of it near the player blocks. */
+  private daub: Daub | null = null
+  private muddy: ReadonlyMap<Lump, Fixture & { readonly obstacle: Obstacle }> = new Map()
   /** The same for things that lie still at the moment. */
   private lying: ReadonlyMap<number, Lying> = new Map()
   private lodged: ReadonlyMap<number, Lodged> = new Map()
@@ -114,6 +130,14 @@ export class StreamWater {
     this.levelOf = new Float32Array(nx)
     this.fixed = [...wood.filter((w) => w.solid).map(solidOfWood), ...boulders.filter((b) => b.kind === 'capsules' || nearWater(b.center.x, b.center.z))].map(fixtureOf)
     ground.onChange((area) => this.followGround(area))
+  }
+
+  /** Mud holds the water back like stones do. */
+  followMud(daub: Daub): void {
+    this.daub = daub
+    daub.onChange((edits) => {
+      if (edits.some(({ before, after }) => [before, after].some((lump) => lump && nearWater(lump.at.x, lump.at.z)))) this.signature = null
+    })
   }
 
   /** Bring columns from..to-1 to life: bed, water as high as the stream stands there, and what lies in it. */
@@ -238,6 +262,7 @@ export class StreamWater {
     for (const fixture of this.known.keys()) if (isThere(fixture)) this.known.delete(fixture)
     this.standing = null
     this.lying = new Map([...this.lying].filter(([, lying]) => !isThere(lying)))
+    this.muddy = new Map([...this.muddy].filter(([, lump]) => !isThere(lump)))
     this.signature = null
   }
 
@@ -285,7 +310,24 @@ export class StreamWater {
     return {
       depth: (c) => (sim.isMoving(Math.floor(c / sim.nz)) ? sim.depth[c]! : 0),
       speed: (c) => { sim.cellVelocity(c, v); return Math.hypot(v[0]!, v[1]!) },
+      holds: (c) => this.holdsSoil(c),
     }
+  }
+
+  /** Whether soil in this cell leans on something that the water does not move: stones, wood, or the bank beside it. */
+  private holdsSoil(c: number): boolean {
+    const { sim: { nx, nz, bed, depth, blockage }, ground } = this
+    const [i, surface] = [Math.floor(c / nz), bed[c]! + depth[c]!]
+    const k = c - i * nz
+    for (let a = Math.max(0, i - HOLD.cells); a <= Math.min(nx - 1, i + HOLD.cells); a++) {
+      for (let b = Math.max(0, k - HOLD.cells); b <= Math.min(nz - 1, k + HOLD.cells); b++) {
+        const beside = a * nz + b
+        if (ground.change[beside]! <= 0 && bed[beside]! > surface) return true
+        const slot = blockage.slotOf[beside]!
+        if (slot >= 0 && blockage.openHeight(slot, HOLD.height) < HOLD.height * HOLD.open) return true
+      }
+    }
+    return false
   }
 
   /** Number of items that hold back water. */
@@ -301,13 +343,13 @@ export class StreamWater {
       const p = item.body.translation()
       if (focus !== null && Math.abs(p.x - focus) > FIXED_REACH) continue
       const cell = sim.indexAt(p.x, p.z)
-      if (cell < 0 || !item.body.isDynamic() || !nearWater(p.x, p.z) || p.y - sim.bed[cell]! > RELEVANT_HEIGHT) continue
-      if (!item.body.isSleeping() && length(item.body.linvel()) > LODGED_SPEED) continue
+      if (cell < 0 || item.body.isKinematic() || !nearWater(p.x, p.z) || p.y - sim.bed[cell]! > RELEVANT_HEIGHT) continue
+      if (!item.body.isSleeping() && !item.body.isFixed() && length(item.body.linvel()) > LODGED_SPEED) continue
       const before = this.lodged.get(item.id)
       const moved = !before || Math.hypot(before.x - p.x, before.y - p.y, before.z - p.z) > 0.03
       const entry = moved ? { since: this.clock, x: p.x, y: p.y, z: p.z } : before
       next.set(item.id, entry)
-      if (item.body.isSleeping() || this.clock - entry.since > LODGE_SECONDS) blocking.push(item)
+      if (item.body.isSleeping() || item.body.isFixed() || this.clock - entry.since > LODGE_SECONDS) blocking.push(item)
     }
     this.lodged = next
     const clogs = blocking.some((item) => this.age(item.id) < CLOGGED)
@@ -328,7 +370,23 @@ export class StreamWater {
   private rebuild(items: readonly Item[]): void {
     this.standing ??= this.fixtures().map((fixture) => this.obstacleOf(fixture)).toArray()
     this.lying = new Map(items.map((item) => [item.id, this.lyingOf(item)]))
-    this.sim.place([...this.standing, ...[...this.lying.values()].map(({ obstacle }) => obstacle)])
+    this.muddy = this.mudAround()
+    this.sim.place([...this.standing, ...[...this.lying.values(), ...this.muddy.values()].map(({ obstacle }) => obstacle)])
+  }
+
+  /** Lumps that reach the water around the player. One that did not change is the same obstacle as before. */
+  private mudAround(): typeof this.muddy {
+    const { focus, sim } = this
+    const near = [...this.daub?.all ?? []].filter(({ at: { x, y, z } }) => {
+      const cell = sim.indexAt(x, z)
+      return cell >= 0 && (focus === null || Math.abs(x - focus) < FIXED_REACH) && nearWater(x, z) && y - sim.bed[cell]! < RELEVANT_HEIGHT
+    })
+    return new Map(near.map((lump) => {
+      const known = this.muddy.get(lump)
+      if (known) return [lump, known] as const
+      const fixture = fixtureOf(solidOfMud(lump))
+      return [lump, { ...fixture, obstacle: { cells: this.rasterize(fixture.solid), solidity: 1 } }] as const
+    }))
   }
 
   /** The same object as before, unless the thing moved or became tighter. */

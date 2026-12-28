@@ -16,6 +16,7 @@ export type Action =
   | 'nextWeather'
   | 'primaryEnd'
   | 'primaryStart'
+  | 'prop'
   | 'secondary'
   | 'stow'
   | 'use'
@@ -40,6 +41,7 @@ const PRESS: Readonly<Record<string, Action>> = {
   KeyN: 'nextSeason',
   KeyQ: 'drop',
   KeyR: 'stow',
+  KeyV: 'prop',
   KeyX: 'kick',
 }
 /** What ends when its key is let go. */

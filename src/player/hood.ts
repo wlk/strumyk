@@ -11,8 +11,8 @@ const WAITS = { up: { least: 0.4, most: 4 }, down: { least: 4, most: 14 } } as c
 const TAKES = 0.6
 
 /** How much falls on a head at this place, 0..1. Under a roof it is nothing. */
-export const fallingOn = (head: Vec3, { rainRate, snowRate }: Pick<EnvironmentState, 'rainRate' | 'snowRate'>): number =>
-  isSheltered(head) ? 0 : Math.max(rainRate, snowRate)
+export const fallingOn = (head: Vec3, { rainRate, snowRate }: Pick<EnvironmentState, 'rainRate' | 'snowRate'>, keepsDry: (place: Vec3) => boolean = isSheltered): number =>
+  keepsDry(head) ? 0 : Math.max(rainRate, snowRate)
 
 /** When somebody puts up the hood of the jacket. `seed`: everybody takes their own time. */
 export class HoodMotion {

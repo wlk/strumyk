@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat'
 import { length, lerp3, quatMix, sub, vec3, type Quat, type Vec3 } from '../../core/math'
 import { NEARBY, type Item } from '../../physics/physicsWorld'
 import type { LyingThing } from '../savedWalk'
@@ -25,7 +24,7 @@ export const MOST_AT_ONCE = 80
 /** Branches and trunks are pulled along the ground; everything else is carried. */
 const isPulled = ({ kind }: Item): boolean => kind === 'branch' || kind === 'log'
 
-interface Sent { readonly position: Vec3; readonly rotation: Quat; readonly movedAt: number; readonly resting: boolean }
+interface Sent { readonly position: Vec3; readonly rotation: Quat; readonly movedAt: number; readonly resting: boolean; readonly isFixed: boolean }
 type Place = 'hand' | 'pack' | 'world'
 
 const NOTHING: ReadonlySet<number> = new Set()
@@ -34,8 +33,8 @@ const STILL_THERE = vec3(0, 0, 0)
 /** Things from a backpack that is gone lie this high above where its owner stood, and this far above each other, metres. */
 const UNPACKED = { above: 0.4, apart: 0.25 } as const
 
-const lying = (id: number, position: Vec3, rotation: Quat, resting = false): ThingState =>
-  ({ id, position, rotation, velocity: STILL_THERE, spin: STILL_THERE, resting, fixed: false })
+const lying = (id: number, position: Vec3, rotation: Quat, resting = false, fixed = false): ThingState =>
+  ({ id, position, rotation, velocity: STILL_THERE, spin: STILL_THERE, resting, fixed })
 
 const turned = (a: Quat, b: Quat): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) + Math.abs(a.w - b.w)
 
@@ -72,8 +71,8 @@ export class SharedThings {
   private get packedIds(): readonly number[] { return this.sim.gear.backpack.slots.flatMap((slot) => slot?.items.map(({ id }) => id) ?? []) }
   /** All that these hands have. Something on its way into the backpack is still there for everybody to see. */
   private held(): ReadonlySet<number> {
-    const { carrying, state } = this.sim.hands
-    return new Set([...carrying.map(({ id }) => id), ...(state.mode === 'dragging' ? [state.itemId] : [])])
+    const { carrying, pulling } = this.sim.hands
+    return new Set([...carrying, ...(pulling ? [pulling] : [])].map(({ id }) => id))
   }
   /** What nobody sees: in the backpack, also if a hand is about to take it out. */
   private packed(held: ReadonlySet<number>): ReadonlySet<number> { return new Set([...this.packedIds, ...this.sim.hands.things.map(({ id }) => id)].filter((id) => !held.has(id))) }
@@ -187,7 +186,7 @@ export class SharedThings {
     const { body } = item
     const { physics, physics: { led } } = this.sim
     const isFar = this.isFar(state.position.x)
-    if (body.isFixed() !== state.fixed) body.setBodyType(state.fixed ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, false)
+    physics.setFast(item, state.fixed)
     if (state.fixed || state.resting || isFar) {
       this.fresh.delete(item.id)
       led.delete(item.id)
@@ -268,10 +267,11 @@ export class SharedThings {
         continue
       }
       const [position, rotation] = [item.body.translation(), item.body.rotation()]
-      const moved = !before || length(sub(position, before.position)) > WORTH_TELLING || turned(rotation, before.rotation) > WORTH_TELLING
+      const isFixed = item.body.isFixed()
+      const moved = !before || before.isFixed !== isFixed || length(sub(position, before.position)) > WORTH_TELLING || turned(rotation, before.rotation) > WORTH_TELLING
       if (moved) {
         out.push(this.stateOf(item, false))
-        this.sent.set(id, { position, rotation, movedAt: time, resting: false })
+        this.sent.set(id, { position, rotation, movedAt: time, resting: false, isFixed })
       } else if (!before.resting && time - before.movedAt > STILL) {
         out.push(this.stateOf(item, true))
         this.sent.set(id, { ...before, resting: true })
@@ -327,7 +327,7 @@ export class SharedThings {
     const states = [...new Set([...this.book.keys(), shovelId])].flatMap((id): readonly ThingState[] => {
       const item = physics.items.get(id)
       const left = before.get(id)
-      const state = item ? this.stateOf(item, physics.isAtRest(item) || !item.body.isEnabled()) : this.told.get(id) ?? (left && lying(id, left.position, left.rotation, !left.awake))
+      const state = item ? this.stateOf(item, physics.isAtRest(item) || !item.body.isEnabled()) : this.told.get(id) ?? (left && lying(id, left.position, left.rotation, !left.awake, left.fast))
       return state ? [state] : []
     })
     return { ledger: this.book, states }
@@ -339,7 +339,7 @@ export class SharedThings {
     return [...this.awaited].flatMap((id): readonly LyingThing[] => {
       const state = this.told.get(id)
       const { holder, packedBy } = this.book.get(id) ?? UNTOUCHED
-      return state && !items.has(id) && holder === null && packedBy === null ? [{ id, position: state.position, rotation: state.rotation, awake: !state.resting }] : []
+      return state && !items.has(id) && holder === null && packedBy === null ? [{ id, position: state.position, rotation: state.rotation, awake: !state.resting && !state.fixed, fast: state.fixed && id !== this.sim.shovelId }] : []
     })
   }
 

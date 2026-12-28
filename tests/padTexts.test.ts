@@ -5,7 +5,7 @@ import { NOTICES, noticeFor, TOUCH_WELCOME, WELCOME, welcomeFor } from '../src/u
 import { padHints, withButtons } from '../src/ui/padTexts'
 import { PAD_PICTURES } from '../src/ui/padPictures'
 
-const NOTHING: Situation = { held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false }
+const NOTHING: Situation = { held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false }
 /** What the picture at the beginning calls them: whoever has seen it knows what the hints mean. */
 const ON_THE_PAD = new Set(Object.values(PAD_PICTURES).flatMap(({ left, right }) => [...left, ...right].map(({ name }) => name)))
 const named = (text: string): readonly string[] => [...text.matchAll(/\[([^\]]+)\]/g)].map(([, name]) => name!)
@@ -14,7 +14,7 @@ describe('texts for a controller', () => {
   it('name its buttons and never a key', () => {
     for (const held of [null, 'rock', 'stick', 'shovel', 'bark'] as const) for (const target of [null, 'tree', 'rock', 'branch', 'log', 'shovel'] as const) {
       for (const climbable of [false, true]) for (const canDig of [false, true]) for (const icy of [false, true]) for (const dragging of [false, true]) {
-        const { around, hand } = padHints(hints({ ...NOTHING, held, target, climbable, canDig, icy, dragging, hasSoil: canDig }))
+        const { around, hand } = padHints(hints({ ...NOTHING, held, target, climbable, canDig, icy, dragging, hasSoil: canDig, canDaub: icy, canStandUp: held === 'stick' || dragging }))
         for (const name of named(`${around} ${hand}`)) expect(ON_THE_PAD, `${around} ${hand}`).toContain(name)
       }
     }

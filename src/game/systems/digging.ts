@@ -15,7 +15,7 @@ const FOUNDATION = 0.9
 
 /** Where the shovel can work, and what is gone from the ground when it did. */
 export class Digging {
-  constructor(private readonly stage: Stage) { stage.events.on('soil', ({ position }, own) => this.turnOver(position, own)) }
+  constructor(private readonly stage: Stage) { stage.events.on('soil', ({ action, position }, own) => { if (action !== 'daub' && action !== 'scrape') this.turnOver(position, own) }) }
 
   /** Why nobody can dig here. */
   obstacleAt(x: number, z: number): 'roots' | 'masonry' | 'thicket' | null {
@@ -29,7 +29,7 @@ export class Digging {
     return blocked ? 'roots' : null
   }
 
-  /** Digging and heaping leave no old marks and no ice behind. Whoever dug elsewhere tells of the ice themselves. */
+  /** What happens to the ground, and not to the mud on wood above it, leaves no old marks and no ice behind. Whoever dug elsewhere tells of the ice themselves. */
   private turnOver({ x, z }: Vec3, own: boolean): void {
     const { marks, footwork } = this.stage.get(Treading)
     marks.erase(x, z, DIG.radius)

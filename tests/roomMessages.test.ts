@@ -255,7 +255,7 @@ describe('what a late player is told about the forest', () => {
   const snapshot: Snapshot = {
     climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5 }, seen: new Map([[0, 12], [2, 3]]),
     ledger: new Map([[7, { owner: 0, holder: null, packedBy: null }], [8, { owner: 2, holder: 2, packedBy: null }], [9, { owner: null, holder: null, packedBy: null }], [10, { owner: 0, holder: null, packedBy: 0 }]]),
-    things: [thing, { ...thing, id: 8, resting: true }], ground: { cells: Uint32Array.of(1, 2, 3), deltas: Float32Array.of(0.5, -0.25, 0.125) }, birdsUp: 12.5, spot: { x: 60, z: -2 },
+    things: [thing, { ...thing, id: 8, resting: true }], ground: { cells: Uint32Array.of(1, 2, 3), deltas: Float32Array.of(0.5, -0.25, 0.125) }, mud: [{ at: { x: 60, y: 1.25, z: -2 }, out: { x: 0, y: 0, z: 1 }, volume: 0.012 }], birdsUp: 12.5, spot: { x: 60, z: -2 },
   }
 
   it('arrives whole, in pieces that fit into frames', () => {

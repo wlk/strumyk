@@ -2,6 +2,7 @@ import type { EnvironmentState } from '../config/environment'
 import type { Choir, Voice } from '../config/fauna'
 import { refilled } from '../core/allowance'
 import { clamp01, lerp } from '../core/math'
+import type { SoilAction } from '../game/gear'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
 import type { Drop } from '../sim/spatter'
@@ -315,8 +316,22 @@ export class Ambience {
   }
 
   /** Blade grinding into the soil, or a load sliding off it. */
-  soil(action: 'dig' | 'heap'): void {
-    if (action === 'dig') {
+  /**
+   * Soil that is dug, thrown down or thrown at wood, where it slaps like wet clay. What falls off by itself is only a patter.
+   * `distance` in metres: walls also come down when nobody is near.
+   */
+  soil(action: SoilAction, distance = 0): void {
+    if (action === 'daub') {
+      this.burst('lowpass', 560, 0.9, 0.12, 0.5, 0.004)
+      this.burst('bandpass', 950, 1.1, 0.16, 0.16, 0.01, 0.015)
+      return
+    }
+    if (action === 'crumble') {
+      const level = 1 / (1 + distance * 0.2)
+      for (let i = 0; i < 6; i++) this.burst('lowpass', 300 + Math.random() * 420, 0.7, 0.14, level * 0.22, 0.008, i * 0.05 + Math.random() * 0.05)
+      return
+    }
+    if (action !== 'heap') {
       this.burst('bandpass', 1900, 0.7, 0.2, 0.17, 0.05)
       this.burst('highpass', 4200, 0.6, 0.12, 0.05, 0.02, 0.02)
       this.burst('lowpass', 210, 0.8, 0.2, 0.42, 0.02, 0.05)

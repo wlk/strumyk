@@ -17,6 +17,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 - Water is not sent at all.
   Everybody computes it from the same bed, the same things in it and the same inflow, and it comes out alike within a few centimetres.
   Ground is sent as differences per cell, which add up in any order, so soil stays conserved.
+  Mud on wood is sent the same way, as differences per lump.
   Where several stand at one dam, only the one with the lowest number lets the stream wash soil away.
   A player tells only their own changes: what another did to a cell in the same moment is taken out of what they tell (`Ground.applyEdits`).
   The limits of digging hold for each shovel, not for the sum of two at one spot.

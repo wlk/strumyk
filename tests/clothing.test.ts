@@ -117,6 +117,15 @@ describe('changing clothes', () => {
     }
   })
 
+  it('takes the hood down under a roof that somebody built, and puts it up again outside, in the same coat', () => {
+    const [dressing, rain] = [new Dressing(2), outside('summer', 'rain', 1)]
+    const stand = (isBelowRoof: boolean): Dressed =>
+      Array.from({ length: LONG / STEP }, () => dressing.update(rain, HEAD, someone(false), STEP, () => isBelowRoof)).at(-1)!
+    expect(stand(false)).toEqual({ clothing: wornIn('summer', 'rain'), hood: 1 })
+    expect(stand(true)).toEqual({ clothing: wornIn('summer', 'rain'), hood: 0 })
+    expect(stand(false)).toEqual({ clothing: wornIn('summer', 'rain'), hood: 1 })
+  })
+
   it('leaves the hood up on those who like it, as long as they wear a jacket', () => {
     const look = someone(true)
     expect(dress(new Dressing(1), outside('lateAutumn', 'fog'), 20, look).every(({ hood }) => hood === 1)).toBe(true)

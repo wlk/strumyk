@@ -4,6 +4,7 @@ import type { Simulation } from '../game/simulation'
 import { clothingFor } from '../player/clothing'
 import { Dressing } from '../player/dressing'
 import { Figure } from '../player/figure'
+import { Building } from '../game/systems/building'
 import type { Drawn } from '../player/handling'
 import type { Bone } from '../player/skeleton'
 import { solesOf, type Sole } from '../player/soles'
@@ -29,7 +30,7 @@ export class PlayerView {
   update(sim: Simulation, gaze: Gaze, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
     const look = sim.companions.ownLook
     const figure = this.figure.update(ownPosture(sim, gaze, drawn, alpha), dt)
-    const { clothing, hood } = this.dressing.update(sim.environment, figure.get('head')!.position, look, dt)
+    const { clothing, hood } = this.dressing.update(sim.environment, figure.get('head')!.position, look, dt, sim.get(Building).keepsDry)
     this.body.wear(look, clothing)
     this.body.update(figure, shadow, hood)
     this.soles = solesOf(figure)

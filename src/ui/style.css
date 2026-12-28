@@ -208,7 +208,7 @@ body:has([data-device='pad']) #view { cursor: none; }
 .stick.run i { background: var(--leaf); }
 .actions { position: absolute; right: var(--right); bottom: var(--rest); display: grid; gap: calc(var(--thumb) * 0.16); grid: 'drop stow use' var(--thumb) 'kick secondary primary' var(--thumb) '. crouch jump' var(--thumb) / var(--thumb) var(--thumb) var(--thumb); }
 .actions button { border-radius: 50%; font-size: calc(var(--thumb) * 0.215); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
-.actions .use { grid-area: use; } .actions .primary { grid-area: primary; } .actions .secondary { grid-area: secondary; } .actions .drop { grid-area: drop; }
+.actions .use { grid-area: use; } .actions .primary { grid-area: primary; } .actions :is(.secondary, .prop) { grid-area: secondary; } .actions .drop { grid-area: drop; }
 .actions .kick { grid-area: kick; } .actions .stow { grid-area: stow; } .actions .jump { grid-area: jump; } .actions .crouch { grid-area: crouch; }
 .touch .bar { position: absolute; left: var(--left); top: var(--top); display: flex; gap: 8px; }
 .touch .bar button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
