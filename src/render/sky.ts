@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { EnvironmentState } from '../config/environment'
+import { skyDistance, type EnvironmentState } from '../config/environment'
 import { GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 
 const FRAGMENT = /* glsl */ `
@@ -45,6 +45,11 @@ const makeMaterial = (disc: boolean): THREE.ShaderMaterial =>
   })
 
 const SHADOW_REACH = 26
+/**
+ * The light from the sky is made anew when the sky has changed by so much, but after so many seconds at the earliest, and after so
+ * many anyway. When a shower comes up by itself that is once every few seconds, and not four times a second for minutes.
+ */
+const PROBE = { change: 0.012, soonest: 0.25, latest: 20 } as const
 const SUN_DIRECTION = new THREE.Vector3(0.48, 0.62, -0.62).normalize()
 
 /** Sky dome, sun, and the image-based light made from the sky. */
@@ -55,6 +60,8 @@ export class Sky {
   private readonly probeDome: THREE.Mesh
   private readonly pmrem: THREE.PMREMGenerator
   private probe: THREE.WebGLRenderTarget | null = null
+  /** The sky that the probe was made of. */
+  private probed: EnvironmentState | null = null
   private age = Infinity
 
   constructor(renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, shadowSize: number) {
@@ -84,7 +91,7 @@ export class Sky {
     scene.fog = new THREE.FogExp2(0xffffff, 0.03)
   }
 
-  apply(env: EnvironmentState, dt: number, changing: boolean): void {
+  apply(env: EnvironmentState, dt: number): void {
     const snow = env.snowCover
     const ground = new THREE.Color(0.17, 0.135, 0.11).lerp(new THREE.Color(0.55, 0.58, 0.63), snow * 0.8)
     for (const mesh of [this.dome, this.probeDome]) {
@@ -104,11 +111,13 @@ export class Sky {
     shared.uSunPower.value = env.sunIntensity / 4.6
     this.scene.environmentIntensity = env.ambientIntensity
     this.age += dt
-    if (this.age > (changing ? 0.25 : 20)) this.refreshProbe()
+    const isOld = this.probed === null || skyDistance(env, this.probed) > PROBE.change
+    if (this.age > (isOld ? PROBE.soonest : PROBE.latest)) this.refreshProbe(env)
   }
 
-  private refreshProbe(): void {
+  private refreshProbe(env: EnvironmentState): void {
     this.age = 0
+    this.probed = env
     const next = this.pmrem.fromScene(this.probeScene, 0.02, 0.1, 10)
     this.probe?.dispose()
     this.probe = next

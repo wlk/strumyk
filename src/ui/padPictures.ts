@@ -41,7 +41,7 @@ const SAYS = {
   rt: { parts: ['rt'], name: 'RT', does: 'hit, throw, dig' },
   rb: { parts: ['rb'], name: 'RB', does: 'kick, hold: push a rock' },
   menu: { parts: ['menu'], name: 'Menu', does: 'settings, all buttons' },
-  look: { parts: ['look'], name: 'Right stick', does: 'look around' },
+  look: { parts: ['look', 'rightStick'], name: 'Right stick', does: 'look, click to sit' },
   y: { parts: ['y'], name: 'Y', does: 'into the backpack' },
   x: { parts: ['x'], name: 'X', does: 'pick up, shake, drag' },
   b: { parts: ['b'], name: 'B', does: 'crouch' },

@@ -22,6 +22,8 @@ export class Forest {
   constructor(private readonly trees: readonly TreePlacement[]) {}
 
   load(id: number): TreeLoad { return this.shaken.get(id) ?? this.common }
+  /** What a tree carries that nobody has shaken lately. */
+  get usual(): TreeLoad { return this.common }
 
   motion(id: number): TreeMotion {
     const s = this.swings.get(id)

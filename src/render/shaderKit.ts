@@ -41,6 +41,8 @@ export const shared = {
   /** Boot marks: which ones touch a small piece of ground, and the list of them. */
   uMarkCells: { value: null as THREE.DataTexture | null },
   uMarks: { value: null as THREE.DataTexture | null },
+  /** Prints of animals: which ones touch a small piece of ground, and after that the list of them. */
+  uTracks: { value: null as THREE.DataTexture | null },
   /** Water that splashed onto the ground around the player: when each small piece of it is dry, where the map begins (x, z), and how much has dried. */
   uWetMap: { value: null as THREE.DataTexture | null },
   uWetCorner: { value: new THREE.Vector2() },
@@ -67,6 +69,9 @@ float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textu
 float fbm(vec2 p){ return texture2D(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}).r; }
 float fbm(vec2 p, vec2 dx, vec2 dy){ return textureGrad(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}, dx*${(1 / FBM_CELLS).toFixed(8)}, dy*${(1 / FBM_CELLS).toFixed(8)}).r; }
 `
+
+/** Mud that boots carry around, as it is while it is damp. Linear. */
+export const GLSL_MUD = '#define MUD_COLOR vec3(0.082, 0.06, 0.041)\n'
 
 /** dugAt(p): metres of soil taken (-) or added (+) at world position p. */
 export const GLSL_DUG = /* glsl */ `

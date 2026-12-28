@@ -31,6 +31,9 @@ const waterAt = (sim: WaterSim, { at, out, volume }: Lump): { readonly under: nu
   return { under, speed }
 }
 
+/** Whether the water reaches a lump. */
+export const isInWater = (sim: WaterSim, lump: Lump): boolean => waterAt(sim, lump).under > 0
+
 /** The stream takes mud that nothing holds, and wears down what is in its way. */
 export class MudWash {
   /** What is gone of each lump already, but not taken off it yet, cubic metres. */

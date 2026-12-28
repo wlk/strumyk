@@ -37,7 +37,7 @@ test('a picture says what the buttons do when a walk begins, until the player wa
   await game.started()
   await expect(picture).toBeVisible()
   await expect(picture).toHaveAttribute('data-kind', 'standard')
-  await expect(picture.getByRole('listitem').filter({ hasText: 'look around' })).toHaveText(/^Right stick/)
+  await expect(picture.getByRole('listitem').filter({ hasText: 'look, click to sit' })).toHaveText(/^Right stick/)
   await expect(help).toHaveCSS('opacity', '0')
   await game.advance(NOTICED)
   // Whoever looks at another window for a moment has not begun to play.

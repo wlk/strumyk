@@ -176,10 +176,10 @@ describe('two players in one room', () => {
     expect(b.climate).toMatchObject({ season: 'winter', weather: 'snow' })
     // Both change their mind in the same moment.
     a.change({ weather: 'fog' })
-    b.change({ weather: 'rain' })
+    b.change({ weather: 'overcast' })
     pass(0.2)
     expect(a.climate).toEqual(b.climate)
-    expect(['fog', 'rain']).toContain(a.climate.weather)
+    expect(['fog', 'overcast']).toContain(a.climate.weather)
   })
 
   it('steps and splashes of the other are heard', () => {

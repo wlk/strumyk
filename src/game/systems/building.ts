@@ -4,10 +4,10 @@ import { MudBodies } from '../../physics/mudBodies'
 import type { Item } from '../../physics/physicsWorld'
 import { PLANTED } from '../../physics/support'
 import { mudName, thingName, touchedByMud, touchedByThing } from '../../physics/touching'
-import { Daub, LUMP, lumpKey, type Lump } from '../../world/daub'
+import { Daub, LUMP, lumpKey, type Lump, type LumpEdit } from '../../world/daub'
 import { isSheltered } from '../../world/daylight'
 import { MudRoof } from '../../world/mudRoof'
-import { MudWash } from '../../sim/mudWash'
+import { isInWater, MudWash } from '../../sim/mudWash'
 import type { Strike } from '../gear'
 import { every } from './clock'
 import type { ImpactOn } from './collisions'
@@ -84,6 +84,7 @@ export class Building implements System {
         if (after && after.volume > (before?.volume ?? 0)) { if (by !== 'before') this.bind(after, by === 'self') }
         else this.doubt(at.x)
       }
+      if (by === 'other') this.cloud(edits)
     })
     ground.onChange(({ i0, i1, k0, k1 }) => {
       if (!this.hasBuilt) return
@@ -100,6 +101,16 @@ export class Building implements System {
 
   /** Whether something above keeps rain and snow away: a floor of the tower, or mud. */
   readonly keepsDry = (place: Vec3): boolean => isSheltered(place) || this.roof.covers(place)
+
+  /** Mud that the stream took where another player looks after it makes the water brown here as well. */
+  private cloud(edits: readonly LumpEdit[]): void {
+    const { stage, stage: { water: { sim } } } = this
+    const taken = edits.flatMap(({ before, after }) => {
+      const volume = (before?.volume ?? 0) - (after?.volume ?? 0)
+      return before && volume > 0 && isInWater(sim, before) ? [{ x: before.at.x, z: before.at.z, volume }] : []
+    })
+    if (taken.length > 0) stage.get(Erosion).takenElsewhere(taken)
+  }
 
   private get hasBuilt(): boolean { return this.standing.size > 0 || this.daub.count > 0 }
   private doubt(x: number): void { if (!this.doubts.includes(x)) this.doubts = [...this.doubts, x] }

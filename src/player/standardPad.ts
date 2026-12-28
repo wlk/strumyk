@@ -9,7 +9,7 @@ export interface StandardPad {
 
 /** Numbers of the standard layout, https://www.w3.org/TR/gamepad/#remapping. An Xbox controller has it in every browser. */
 const BUTTONS: Readonly<Record<Exclude<PadButton, 'lt' | 'rt' | 'leftGrip' | 'rightGrip'>, number>> = {
-  a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, view: 8, menu: 9, stick: 10, up: 12, down: 13, left: 14, right: 15,
+  a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, view: 8, menu: 9, stick: 10, rightStick: 11, up: 12, down: 13, left: 14, right: 15,
 }
 const TRIGGERS = { lt: 6, rt: 7 } as const
 

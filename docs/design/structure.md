@@ -41,6 +41,7 @@ Two features that are written at the same time then seldom change the same lines
 | --- | --- |
 | Something that happens in every step | a class in `game/systems`, a line in `SYSTEMS` |
 | Something to see | a class in `render/parts`, a line in `PARTS` |
+| Something to hear that belongs to the forest and not to an event | a line in `MURMURS` if it goes on all the time, or in `HAPPENINGS` with its sound in `FOLEY` if it comes now and then, all in `audio/surroundings` |
 | Something that is reported | the type of the event in the file that reports it, a line in `GameEvent`, a sound (or `silent`) in `audio/eventSounds.ts`, and whoever else reacts |
 | Something that others in the room must hear of | the same, and a line in `ToldEvents` and `TOLD`, a check in `game/shared/messages.ts`, a price in `game/shared/hearing.ts`, a line in `systems/hearsay.ts` |
 | Something that the player can do | a line in `Action`, its keys in `player/input.ts`, a line in `COMMANDS`, buttons in `ui/touchButtons.ts` and `player/padControls.ts` |

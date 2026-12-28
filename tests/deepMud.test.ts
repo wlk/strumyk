@@ -4,7 +4,9 @@ import { DEFAULT_SETTINGS } from '../src/config/settings'
 import { readWalk, writeWalk } from '../src/game/savedWalk'
 import { Simulation, type GameEvent } from '../src/game/simulation'
 import { mireAt } from '../src/world/mires'
+import { placeIn } from '../src/world/site'
 import { halfWidth, zAt } from '../src/world/stream'
+import { WALLOWS } from '../src/world/wallow'
 import { layout, run as pass, thing, VIEW, WARM_UP } from './savedWalks'
 import { ofType, startSession, type Session } from './session'
 
@@ -73,6 +75,21 @@ describe('deep mud on the bank', () => {
     const { marks } = walk(MUD)
     expect(marks.length).toBeGreaterThan(3)
     for (const { earth } of marks) expect(earth).toBeGreaterThan(0.75)
+  })
+
+  it('is the same where boars wallow: nobody gets slower there, and it squelches', () => {
+    for (const { frame, long } of WALLOWS) {
+      const [x, z] = placeIn(frame, -long, -0.15)
+      sim.player.teleport(x, z)
+      run(0.5)
+      const begun = sim.player.distanceWalked
+      const seconds = (2 * long) / 1.5
+      const events = run(seconds, { yaw: frame.yaw - Math.PI / 2, forward: 1 })
+      expect((sim.player.distanceWalked - begun) / seconds).toBeGreaterThan(1.2)
+      expect(sim.player.feet.x - x).toBeGreaterThan(long)
+      // In the middle of it rain may stand.
+      expect([...surfaces(events)].filter((surface) => surface !== 'water')).toEqual(['mud'])
+    }
   })
 
   it('carries what lay there in a walk from before, when the ground was higher', () => {

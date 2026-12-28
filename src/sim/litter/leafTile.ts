@@ -25,8 +25,8 @@ const CELLS = 10
 export const NODES = 5
 const SEED = 6151
 
-/** What a leaf is doing. One that is gone was dug away or has sunk in the stream. */
-export const LEAF = { gone: 0, loose: 1, flat: 2, moving: 3 } as const
+/** What a leaf is doing. One that is gone was dug away or has sunk in the water. `afloat`: it rests on water that stands still. */
+export const LEAF = { gone: 0, loose: 1, flat: 2, moving: 3, afloat: 4 } as const
 
 /** Added to the light of a leaf that has left its place: it lies on top of others now, wherever it lay before. */
 export const MOVED = 1
@@ -43,6 +43,12 @@ const SIZE = [0.065, 0.115] as const
 const CURL = [-0.35, 0.75] as const
 /** The slope below a leaf is measured across this much ground, metres. */
 const SLOPE = 0.07
+
+/**
+ * Where rain has gathered most leaves are soaked and lie on the bottom, where the picture of the ground shows them. This share of
+ * them floats, this high above the water, metres, as long as the water is slower than `still`, m/s.
+ */
+export const AFLOAT = { share: 0.055, above: 0.004, still: 0.012 } as const
 
 /** More leaves than this never lie on one tile. */
 export const mostLeaves = ({ perMetre }: LeafPlan): number => Math.ceil(perMetre * (DEEPEST / 0.1) * TILE * TILE)
@@ -156,6 +162,18 @@ export const yawOf = (turns: Float32Array, at: number): number => {
   return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y))
 }
 
+/** Whether a leaf with this random number, 0..1, is one of those that float. */
+export const floats = (random: number): boolean => random < AFLOAT.share
+export const standsStill = ({ x, z }: { readonly x: number; readonly z: number }): boolean => Math.hypot(x, z) < AFLOAT.still
+
+/** Puts a leaf on still water. */
+export const floatOn = ({ spots, turns, lifts, states }: LeafTile, n: number, surface: number, floor: number): void => {
+  layLeaf(turns, n * 4, 0, 0, yawOf(turns, n * 4), 0, 0)
+  states[n] = LEAF.afloat
+  lifts[n] = surface + AFLOAT.above - floor
+  spots[n * 4 + 1] = surface + AFLOAT.above
+}
+
 const measure = ({ depthAt }: LitterPlace, i: number, k: number, depths: Float32Array): void => {
   const step = TILE / (NODES - 1)
   for (let n = 0; n < depths.length; n++) depths[n] = depthAt(i * TILE + Math.floor(n / NODES) * step, k * TILE + (n % NODES) * step)
@@ -185,7 +203,10 @@ export const fillTile = (tile: LeafTile, i: number, k: number, place: LitterPlac
     const depth = depthBetween(depths, u, v)
     if (random() * DEEPEST >= depth) continue
     const [x, z] = [(i + u) * TILE, (k + v) * TILE]
-    if (water.surfaceAt(x, z) !== null || Math.abs(ground.changeAt(x, z)) > DUG) continue
+    if (Math.abs(ground.changeAt(x, z)) > DUG) continue
+    const surface = water.surfaceAt(x, z)
+    const own = surface === null ? 1 : random()
+    if (surface !== null && !(floats(own) && standsStill(water.velocityAt(x, z)))) continue
     const floor = ground.nearHeight(x, z)
     const rank = n / most
     const lift = depth * rank ** TOWARD_TOP + LEAST.lift + LEAST.more * random()
@@ -199,11 +220,12 @@ export const fillTile = (tile: LeafTile, i: number, k: number, place: LitterPlac
     looks[count * 4] = kindOf(random())
     looks[count * 4 + 1] = between(random, ...CURL)
     looks[count * 4 + 2] = Math.min(1, random() * tone)
-    looks[count * 4 + 3] = random()
+    looks[count * 4 + 3] = surface === null ? random() : own
     sizes[count] = between(random, ...SIZE) * plan.size
     ranks[count] = rank
     lifts[count] = lift
     states[count] = LEAF.loose
+    if (surface !== null) floatOn(tile, count, surface, floor)
     low = Math.min(low, floor)
     high = Math.max(high, floor)
     count++

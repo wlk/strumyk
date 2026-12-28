@@ -4,8 +4,9 @@ import { Gear, type GearEvent } from '../gear'
 import { MudWork } from '../mudWork'
 import { Building } from './building'
 import { Digging } from './digging'
-import { Gaze } from './gaze'
-import type { Stage, System } from './stage'
+import { Gaze, viewDirection } from './gaze'
+import { Sitting } from './sitting'
+import type { Moment, Stage, System } from './stage'
 import { Woods } from './woods'
 
 /** How hard two hands shake a trunk, 0..1. */
@@ -25,7 +26,10 @@ export class Handiwork implements System {
       new MudWork(physics, ground, building.daub, building.lumpAt, (item) => building.loosen(item)))
   }
 
-  step(): void { this.gear.step(this.stage.get(Gaze).view, STEP, this.stage.player.isCrouching) }
+  step({ intent: { yaw }, pitch }: Moment): void {
+    const { eye } = this.stage.get(Gaze).view
+    this.gear.step({ eye, direction: viewDirection(this.stage.get(Sitting).yawOfHands(yaw), pitch) }, STEP, this.stage.player.isCrouching)
+  }
 
   private hear(event: GearEvent): void {
     if (event.type === 'stood') return this.knock(event.item)

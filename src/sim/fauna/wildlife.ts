@@ -10,8 +10,9 @@ import { individual } from './individual'
 import { opening } from './opening'
 import { PLANS, type Member } from './plans'
 import { advance, lookUp, restOfWay, setOut, stay, turnBack, type Animal, type Leg } from './route'
+import { boldness, eagerness } from './trust'
 import { runAway, WALKERS, type Runner, type Scene } from './walking'
-import { canSee, distanceTo, type Watcher } from './watcher'
+import { canSee, distanceTo, type Standpoint, type Watcher } from './watcher'
 
 interface Visitor {
   readonly kind: AnimalKind
@@ -87,7 +88,7 @@ export class Wildlife {
   }
 
   /** `at` is where the player stands and looks. Returns the calls to be heard. */
-  step(dt: number, at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, isFrozen = false): readonly Call[] {
+  step(dt: number, at: Standpoint, isFrozen = false): readonly Call[] {
     const scene: Scene = { habitat: this.habitat, random: this.random, isFrozen, watcher: this.watch(at, dt) }
     const calls: Call[] = []
     this.visitors = this.visitors.flatMap((visitor) => {
@@ -120,7 +121,7 @@ export class Wildlife {
   }
 
   /** The scene for `summon` and `open`, for a player who stands still. */
-  sceneAt(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, isFrozen = false): Scene {
+  sceneAt(at: Standpoint, isFrozen = false): Scene {
     return { habitat: this.habitat, random: this.random, isFrozen, watcher: { ...at, speedX: 0, speedZ: 0 } }
   }
 
@@ -129,21 +130,22 @@ export class Wildlife {
     return { kind, wait, isCurious, isLeaving: false, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
   }
 
-  private watch(at: Pick<Watcher, 'x' | 'z' | 'yaw' | 'range'>, dt: number): Watcher {
+  private watch(at: Standpoint, dt: number): Watcher {
     const { before, pace } = this
     this.before = at
     const [x, z] = before ? [(at.x - before.x) / dt, (at.z - before.z) / dt] : [0, 0]
     // A jump to another place is no movement.
     const share = Math.hypot(x, z) > 12 ? 1 : Math.min(1, dt * 1.5)
     this.pace = share === 1 ? [0, 0] : [pace[0] + (x - pace[0]) * share, pace[1] + (z - pace[1]) * share]
-    return { x: at.x, z: at.z, yaw: at.yaw, range: at.range, speedX: this.pace[0], speedZ: this.pace[1] }
+    return { ...at, speedX: this.pace[0], speedZ: this.pace[1] }
   }
 
   private invite(scene: Scene, dt: number): void {
     this.untilRetry -= dt
     if (this.untilRetry > 0) return
     this.untilRetry += RETRY
-    this.due = new Map([...this.due].map(([kind, seconds]) => [kind, seconds - RETRY]))
+    const passed = RETRY * eagerness(scene.watcher)
+    this.due = new Map([...this.due].map(([kind, seconds]) => [kind, seconds - passed]))
     if (this.visitors.length > CROWD) return
     const here = new Set(this.visitors.map(({ kind }) => kind))
     // At most one plan at a time: looking for a way takes a moment. Who waits longest comes first.
@@ -175,10 +177,10 @@ export class Wildlife {
     return (this.climate !== null && !this.usual.has(kind)) || (isFrozen && kind === 'mallards')
   }
 
-  private alarmAt({ kind, animal, isCurious }: Visitor, { speedX, speedZ }: Watcher): number {
-    const speed = Math.hypot(speedX, speedZ)
+  private alarmAt({ kind, animal, isCurious }: Visitor, watcher: Watcher): number {
+    const speed = Math.hypot(watcher.speedX, watcher.speedZ)
     const usual = isCurious ? CURIOUS : (ALARM[kind] ?? 0) * animal.self.shyness
-    return usual * (speed < NOISE.slow ? NOISE.quiet : speed > NOISE.fast ? NOISE.loud : 1)
+    return usual * boldness(watcher) * (speed < NOISE.slow ? NOISE.quiet : speed > NOISE.fast ? NOISE.loud : 1)
   }
 
   private isGone({ position, up }: Animal, { watcher }: Scene, distance: number): boolean {

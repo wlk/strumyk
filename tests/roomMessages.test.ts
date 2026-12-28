@@ -11,7 +11,7 @@ import type { FingerBends } from '../src/player/handPose'
 const pose: WalkerPose = {
   feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
   stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
-  hands: { left: null, right: null }, held: [], soil: 0,
+  hands: { left: null, right: null }, held: [], soil: 0, dirt: { boots: 0.35, trousers: 0.35, soaked: 0 }, seat: null,
 }
 const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
 /** Everything at once, more than anybody can do. */
@@ -24,7 +24,9 @@ const busy: WalkerPose = {
     left: { on: 9, what: 4, grip: { position: { x: 0.125, y: 0, z: -0.125 }, rotation: { x: 0, y: 1, z: 0, w: 0 }, fingers, elbow: { x: 0, y: -1, z: 0 } }, reach: null },
     right: { on: null, what: 5, grip: { position: { x: 13, y: 2.5, z: -4 }, rotation: { x: 1, y: 0, z: 0, w: 0 }, fingers }, reach: { hand: 0.5, body: 0.25 } },
   },
+  dirt: { boots: 1, trousers: 0.64, soaked: 0.41 },
   held: [{ id: 9, position: { x: 12.75, y: 2.5, z: -3.25 }, rotation: { x: 0, y: 1, z: 0, w: 0 } }, { id: 10, position: { x: 12, y: 2, z: -3 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }],
+  seat: { yaw: -1.25, share: 0.5, hangs: true },
 }
 const thing: ThingState = {
   id: 7, position: { x: 3, y: 1.5, z: -2 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0.5, y: -1, z: 0 }, spin: { x: 0, y: 2, z: 0 }, resting: false, fixed: false,
@@ -39,7 +41,8 @@ describe('what players tell each other', () => {
       { type: 'ground', count: 3, edits: { cells: Uint32Array.of(5, 70_000, 3_000_000), deltas: Float32Array.of(-0.125, 0.25, 0.5) } },
       { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3, load: 'weight' } },
       { type: 'deed', count: 5, deed: { type: 'shake', treeId: 17, strength: 0.5, x: 1, z: 0 } },
-      { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left' }, print: { snow: 0.5, earth: 0.25, leaves: 0 } } },
+      { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left', on: null }, print: { snow: 0.5, earth: 0.25, leaves: 0, mud: 0.125 } } },
+      { type: 'deed', count: 7, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'right', on: 1.25 }, print: { snow: 0, earth: 0, leaves: 0, mud: 0.75 } } },
       { type: 'told', event: { type: 'impact', surface: 'stone', position: { x: 1, y: 2, z: 3 }, strength: 4 } },
       { type: 'told', event: { type: 'splash', itemId: null, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 0, y: -4, z: 0 } } },
       { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
@@ -49,7 +52,8 @@ describe('what players tell each other', () => {
       { type: 'told', event: { type: 'leaves', position: { x: 1, y: 2, z: 3 } } },
       { type: 'told', event: { type: 'scrape', position: { x: 1, y: 2, z: 3 }, strength: 0.75 } },
       { type: 'op', op: { type: 'hold', id: 7 } }, { type: 'op', op: { type: 'unstow', id: 7, toHand: true } }, { type: 'op', op: { type: 'claim', id: 0 } },
-      { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1 } },
+      { type: 'climate', climate: { season: 'winter', weather: 'snow', intensity: 0.5, wind: 0.25, flow: 1, weatherChanges: true }, byItself: true, begins: false },
+      { type: 'climate', climate: { season: 'spring', weather: 'rain', intensity: 1, wind: 0, flow: 2, weatherChanges: false }, byItself: false, begins: true },
       { type: 'ask', of: 2 }, { type: 'state', part: 0, of: 3, text: 'abc' }, { type: 'name', name: 'Zo\u00eb B.' }, { type: 'name', name: '\u738b\u4f1f' },
     ]
     for (const message of messages) expect(there(message), message.type).toEqual(message)
@@ -115,6 +119,18 @@ describe('what players tell each other', () => {
     expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
   })
 
+  it('a seat that nobody can sit on like that is no message', () => {
+    const values = JSON.parse(encode({ type: 'pose', pose: busy, ago: 1 })) as unknown[]
+    const place = values.findIndex((value) => JSON.stringify(value) === '[-1.25,0.5,1]')
+    const told = (seat: unknown): Message | null => parse(JSON.stringify(values.with(place, seat)))
+    expect(place).toBeGreaterThan(0)
+    expect(told([-1.25, 0.5, 1])).not.toBeNull()
+    for (const seat of [[9, 0.5, 1], [null, 0.5, 1], [0, 1.5, 1], [0, -0.5, 0], [0, 'deep', 0], [0, 0.5, 2], [0, 0.5], 1, 'log', {}]) expect(told(seat), JSON.stringify(seat)).toBeNull()
+    // On the way there somebody may be a little beyond it, and the direction may have gone around many times.
+    const sent = there({ type: 'pose', pose: { ...pose, seat: { yaw: 0.5 + 20 * Math.PI, share: 1.0004, hangs: false } }, ago: 0 }) as Extract<Message, { type: 'pose' }>
+    expect(sent.pose.seat).toEqual({ yaw: 0.5, share: 1, hangs: false })
+  })
+
   it('a way round that is neither forward nor backward is no message', () => {
     const values = (walker: WalkerPose): unknown[] => JSON.parse(encode({ type: 'pose', pose: walker, ago: 0 })) as unknown[]
     const [forward, backward] = [values(pose), values({ ...pose, stride: { ...pose.stride, backwards: true } })]
@@ -122,6 +138,17 @@ describe('what players tell each other', () => {
     expect(parse(JSON.stringify(backward))).not.toBeNull()
     expect(parse(JSON.stringify(backward.with(place, 2)))).toBeNull()
     expect(parse(JSON.stringify(backward.with(place, 'yes')))).toBeNull()
+  })
+
+  it('mud beyond measure is no message, neither on the boots nor below them', () => {
+    const values = JSON.parse(encode({ type: 'pose', pose, ago: 0 })) as unknown[]
+    // The last one is how long ago it was, before it come the boots, the trousers and the water in them.
+    for (const wrong of [-1, 101, 0.5, null, '35']) for (const back of [2, 3, 4]) expect(parse(JSON.stringify(values.with(values.length - back, wrong)))).toBeNull()
+    const print = JSON.parse(encode({ type: 'deed', count: 7, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'right', on: 1.25 }, print: { snow: 0, earth: 0, leaves: 0, mud: 0.75 } } })) as unknown[]
+    expect(parse(JSON.stringify(print))).not.toBeNull()
+    const on = print.findIndex(Array.isArray)
+    for (const wrong of [[1e6], [null], [], 7, 'high']) expect(parse(JSON.stringify(print.with(on, wrong)))).toBeNull()
+    for (const wrong of [-0.1, 1.5, null]) expect(parse(JSON.stringify(print.with(-1, wrong)))).toBeNull()
   })
 
   it('turns of more than a whole circle arrive as the same direction', () => {
@@ -253,15 +280,17 @@ describe('the book of who has which thing', () => {
 
 describe('what a late player is told about the forest', () => {
   const snapshot: Snapshot = {
-    climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5 }, seen: new Map([[0, 12], [2, 3]]),
+    climate: { season: 'autumn', weather: 'rain', intensity: 0.5, wind: 0.25, flow: 1.5, weatherChanges: false }, byItself: true, seen: new Map([[0, 12], [2, 3]]),
     ledger: new Map([[7, { owner: 0, holder: null, packedBy: null }], [8, { owner: 2, holder: 2, packedBy: null }], [9, { owner: null, holder: null, packedBy: null }], [10, { owner: 0, holder: null, packedBy: 0 }]]),
-    things: [thing, { ...thing, id: 8, resting: true }], ground: { cells: Uint32Array.of(1, 2, 3), deltas: Float32Array.of(0.5, -0.25, 0.125) }, mud: [{ at: { x: 60, y: 1.25, z: -2 }, out: { x: 0, y: 0, z: 1 }, volume: 0.012 }], birdsUp: 12.5, spot: { x: 60, z: -2 },
+    things: [thing, { ...thing, id: 8, resting: true }], ground: { cells: Uint32Array.of(1, 2, 3), deltas: Float32Array.of(0.5, -0.25, 0.125) }, mud: [{ at: { x: 60, y: 1.25, z: -2 }, out: { x: 0, y: 0, z: 1 }, volume: 0.012 }],
+    birdsUp: 12.5, rain: 0.125, spot: { x: 60, z: -2 },
   }
 
   it('arrives whole, in pieces that fit into frames', () => {
     const text = writeSnapshot(snapshot)
     expect(readSnapshot(text)).toEqual(snapshot)
     expect(readSnapshot(writeSnapshot({ ...snapshot, birdsUp: null }))!.birdsUp).toBeNull()
+    expect(readSnapshot(writeSnapshot({ ...snapshot, byItself: false }))!.byItself).toBe(false)
     const big = writeSnapshot({ ...snapshot, ground: { cells: new Uint32Array(60_000), deltas: new Float32Array(60_000) } })
     const parts = inParts(big)
     expect(parts.length).toBeGreaterThan(5)
@@ -289,6 +318,8 @@ describe('what a late player is told about the forest', () => {
     expect(readSnapshot(broken((values) => { values[4] = packCells(Uint32Array.of(1)) }))).toBeNull()
     expect(readSnapshot(broken((values) => { values[7] = 1e9 }))).toBeNull()
     expect(readSnapshot(broken((values) => { values[8] = null }))).toBeNull()
+    for (const rain of [undefined, null, -0.1, 5, 'much']) expect(readSnapshot(broken((values) => { values[9] = rain }))).toBeNull()
+    for (const flag of [undefined, null, 2, true, 'yes']) expect(readSnapshot(broken((values) => { values[10] = flag }))).toBeNull()
   })
 })
 

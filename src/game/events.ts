@@ -7,7 +7,9 @@ import type { ImpactEvent } from './systems/collisions'
 import type { DiscoveryEvent } from './systems/discoveries'
 import type { StepEvent } from './systems/footsteps'
 import type { FlushEvent } from './systems/flock'
+import type { PlopEvent } from './systems/frogs'
 import type { ScrapeEvent } from './systems/pushing'
+import type { WeatherEvent } from './systems/skies'
 import type { SplashEvent } from './systems/splashes'
 import type { ShakeDeed, ShakeEvent } from './systems/woods'
 
@@ -24,10 +26,12 @@ export type GameEvent =
   | IceEvent
   | ImpactEvent
   | LeavesEvent
+  | PlopEvent
   | ScrapeEvent
   | ShakeEvent
   | SplashEvent
   | StepEvent
+  | WeatherEvent
 
 export type EventType = GameEvent['type']
 export type EventOf<T extends EventType> = Extract<GameEvent, { readonly type: T }>

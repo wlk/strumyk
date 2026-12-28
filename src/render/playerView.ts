@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import { ownPosture, type Gaze } from '../game/ownPosture'
 import type { Simulation } from '../game/simulation'
+import { Boots } from '../game/systems/boots'
 import { clothingFor } from '../player/clothing'
 import { Dressing } from '../player/dressing'
 import { Figure } from '../player/figure'
@@ -29,6 +30,7 @@ export class PlayerView {
   /** `drawn` tells where a thing appears in this picture. */
   update(sim: Simulation, gaze: Gaze, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
     const look = sim.companions.ownLook
+    this.body.dirty(sim.get(Boots).dirt)
     const figure = this.figure.update(ownPosture(sim, gaze, drawn, alpha), dt)
     const { clothing, hood } = this.dressing.update(sim.environment, figure.get('head')!.position, look, dt, sim.get(Building).keepsDry)
     this.body.wear(look, clothing)

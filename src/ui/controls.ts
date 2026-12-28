@@ -13,6 +13,7 @@ const KEYS: readonly Control[] = [
   ['E', 'pick up, shake a tree, hold: drag a branch'],
   ['F or left button', 'tap to hit, hold to throw, with the shovel: dig, with empty hands: kick'],
   ['X', 'kick, to break ice or throw up leaves, hold: push a rock'],
+  ['Z', 'sit down on a trunk, a log or a boulder, any step: stand up'],
   ['G or right button', 'put down, crouching: exactly where you look, with the shovel: heap up soil, also on wood and stones'],
   ['V', 'stand a stick up, lean a branch on something'],
   ['Q', 'put down, also the shovel'],
@@ -36,6 +37,7 @@ const TOUCHES: readonly Control[] = [
   ['Plaster', 'put soil on wood, stones or mud'],
   ['Kick', 'break ice, shake a tree, knock things away, throw up leaves'],
   ['Kick / push', 'hold to push a rock ahead, move the thumb to look where to'],
+  ['Sit down', 'on a trunk, a log or a boulder, any step: stand up'],
   ['Slots', 'tap to take from the backpack, tap again to put it back'],
 ]
 
@@ -43,7 +45,7 @@ const TOUCHES: readonly Control[] = [
 const BUTTONS: readonly Control[] = [
   ['Left stick', 'walk, only a little: slowly'],
   ['LB or a click', 'run'],
-  ['Right stick', 'look around'],
+  ['Right stick', 'look around, click: sit down on a trunk, a log or a boulder, any step: stand up'],
   ['A', 'jump, climb onto a trunk'],
   ['B', 'crouch, again: stand up'],
   ['X', 'pick up, shake a tree, hold: drag a branch'],
@@ -56,7 +58,7 @@ const BUTTONS: readonly Control[] = [
   ['D-pad ↓', 'put down, also the shovel'],
   ['View', 'open the backpack'],
   ['Menu', 'this panel'],
-  ['Steam Controller', 'right pad: look around, left pad: D-pad, left grip: run, right grip: jump'],
+  ['Steam Controller', 'right pad: look around, click: sit down, left pad: D-pad, left grip: run, right grip: jump'],
 ]
 
 const listOf = (device: 'keys-only' | 'touch-only' | 'pad-only', controls: readonly Control[]): HTMLElement =>

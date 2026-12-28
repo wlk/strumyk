@@ -13,6 +13,8 @@ import { NO_WORKS, type MudSpot, type Works } from './mudWork'
 import type { Carried } from './savedWalk'
 
 export type Notice = StowProblem | Sight | NoProp | 'bothHands' | 'jammed' | 'wontMove' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+/** A boot, or what is in the hand, whirls through the air. Only a boot goes through what lies below: water. */
+export interface SwingEvent { readonly type: 'swing'; readonly by: 'boot' | 'hand' }
 /** What happens to soil: out of the ground and onto it, onto wood or stones and off them again, and what falls off by itself. */
 export type SoilAction = 'dig' | 'heap' | 'daub' | 'scrape' | 'crumble'
 export type GearEvent =
@@ -22,7 +24,7 @@ export type GearEvent =
   | { readonly type: 'shakeTree'; readonly treeId: number }
   /** Wood stands where it was stood up. */
   | { readonly type: 'stood'; readonly item: Item }
-  | { readonly type: 'swing' }
+  | SwingEvent
   | Strike
 
 /** A blow with the thing in the hand, or with a boot, that landed on something. */
@@ -274,7 +276,7 @@ export class Gear {
     if (this.blowNext) return
     this.hands.startSwing()
     this.blow = BLOW_LANDS
-    this.emit({ type: 'swing' })
+    this.emit({ type: 'swing', by: 'hand' })
   }
 
   /** What the thing in the hand comes down on. */

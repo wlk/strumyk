@@ -170,6 +170,13 @@ export class Companions {
     }
   }
 
+  /** How many of the others are first in line, because they have been here longer. */
+  get earlier(): number {
+    let count = 0
+    for (const { id } of this.walkers.values()) if (id < this.self) count++
+    return count
+  }
+
   /** Whether it is this player who looks after a place: nobody with a lower number is within `reach` metres of it along the stream. */
   keeps(x: number, reach: number): boolean {
     for (const { id, last } of this.walkers.values()) if (id < this.self && Math.abs(last.feet.x - x) < reach) return false

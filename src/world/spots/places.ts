@@ -1,3 +1,4 @@
+import { smoothLine } from '../../core/curve'
 import type { Frame, Spot } from '../site'
 import { zAt } from '../stream'
 
@@ -33,16 +34,6 @@ export type Corner = readonly [x: number, distance: number]
 /** Upper edge of the undercut bank. At both ends it runs out into the slope. */
 export const SCARP: readonly Corner[] = [[-95, 3], [-93.6, 3.7], [-92, 4.2], [-90, 4.5], [-88, 4.4], [-86, 4.1], [-84.6, 3.6], [-83, 3]]
 
-const bend = (p0: number, p1: number, p2: number, p3: number, t: number): number =>
-  p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)))
-
 /** A smooth line through the corners, with `parts` points for every one of them. */
-export const trace = (corners: readonly Corner[], parts: number): readonly Spot[] => {
-  const at = (n: number): Corner => corners[Math.min(corners.length - 1, Math.max(0, n))]!
-  return Array.from({ length: (corners.length - 1) * parts + 1 }, (_, i): Spot => {
-    const [n, t] = [Math.floor(i / parts), (i % parts) / parts]
-    const [a, b, c, d] = [at(n - 1), at(n), at(n + 1), at(n + 2)]
-    const x = bend(a[0], b[0], c[0], d[0], t)
-    return [x, zAt(x, bend(a[1], b[1], c[1], d[1], t))]
-  })
-}
+export const trace = (corners: readonly Corner[], parts: number): readonly Spot[] =>
+  smoothLine(corners, parts).map(([x, distance]): Spot => [x, zAt(x, distance)])

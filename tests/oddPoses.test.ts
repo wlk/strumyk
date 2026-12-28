@@ -7,6 +7,7 @@ import { encode, parse } from '../src/game/shared/messages'
 import { PACES } from '../src/game/shared/poseMessage'
 import type { HandDoing, WalkerPose } from '../src/game/walkerPose'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
+import { WALKED } from '../src/player/dirt'
 import { Figure } from '../src/player/figure'
 import type { FingerBends } from '../src/player/handPose'
 import { poseOf } from '../src/player/pickUp'
@@ -50,7 +51,8 @@ const anyPose = (random: Random): WalkerPose => {
       over: between(random, 0, 1), from: pick(random, ['along', 'above', 'behind', 'against'] as const), goesOn: random(), share: random(),
     })),
     hands: { left: maybe(random, () => anyHand(random)), right: maybe(random, () => anyHand(random)) },
-    held: THINGS.filter(() => random() < 0.4).map((id) => ({ id, position: somewhere(random, 3), rotation: anyTurn(random) })), soil: 0,
+    held: THINGS.filter(() => random() < 0.4).map((id) => ({ id, position: somewhere(random, 3), rotation: anyTurn(random) })), soil: 0, dirt: WALKED,
+    seat: maybe(random, () => ({ yaw: between(random, -3.1, 3.1), share: random(), hangs: random() < 0.5 })),
   }
 }
 

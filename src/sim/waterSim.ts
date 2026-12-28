@@ -22,6 +22,11 @@ const DOWNSTREAM = FAR.every / 2
 const STEADY_EVERY = 4
 /** Fraction of the way blockages move to their target per step. */
 const BLOCKAGE_EASE = 0.12
+/**
+ * Water stands still when neighbours are level to within `slope` metres and no more than `flow` m²/s goes from one to the other.
+ * Less than `thin` metres is only what dries on the shore. Water that stands more than `over` metres above a brim runs over it.
+ */
+const CALM = { slope: 7e-4, flow: 1e-4, thin: 0.003, over: 0.001 } as const
 
 interface SourceSpot { readonly x: number; readonly z: number; readonly radius: number }
 
@@ -45,16 +50,17 @@ export interface WaterSimOptions {
   readonly closed?: boolean
 }
 
+/** How a column takes a new flow: times the old one, how much higher the water stands, and between which rows. */
+export interface FlowChange { readonly ratio: number; readonly lift: number; readonly shore: readonly [from: number, to: number] }
+
 /**
  * Shallow water on a regular grid, local-inertial scheme (Bates et al. 2010, de Almeida 2012).
  * Water really piles up behind blocked cells and spills over when it rises above them.
  * Buffers are updated in place: this runs 60 times a second.
  *
- * Cells are stored x-major: index = i * nz + k.
+ * Cells are stored x-major: index = i * nz + k. Water outside of `lo`..`hi` rests: everybody sees it, but nobody works it
+ * out before something touches it. See `rest`.
  */
-/** How a column takes a new flow: times the old one, how much higher the water stands, and between which rows. */
-export interface FlowChange { readonly ratio: number; readonly lift: number; readonly shore: readonly [from: number, to: number] }
-
 export class WaterSim {
   readonly nx: number
   readonly nz: number
@@ -460,21 +466,27 @@ export class WaterSim {
   }
 
   private shrinkRanges(): void {
-    const { nx, nz, depth, lo, hi, oldRanges: old } = this
+    const { nx, nz, lo, hi, oldRanges: old } = this
     old.set(lo, 0)
     old.set(hi, nx)
     for (let i = this.from; i < this.to; i++) {
       const from = Math.max(0, Math.min(old[i]!, i > 0 ? old[i - 1]! : nz, i < nx - 1 ? old[i + 1]! : nz))
       const to = Math.min(nz - 1, Math.max(old[nx + i]!, i > 0 ? old[nx + i - 1]! : -1, i < nx - 1 ? old[nx + i + 1]! : -1))
-      let first = from
-      let last = to
-      // From both ends: the water in between, which is nearly all of it, need not be looked at.
-      while (first <= to && depth[i * nz + first]! <= 0) first++
-      while (last > first && depth[i * nz + last]! <= 0) last--
-      lo[i] = first > to ? nz : Math.max(0, first - 1)
-      hi[i] = first > to ? -1 : Math.min(nz - 1, last + 1)
-      this.clearOutside(i, from, to)
+      this.shrinkRange(i, from, to)
     }
+  }
+
+  /** The wet range of a column is somewhere in from..to. */
+  private shrinkRange(i: number, from: number, to: number): void {
+    const { nz, depth, lo, hi } = this
+    let first = from
+    let last = to
+    // From both ends: the water in between, which is nearly all of it, need not be looked at.
+    while (first <= to && depth[i * nz + first]! <= 0) first++
+    while (last > first && depth[i * nz + last]! <= 0) last--
+    lo[i] = first > to ? nz : Math.max(0, first - 1)
+    hi[i] = first > to ? -1 : Math.min(nz - 1, last + 1)
+    this.clearOutside(i, from, to)
   }
 
   /** Faces that left the wet range must not keep an old discharge. */
@@ -483,6 +495,88 @@ export class WaterSim {
     const base = i * (nz + 1)
     for (let k = from; k < Math.min(this.lo[i]!, to + 1); k++) qz[base + k] = 0
     for (let k = Math.max(this.hi[i]! + 2, from); k <= to + 1; k++) qz[base + k] = 0
+  }
+
+  // ---- standing water ----
+
+  /**
+   * Water that stands in these cells, with dry ground all around it, rests from now on. Waters close to each other have to
+   * begin together: the wet range of one that is awake reaches into the columns beside it, and wakes what lies there.
+   */
+  rest(waters: readonly Int32Array[]): void {
+    const { nx, nz, depth, qx, qz, give: kept } = this
+    let [first, last] = [nx, -1]
+    // Hidden for a moment, so that the ranges are drawn around what is left.
+    for (const cells of waters) for (const c of cells) {
+      const i = Math.floor(c / nz)
+      kept[c] = depth[c]!
+      depth[c] = 0
+      qx[c] = qx[c + nz] = qz[c + i] = qz[c + i + 1] = 0
+      if (i < first) first = i
+      if (i > last) last = i
+    }
+    for (let i = Math.max(0, first - 1); i <= Math.min(nx - 1, last + 1); i++) this.shrinkRange(i, this.lo[i]!, this.hi[i]!)
+    for (const cells of waters) for (const c of cells) depth[c] = kept[c]!
+  }
+
+  /** Something touches the water in these cells: it moves again. */
+  wake(cells: Int32Array): void {
+    const { nz, depth } = this
+    for (const c of cells) {
+      if (depth[c]! <= 0) continue
+      const i = Math.floor(c / nz)
+      this.markWet(i, c - i * nz)
+      this.stir(i, i)
+      this.deepest = Math.max(this.deepest, depth[c]!)
+    }
+  }
+
+  /** Whether the solver looks at any of the rows from..to of column i. */
+  isAwake(i: number, from: number, to: number): boolean { return this.lo[i]! <= to && this.hi[i]! >= from }
+
+  /** Whether the water of these cells stands still and keeps to itself: whatever is as high as the brim is no part of it, and has to be dry. */
+  isCalm(cells: Int32Array, brim: number): boolean {
+    const { nz, bed, depth, qx, qz } = this
+    for (const c of cells) {
+      const d = depth[c]!
+      if (d <= CALM.thin) continue
+      const z = c + Math.floor(c / nz)
+      if (Math.abs(qx[c]!) + Math.abs(qx[c + nz]!) + Math.abs(qz[z]!) + Math.abs(qz[z + 1]!) > CALM.flow) return false
+      const surface = bed[c]! + d
+      if (!this.isLevelWith(surface, c - 1, brim) || !this.isLevelWith(surface, c + 1, brim) || !this.isLevelWith(surface, c - nz, brim) || !this.isLevelWith(surface, c + nz, brim)) return false
+    }
+    return true
+  }
+
+  private isLevelWith(surface: number, c: number, brim: number): boolean {
+    const d = this.depth[c] ?? 0
+    if (d <= CALM.thin) return true
+    return this.bed[c]! < brim && Math.abs(this.bed[c]! + d - surface) < CALM.slope
+  }
+
+  /**
+   * The water in a hollow rises or sinks toward `goal`, metres, by no more than `rise` and `sink`. The lowest cell comes first and
+   * tells how high it stands now; -Infinity lets it dry up. What stands above the brim is left alone: the stream is in
+   * the hollow, or it runs over by itself. Returns whether anything changed.
+   */
+  levelOut(cells: Int32Array, goal: number, brim: number, rise: number, sink: number): boolean {
+    const { bed, depth } = this
+    const now = bed[cells[0]!]! + depth[cells[0]!]!
+    const level = now + clamp(goal - now, -sink, rise)
+    let [added, lost] = [0, 0]
+    for (const c of cells) {
+      const d = depth[c]!
+      const surface = bed[c]! + d
+      if (d > 0 ? surface > brim + CALM.over : surface >= level) continue
+      const next = Math.max(0, d + clamp(level - surface, -sink, rise))
+      depth[c] = next
+      const by = depth[c]! - d
+      if (by > 0) added += by
+      else lost -= by
+    }
+    const area = this.cell * this.cell
+    this.totals = { ...this.totals, inflow: this.totals.inflow + added * area, seeped: this.totals.seeped + lost * area }
+    return added + lost > 0
   }
 
   // ---- outside world ----
@@ -562,7 +656,7 @@ export class WaterSim {
     return sum * this.cell
   }
 
-  /** Push water outward from a point, as a rock does on impact. Moves water, adds none. */
+  /** Push water outward from a point, as a rock does on impact. Moves water, adds none. Water that rested there wakes. */
   disturb(x: number, z: number, radius: number, amount: number): void {
     if (!(amount > 0)) return
     const r = Math.ceil(radius / this.cell) + 1
@@ -577,6 +671,7 @@ export class WaterSim {
         const d = this.depth[c]!
         if (d < 0.01) continue
         const distance = Math.hypot(i - ci, k - ck) * this.cell
+        if (distance < radius * 1.2) this.markWet(i, k)
         if (distance < radius * 0.6) {
           const grab = Math.min(d * 0.7, amount)
           this.depth[c] = d - grab

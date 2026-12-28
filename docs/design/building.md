@@ -30,7 +30,13 @@ Players stand up sticks, lean branches on trees and on each other, and throw mud
   What nothing holds goes soft and is gone after one or two minutes (`sim/mudWash.ts`).
   It is not lost: it drifts, makes the water muddy, and settles where that slows down ([ground](ground.md)).
 - Mud above keeps rain and snow away (`Building.keepsDry`): no drops are drawn below it, hoods come down, and things there get no snow.
-  Branches alone do not.
+  Boots stay as dirty as they are, and so do prints of mud, and the rain sounds duller, without drops on the hood.
+  A hole below a roof gets only the rain of that part of its hollow that lies in the open ([water](water.md)).
+  Branches alone keep nothing away.
+- Mud is mud wherever it is: lumps squelch below boots and stick to them.
+  What crumbles above the stream falls in and clouds it, and so does what is thrown on or scraped off just above the water (`systems/churning.ts`).
+- A log or a stone that mud holds is a bench ([body](body.md)): people step over the mud at its foot and sit down beside what sticks on top.
+  Nobody sits down while the hands still stand wood up.
 
 ## Risks
 
@@ -49,6 +55,7 @@ Players stand up sticks, lean branches on trees and on each other, and throw mud
 | Somebody fills the forest of the others with mud | At most 4000 lumps, and a price for each in `shared/hearing.ts` |
 | To find out what a big wall holds on to stops the game | `Holds` (`physics/holds.ts`) looks up a few contacts in each step, remembers them, and forgets only those beside a change |
 | Players wall themselves in | Every lump can be scraped off again, and wood can be pulled out |
+| A dam washes away in clear water for all but one player, because only one computer looks after it | What that one tells about ground and lumps is enough: soil that was taken from a heap, and mud from a lump in the water, clouds the stream of the others as well (`Sediment.heard`), at 40 places for each message at most |
 
 ## Known limits
 
@@ -60,4 +67,5 @@ Players stand up sticks, lean branches on trees and on each other, and throw mud
 ## Tests
 
 - `npx vitest run daub touching support propping standingUp building shovelOnWood mudInWater mudShape mudRoof togetherBuilding`
+- `npx vitest run mudAndRain brownWater sittingDown`: mud together with rain, boots, brown water and seats.
 - `npx playwright test building`
