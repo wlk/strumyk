@@ -5,12 +5,17 @@ import { BODY, BOOT_SIZE, fingerBone, HAND, PHALANGES, square, TOES, type Bone, 
 import { cut, egg, limb, union, type Point } from './shapes'
 import { openness, surfaceNet, type Box, type Shape, type Surface } from './surfaceNets'
 
-/** What covers a part; the shaders know it by number. From `skin` on it belongs to the head, which has a shader of its own. */
-export const CLOTH = { jacket: 0, trousers: 1, boots: 2, gloves: 3, straps: 4, skin: 5, hat: 6, hair: 7, scarf: 8, eyes: 9, lids: 10 } as const
+/** What covers a part; the shaders know it by number. From `hat` on it belongs to the head, which has shaders of its own. */
+export const CLOTH = { jacket: 0, trousers: 1, boots: 2, gloves: 3, straps: 4, hood: 5, hat: 6, scarf: 7, eyes: 8 } as const
 export type Cloth = (typeof CLOTH)[keyof typeof CLOTH]
+/** The hood turns on a joint that only the picture has: nobody else needs to know how it gets over a head. */
+export type Joint = Bone | 'hood'
 /** A corner follows up to two bones; the second one with the given share. */
-export type Follow = readonly [bone: Bone, next: Bone, share: number]
-/** On a glove: how far along its finger a corner is, where the two outer joints of that finger are, and the way from its middle plane. */
+export type Follow = readonly [bone: Joint, next: Joint, share: number]
+/**
+ * On a glove: how far along its finger a corner is, where the two outer joints of that finger are, and the way from its middle plane.
+ * On a hood: how far it is behind the front edge.
+ */
 export type Detail = readonly [along: number, middle: number, outer: number, aside: number]
 
 export interface Part {
@@ -21,8 +26,10 @@ export interface Part {
   /** One number for each corner: 0 in a gap, 1 in the open. */
   readonly open: Float32Array
 }
+/** Makes some parts of a larger shape. */
+export type Parts = () => readonly Part[]
 
-interface Plan extends Pick<Part, 'cloth' | 'follow'> {
+interface Plan extends Pick<Part, 'cloth' | 'follow' | 'detail'> {
   readonly shape: Shape
   readonly box: Box
   readonly cell: number
@@ -31,10 +38,10 @@ interface Plan extends Pick<Part, 'cloth' | 'follow'> {
   /** What lies inside of this is never seen. */
   readonly cover?: Shape
 }
-export const make = ({ shape, box, cell, cloth, follow, beside, cover }: Plan): Part => {
+export const make = ({ shape, box, cell, cloth, follow, detail, beside, cover }: Plan): Part => {
   const surface = surfaceNet(shape, box, cell, cover)
   const around: Shape = beside ? (x, y, z) => Math.min(shape(x, y, z), beside(x, y, z)) : shape
-  return { surface, cloth, follow, open: openness(surface, around) }
+  return { surface, cloth, follow, ...(detail && { detail }), open: openness(surface, around) }
 }
 
 const [HIP, ARM] = [BODY.hip.x, BODY.shoulder.x]
@@ -298,7 +305,7 @@ const glove = (): Part => {
 
 const moved = (surface: Surface, by: Point): Surface => ({ ...surface, position: surface.position.map((v, i) => v + by[i % 3]!) })
 
-const otherSide = (bone: Bone): Bone => bone.replace(/^right:/, 'left:' satisfies `${Side}:`) as Bone
+const otherSide = (bone: Joint): Joint => bone.replace(/^right:/, 'left:' satisfies `${Side}:`) as Joint
 /** The left half of the body is the mirror image of the right one. */
 const mirrored = ({ surface, cloth, follow, detail, open }: Part): Part => {
   const flip = (v: number, i: number): number => (i % 3 === 0 ? -v : v)

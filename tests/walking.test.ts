@@ -75,7 +75,7 @@ const REST: Partial<Record<Bone, Vec3>> = Object.fromEntries(SIDES.flatMap((side
 /** The way the graphics card moves a corner: with both of its bones, and something in between. */
 const drawn = (pose: FigurePose, { at, follow: [bone, next, share] }: Corner): Vec3 => {
   const moved = (name: Bone): Vec3 => add(pose.get(name)!.position, rotate(pose.get(name)!.rotation, sub(at, REST[name]!)))
-  return lerp3(moved(bone), moved(next), share)
+  return lerp3(moved(bone as Bone), moved(next as Bone), share)
 }
 
 beforeAll(() => {

@@ -8,9 +8,11 @@ const number = (value: number): string => value.toFixed(4)
 /** Cloth is this much darker in its folds than where it is worn. */
 const IN_FOLDS = 0.44
 
+/** What tells the parts of one mesh from each other. */
+export const GLSL_PARTS = 'varying float vCloth, vOpen; varying vec4 vDetail;'
 /** What all parts of a body share. Patterns are drawn on the place in the upright body, `vRest`, and so stick to it. */
 export const GLSL_CLOTH = /* glsl */ `
-varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;
+varying vec3 vRest;
 uniform float uWet;
 ${GLSL_NOISE}
 float cloth(float fine){ return vnoise(vRest.xy * fine) * 0.5 + vnoise(vRest.zy * fine + 7.3) * 0.5; }
@@ -53,6 +55,18 @@ Cloth jacket(float worn){
     c.height += 0.0016 * smoothstep(0.024, 0.0225, abs(vRest.x)) - 0.0004 * seams;
     c.color = mix(c.color, vec3(0.2, 0.19, 0.13), min(seams, 1.0) * 0.5);
   }
+  return c;
+}`
+
+/** The cloth of the jacket, sewn from two sides and a strip between them. The edge around the face is turned in twice, with a cord inside. */
+const HOOD = /* glsl */ `
+Cloth hood(float worn){
+  float crumpled = cloth(52.0), fine = cloth(150.0), edge = vDetail.x;
+  Cloth c = Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
+  float seam = abs(vRest.x) - 0.041;
+  float thread = stitches(edge - 0.0175, vRest.y - vRest.z + abs(vRest.x), 0.0042) + stitches(seam - 0.0045, vRest.y - vRest.z, 0.0042);
+  c.height -= 0.0011 * line(seam, 0.0011) + 0.0009 * line(edge - 0.0195, 0.0012) + 0.0004 * thread;
+  c.color = mix(c.color, vec3(0.2, 0.19, 0.13), min(thread, 1.0) * 0.55);
   return c;
 }`
 
@@ -176,7 +190,7 @@ export const createClothes = (look: Look): Clothes => {
     uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers } },
     vertexHead: 'attribute float aCloth, aOpen; attribute vec4 aDetail; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = aDetail;',
-    fragmentHead: `${GLSL_CLOTH}${JACKET}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
+    fragmentHead: `${GLSL_PARTS}${GLSL_CLOTH}${JACKET}${HOOD}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
     surface: /* glsl */ `
       float worn = cloth(9.0) * 0.6 + cloth(31.0) * 0.4;
       Cloth c;
@@ -184,7 +198,8 @@ export const createClothes = (look: Look): Clothes => {
       else if (vCloth < ${CLOTH.trousers}.5) c = trousers(worn);
       else if (vCloth < ${CLOTH.boots}.5) c = boots(worn);
       else if (vCloth < ${CLOTH.gloves}.5) c = gloves(worn);
-      else c = straps();
+      else if (vCloth < ${CLOTH.straps}.5) c = straps();
+      else c = hood(worn);
       sNormal = relief(gNormal, c.height);
       // Little light, and all the dirt, is in the folds and between the fingers.
       float open = smoothstep(0.1, 0.95, vOpen);

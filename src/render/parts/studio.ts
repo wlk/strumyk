@@ -35,6 +35,8 @@ export interface Frame {
   readonly env: EnvironmentState
   /** The sun is strong enough for shadows. */
   readonly sunny: boolean
+  /** The loading screen is in front of it: nobody sees how long it takes. */
+  readonly unseen: boolean
 }
 
 /**
@@ -48,6 +50,8 @@ export interface ViewPart {
   readonly hiddenInMirror?: readonly THREE.Object3D[]
   /** Pieces of the surroundings that are made while the player walks. */
   readonly rows?: readonly AnyRow[]
+  /** False while it still makes what it is about to need: that may stop the picture for a moment. The loading screen waits for it. */
+  readonly isReady?: boolean
   /** Comes before every step of the simulation. */
   beforeStep?(): void
   handle?(event: GameEvent): void
@@ -64,6 +68,8 @@ export class Studio {
   constructor(
     readonly sim: Simulation, readonly layout: Layout, readonly preset: QualityPreset, readonly textures: GameTextures,
     readonly camera: THREE.PerspectiveCamera,
+    /** Has the shaders of something built while pictures go on. Done when they are ready to draw with. */
+    readonly compile: (group: THREE.Object3D) => Promise<unknown>,
   ) {}
 
   /** The only part of its kind. */

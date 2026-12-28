@@ -16,7 +16,8 @@ const othersInPicture = ({ page }: GamePage): Promise<number> => page.evaluate((
 test('a room is opened in the settings, and whoever opens its address walks in the same forest', async ({ game, browser }) => {
   test.setTimeout(120_000)
   const { page } = game
-  await game.open(`${LOOK}&shovel=2`)
+  // The name decides how the hood is worn: the hood of Anna hangs behind the neck.
+  await game.open(`${LOOK}&shovel=2&name=Anna`)
   // Something to find for whoever comes later: a rock where no rock was.
   const rock = await game.presentItem('rock')
   await page.keyboard.press('KeyE')
@@ -38,6 +39,8 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   // The second player comes with a summer of their own, and with the shovel somewhere else.
   await other.page.goto(`${address}&test=1&quality=low&season=summer&weather=clear&shovel=4`)
   await other.started()
+  // Behind the loading screen everything was made that the others are drawn with: later it would stop the picture.
+  expect(await other.page.evaluate(() => window.__strumyk!.view()!.isReady)).toBe(true)
   await expect.poll(async () => (await other.state()).room?.status).toBe('together')
   await expect.poll(async () => (await game.state()).room?.players).toBe(2)
   await expect(page.getByTestId('room-current')).toContainText('2 of 4 walkers')
@@ -65,10 +68,14 @@ test('a room is opened in the settings, and whoever opens its address walks in t
   const [here, there] = [await game.item(rock), await other.item(rock)]
   expect(Math.hypot(here.x - there.x, here.y - there.y, here.z - there.z)).toBeLessThan(0.1)
 
-  // The second player looks the first one in the face: there is a body, a backpack, a head and what throws its shadow. Behind the player nobody is drawn.
+  // The second player looks the first one in the face: there is a body, a backpack, skin, what is worn on the head, what throws its shadow, and the hood behind the neck. Behind the player nobody is drawn.
   await other.page.evaluate(([x, y, z]) => { const g = window.__strumyk!; g.lookAt(x!, y! + 1.6, z!); g.advance(0.1) }, [mine.feet.x, mine.feet.y, mine.feet.z] as const)
-  await expect.poll(() => othersInPicture(other)).toBe(4)
+  await expect.poll(() => othersInPicture(other)).toBe(6)
   await other.page.screenshot({ path: 'test-results/rooms-other-walker.png' })
+  // It begins to rain, and the hood goes over the head. It throws a shadow of its own there.
+  await page.evaluate(() => window.__strumyk!.set({ weather: 'rain', intensity: 1 }))
+  await expect.poll(() => othersInPicture(other), { timeout: 30_000 }).toBe(7)
+  await other.page.screenshot({ path: 'test-results/rooms-hood.png' })
   await other.page.evaluate(() => { const g = window.__strumyk!; g.look(g.state().yaw + Math.PI, 0) })
   await expect.poll(() => othersInPicture(other)).toBe(0)
 

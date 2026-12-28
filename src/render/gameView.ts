@@ -91,7 +91,7 @@ export class GameView {
     shared.uNoise.value = this.noise.value
     shared.uFbm.value = this.noise.fbm
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
-    this.studio = new Studio(sim, layout, preset, textures, this.camera)
+    this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group))
     this.parts = PARTS.map((type) => this.get(type))
     this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
     this.hiddenInMirror = this.parts.flatMap(({ hiddenInMirror }) => hiddenInMirror ?? [])
@@ -110,6 +110,9 @@ export class GameView {
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
   }
+
+  /** False while a part of it still makes what it is about to need. */
+  get isReady(): boolean { return this.parts.every(({ isReady }) => isReady !== false) }
 
   get drawInfo(): { readonly calls: number; readonly triangles: number } {
     const { calls, triangles } = this.renderer.info.render
@@ -146,13 +149,13 @@ export class GameView {
 
   handle(events: readonly GameEvent[]): void { for (const event of events) for (const part of this.parts) part.handle?.(event) }
 
-  render(pose: Pose, alpha: number, dt: number): void {
+  render(pose: Pose, alpha: number, dt: number, unseen = false): void {
     const { renderer, scene, camera } = this
     this.frame++
     if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     renderer.info.reset()
     shared.uTime.value += dt
-    const frame = this.look(pose, alpha, dt)
+    const frame = this.look(pose, alpha, dt, unseen)
     const { env } = frame
     shareEnvironment(env)
     this.sky.apply(env, dt, skyDistance(this.sim.environment, this.sim.targetEnvironment) > SETTLED)
@@ -165,15 +168,26 @@ export class GameView {
     this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value })
   }
 
+  private compiled(group: THREE.Object3D): Promise<unknown> {
+    // Everything is drawn into a texture first. A shader that writes onto the screen itself would be another one.
+    const { renderer, camera, scene } = this
+    renderer.setRenderTarget(this.get(WaterPart).surface.probe)
+    // Firefox does not tell when a shader is ready, and three.js would complain about that: there the first drawing waits for it.
+    const canTell = renderer.extensions.has('KHR_parallel_shader_compile')
+    const ready = canTell ? renderer.compileAsync(group, camera, scene) : Promise.resolve(renderer.compile(group, camera, scene))
+    renderer.setRenderTarget(null)
+    return ready
+  }
+
   /** Turn the camera there. */
-  private look(pose: Pose, alpha: number, dt: number): Frame {
+  private look(pose: Pose, alpha: number, dt: number, unseen: boolean): Frame {
     const { eye, pitch, yaw, roll } = pose
     this.camera.position.copy(eye)
     this.camera.rotation.set(pitch, yaw, roll)
     this.camera.updateMatrixWorld()
     const env = this.seenFrom(eye)
     this.mist = env.fogDensity
-    return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN }
+    return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN, unseen }
   }
 
   /** The mist lies low: from high up one looks over a part of it. */

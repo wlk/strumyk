@@ -39,15 +39,20 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   The same `Figure` makes a body of that for everybody who sees it, so their hands really are on the stone that they carry.
 - **Only others have a head.**
   The camera sits in the head of the own body: a face there would be seen from inside.
-  So the own `PlayerBody` ends at the collar and throws the shadow of a whole one, and everybody else is seen with a face.
+  So the own `PlayerBody` ends at the collar and throws the shadow of a whole one, with the hood up or down, and everybody else is seen with a face.
 - **Free arms are held in two ways** (`Manner` in `armPose.ts`).
   The arms of others hang, swing far, and are bent by runners.
   From the eyes nobody would ever see arms like that, so the own ones are carried with the elbows bent.
   They are never held up in the picture, though: that looks like a sleepwalker.
   Whoever stands and looks ahead sees no hands, a walker sees them touch the lower edge where the arms swing ahead, a runner sees the fists, and whoever looks down sees both beside the body.
 - **Nobody stops the picture by coming in.**
-  The shapes and the shader of a head take more than a tenth of a second.
-  They are made when the player enters a room, with a body for nobody that is drawn as a single point (`CompanionsView.rehearse`).
+  Faces, shapes and shaders of the others take several tenths of a second.
+  They are made as soon as the player enters a room (`rehearsal.ts`): the faces are loaded, the shapes made, the shaders built while pictures go on, and then each material is drawn once, with a body for nobody that is a single point.
+  Whoever walks already gets one step of that in every picture.
+  Behind the loading screen nobody sees how long a picture takes (`Frame.unseen`), so there it is done in as few of them as possible.
+  The loading screen waits for it (`isReady`), but not for ever (`warmUp.ts`): then the walk begins, and the rest follows in small steps.
+  Nobody is shown before it is done.
+  Whoever walks alone needs none of it and loads no faces.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward.
   All that they do waits just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens.
   Only who has which thing is written down at once, because all have to agree on that.

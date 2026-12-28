@@ -418,16 +418,20 @@ the same forest: the same rocks in the same places, the same holes and dams, the
 
 - Everybody sees the others walk, carry, throw, dig and kick, and hears their steps. Near you their boots push fallen leaves
   aside and kick them up, as yours do. They are arrows on the map.
-- The others have a head and a face, and turn them to where they look. Of yourself you see what you always see: arms, legs
-  and your shadow.
+- The others have a head and a face, and turn them to where they look. The faces are those of ten different people, young and
+  old, who blink and glance aside now and then. They are nobody in particular. Of yourself you see what you always see: arms,
+  legs and your shadow.
+- **Every jacket has a hood.** Some walkers like it over the head in any weather, the others let it hang behind the neck. When
+  rain or snow begins to fall, everybody puts it up within a few seconds, and lets it down some time after the last drops. Under
+  the roof of the tower nobody needs it. Your own hood you see in your shadow.
 - **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
   such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
   spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.
   Names fade with the distance and in mist, and are not read through a hill.
-- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and seven
+- **Your name decides what you look like:** one of eight jackets, five pairs of trousers, five hats with a scarf and ten
   faces, the same on every computer. Two walkers in one room never wear the same jacket or the same hat: one of them takes
-  the next one, and may change it again when somebody comes or goes. The face stays. You see your jacket on your sleeves,
-  also when you walk alone.
+  the next one, and may change it again when somebody comes or goes. The face stays, and so does whether you like the hood
+  up. You see your jacket on your sleeves, also when you walk alone.
 - A thing is in one pair of hands or one backpack. If two reach for it at once, one of them gets it.
 - Season, weather, wind and stream flow belong to the room: whoever changes them changes them for all. Picture quality,
   sound and look speed stay your own.
@@ -595,6 +599,17 @@ If the photos lie elsewhere, for example beside a git worktree, put their folder
 `tools/build_textures.py` names the photo and the region for each texture, `tools/leaf_cutouts.py` the outline of each
 leaf. The results contain no photo metadata;
 `tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
+
+## Heads
+
+The heads of other walkers are mixtures of the mesh and the targets of [MakeHuman](http://www.makehumancommunity.org), which are
+in the public domain ([CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md)). The finished file is
+`public/heads.bin`. To change the people in it, edit `PEOPLE` in `tools/build_heads.py`, and their colours in `src/player/face.ts`
+in the same order. Then, with [uv](https://docs.astral.sh/uv/):
+
+```sh
+npm run heads    # the first time it downloads the data of MakeHuman into ~/.cache/strumyk
+```
 
 ## Loading screen
 

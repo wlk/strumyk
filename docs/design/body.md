@@ -45,10 +45,23 @@ Everything follows from what the player does at the moment, so a new action need
   Up and down the lids go with the eyes.
   Somebody who looks at nothing in particular glances aside now and then, by a few degrees, and blinks every few seconds: a face without that is a mask.
   All of it comes from a seed, not from the player, who only turns the camera.
-- **A head is made like the rest of the body** (`headShape.ts`, `eyeShape.ts`).
-  Lips, brows and lashes are painted (`faceMaterial.ts`): they are thinner than the net of the shape.
+- **Faces are those of people** (`render/head/`).
+  A face made of distance shapes looked like a mannequin, and everybody had the same one.
+  The heads come from MakeHuman, whose mesh and targets are in the public domain (CC0).
+  `tools/build_heads.py` mixes ten people of different age, sex and origin, gives all of them the same skull below the hat and the same neck in the scarf, lids that lie on the eyes, and measures as studies give them, and writes one small file.
+  No face is the same on both sides: one that is looks like a mask.
+  The file holds a coarse mesh, which is made finer once when the game loads (`subdivision.ts`).
+- **All faces are painted at once.**
+  They have the same corners, so lips, brows, lashes, beard, freckles and hair are painted on the head that all have in common (`aRest` in `skinMaterial.ts`) and fit every one of them.
+  Light that goes into skin comes out again beside that place, red light furthest: without the soft red edge between sun and shade skin looks like plaster.
+- **Hat, scarf and hood are made like the rest of the body** (`headShape.ts`, `hoodShape.ts`).
   The hat hides the line of the hair, and the scarf the bend of the neck.
-  The head throws the shadow of a simpler and smaller one, or the nose would lie in its own shadow.
+  Head and hood throw the shadow of simpler and smaller ones, or the nose would lie in its own shadow.
+- **A hood is a rule, not a message** (`player/hood.ts`).
+  The look says who always has it up, and rain or snow puts up everybody else's, each after a time of their own.
+  A room has one weather, so all see the same.
+  There are two shapes, over the head and behind the neck.
+  On its way the first one turns on a joint at the nape that only the picture has: no pose has to tell of it.
 - **The knees level out the ground** (`knees.ts`).
   A head is heavy and goes on the way it goes.
   Over a branch, a step or a ledge it rises and sinks softly, and less than the feet do, because the hips stay between what is below both of them.
@@ -187,5 +200,6 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking`
