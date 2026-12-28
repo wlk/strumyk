@@ -14,10 +14,10 @@ const setUp = (scene: Scene = FOREST, volume = 0.5) => {
   player.setVolume(volume)
   player.play(scene)
   /** Lets time pass, and returns what was seen every tenth of a second. */
-  const run = <T>(seconds: number, look: (time: number) => T, scene?: Scene): readonly T[] =>
+  const run = <T>(seconds: number, look: (time: number) => T, scene?: Scene, byItself = false): readonly T[] =>
     Array.from({ length: Math.round(seconds / TICK) }, () => {
       audio.currentTime += TICK
-      if (scene) player.play(scene)
+      if (scene) player.play(scene, byItself)
       player.update()
       return look(audio.currentTime)
     })
@@ -77,6 +77,21 @@ describe('the player of the music', () => {
     expect(gone - first).toBeLessThan(12.5)
     // The first notes of the new piece begin with its bar.
     expect(audio.startedIn(first - 0.5, first + 3).length).toBeGreaterThan(3)
+  })
+
+  it('takes its time as well when the weather changes by itself: nobody has asked for it', () => {
+    const { audio, player, run } = setUp()
+    run(14, () => null)
+    const clear: Scene = { ...FOREST, weather: 'clear' }
+    const seen = run(40, (time) => ({ time, weather: player.now?.weather, loud: pieces(audio).map(({ gain }) => gain.value) }), clear, true)
+    expect(seen[0]!.weather).toBe('fog')
+    const began = seen.find(({ weather }) => weather === 'clear')!.time
+    expect(began).toBeLessThan(26)
+    expect(player.changes).toBe(2)
+    const full = seen.at(-1)!.loud[1]!
+    const first = seen.find(({ loud }) => (loud[1] ?? 0) > 0.02 * full)!.time
+    const last = seen.find(({ loud }) => (loud[1] ?? 0) > 0.98 * full)!.time
+    expect(last - first).toBeGreaterThan(7.5)
   })
 
   it('stays with its piece for whoever comes back before the bar is over', () => {

@@ -28,7 +28,7 @@ Here is what concerns the whole picture and all sound.
 - A new kind of land counts only after 7 m and 6 s in it, or after 30 s for somebody who stands there, and none gives way in its first 45 s (`Whereabouts` in `audio/regions.ts`).
   A camera flies over a whole land in ten seconds, and the music must not follow each of them.
 - Whoever changes season or weather hears it at once.
-  When only the land has changed, the old piece finishes its bar and fades for ten seconds.
+  When only the land has changed, or the weather by itself, the old piece finishes its bar and fades for ten seconds.
 
 ### Sounds
 

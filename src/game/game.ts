@@ -265,10 +265,11 @@ export class Game implements Commanded {
   private async openRooms(sim: Simulation, shelf: WalkShelf, door: Door | null): Promise<void> {
     this.lobby = new Lobby(sim, shelf, {
       climate: () => climateOf(this.settings), onEvent: (event) => this.overlay.notify(ROOM_EVENTS[event]),
-      onClimate: (climate, atOnce) => {
+      onClimate: (climate, turn) => {
         this.choices = followRoom(this.choices, climate)
-        this.apply()
-        if (atOnce) this.sim?.settleEnvironment()
+        this.apply(turn === 'byItself')
+        // No need to watch it change.
+        if (turn === 'found') this.sim?.settleEnvironment()
       },
       onChange: (state, url) => {
         this.menu.syncRoom(state, url)
@@ -299,14 +300,14 @@ export class Game implements Commanded {
     if (this.settings.quality !== quality) void this.picture.rebuild()
   }
 
-  /** Everybody who goes by the settings hears of the new ones. */
-  private apply(): void {
+  /** Everybody who goes by the settings hears of the new ones. `byItself`: only the weather has changed, and nobody asked for it. */
+  private apply(byItself = false): void {
     const { settings } = this
     this.menu.sync(settings)
     this.overlay.showMap(settings.mapOn)
     this.sim?.configure(settings)
     this.input.sensitivity = settings.sensitivity
-    this.audio.apply(settings)
+    this.audio.apply(settings, byItself)
   }
 
   /** Walk on, without anything that needs a click first. */
@@ -436,7 +437,7 @@ export class Game implements Commanded {
     for (const event of events) {
       if (event.type === 'weather') {
         this.choices = followSky(this.choices, event)
-        this.apply()
+        this.apply(true)
       }
       this.overlay.handle(event, this.devices.now)
       if (ambience) soundOf(event, ambience, { listener: this.ears(sim, yaw), env: sim.environment })

@@ -84,6 +84,8 @@ describe('weather that changes by itself in a room', () => {
     expect(ofType(b.heard, 'weather')).toHaveLength(0)
     expect(a.climate.weather).not.toBe('fog')
     expect(b.climate).toEqual(a.climate)
+    // The music takes its time as well.
+    expect(b.turned).toEqual(['found', 'byItself'])
     expect(b.sim.targetEnvironment).toEqual(a.sim.targetEnvironment)
     const [now, goal] = [b.sim.environment, b.sim.targetEnvironment]
     expect(Math.abs(now.fogDensity - goal.fogDensity)).toBeGreaterThan(0.001)
@@ -108,6 +110,7 @@ describe('weather that changes by itself in a room', () => {
     const [a, b] = walkers as [Walker, Walker]
     b.change({ weatherChanges: false })
     relay.deliver()
+    expect(a.turned).toEqual(['chosen'])
     expect(a.climate.weatherChanges).toBe(false)
     skies(walkers, 10 * MINUTE)
     together(relay, walkers, 0.2)

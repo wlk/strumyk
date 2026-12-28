@@ -10,6 +10,8 @@ export class Audio {
   private context: AudioContext | null = null
   private readonly whereabouts = new Whereabouts()
   private settings: Settings | null = null
+  /** Whether the weather of the settings came by itself. */
+  private byItself = false
   /** When somebody last said where the ears are, seconds of the audio clock. */
   private asked = 0
 
@@ -34,9 +36,11 @@ export class Audio {
     }
   }
 
-  apply(settings: Settings): void {
+  /** `byItself`: nobody has chosen the new weather, so the music may take its time. */
+  apply(settings: Settings, byItself = false): void {
     const { music, effects } = loudness(settings)
     this.settings = settings
+    this.byItself = byItself
     this.ambience?.setVolume(effects)
     this.music?.setVolume(music)
     this.choose()
@@ -55,7 +59,7 @@ export class Audio {
   /** Before the first picture nobody knows where the walk begins, and there is no music yet. */
   private choose(): void {
     const { settings, whereabouts: { now: region } } = this
-    if (settings && region) this.music?.play({ season: settings.season, weather: settings.weather, region })
+    if (settings && region) this.music?.play({ season: settings.season, weather: settings.weather, region }, this.byItself)
   }
 
   /** What the music goes by, and how many pieces have begun. */

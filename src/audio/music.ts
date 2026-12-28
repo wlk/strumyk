@@ -16,15 +16,17 @@ const LOOKAHEAD = 1.2
 const LATE = 0.05
 /**
  * How long one piece goes over into the next, seconds. Whoever changes season or weather hears it soon. When only the land has
- * changed, the old piece finishes its bar and the change is slow: nobody should notice the moment.
+ * changed, or the weather by itself, the old piece finishes its bar and the change is slow: nobody should notice the moment.
  */
-const FADE = { first: 1.5, asked: 5, walked: 10 } as const
+const FADE = { first: 1.5, asked: 5, drifted: 10 } as const
 /** The first bar comes so much later than the change, seconds. */
-const PAUSE = { first: 0.3, asked: 1.5, walked: 0 } as const
+const PAUSE = { first: 0.3, asked: 1.5, drifted: 0 } as const
 /** An old piece fades like a sound that dies away. After so many of its fades nothing is left of it. */
 const OVER = 1.7
 /** Seconds of the sound that comes back from the forest. */
 const ROOM = 6
+
+const isSame = (a: Scene, b: Scene): boolean => a.season === b.season && a.weather === b.weather && a.region === b.region
 
 /** Everything that one piece plays through, so that it can come and go as a whole. */
 interface Stage {
@@ -78,12 +80,12 @@ export class MusicPlayer {
     this.output.gain.setTargetAtTime(volume * volume * 0.9, this.context.currentTime, 0.4)
   }
 
-  /** Says what fits now. Another season or weather is heard at once, another land when the bar is over. */
-  play(scene: Scene): void {
+  /** Says what fits now. Another season or weather is heard at once, unless it came `byItself`. That and another land are heard when the bar is over. */
+  play(scene: Scene, byItself = false): void {
     this.wanted = scene
     const { now } = this
     if (!now) this.begin(scene, this.context.currentTime, 'first')
-    else if (now.season !== scene.season || now.weather !== scene.weather) this.begin(scene, this.context.currentTime, 'asked')
+    else if (!byItself && (now.season !== scene.season || now.weather !== scene.weather)) this.begin(scene, this.context.currentTime, 'asked')
   }
 
   /** Call often: writes the next bar shortly before it is due. */
@@ -91,10 +93,10 @@ export class MusicPlayer {
     const { stage, wanted, context: { currentTime: time } } = this
     if (!stage || !wanted) return
     this.clear(time)
-    const isElsewhere = wanted.region !== stage.scene.region
+    const hasDrifted = !isSame(wanted, stage.scene)
     if (this.nextBar < time + LATE) this.nextBar = time + LATE // the page was busy or asleep, or the music switched off
-    else if (this.nextBar > time + LOOKAHEAD && !(isElsewhere && this.resting)) return this.prepare(stage)
-    if (isElsewhere) this.begin(wanted, this.resting ? time + LATE : this.nextBar, 'walked')
+    else if (this.nextBar > time + LOOKAHEAD && !(hasDrifted && this.resting)) return this.prepare(stage)
+    if (hasDrifted) this.begin(wanted, this.resting ? time + LATE : this.nextBar, 'drifted')
     if (!this.silent) this.write(this.stage!)
   }
 
