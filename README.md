@@ -91,7 +91,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
 | `X` | kick, also with something in your hands |
-| `G` or right button | put down; with the shovel: heap up soil |
+| `G` or right button | put down, crouching: exactly where you look; with the shovel: heap up soil |
 | `Q` | put down, also the shovel |
 | `R` | put the thing in your hand into the backpack |
 | `1` to `8` | take from that backpack slot, press again to put it back |
@@ -117,7 +117,7 @@ counts: a key hides them, a touch brings them back.
 | **Hit / throw** | tap to hit, hold and let go to throw |
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
-| **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
+| **Put down**, **Put away** | lay the thing in your hand down (crouching: exactly where you look), or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
 
@@ -160,7 +160,7 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | `B` | `B` | crouch, again to stand up |
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: kick |
-| `LT` | left trigger | put down; with the shovel: heap up soil |
+| `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil |
 | `RB` | `RB` | kick, also with something in your hands |
 | `Y` | `Y` | put the thing in your hand into the backpack |
 | D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
@@ -277,7 +277,8 @@ Until then you only walk slowly, and if you walk away you leave it there. Rocks 
 the key the arm is drawn back, and when you let go it swings forward and the hand opens. The longer you hold the key,
 the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree. What you put down
 does not fall at your feet: it goes a little toward the spot in the middle of the picture, about half a metre, a heavy
-rock less.
+rock less. If you crouch, you lay it down exactly at that spot instead, on the ground or on top of other stones, as far as
+your arms reach. That is the way to build a dam or a wall.
 
 **Look what lies around.** There are flat stones for a wall and round ones that roll, forked sticks and long straight
 ones, and firewood that somebody sawed and forgot. Beside fallen trunks and below old trees lie slabs of bark, tinder

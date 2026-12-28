@@ -129,6 +129,25 @@ describe('what other players see of a player', () => {
     expect(sim.hands.item).toBeNull()
   })
 
+  it('a rock that somebody lays down while they crouch lies in the same place for the others', () => {
+    const { sim, there } = scene
+    const rock = scene.nearest('rock', 0.5, 5)
+    scene.goTo(rock)
+    sim.gear.use()
+    scene.go(1.3)
+    expectSame(() => {
+      scene.go(0.6, { crouch: true })
+      sim.gear.putDown()
+      expect(sim.hands.work.laying?.item).toBe(rock)
+      scene.go(1.5, { crouch: true })
+    })
+    expect(rock.body.isDynamic()).toBe(true)
+    scene.go(1)
+    const theirs = there.sim.physics.items.get(rock.id)!
+    expect(there.sim.physics.isTaken(rock.id)).toBe(false)
+    expect(length(sub(theirs.body.translation(), rock.body.translation()))).toBeLessThan(0.05)
+  })
+
   it('a rock stays in the hand until the hand opens, and flies from there', () => {
     const { sim, there, here } = scene
     const rock = scene.nearest('rock', 0.5, 3)

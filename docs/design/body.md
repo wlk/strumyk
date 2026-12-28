@@ -131,6 +131,14 @@ Everything follows from what the player does at the moment, so a new action need
   The hands open where they are, and the thing gets a small speed toward the point that the player looks at (`setDownFrom` in `launch.ts`), the same point that a throw flies to.
   A stone for both hands gets less.
   No arm swings for it: it is no more than a turn of the wrist gives.
+- **Whoever crouches lays things down instead** (`layingDown.ts`), exactly where they look: that is how a dam or a wall is built stone by stone.
+  It is a pick-up the other way round: the body goes down with the thing, and the hands open when it lies.
+  The physics engine tells how far a thing can be let down there, so it lies on the ground or on other stones and never in them.
+  In front of a trunk it lies beside it, and what is too far away is laid as far toward it as the arms get.
+  On the round side of a stone it would slip off, so it goes further up to where it is balanced.
+  Round stones on round ones still roll off: nothing is glued.
+  The hands do that before anything else that was asked for later, and after what the left one is picking up.
+  The shovel and dragged wood are just let go.
 - **Dragged wood is moved by forces**, and the hands are drawn on it.
   They take it where it is balanced, if that is close: light wood at the height of the elbows, heavy wood with straight arms.
   Wood that points at the player goes past the hip.
@@ -182,6 +190,8 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 | Someone who walks gets stuck at a thin trunk | The round end of the capsule rests on it: after 0.15 s without getting on it is climbed like a thicker one |
 | Wood goes through the legs, or a boot steps into it | Its near end is turned past the hip, and whoever grabs it steps beside it; tests try it in every direction |
 | Wood that is too heavy tears the arms off | It holds the player back instead, and is pulled before it is lifted |
+| What is laid down is pushed away by what it lies in | The place comes from the shapes of the physics, with 2 mm of air; tests lay things onto the ground, onto stones and in front of a trunk and look where they are three seconds later |
+| The shoulder jumps when the hands go from one thing on the ground to the next without coming up in between | It keeps to the first place until it has let go of it (`turnedChest` in `figure.ts`); a test limits how suddenly the hands change their speed |
 | Moves that take time make the game feel slow | Keys work at once: what is pressed too early is done as soon as the hand is ready, and walking away gives a pick-up up |
 | Head, body or hands jump when somebody does two things at once, or breaks one off | A test plays at random, much wilder than people do, and limits how fast everything moves; the worst cases of longer runs have tests of their own |
 | Boots rush around among trunks and in quick turns | A second test at random walks, runs, jumps, turns and climbs there, and measures every boot, knee and hip |
@@ -202,7 +212,7 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 ## Tests
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
-- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking`
