@@ -100,19 +100,21 @@ describe('the bank', () => {
   }, 60_000)
 
   it('is none for whoever only looks across the water, or away from it, or stands far from it', () => {
-    const x = PLACES.find((at) => { onBank(at, 0.8, DOWN); return scene.sitting.canSit && scene.sitting.isSitting === false })!
     const { sitting, look, go } = scene
+    expect(PLACES.some((at) => { onBank(at, 0.8, DOWN); return sitting.canSit })).toBe(true)
     look.pitch = LEVEL
     go(0.8)
     expect(sitting.canSit).toBe(false)
     look.pitch = DOWN
     go(0.8)
     expect(sitting.canSit).toBe(true)
+    look.yaw = SOUTH
+    go(0.8)
+    expect(sitting.canSit).toBe(false)
     let away = 0
     for (const at of PLACES) { stand(at, zAt(at, halfWidth(at) + 6), SOUTH, DOWN); if (sitting.canSit) away++ }
     // A trunk or a boulder may lie there.
     expect(away).toBeLessThan(4)
-    expect(x).toBeGreaterThan(0)
   }, 60_000)
 
   it('is left when somebody digs it away below them', () => {

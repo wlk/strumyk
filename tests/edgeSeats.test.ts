@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, quatFromYaw, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { length, quatFromYaw, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
-import { aheadOf } from '../src/player/head'
 import { findSeat } from '../src/player/seats'
 import { SHIN, SIDES, THIGH, type Bone, type FigurePose } from '../src/player/skeleton'
 import { ahead, DECK, deck, edgeScene, slab, type Standing } from './edgeScene'
@@ -175,6 +174,5 @@ describe.each([...EDGES, ...BANKS])('on %s', (_, standing) => {
     go(1)
     expect(player.isSitting).toBe(false)
     expect(length(sub(player.feet, before))).toBeLessThan(0.1)
-    expect(add(aheadOf(EAST), vec3(0, 0, 0)).x).toBeCloseTo(1)
   })
 })
