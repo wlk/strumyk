@@ -34,8 +34,11 @@ ${GLSL_DUG}`
 
 /** They shrink away in the distance instead of ending at a line. */
 const VERTEX_LOCAL = /* glsl */ `
+  #ifdef TONES
   float there = ${isTone('leaf', 'aTone')} ? max(uLeafing.y, ${KEPT}) : ${isTone('bell', 'aTone')} ? uFlowers : ${isTone('berryLeaf', 'aTone')} ? smoothstep(0.0, 0.45, uHerbs) : 1.0;
-  transformed *= smoothstep(aRank, aRank + 0.12, uStrength) * step(abs(dugAt(instanceMatrix[3].xz)), 0.01) * step(fract(aTone * 7.31), there)
+  transformed *= step(fract(aTone * 7.31), there);
+  #endif
+  transformed *= smoothstep(aRank, aRank + 0.12, uStrength) * step(abs(dugAt(instanceMatrix[3].xz)), 0.01)
     * (1.0 - smoothstep(uUntil * 0.75, uUntil, distance(instanceMatrix[3].xz, cameraPosition.xz)));`
 
 const SURFACE = /* glsl */ `
@@ -44,6 +47,7 @@ const SURFACE = /* glsl */ `
   float gloss = 0.0, holds = 0.7;
   if (vTone < 0.0) color = mix(vec3(0.34, 0.25, 0.13), vec3(0.09, 0.16, 0.035), uHerbs) * (0.7 - vTone * 0.5);
   if (vTone > 1.5) {
+    #ifdef TONES
     float shade = fract(vTone);
     if (${isTone('wood', 'vTone')}) color = vec3(0.105, 0.082, 0.07);
     else if (${isTone('pale', 'vTone')}) color = mix(vec3(0.1, 0.16, 0.025), vec3(0.27, 0.31, 0.065), shade);
@@ -63,7 +67,9 @@ const SURFACE = /* glsl */ `
       gloss = 0.2;
     }
     #endif
-    else {
+    else
+    #endif
+    {
       isPetal = true;
       color = ${isTone('yellow', 'vTone')} ? vec3(0.85, 0.6, 0.03) : ${isTone('purple', 'vTone')} ? vec3(0.42, 0.16, 0.5) : vec3(0.86, 0.86, 0.84);
     }
@@ -76,20 +82,24 @@ const SURFACE = /* glsl */ `
   sNormal = normalize(gNormal + vec3(0.0, 0.9, 0.0));
   sGlow = sAlbedo * 0.05;`
 
-/**
- * What the parts of a plant are is told by their tones, so all kinds share one program, and those with pictures on their leaves another one:
- * a program that throws pixels away is slower.
- */
-export const createPlantMaterial = (strength: THREE.IUniform<number>, until: number, hasPictures = false): THREE.MeshStandardMaterial => {
+/** What a program knows of: green leaves and petals, all tones, or also leaves with pictures. */
+export type Palette = 'green' | 'tones' | 'pictures'
+const DEFINES: Readonly<Record<Palette, string>> = { green: '', tones: '#define TONES\n', pictures: '#define TONES\n#define PICTURES\n' }
+
+/** What the parts of a plant are is told by their tones. Grass fills the whole meadow, so its program knows no more than it needs. */
+export const paletteOf = (shape: THREE.BufferGeometry, hasPictures = false): Palette =>
+  hasPictures ? 'pictures' : shape.getAttribute('aTone').array.some((tone) => tone >= TONE.leaf) ? 'tones' : 'green'
+
+export const createPlantMaterial = (strength: THREE.IUniform<number>, until: number, palette: Palette = 'green'): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
-  material.alphaToCoverage = hasPictures
-  return patchMaterial(material, hasPictures ? 'plant-pictures' : 'plant', {
+  material.alphaToCoverage = palette === 'pictures'
+  return patchMaterial(material, `plant-${palette}`, {
     uniforms: { uStrength: strength, uUntil: { value: until } },
-    vertexHead: VERTEX_HEAD, vertexLocal: VERTEX_LOCAL,
+    vertexHead: DEFINES[palette] + VERTEX_HEAD, vertexLocal: VERTEX_LOCAL,
     vertexWorld: /* glsl */ `
       world.x += sin(uTime * 1.9 + world.x * 2.0 + world.z) * position.y * uWind * 0.35;
       vTone = aTone; vLeafUv = uv;`,
-    fragmentHead: `varying float vTone; varying vec2 vLeafUv; uniform float uWet, uSnow, uHerbs; uniform vec2 uLeafing; uniform vec3 uLeafA, uLeafB;\n${hasPictures ? `#define PICTURES\n${GLSL_BEECH}${GLSL_IVY}` : ''}`,
+    fragmentHead: `varying float vTone; varying vec2 vLeafUv; uniform float uWet, uSnow, uHerbs; uniform vec2 uLeafing; uniform vec3 uLeafA, uLeafB;\n${DEFINES[palette]}${palette === 'pictures' ? GLSL_BEECH + GLSL_IVY : ''}`,
     surface: SURFACE,
   })
 }
@@ -147,8 +157,8 @@ export class Plants {
   private readonly material: THREE.Material
 
   constructor(private readonly kind: Kind) {
-    this.material = createPlantMaterial(this.uniform, kind.until, kind.hasPictures)
     this.geometry = kind.shape(createRandom(kind.seed))
+    this.material = createPlantMaterial(this.uniform, kind.until, paletteOf(this.geometry, kind.hasPictures))
     const from = WORLD.playMinX - MARGIN
     this.row = new Rolling<Strip>({
       from, size: STRIP, count: Math.ceil((WORLD.playMaxX + MARGIN - from) / STRIP), reach: kind.until + 4, keep: kind.until + 28,

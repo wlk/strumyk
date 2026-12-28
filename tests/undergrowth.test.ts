@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { targetEnvironment, type EnvironmentState } from '../src/config/environment'
 import { DEFAULT_SETTINGS, updateSettings, type Season } from '../src/config/settings'
 import { between, createRandom } from '../src/core/random'
-import type { Kind } from '../src/render/plants'
-import { TONE } from '../src/render/plantShapes'
+import { paletteOf, type Kind, type Palette } from '../src/render/plants'
+import { anemone, fern, grass, herb, meadowFlower, meadowGrass, reeds, rushes, TONE } from '../src/render/plantShapes'
 import { undergrowth, type UndergrowthName } from '../src/render/undergrowth'
 import { nicheAt, type Niche } from '../src/world/niche'
 import { halfWidth, meadowWeight, WORLD } from '../src/world/stream'
@@ -55,6 +55,14 @@ describe('small plants of the forest floor', () => {
 
   it('are drawn with few triangles', () => {
     for (const name of names) expect(shapeOf(name).triangles, name).toBeLessThan(330)
+  })
+
+  it('have a program that knows all their tones, while grass and flowers keep the short one', () => {
+    const palettes = kinds.map(({ key, shape, seed, hasPictures }): readonly [string, Palette] => [key, paletteOf(shape(createRandom(seed)), hasPictures)])
+    expect(Object.fromEntries(palettes)).toEqual({
+      sedge: 'tones', bilberry: 'tones', sorrel: 'tones', lily: 'tones', horsetail: 'green', nettle: 'green', ivy: 'pictures', seedling: 'pictures',
+    })
+    for (const shape of [grass, fern, herb, anemone, reeds, rushes, meadowGrass, meadowFlower(TONE.yellow)]) expect(paletteOf(shape(createRandom(3)))).toBe('green')
   })
 
   it('show parts that have a season of their own', () => {

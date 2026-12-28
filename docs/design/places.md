@@ -57,7 +57,8 @@ What grows where in the rest of the forest follows from the ground, in `world/ni
 | A root plate gets a collider as thick as it is wide | The earth is not solid, thin spokes inside it are |
 | Things that were left out renumber all others, and piles elsewhere begin to rattle | Things in the way move to the nearest free place instead |
 | Every kind of plant costs a draw call for each strip of ground | Each region has only some of the kinds, about four of eight. Low ones are drawn up to 20 to 40 m only (`until`). They cast no shadow and are not in the mirror |
-| A program for each kind takes long to compile when a walk begins | All kinds share one, and those with a picture on their leaves a second one |
+| A program for each kind takes long to compile when a walk begins | There are only three: for green leaves and petals, for all tones, and for leaves with a picture |
+| A program that knows every tone makes the meadow about a tenth slower, because grass fills it | `paletteOf` gives each shape the shortest program that knows its tones |
 | Leaves of ivy and beech need an outline and veins | The shader draws them on flat sheets (`leafPictures.ts`), the same ivy as on the tower |
 
 ## Tests
