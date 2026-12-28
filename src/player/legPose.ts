@@ -1,4 +1,5 @@
 import { add, clamp, clamp01, cross, dot, length, lerp, lerp3, moveToward, normalize, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, smoothstep, softMin, sub, vec3, type Vec3 } from '../core/math'
+import type { Footing } from './foothold'
 import { ankleAt, toePitch } from './footRoll'
 import type { FootPose } from './gait'
 import { aheadOf, rightOf } from './head'
@@ -35,6 +36,11 @@ const FREE = 1
  * crouched: from `high` above it on, metres, up to `most` for one that would be `low`. Radians.
  */
 const KNEES = { outward: 0.22, most: 1.2, high: 0.3, low: -0.12 } as const
+/**
+ * Not into ground that rises beside the foot, as on the upper side of somebody who walks along a slope: a knee turns outward less if
+ * the ground out there is higher than below the foot by `from`, and not at all from `to` on. Metres.
+ */
+const RISING = { from: 0.02, to: 0.08 } as const
 /** With the heel right below the hip a knee could point anywhere. It swings to the other side no faster than this, radians per second. */
 const KNEE_RATE = 25
 /** Steepest foot, on its toes and on its heel, radians. A foot turns by one radian only if that brings it closer by more than `costs`, metres. */
@@ -98,13 +104,20 @@ const aboveGround = (point: Vec3, { at, yaw, slope }: FootPose): number => point
  * Where a knee points: ahead of a leg that stands, below one whose foot is up in the air behind the hip, and above one that is lifted
  * ahead. Those of somebody who crouches turn outward instead of going into the ground.
  */
-const kneeOf = (side: Side, hip: Vec3, ankle: Vec3, hips: number, foot: FootPose): Vec3 => {
+const kneeOf = (side: Side, hip: Vec3, ankle: Vec3, hips: number, foot: FootPose, footing: Footing | null): Vec3 => {
   const [leg, ahead] = [normalize(sub(ankle, hip)), aheadOf(hips)]
   const front = add(ahead, scale(UP, Math.max(dot(leg, ahead), -clamp01(foot.lifted / NEAR_GROUND))))
   const turned = (outward: number): Vec3 => add(scale(front, Math.cos(outward)), scale(rightOf(hips), signOf(side) * Math.sin(outward)))
   const usual = bend(hip, ankle, THIGH, SHIN, turned(KNEES.outward)).joint
   const close = 1 - smoothstep(KNEES.low, KNEES.high, aboveGround(usual, foot))
-  return square(turned(lerp(KNEES.outward, KNEES.most, close)), leg)
+  // Only those who crouch get this far, so the ground is asked for seldom.
+  const free = close > 0 && footing ? 1 - smoothstep(RISING.from, RISING.to, risingAt(bend(hip, ankle, THIGH, SHIN, turned(KNEES.most)).joint, foot, footing)) : 1
+  return square(turned(lerp(KNEES.outward, KNEES.most, close * free)), leg)
+}
+/** How much higher the ground is below this point than the slope of the foot says, metres. */
+const risingAt = (point: Vec3, foot: FootPose, footing: Footing): number => {
+  const ground = footing(point.x, point.z)
+  return ground === null ? 0 : aboveGround(point, foot) - (point.y - ground)
 }
 /** From one direction to another around this line, but no further than `most` radians. */
 const swungAround = (line: Vec3, from: Vec3, to: Vec3, most: number): Vec3 => {
@@ -120,14 +133,14 @@ export interface Leg extends LegState { readonly bones: readonly (readonly [Bone
 /** The leg in the picture before, `dt` seconds ago. */
 export interface LegBefore { readonly leg: LegState | null; readonly dt: number }
 
-/** Thigh, shin, foot and toes between the hip and the ground. `hips` is their direction, `view` that of a kick. */
-export const legPose = (side: Side, pelvis: BonePose, foot: FootPose, hips: number, kick: Swing | null, view: number, { leg: before, dt }: LegBefore): Leg => {
+/** Thigh, shin, foot and toes between the hip and the ground. `hips` is their direction, `view` that of a kick. The knees keep out of the ground of `footing`. */
+export const legPose = (side: Side, pelvis: BonePose, foot: FootPose, hips: number, kick: Swing | null, view: number, { leg: before, dt }: LegBefore, footing: Footing | null = null): Leg => {
   const [hip, usual] = [jointOf(pelvis, side), ankleOf(foot)]
   const away = sub(unfolded(usual, hip, foot.lifted), usual)
   const pushed = before ? moveToward(before.pushed, away, PUSH_RATE * dt) : away
   const standing = { ...foot, ankle: add(usual, pushed) }
   const target = kick ? kickedFoot(standing, hip, kick, view) : standing
-  const wanted = kneeOf(side, hip, target.ankle, hips, foot)
+  const wanted = kneeOf(side, hip, target.ankle, hips, foot, footing)
   const knee = before ? swungAround(normalize(sub(target.ankle, hip)), rotate(quatFromYaw(hips), before.knee), wanted, KNEE_RATE * dt) : wanted
   const { joint, end } = bend(hip, target.ankle, THIGH, SHIN, knee)
   const toes = aheadOf(target.yaw)

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, clamp01, dot, length, normalize, quatFromYaw, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp01, dot, length, normalize, quatFromYaw, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { aheadOf, eyesAt, rightOf } from '../src/player/head'
 import type { MoveIntent } from '../src/player/player'
@@ -156,10 +156,12 @@ describe('a jump', () => {
   it('leaves the hips where they are, below the eyes and in the direction of the way', () => {
     for (const [walk, slope] of [[RUN, -0.27], [WALK, -0.6], [{ right: 1 }, 0]] as const) for (const late of [0, 4, 8]) {
       const { flight, landing } = jump(walk, slope, late)
-      const seen = [...flight.slice(6), landing].map(({ pose, eye }) => {
+      const moments = [...flight.slice(6), landing].map(({ pose, eye }) => {
         const { x, z } = rotate(pose.get('pelvis')!.rotation, vec3(1, 0, 0))
         return { below: eye.y - place(pose, 'pelvis').y, yaw: Math.atan2(-z, x) }
       })
+      // Hips that are turned all the way to the side are right where angles begin anew: count from the first moment.
+      const seen = moments.map(({ below, yaw }) => ({ below, yaw: turnBetween(moments[0]!.yaw, yaw) }))
       for (const what of ['below', 'yaw'] as const) {
         const values = seen.map((moment) => moment[what])
         expect(Math.max(...values) - Math.min(...values), `${what}, ${JSON.stringify(walk)}, late by ${late}`).toBeLessThan(what === 'yaw' ? 0.15 : 0.03)

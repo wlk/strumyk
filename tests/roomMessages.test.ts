@@ -10,13 +10,13 @@ import type { FingerBends } from '../src/player/handPose'
 
 const pose: WalkerPose = {
   feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
-  stride: { count: 42, progress: 0.5, length: 0.78 }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
+  stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
   hands: { left: null, right: null }, held: [], soil: 0,
 }
 const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
 /** Everything at once, more than anybody can do. */
 const busy: WalkerPose = {
-  ...pose, grounded: false, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5 },
+  ...pose, grounded: false, stride: { ...pose.stride, backwards: true }, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5 },
   lunge: { side: 'right', by: { x: 0.25, y: 0, z: -0.5 }, both: { x: 0, y: 0, z: -0.125 } },
   climb: { from: { x: 12.5, y: 1.25, z: -3.5 }, to: { x: 13, y: 2, z: -3.5 }, yaw: -1.5, time: 0.25, wood: { a: { x: 13, y: 1.75, z: -6 }, b: { x: 13, y: 1.75, z: 1 }, radius: 0.25 } },
   kick: { side: 'left', onto: { x: 12, y: 1.25, z: -3.5 }, walking: true, time: 0.25, at: { x: 13, y: 1.5, z: -3.5 }, over: 0.25, from: 'along', goesOn: 0.5, share: 1 },
@@ -111,6 +111,15 @@ describe('what players tell each other', () => {
     // A boot far away from the feet: the ground is looked at every few centimetres along its way.
     expect(broken(21, (kick) => { (kick[1] as number[])[0] = 112 })).toBeNull()
     expect(broken(21, (kick) => { kick[4] = 112 })).toBeNull()
+  })
+
+  it('a way round that is neither forward nor backward is no message', () => {
+    const values = (walker: WalkerPose): unknown[] => JSON.parse(encode({ type: 'pose', pose: walker, ago: 0 })) as unknown[]
+    const [forward, backward] = [values(pose), values({ ...pose, stride: { ...pose.stride, backwards: true } })]
+    const place = forward.findIndex((value, n) => value !== backward[n])
+    expect(parse(JSON.stringify(backward))).not.toBeNull()
+    expect(parse(JSON.stringify(backward.with(place, 2)))).toBeNull()
+    expect(parse(JSON.stringify(backward.with(place, 'yes')))).toBeNull()
   })
 
   it('turns of more than a whole circle arrive as the same direction', () => {
