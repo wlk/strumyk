@@ -290,9 +290,17 @@ step and go slowly until the other foot is back on the ground.
 Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
 aside, and you step over or onto the others. To move a rock, kick it or pick it up.
 
-**Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
-make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
-shovel break it as well. Light things drift where the ice is gone, and in the frost the hole slowly closes again.
+**Break the ice.** Kick the frozen stream, from the bank or while you stand on it. Thin ice opens with one kick. Thick
+ice only cracks at first and takes up to five kicks until a hole opens, and the next ones make it bigger. The ice is not
+the same everywhere: dark patches, where the bed shows through, are thin, and milky ice under snow is thick. A thrown
+rock and the shovel go through any ice. Light things drift where the ice is gone, and in the frost the hole slowly
+closes again.
+
+**Walk on the ice.** Ice that is thick enough carries you, for as long as you like: your steps sound dull and hollow on
+it, and it has to be broken on purpose. Thinner ice cracks under every step, which you hear, and gives way after a few.
+The thinnest lets your boot through at once. A jump breaks ice that a step does not, but not the thickest. From a hole
+in shallow water you step up onto the ice again; water up to your knees you have to wade through, and your legs push
+the ice apart.
 
 **Leave tracks.** What your boots leave behind depends on the ground:
 
@@ -334,7 +342,8 @@ shovel.
 - Water and loose things rest while you are far away. Your dams and trenches are still there when you come back.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
-  makes it freeze further. Only fast water stays open, and less water arrives. The ice does not carry you, it breaks under your boots.
+  makes it freeze further. Only fast water stays open, and less water arrives. In a clear frost the ice is thin and
+  breaks under your boots after a few steps; in the snow of winter it carries you nearly everywhere.
 
 ### Animals and mushrooms
 

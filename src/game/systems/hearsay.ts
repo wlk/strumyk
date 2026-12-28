@@ -39,7 +39,7 @@ export class Hearsay {
   }
 
   private readonly repeating: { readonly [T in Deed['type']]: Repeat<T> } = {
-    ice: ({ x, z, radius, force }) => { this.stage.get(Treading).footwork.breakIce(x, z, radius, force, false) },
+    ice: ({ x, z, radius, force, load }) => { this.stage.get(Treading).footwork.breakIce(x, z, radius, force, false, load) },
     mark: ({ footfall, print }) => this.stage.get(Treading).marks.add(footfall, print),
     shake: (deed) => this.stage.get(Woods).shake(deed, false),
   }

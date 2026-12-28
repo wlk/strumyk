@@ -15,3 +15,6 @@ export const besideIce = (game: GamePage) => game.page.evaluate(() => {
 })
 export const iceAt = (game: GamePage, at: { readonly x: number; readonly z: number }) =>
   game.page.evaluate(({ x, z }) => window.__strumyk!.iceAt(x, z), at)
+/** How much the ice there takes, in kicks. */
+export const iceStrengthAt = (game: GamePage, at: { readonly x: number; readonly z: number }) =>
+  game.page.evaluate(({ x, z }) => window.__strumyk!.iceStrengthAt(x, z), at)

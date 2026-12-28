@@ -7,8 +7,11 @@ import { Splashes } from './splashes'
 import type { Stage, System } from './stage'
 import { Treading } from './treading'
 
-/** Ice under things that fall on it. */
-const ICE_FALL = { radius: 0.18, force: 4 } as const
+/**
+ * Ice under things that fall on it, per strength of their splash. Nothing lies on the ice: whatever falls on it with some weight has to
+ * make its hole, also in the thickest.
+ */
+const ICE_FALL = { radius: 0.18, force: 10 } as const
 /** With less ice than this on the stream everything drifts freely, 0..1. */
 const HOLDS = 0.01
 /** Something that comes in slower than this, or was in the water already, does not splash: m/s, and the share under water. */

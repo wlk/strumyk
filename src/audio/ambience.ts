@@ -37,6 +37,17 @@ const SPLASH = {
   plip: [2300, 900], fat: 0.008, tick: [2400, 4600],
 } as const
 
+/**
+ * A boot on ice that carries. The plate over the water answers with a dull, hollow knock (hertz), lower under a
+ * heavier step. The rime on it crunches, and now and then (`creaks`, share of the steps) the sole turns on it and it creaks.
+ */
+const ICE_STEP = { thud: [170, 250], knock: [300, 430], crunch: [2300, 3500], creak: [900, 1500], creaks: 0.3 } as const
+/**
+ * Ice that is hit. Only a blow of at least `knock` is heard as one: below that it is the ice alone that cracks, as under
+ * a boot. A crack is a tick (hertz), and the longer ones sing: a note that falls to `falls` of its pitch within `long` seconds.
+ */
+const ICE_CRACK = { knock: 0.3, tick: [2600, 6400], sings: [1700, 3100], falls: 0.5, long: [0.06, 0.13] } as const
+
 interface Layer { readonly gain: GainNode; readonly filter: BiquadFilterNode }
 
 export interface AmbienceState {
@@ -201,6 +212,14 @@ export class Ambience {
       this.burst('bandpass', 1500 + Math.random() * 500, 1.2, 0.05, 0.1 * level)
       this.burst('lowpass', 260, 0.8, 0.08, 0.16 * level)
       this.burst('highpass', 3600, 0.5, 0.09, 0.02 * level, 0.01, 0.05)
+    } else if (surface === 'ice') {
+      const knock = lerp(...ICE_STEP.knock, Math.random())
+      this.burst('lowpass', lerp(ICE_STEP.thud[1], ICE_STEP.thud[0], clamp01(level - 0.4)), 0.9, 0.11, 0.2 * level, 0.004)
+      this.tone(knock, knock * 0.8, 0.07, 0.045 * level, 'sine')
+      // First the heel, then the rest of the sole.
+      this.burst('bandpass', lerp(...ICE_STEP.crunch, Math.random()), 0.7, 0.07, 0.05 * level, 0.006)
+      this.burst('highpass', 4200, 0.5, 0.1, 0.016 * level, 0.02, 0.05 + Math.random() * 0.03)
+      if (Math.random() < ICE_STEP.creaks) this.burst('bandpass', lerp(...ICE_STEP.creak, Math.random()), 7, 0.1 + Math.random() * 0.06, 0.05 * level, 0.03, 0.04 + Math.random() * 0.05)
     } else {
       this.burst('highpass', 1900 + Math.random() * 900, 0.4, 0.16, 0.05 * level, 0.012)
       this.burst('bandpass', 420, 0.8, 0.1, 0.06 * level)
@@ -281,16 +300,27 @@ export class Ambience {
     }
   }
 
-  /** Ice that cracks, and pieces of it knocking together when it gives way. */
+  /**
+   * Ice that is hit or gives under a boot: the knock of a hard blow, cracks that run through it, and pieces of it knocking
+   * together where it gives way. `strength` 0..1: thin ice under a step only crackles, a kick is heard across the stream.
+   */
   ice(strength: number, opened: boolean, distance: number): void {
     const level = strength / (1 + distance * 0.13)
     if (level < 0.02) return
-    const f = 620 + Math.random() * 260
-    this.tone(f, f * 0.55, 0.11, level * 0.2, 'triangle')
-    this.burst('bandpass', 2300 + Math.random() * 900, 1.4, 0.07, level * 0.5, 0.001)
-    this.burst('highpass', 5200, 0.7, 0.16, level * 0.14, 0.002, 0.012)
-    for (let i = 0; i < (opened ? 9 : 4); i++) {
-      this.burst('bandpass', 2600 + Math.random() * 3600, 5, 0.035, level * (0.1 + Math.random() * 0.22), 0.001, 0.03 + Math.random() ** 2 * 0.45)
+    if (strength >= ICE_CRACK.knock) {
+      const f = 620 + Math.random() * 260
+      this.tone(f, f * 0.55, 0.11, level * 0.2, 'triangle')
+      this.burst('bandpass', 2300 + Math.random() * 900, 1.4, 0.07, level * 0.5, 0.001)
+      this.burst('highpass', 5200, 0.7, 0.16, level * 0.14, 0.002, 0.012)
+    }
+    const cracks = Math.round(2 + 5 * strength) + (opened ? 5 : 0)
+    for (let i = 0; i < cracks; i++) {
+      // The first one at once, the others run after it.
+      const delay = i === 0 ? 0 : 0.02 + Math.random() ** 2 * (0.2 + 0.25 * strength)
+      this.burst('bandpass', lerp(...ICE_CRACK.tick, Math.random()), 5, 0.02 + Math.random() * 0.02, level * (0.12 + Math.random() * 0.22), 0.001, delay)
+      if (Math.random() > 0.3 + 0.4 * strength) continue
+      const sings = lerp(...ICE_CRACK.sings, Math.random())
+      this.tone(sings, sings * ICE_CRACK.falls, lerp(...ICE_CRACK.long, Math.random()), level * 0.045, 'sine', delay)
     }
     if (opened) for (let i = 0; i < 3; i++) this.tone(1500 + Math.random() * 1700, 1200 + Math.random() * 900, 0.05, level * 0.05, 'sine', 0.08 + Math.random() * 0.35)
   }

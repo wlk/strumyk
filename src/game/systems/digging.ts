@@ -1,4 +1,5 @@
 import type { Vec3 } from '../../core/math'
+import { THROUGH } from '../../sim/iceSheet'
 import { DIG } from '../../world/ground'
 import { distanceToWalls } from '../../world/site'
 import { SPECIES } from '../../world/treeSkeleton'
@@ -11,8 +12,6 @@ const ROOT_REACH = 0.3
 const ROOTS_AT_MOST = 3
 /** Foundations reach this far beyond the walls, metres. */
 const FOUNDATION = 0.9
-/** Enough for any ice. */
-const THROUGH = 3
 
 /** Where the shovel can work, and what is gone from the ground when it did. */
 export class Digging {

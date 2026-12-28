@@ -11,7 +11,7 @@ import type { Stage, System } from './stage'
 import { Treading } from './treading'
 import { Walking } from './walking'
 
-export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone'
+export type StepSurface = 'leaves' | 'water' | 'snow' | 'wood' | 'stone' | 'ice'
 /** `leaves` is how deep fallen leaves lie there, metres. */
 export interface StepEvent { readonly type: 'step'; readonly surface: StepSurface; readonly pace: Pace; readonly position: Vec3; readonly leaves: number }
 
@@ -59,7 +59,8 @@ export class Footsteps implements System {
   }
 
   private surfaceUnder(waterDepth: number): StepSurface {
-    const { standsOn, feet } = this.stage.player
+    const { standsOn, standsOnIce, feet } = this.stage.player
+    if (standsOnIce) return 'ice'
     if (standsOn === 'wood' || standsOn === 'planks') return 'wood'
     if (waterDepth > SHALLOWEST) return 'water'
     if (this.stage.get(Environment).now.snowCover > CREAKS && daylightAt(feet) > SNOWY) return 'snow'

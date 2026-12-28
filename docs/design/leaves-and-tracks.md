@@ -18,6 +18,12 @@ What boots do to the ground, and what comes down on it.
 - `iceCover` says where water freezes, `IceSheet` how broken the ice is there.
   Everything that breaks ice goes through `Footwork.breakIce`.
   The shader draws the pieces from the same damage and the same limits (`LOOSE`).
+- Ice has a strength, counted in kicks: it grows late with the frost, differs in patches of about a metre (`iceVariety`, seeded, the same for every player) and is less toward open water.
+  A blow harms the ice by its share of that strength, a weight by the square of the share, and what is below `HOLDS` does nothing at all.
+  So thick ice carries a walker for ever and still cracks under a kick, and thin ice gives way under a boot all at once.
+- Ice has no collider.
+  `Player` is told its height where it holds (`Carrying`) and stands on that: with more ice needed to step onto it than to stay on it, and only out of water that is shallow enough to step out of.
+  Things do not lie on the ice: whatever falls on it with some weight goes through.
 
 ## Risks
 
@@ -31,8 +37,15 @@ What boots do to the ground, and what comes down on it.
 | Leaves that came down vanish, or fill the forest | They lie until their room is needed; the one that lies longest and furthest away goes first, and their colour turns into that of the others |
 | A fallen leaf hangs in the air when boots sweep away what is below it | It looks for its bed about ten times a second, and falls again |
 | Sticks get lost in deep leaves | Whatever lies there has pressed the leaves around it flat, over a wider strip where they are deeper |
+| Ice that breaks under every step is only a picture of ice | It has a strength per place; below a share of it (`HOLDS`) a load does nothing. Walker, jump, kick, tool and falling thing differ only in how much they weigh on it |
+| A walker crosses thin ice unharmed, because every boot comes down on a new place | A weight harms by the square of its share: where ice is much too thin, one step is enough. A blow stays linear, so the thickest ice takes several kicks and not one more than five |
+| Nobody can tell thin ice from thick ice | The picture reads the same patches (`IceSheet.patchAt`, one small map for the whole stream): thin ice is darker and keeps no snow. Under a boot, ice that holds sounds dull, and ice that will not hold for long cracks at every step |
+| The body is lifted onto ice from the bed of a deep pool, or by a jump from below | It steps up no more than `ONTO_ICE`; in the air it only lands on ice that it comes down on from above. Deeper water breaks the ice around the legs |
+| The legs that are drawn reach through the ice for the bed, the own ones and those of others | The bodies in the picture ask `Footwork.footingAround` like the steps do; of another player the height of the feet tells whether they are on the ice |
+| Ice flickers between carrying and not at the rim of a hole | Stepping onto it needs more ice than staying on it (`CARRIES`) |
+| Steps on ice that holds flood the other players with deeds | A boot on ice that holds changes nothing and tells nothing; only harm is repeated, with the kind of load |
 
 ## Tests
 
-- `npx vitest run bootMark litter leaf fallingLeaves Leaves tests/ice footwork tests/steps irregularSteps`
+- `npx vitest run bootMark litter leaf fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
 - `npx playwright test leaves ice walking`
