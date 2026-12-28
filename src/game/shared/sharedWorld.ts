@@ -93,6 +93,8 @@ export class SharedWorld {
   /** The last own pose, one step ago. */
   private before: WalkerPose | null = null
   private beforeWasTold = false
+  /** Where this player looked in the last step. Null until their walk has begun: nobody is seen before that. */
+  private gaze: { readonly yaw: number; readonly pitch: number } | null = null
   /** What others did, until they are seen doing it, and the step in which it was heard. Changed in place: it can be hundreds. */
   private readonly unseen: { readonly at: number; readonly work: number; readonly happen: () => void }[] = []
   private unseenWork = 0
@@ -153,6 +155,16 @@ export class SharedWorld {
     // Whoever comes is told the names of all who are there, by each of them.
     const name = this.sim.companions.ownName
     if (isPlayerName(name)) this.link?.toOne(player, encode({ type: 'name', name }))
+    this.showTo(player)
+  }
+
+  /**
+   * Whoever comes sees this player at once, and not only with the next step: in a hidden tab there is none, and most
+   * who open a room leave the tab to send its address to somebody.
+   */
+  private showTo(player: number): void {
+    if (!this.gaze || this.waiting) return
+    this.link?.toOne(player, encode({ type: 'pose', pose: this.own.now(this.gaze.yaw, this.gaze.pitch), ago: 0 }))
   }
 
   /** Tell the others what this player is called now. A name is in no hurry, but it does not wait for the forest to arrive: the others see this walker before that. */
@@ -264,6 +276,7 @@ export class SharedWorld {
   /** After every step of the simulation, with what happened in it. Returns whether the player took, put down, dug or heaped up something. */
   update(yaw: number, pitch: number, events: readonly GameEvent[]): boolean {
     this.steps++
+    this.gaze = { yaw, pitch }
     this.catchUp(stepAt(this.sim.time) + 1 - BEHIND)
     this.things.step()
     if (this.sim.companions.ownName !== this.toldName) this.tellName()
