@@ -8,6 +8,7 @@ import { InsectsPart } from './insectsPart'
 import { LeafFallPart } from './leafFallPart'
 import { LitterPart } from './litterPart'
 import { MarksPart } from './marksPart'
+import { MudPart } from './mudPart'
 import { MushroomsPart } from './mushroomsPart'
 import { OthersPart } from './othersPart'
 import { PlayerPart } from './playerPart'
@@ -35,6 +36,7 @@ export const PARTS: readonly ViewPartType[] = [
   GroundCoverPart,
   MushroomsPart,
   RuinsPart,
+  MudPart,
   // Things, and the hands that hold them.
   ThingsPart,
   PortraitsPart,

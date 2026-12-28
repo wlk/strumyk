@@ -1,7 +1,9 @@
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
 import { MOST_PLAYERS } from '../../net/wire'
+import { MOST_LUMPS, type Lump } from '../../world/daub'
 import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
+import { lumpRow, parseLumps } from '../lumpRow'
 import type { Ledger, Thing } from './ledger'
 import { encodeClimate, encodeThing, MOST, parseClimate, parseThing, type RoomClimate, type ThingState } from './messages'
 import { bit, Row } from './row'
@@ -13,6 +15,8 @@ export interface Snapshot extends RoomClimate {
   readonly ledger: Ledger
   readonly things: readonly ThingState[]
   readonly ground: GroundEdits
+  /** Soil that sticks to wood and stones. */
+  readonly mud: readonly Lump[]
   /** Seconds since the jackdaws flew up, or null while they sit. */
   readonly birdsUp: number | null
   /** Rain that stands on the ground, metres: all puddles follow from it. */
@@ -29,9 +33,9 @@ const NOBODY = -1
 
 const person = (player: number | null): number => player ?? NOBODY
 
-export const writeSnapshot = ({ climate, byItself, seen, ledger, things, ground, birdsUp, rain, spot }: Snapshot): string => JSON.stringify([
+export const writeSnapshot = ({ climate, byItself, seen, ledger, things, ground, mud, birdsUp, rain, spot }: Snapshot): string => JSON.stringify([
   encodeClimate(climate), [...seen].flat(), [...ledger].flatMap(([id, { owner, holder, packedBy }]) => [id, person(owner), person(holder), person(packedBy)]),
-  things.map(encodeThing), packCells(ground.cells), packFloats(ground.deltas), birdsUp ?? NOBODY, spot.x, spot.z, rain, bit(byItself),
+  things.map(encodeThing), packCells(ground.cells), packFloats(ground.deltas), birdsUp ?? NOBODY, spot.x, spot.z, mud.map(lumpRow), rain, bit(byItself),
 ])
 
 export const inParts = (text: string): readonly string[] =>
@@ -66,9 +70,11 @@ export const readSnapshot = (text: string): Snapshot | null => {
   const [cells, deltas] = [unpackCells(row.next()), unpackFloats(row.next())]
   const birds = row.number(NOBODY, 1e7)
   const spot = { x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.halfZ, WORLD.halfZ) }
+  const mud = parseLumps(row.next(), MOST_LUMPS)
   const [rain, byItself] = [row.number(0, AT_MOST.rain), row.flag()]
+  if (!mud) return null
   if (!climate || !seen || !ledger || !Array.isArray(things) || things.length > AT_MOST.things || !cells || !deltas || cells.length !== deltas.length || cells.length > AT_MOST.cells) return null
   const parsed = { climate: parseClimate(climate), seen: readSeen(seen), ledger: readLedger(ledger), things: things.map(parseThing) }
   if (![row, climate, seen, ledger].every(({ ok }) => ok) || !parsed.things.every((thing) => thing !== null)) return null
-  return { ...parsed, things: parsed.things, ground: { cells, deltas }, birdsUp: birds < 0 ? null : birds, rain, spot, byItself }
+  return { ...parsed, things: parsed.things, ground: { cells, deltas }, mud, birdsUp: birds < 0 ? null : birds, rain, spot, byItself }
 }

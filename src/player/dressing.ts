@@ -31,7 +31,8 @@ export class Dressing {
     this.wait = between(createRandom(seed ^ WAIT_SEED), WAITS.least, WAITS.most)
   }
 
-  update(environment: Pick<EnvironmentState, 'temperature' | 'rainRate' | 'snowRate'>, head: Vec3, look: Look, dt: number): Dressed {
+  /** `keepsDry`: whether rain does not get to a place. Left out, only the roof of the tower does that. */
+  update(environment: Pick<EnvironmentState, 'temperature' | 'rainRate' | 'snowRate'>, head: Vec3, look: Look, dt: number, keepsDry?: (place: Vec3) => boolean): Dressed {
     const wanted = clothingFor(environment, look.chilly)
     // Nobody saw how somebody who was not here before got dressed.
     this.worn ??= wanted
@@ -41,7 +42,7 @@ export class Dressing {
     const canChange = hasHood(wanted) || this.up === 0
     if (this.since > this.wait && canChange && !isSame(wanted, this.worn)) this.worn = wanted
     const covers = hasHood(this.worn)
-    this.up = this.hood.update(covers ? fallingOn(head, environment) : 0, look.hood && covers && hasHood(wanted), dt)
+    this.up = this.hood.update(covers ? fallingOn(head, environment, keepsDry) : 0, look.hood && covers && hasHood(wanted), dt)
     return { clothing: this.worn, hood: this.up }
   }
 }

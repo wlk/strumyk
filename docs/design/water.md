@@ -38,6 +38,8 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   It knows an obstacle by its identity: one that has not changed must stay the same object, and one that has changed must be a new one.
 - Wood that is stuck in the stream sleeps, and the water leaves it alone until the water around it changes (`keepsAwake` in `physics/buoyancy.ts`).
   It never counts as lying still for good: saved walks and other players hear that it is on its way.
+- Mud on wood holds the water back like a rock of the same shape, and so does wood that somebody stood up ([building](building.md)).
+  It has no gaps that would have to clog.
 
 ## Risks
 

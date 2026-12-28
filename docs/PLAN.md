@@ -20,6 +20,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [weather](design/weather.md) | how it changes by itself, and what follows from it |
 | [trees](design/trees.md) | how trees and bushes grow, fallen wood, twigs and leaves |
 | [things](design/things.md) | loose things, physics, coming to rest |
+| [building](design/building.md) | wood that stands and leans, mud on it, shelters, what falls when |
 | [leaves-and-tracks](design/leaves-and-tracks.md) | fallen leaves, boot marks, ice |
 | [ruins](design/ruins.md) | the tower, its light and its ivy |
 | [animals](design/animals.md) | deer, birds, insects, frogs and their songs |

@@ -4,6 +4,7 @@ import { Approach } from './approach'
 import { Blows } from './blows'
 import { Boots } from './boots'
 import { Brushing } from './brushing'
+import { Building } from './building'
 import { Churning } from './churning'
 import { Clock } from './clock'
 import { Collisions } from './collisions'
@@ -59,6 +60,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Rainwater,
   Collisions,
   Settling,
+  Building,
   // What weather, water and time do to the forest.
   Woods,
   Brushing,

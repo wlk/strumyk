@@ -48,6 +48,7 @@ export const COMMANDS: Readonly<Record<Action, Command>> = {
   }),
   // Empty hands have nothing to hit with, but there are still the boots.
   primaryStart: doing((sim) => { if (sim.gear.isEmptyHanded) press(sim, 'primary'); else if (!sits(sim)) sim.gear.primaryStart() }),
+  prop: standing(({ gear }) => gear.standUp()),
   secondary: standing(({ gear }) => gear.secondary()),
   sit: doing((sim) => sim.get(Sitting).switch()),
   stow: doing(({ gear }) => gear.stowHeld()),

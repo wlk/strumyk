@@ -1,3 +1,4 @@
+import { Building } from '../../game/systems/building'
 import { CompanionsView } from '../companionsView'
 import { loadSkins } from '../head/skinGeometry'
 import type { Frame, Studio, ViewPart } from './studio'
@@ -9,7 +10,7 @@ export class OthersPart implements ViewPart {
   readonly walkers: CompanionsView
 
   constructor(private readonly studio: Studio) {
-    this.walkers = new CompanionsView(loadSkins, studio.compile)
+    this.walkers = new CompanionsView(loadSkins, studio.compile, studio.sim.get(Building).keepsDry)
     this.objects = [this.walkers.group]
   }
 

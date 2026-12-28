@@ -73,7 +73,9 @@ export const NOTICES: Readonly<Record<Notice, string>> = {
   tooHigh: 'The soil slides away. It will not go higher here.',
   noSoil: 'No soil to heap up. Dig some first.',
   soilFull: 'You cannot carry more soil. Heap some up first.',
-  foundShovel: 'You have a shovel. Dig, and heap the soil up somewhere else: it can hold back the stream.',
+  noHold: 'It would fall over. Look at a tree, a rock or other wood that it can lean on.',
+  noRoom: 'There is no room to stand it up here.',
+  foundShovel: 'You have a shovel. Dig, and heap the soil up somewhere else: it can hold back the stream, or fill the gaps in a wall of sticks.',
   tower: 'The ruins of a tower. The door is open, and the stairs inside still hold.',
   view: 'From up here one sees the stream, all the way down to the pond.',
 }

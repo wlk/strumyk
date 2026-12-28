@@ -8,6 +8,10 @@ export interface Situation {
   readonly target: ItemKind | 'tree' | null
   readonly climbable: boolean
   readonly canDig: boolean
+  /** Soil from the shovel would stick to wood, stones or mud here. */
+  readonly canDaub: boolean
+  /** The stick or the branch in the hands can be stood up. */
+  readonly canStandUp: boolean
   readonly hasSoil: boolean
   /** Ice that a boot can reach. */
   readonly icy: boolean
@@ -51,11 +55,11 @@ const around = ({ held, target, climbable, icy, pushable, bothHands }: Situation
   return bothHands ? `To pack the ${target}, put the ${held} down first` : `[E] Put the ${target} into the backpack`
 }
 
-const inHand = ({ held, canDig, hasSoil }: Situation): string => {
+const inHand = ({ held, canDig, canDaub, canStandUp, hasSoil }: Situation): string => {
   if (held === null) return ''
   const keys = held === 'shovel'
-    ? [canDig && '[F] dig', canDig && hasSoil && '[G] heap up soil', '[Q] put down', '[R] backpack']
-    : [isHard(held) ? '[F] hit, hold to throw' : '[F] hold to throw', '[G] put down', '[R] backpack']
+    ? [canDig && '[F] dig', hasSoil && (canDaub ? '[G] plaster it with soil' : canDig && '[G] heap up soil'), '[Q] put down', '[R] backpack']
+    : [isHard(held) ? '[F] hit, hold to throw' : '[F] hold to throw', canStandUp && '[V] stand it up', '[G] put down', '[R] backpack']
   return keys.filter(Boolean).join(GAP)
 }
 
@@ -66,7 +70,7 @@ const orSit = (help: string, { seat }: Situation): string => (seat && (help === 
 export const hints = (now: Situation): Hints => {
   // Nobody is told how to get up: any step does it.
   if (now.sitting) return NO_HINTS
-  if (now.dragging) return { ...NO_HINTS, hand: `Let go of [E] to leave the ${now.held ?? 'branch'} here` }
+  if (now.dragging) return { ...NO_HINTS, hand: [now.canStandUp && '[V] lean it on something', `Let go of [E] to leave the ${now.held ?? 'branch'} here`].filter(Boolean).join(GAP) }
   // Two keys can push, so it names none.
   if (now.pushing) return { ...NO_HINTS, hand: 'Look where the rock should go, let go to stop' }
   return { around: orSit(around(now), now), hand: inHand(now) }

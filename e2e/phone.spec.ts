@@ -8,6 +8,7 @@ import { eyeHeight, goToSeat, untilSitting } from './seat'
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
 /** Upright and lying, from the smallest phones to a tablet. */
 const SCREENS = [[360, 640], [393, 659], [568, 320], [734, 343], [932, 430], [820, 1180]] as const
+/** Without `touch-prop`: it takes the place of `touch-secondary`, and there is never both. */
 const CONTROLS = [
   'stick', 'touch-menu', 'touch-backpack', 'touch-use', 'touch-primary', 'touch-secondary', 'touch-kick', 'touch-drop', 'touch-stow', 'touch-sit', 'touch-jump', 'touch-crouch',
   'hotbar', 'map', 'map-caption',

@@ -337,7 +337,7 @@ describe('a stone that leans on a stick', () => {
     const lay = places([scene().stick, scene().stone])
     const world = new PhysicsWorld()
     world.addGround(() => 0, { minX: -5, maxX: 5, minZ: -5, maxZ: 5 }, 0.5)
-    for (const { id, at, turn } of lay) world.addLying({ id, kind: id === 1 ? 'stick' : 'rock', variant: 0, scale: 1 }, { position: at, rotation: turn, awake: false })
+    for (const { id, at, turn } of lay) world.addLying({ id, kind: id === 1 ? 'stick' : 'rock', variant: 0, scale: 1 }, { position: at, rotation: turn, awake: false, fast: false })
     const again = [...world.items.values()]
     for (let t = 0; t < 1; t += STEP) world.step()
     for (const [n, { at }] of places(again).entries()) expect(length(sub(at, lay[n]!.at))).toBeLessThan(1e-5)

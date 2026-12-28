@@ -4,9 +4,11 @@ import { BACKPACK, type SlotKind } from '../player/backpack'
 import { SAVED_WATER } from '../sim/streamWater'
 import { DIG, SAVED_SOIL } from '../world/ground'
 import type { ItemKind, Layout } from '../world/layout'
+import { MOST_LUMPS, type Lump } from '../world/daub'
 import { SIGHTS, type Sight } from '../world/sights'
 import { WORLD } from '../world/stream'
 import { wornDownAt } from '../world/terrain'
+import { lumpRow, parseLumps } from './lumpRow'
 
 /** A thing that lies somewhere in the forest. */
 export interface LyingThing {
@@ -15,6 +17,8 @@ export interface LyingThing {
   readonly rotation: Quat
   /** It was still rolling, falling or drifting. */
   readonly awake: boolean
+  /** Somebody stood it up, or mud holds it. */
+  readonly fast: boolean
 }
 
 /** What the player carries, by the numbers of the things. */
@@ -37,6 +41,8 @@ export interface SavedWalk extends Carried {
   readonly player: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number; readonly crouching: boolean }
   /** What was dug out and heaped up, as in `Ground.changes`. */
   readonly soil: Runs
+  /** Soil that sticks to wood and stones. */
+  readonly mud: readonly Lump[]
   /** Water behind dams, as in `StreamWater.raised`. */
   readonly water: Runs
   /** Rain that stood on the ground, metres. Null in walks that were saved before it did. */
@@ -49,7 +55,9 @@ export interface SavedWalk extends Carried {
   readonly sights: readonly Sight[]
 }
 
-type Row = readonly [id: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, awake: 0 | 1]
+type Row = readonly [id: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, how: 0 | 1 | 2]
+/** How a thing lies, as it is saved. */
+const [LIES, MOVES, STANDS_FAST] = [0, 1, 2] as const
 
 /** Positions are saved to a tenth of a millimetre. */
 const PRECISION = 1e4
@@ -68,12 +76,12 @@ const STEEPEST = Math.PI / 2
 
 const rounded = (v: number): number => Math.round(v * PRECISION) / PRECISION
 
-const toRow = ({ id, position: p, rotation: q, awake }: LyingThing): Row =>
-  [id, rounded(p.x), rounded(p.y), rounded(p.z), rounded(q.x), rounded(q.y), rounded(q.z), rounded(q.w), awake ? 1 : 0]
+const toRow = ({ id, position: p, rotation: q, awake, fast }: LyingThing): Row =>
+  [id, rounded(p.x), rounded(p.y), rounded(p.z), rounded(q.x), rounded(q.y), rounded(q.z), rounded(q.w), fast ? STANDS_FAST : awake ? MOVES : LIES]
 
 /** Short enough for the few megabytes that browsers give to a page. */
 export const writeWalk = (walk: SavedWalk): string =>
-  JSON.stringify({ ...walk, ground: GROUND_SHAPE, rain: walk.rain === null ? null : rounded(walk.rain), things: walk.things.map(toRow) })
+  JSON.stringify({ ...walk, ground: GROUND_SHAPE, mud: walk.mud.map(lumpRow), rain: walk.rain === null ? null : rounded(walk.rain), things: walk.things.map(toRow) })
 
 type Raw = Readonly<Record<string, unknown>>
 const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -95,10 +103,11 @@ const listOf = (value: unknown, what: string): readonly unknown[] => must(Array.
 const parseThing = (raw: unknown, count: number, wakes: (x: number, z: number) => boolean): LyingThing => {
   const row = listOf(raw, 'thing')
   must(row.length === 9 && row.every(isNumber), 'thing')
-  const [id, x, y, z, qx, qy, qz, qw, awake] = row as readonly number[]
+  const [id, x, y, z, qx, qy, qz, qw, how] = row as readonly number[]
   const size = Math.hypot(qx!, qy!, qz!, qw!)
   must(isIndex(id, count) && x! >= WORLD.minX && x! <= WORLD.maxX && size > 0.5, 'thing')
-  return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake: awake === 1 || wakes(x!, z!) }
+  const awake = how === MOVES || wakes(x!, z!)
+  return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake, fast: how === STANDS_FAST && !awake }
 }
 
 const parsePlayer = (raw: unknown): SavedWalk['player'] => {
@@ -149,6 +158,8 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
     soil: must(parseRuns(saved.soil, {
       count: cells * Math.round((WORLD.halfZ * 2) / WORLD.cell), least: Math.floor(-DIG.maxDepth / SAVED_SOIL), most: Math.ceil(DIG.maxHeight / SAVED_SOIL),
     }), 'soil'),
+    // Walks from before mud stuck to anything say nothing about it.
+    mud: must(parseLumps(saved.mud ?? [], MOST_LUMPS), 'mud'),
     water: must(parseRuns(saved.water, { count: cells, least: 0, most: HIGHEST_WATER / SAVED_WATER }), 'water'),
     rain: saved.rain === undefined || saved.rain === null ? null : clamp(numberOf(saved.rain, 'rain'), 0, MOST_RAIN),
     places: listOf(saved.places, 'places').filter((id) => typeof id === 'string'),

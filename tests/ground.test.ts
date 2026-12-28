@@ -68,14 +68,38 @@ describe('Ground', () => {
     expect(ground.volumeChange()).toBe(0)
   })
 
-  it('fast water washes heaped soil away, slow water does not', () => {
+  it('fast water washes heaped soil away even where something holds it, slow water does not', () => {
     const ground = flat()
     ground.heap(spot.x, spot.z, 0.03)
     const top = ground.changeAt(spot.x, spot.z)
-    const river = (speed: number) => ({ depth: () => 0.1, speed: () => speed })
+    const river = (speed: number) => ({ depth: () => 0.1, speed: () => speed, holds: () => true })
     for (let i = 0; i < 20; i++) ground.wash(0.5, river(0.1))
     expect(ground.changeAt(spot.x, spot.z)).toBeCloseTo(top, 6)
     for (let i = 0; i < 20; i++) ground.wash(0.5, river(1.2))
     expect(ground.changeAt(spot.x, spot.z)).toBeLessThan(top * 0.6)
+  })
+
+  it('tells what the water took, and nothing of it is lost', () => {
+    const ground = flat()
+    ground.heap(spot.x, spot.z, 0.03)
+    const before = ground.volumeChange()
+    let taken = 0
+    for (let i = 0; i < 60; i++) for (const { volume } of ground.wash(0.5, { depth: () => 0.1, speed: () => 0.2, holds: () => false })) taken += volume
+    expect(taken).toBeGreaterThan(0.005)
+    expect(before - ground.volumeChange()).toBeCloseTo(taken, 5)
+  })
+
+  it('a thin layer stays on the bed of slow water, a heap does not', () => {
+    const [heap, layer] = [flat(), flat()]
+    heap.heap(spot.x, spot.z, 0.03)
+    layer.heap(spot.x, spot.z, 0.0012)
+    const still = { depth: () => 0.5, speed: () => 0.02, holds: () => false }
+    const rest = [heap, layer].map((ground) => {
+      const top = ground.changeAt(spot.x, spot.z)
+      for (let i = 0; i < 400; i++) ground.wash(0.5, still)
+      return ground.changeAt(spot.x, spot.z) / top
+    })
+    expect(rest[0]).toBeLessThan(0.5)
+    expect(rest[1]).toBeGreaterThan(0.95)
   })
 })

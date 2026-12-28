@@ -2,6 +2,7 @@ import { between, createRandom } from '../core/random'
 import { rotate, type Vec3 } from '../core/math'
 import type { EnvironmentState } from '../config/environment'
 import { handleWith, type EventOf, type GameEvent, type Handlers } from '../game/events'
+import type { SoilAction } from '../game/gear'
 import type { Pace } from '../player/player'
 import { DROP } from '../sim/spatter'
 import type { LeafFall } from '../sim/leafFall/leafFall'
@@ -10,6 +11,7 @@ import type { Forest } from '../sim/forest'
 import type { TreePlacement } from '../world/layout'
 import type { TreeIndex } from '../world/woods'
 import type { Ground } from '../world/ground'
+import type { MudRoof } from '../world/mudRoof'
 import { shelterHeight } from '../world/ruins'
 import { SPECIES } from '../world/treeSkeleton'
 import { TREE_SHAPES, treeRotation } from '../world/treeShapes'
@@ -17,6 +19,8 @@ import type { Particles, ParticleKind } from './particles'
 import type { WaterSurface } from './waterSurface'
 
 const NEAR = 14
+/** Crumbs of earth, and how high they jump, m/s. */
+const CLODS: Readonly<Record<SoilAction, readonly [count: number, throwUp: number]>> = { dig: [26, 1.5], heap: [34, 0.7], daub: [18, 0.4], scrape: [22, 0.5], crumble: [40, 0.2] }
 const STEP_SPLASH: Readonly<Record<Pace, number>> = { quiet: 0.06, walk: 0.16, run: 0.4 }
 type Splash = EventOf<'splash'>
 /**
@@ -49,6 +53,7 @@ export class Effects {
   constructor(
     private readonly trees: readonly TreePlacement[], private readonly particles: Particles, private readonly leafFall: LeafFall,
     private readonly sim: WaterSim, private readonly ground: Ground, private readonly surface: WaterSurface, private readonly amount: number,
+    private readonly roof: Pick<MudRoof, 'heightAt'>,
   ) {}
 
   handle(event: GameEvent, env: EnvironmentState): void { handleWith(this.shown, event, env) }
@@ -60,7 +65,7 @@ export class Effects {
     plop: (event) => this.burst(event),
     scrape: ({ position, strength }, env) => this.scrape(position, strength, env),
     shake: (event, env) => this.shake(event.treeId, event, env),
-    soil: ({ position, action }) => (action === 'dig' ? this.clods(position, 26, 1.5) : this.clods(position, 34, 0.7)),
+    soil: ({ position, action }) => this.clods(position, ...CLODS[action]),
     splash: (event) => this.burst(event),
     step: ({ surface, position: { x, z }, pace }) => {
       if (surface !== 'water') return
@@ -91,13 +96,16 @@ export class Effects {
 
   private floor(x: number, z: number): number { return this.sim.surfaceAt(x, z) ?? Math.max(this.ground.heightAt(x, z), shelterHeight(x, z)) }
 
+  /** What comes from the trees also lands on what somebody built. */
+  private catches(x: number, z: number): number { return Math.max(this.floor(x, z), this.roof.heightAt(x, z)) }
+
   private fromTwigs(tree: TreePlacement, kind: ParticleKind, count: number, size: number, spread: number): void {
     const { random } = this
     for (let i = 0; i < count; i++) {
       const p = this.twig(tree)
       const scale = between(random, 0.5, 1.5)
       this.particles.spawn({
-        kind, ...p, size: size * scale, floor: this.floor(p.x, p.z), delay: random() ** 2 * 1.5, life: kind === 'powder' ? between(random, 1.5, 3.5) : 14,
+        kind, ...p, size: size * scale, floor: this.catches(p.x, p.z), delay: random() ** 2 * 1.5, life: kind === 'powder' ? between(random, 1.5, 3.5) : 14,
         vx: between(random, -0.5, 0.5) * spread, vy: between(random, -0.6, 0.1), vz: between(random, -0.5, 0.5) * spread,
       })
     }
@@ -122,12 +130,14 @@ export class Effects {
   /** Crumbs of earth around the blade. */
   private clods({ x, y, z }: Vec3, count: number, throwUp: number, kind: ParticleKind = 'soil'): void {
     const { random } = this
+    // From wood high above it they fall down to the ground.
+    const floor = Math.min(y, this.floor(x, z)) - 0.03
     for (let i = 0; i < count * this.amount; i++) {
       const angle = random() * Math.PI * 2
       const out = between(random, 0.1, 0.8)
       this.particles.spawn({
         kind, x: x + Math.cos(angle) * 0.12, y: y + between(random, 0.05, 0.25), z: z + Math.sin(angle) * 0.12,
-        vx: Math.cos(angle) * out, vy: between(random, 0.2, 1) * throwUp, vz: Math.sin(angle) * out, size: between(random, 0.005, 0.02), floor: y - 0.03, life: 2,
+        vx: Math.cos(angle) * out, vy: between(random, 0.2, 1) * throwUp, vz: Math.sin(angle) * out, size: between(random, 0.005, 0.02), floor, life: 2,
       })
     }
   }

@@ -14,7 +14,7 @@
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of eleven real
 places, above all a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream
 runs 1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
-dig, and build dams that really hold back the water.
+dig, build shelters from branches and mud, and dams that really hold back the water.
 
 ![The ruin of a water mill with its broken wheel beside the stream, under orange trees](docs/screenshots/mill.webp)
 
@@ -100,7 +100,8 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
 | `X` | tap to kick, also with something in your hands; hold in front of a rock to push it |
-| `G` or right button | put down, crouching: exactly where you look; with the shovel: heap up soil |
+| `G` or right button | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
+| `V` | stand the stick in your hand up in the soil, or lean the branch that you drag on what you look at |
 | `Q` | put down, also the shovel |
 | `R` | put the thing in your hand into the backpack |
 | `1` to `8` | take from that backpack slot, press again to put it back |
@@ -125,7 +126,8 @@ counts: a key hides them, a touch brings them back.
 | **Pick up**, **Take**, **Shake**, **Collect** | what you can do with the thing in the middle of the picture |
 | **Hold to drag** | a branch comes along until you let go; move the thumb to look around while you do |
 | **Hit / throw** | tap to hit, hold and let go to throw |
-| **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
+| **Prop up** | stand the stick in your hand up, or lean the branch that you drag on what you look at: tap with the other hand |
+| **Dig**, **Heap up**, **Plaster** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
 | **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go |
 | **Put down**, **Put away** | lay the thing in your hand down (crouching: exactly where you look), or put it into the backpack |
@@ -172,10 +174,11 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | click the right stick | click the right pad | sit down on what is in front of you, again to stand up |
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: the same as `RB` |
-| `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil |
+| `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
 | `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it |
 | `Y` | `Y` | put the thing in your hand into the backpack |
 | D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
+| D-pad `↑` | click the left pad | stand the stick in your hand up, or lean the branch that you drag on what you look at |
 | D-pad `↓` | click the left pad | put down, also the shovel |
 | View | left of the Steam button | open or close the backpack |
 | Menu | right of the Steam button | settings |
@@ -386,6 +389,17 @@ for 4 rocks, 8 sticks, 6 slabs of bark, 6 fungi or 4 cushions of moss) and holds
 slower. After a throw, the next one from the same slot is in your hand. Each slot shows the very thing that comes out of
 it next. A rock above 15 kg keeps both hands: pack it or put it down before you take something else.
 
+### Shelters and walls
+
+**Stand wood up.** `V` pushes the stick in your hand into the soil, where it stands by itself. A branch needs a hold: drag it
+to a tree, look at the trunk and press `V`, and it leans there. More branches can lean on the first ones.
+
+**Plaster with mud.** With the shovel in your hands and soil in the bag, look at wood, stones or mud and press `G`: the load
+sticks there and closes the gaps. `F` scrapes it off again. Under a roof of mud it stays dry when it rains or snows.
+
+**What holds, and what falls.** Mud keeps wood in its place, and wood carries the mud. Pull out a branch that
+carries the others, or dig away the ground below, and what has lost its hold comes down. Kicks and blows knock mud off.
+
 ### Shovel and stream
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
@@ -398,7 +412,9 @@ shovel.
 - Light things float away, heavy ones sink. Things that drift out of the world return to where they started.
 - Rocks, branches and soil across the stream hold the water back. It rises, finds the lowest gap and flows over or
   around the dam.
-- Rock dams leak at first and clog with time. Soil is tighter, but water that runs over it washes it away.
+- Rock dams leak at first and clog with time. Soil is tighter, but it needs something that holds it: between rocks, sticks
+  or the banks it stays, and only fast water tears it away. A heap in the open stream goes soft, clouds the water and is
+  gone after a minute or two. It settles again further down, where the water is slow.
 - A trench beside the stream fills up and can lead the water somewhere else.
 - *Stream flow* in the settings changes how much water arrives.
 - Water and loose things rest while you are far away. Your dams and trenches are still there when you come back.
@@ -452,7 +468,7 @@ There is nothing to do for it: the walk is saved every 20 seconds, when you open
 next time you open the game it goes on where you stopped.
 
 What is kept: where you stand and look, the backpack and the thing in your hand, the shovel, everything you moved, dug out or
-heaped up, the water behind your dams, and the places on the map. Tracks, leaves that you walked through,
+heaped up, your shelters, the water behind your dams, and the places on the map. Tracks, leaves that you walked through,
 broken ice and wet or snowy trees are not kept.
 
 *Saved walks* in the settings (`Tab`, or the button in the upper left corner) has a list of up to ten walks:
@@ -493,7 +509,7 @@ the same forest: the same rocks in the same places, the same holes and dams, the
   change season or weather, all of them change a few seconds later. Some feel the cold more than others. Rubber boots stay on all year.
 - **Every jacket has a hood.** Some walkers like it over the head in any weather, the others let it hang behind the neck. When
   rain or snow begins to fall, everybody puts it up within a few seconds, and lets it down some time after the last drops. Under
-  the roof of the tower nobody needs it. Your own hood you see in your shadow.
+  the roof of the tower, or one of mud, nobody needs it. Your own hood you see in your shadow.
 - **Everybody has a name**, and it stands over their head for the others. At the first start one is made up for you,
   such as `Quiet Heron`. Under *Walk together* you type your own, up to 20 letters and digits of any writing, with
   spaces, apostrophes, full stops and hyphens. On a phone, *Another name* makes up a new one until you like it.

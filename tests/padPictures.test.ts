@@ -5,10 +5,10 @@ import { PadControls } from '../src/player/padControls'
 import { PAD_PICTURES, PICTURE, type PadLabel, type Point } from '../src/ui/padPictures'
 
 const KINDS: readonly PadKind[] = ['standard', 'steam']
-/** What the picture says about each button. `up` does nothing in the forest. A new button has to be added here and in the pictures. */
+/** What the picture says about each button. A new button has to be added here and in the pictures. */
 const DOES: Readonly<Record<PadButton, RegExp | null>> = {
   a: /jump/, b: /crouch/, x: /pick up/, y: /backpack/, lb: /run/, rb: /kick/, lt: /put down/, rt: /hit/, view: /backpack/, menu: /settings/,
-  stick: /run/, up: null, down: /put down/, left: /backpack/, right: /backpack/, leftGrip: /run/, rightGrip: /jump/, rightStick: /sit/,
+  stick: /run/, up: /stand/, down: /put down/, left: /backpack/, right: /backpack/, leftGrip: /run/, rightGrip: /jump/, rightStick: /sit/,
 }
 const ONLY_STEAM: readonly PadButton[] = ['leftGrip', 'rightGrip']
 /** Lines of text are this high in the picture, in its units. */

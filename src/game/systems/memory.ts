@@ -1,6 +1,8 @@
 import { quatFromYaw } from '../../core/math'
+import type { Item } from '../../physics/physicsWorld'
 import { carriedIds, type LyingThing, type SavedWalk } from '../savedWalk'
 import { Approach } from './approach'
+import { Building } from './building'
 import { Clock } from './clock'
 import { Discoveries } from './discoveries'
 import { Handiwork } from './handiwork'
@@ -26,6 +28,7 @@ export class Memory {
       seconds: stage.get(Clock).time,
       player: { ...player.foothold, yaw, pitch, crouching: player.isCrouching },
       soil: ground.changes(),
+      mud: [...stage.get(Building).daub.all],
       water: water.raised(),
       rain: stage.get(Rainwater).gathered,
       things: this.things(new Set(carriedIds(carried)), far),
@@ -39,15 +42,19 @@ export class Memory {
   private things(inHands: ReadonlySet<number>, far: readonly LyingThing[]): readonly LyingThing[] {
     const { stage, stage: { physics } } = this
     const lost = stage.get(LostThings)
-    // The shovel in its hiding place is fixed, and what gets lost turns up again where it was in the beginning.
-    const lying = [...physics.items.values()].filter(({ id, body }) => body.isEnabled() && !body.isFixed() && !inHands.has(id) && !lost.isLost(body.translation()))
+    // The shovel in its hiding place belongs to the forest, and what gets lost turns up again where it was in the beginning.
+    const isHidden = (item: Item): boolean => item.body.isFixed() && !physics.isFast(item)
+    const lying = [...physics.items.values()].filter((item) => item.body.isEnabled() && !isHidden(item) && !inHands.has(item.id) && !lost.isLost(item.body.translation()))
     const told = far.filter(({ id, position }) => !physics.items.has(id) && !lost.isLost(position))
     // The word of the others is newer than what an earlier walk knew.
     const newer = new Set(told.map(({ id }) => id))
     return [
       ...told,
       ...stage.get(Approach).waiting.filter(({ id }) => !newer.has(id)),
-      ...lying.map((item) => ({ id: item.id, position: item.body.translation(), rotation: item.body.rotation(), awake: !physics.isAtRest(item) })),
+      ...lying.map((item) => {
+        const fast = physics.isFast(item)
+        return { id: item.id, position: item.body.translation(), rotation: item.body.rotation(), awake: !fast && !physics.isAtRest(item), fast }
+      }),
     ]
   }
 

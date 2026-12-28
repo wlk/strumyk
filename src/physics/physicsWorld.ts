@@ -19,12 +19,15 @@ export type Owner =
   | { readonly type: 'stone' }
   /** Planks in a building: they sound like wood, but nobody climbs onto them like onto a trunk. */
   | { readonly type: 'planks' }
+  /** Mud that somebody put on wood or stones. */
+  | { readonly type: 'mud' }
   | { readonly type: 'tree'; readonly id: number }
   | { readonly type: 'item'; readonly id: number }
 
 const REST = vec3(0, 0, 0)
 const NOT_TURNED = quatFromYaw(0)
 const GROUND: Owner = { type: 'ground' }
+const MUD: Owner = { type: 'mud' }
 
 const STATIC = 0x0001
 const ITEM = 0x0002
@@ -35,6 +38,8 @@ const STEPPABLE = 0x0008
 const BOOT = 0x0010
 const EVERYBODY = ITEM | STEPPABLE | PLAYER | BOOT
 const groups = (member: number, filter: number): number => ((member << 16) | filter) >>> 0
+/** Wood that stands fast is a wall for walkers, but it stays a thing that can be kicked and taken. */
+const FAST = groups(STATIC | ITEM, EVERYBODY)
 
 export const FILTER = {
   /** Whatever a hand or a thing can touch: not the slopes that are only there for the player. */
@@ -116,6 +121,8 @@ export interface RayHit {
   readonly normal: Vec3
   /** The piece of trunk that was hit. */
   readonly segment: Segment | null
+  /** The collider that was hit. */
+  readonly handle: number
 }
 /** Where a thing that is moved first touches something: after this share of the way, at this point of a surface that looks along `normal`. */
 export interface Touch { readonly share: number; readonly point: Vec3; readonly normal: Vec3 }
@@ -171,6 +178,13 @@ const floatPoints = (shape: ItemShape, size: number): readonly FloatPoint[] => {
     const volume = woodVolume(capsule, size)
     return [0.25, 0.75].map((t) => ({ local: scale(add(scale(a, 1 - t), scale(b, t)), size), volume: volume / 2, radius: radius * size }))
   })
+}
+
+/** Mud has no edges: this share of its thickness is rounded, and it is a little narrower than it looks. */
+const MUD_SHAPE = { round: 0.6, wide: 0.85 } as const
+export const mudDesc = (wide: number, thick: number): RAPIER.ColliderDesc => {
+  const border = thick * MUD_SHAPE.round
+  return RAPIER.ColliderDesc.roundCylinder(thick - border, Math.max(0.01, wide * MUD_SHAPE.wide - border), border)
 }
 
 /** Thin layer over Rapier that speaks in terms of the game: ground, trees, wood and items. */
@@ -313,6 +327,31 @@ export class PhysicsWorld {
     this.setItemCollisions(item, how !== 'carried')
   }
 
+  /**
+   * Somebody stood the thing up, or mud holds it: it stays in its place until it is taken, hit, or loses its hold. The shovel in its
+   * hiding place does not count: it is only stuck in the soil.
+   */
+  setFast(item: Item, fast: boolean): void {
+    if (item.body.isFixed() === fast) return
+    item.body.setBodyType(fast ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, !fast)
+    if (item.kind === 'shovel') return
+    for (let i = 0; i < item.body.numColliders(); i++) item.body.collider(i).setCollisionGroups(fast ? FAST : item.collision)
+  }
+  isFast({ body, kind }: Item): boolean { return kind !== 'shovel' && body.isFixed() }
+
+  /** A lump of mud. Returns the handle of its collider, for `removeMud`. */
+  addMud({ at, rotation, wide, thick }: { readonly at: Vec3; readonly rotation: Quat; readonly wide: number; readonly thick: number }): number {
+    const { handle } = this.rapier.createCollider(mudDesc(wide, thick).setTranslation(at.x, at.y, at.z).setRotation(rotation).setFriction(0.95).setCollisionGroups(groups(STATIC, EVERYBODY)))
+    this.owners.set(handle, MUD)
+    return handle
+  }
+
+  /** What lay on it falls. */
+  removeMud(handle: number): void {
+    this.owners.delete(handle)
+    this.rapier.removeCollider(this.rapier.getCollider(handle), true)
+  }
+
   isTaken(id: number): boolean { return this.taken.has(id) }
   isCarried(id: number): boolean { return this.taken.get(id)?.how === 'carried' }
   /** The player who carries a thing, or null. */
@@ -363,9 +402,11 @@ export class PhysicsWorld {
     return item
   }
 
-  /** A thing of an earlier walk, where it lay then. */
-  addLying(spec: ItemSpec, { position, rotation, awake }: { readonly position: Vec3; readonly rotation: Quat; readonly awake: boolean }): void {
-    this.layStill(this.addItem(spec, position, rotation), position, rotation, awake)
+  /** A thing of an earlier walk, where it lay or stood then. */
+  addLying(spec: ItemSpec, { position, rotation, awake, fast }: { readonly position: Vec3; readonly rotation: Quat; readonly awake: boolean; readonly fast: boolean }): void {
+    const item = this.addItem(spec, position, rotation)
+    this.layStill(item, position, rotation, awake)
+    if (fast) this.setFast(item, true)
   }
 
   /** Put a thing where it lay, to rest there. One that was `onItsWay` then goes on as soon as the player is near. */
@@ -449,6 +490,7 @@ export class PhysicsWorld {
     const hit = this.rapier.castRayAndGetNormal(new RAPIER.Ray(origin, direction), reach, true, undefined, filter)
     return hit && {
       distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), normal: hit.normal, owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
+      handle: hit.collider.handle,
     }
   }
 

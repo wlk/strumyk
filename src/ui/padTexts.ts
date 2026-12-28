@@ -3,7 +3,7 @@ import type { Hints } from './hints'
 
 /** The button that does the same as a key. All texts are written for the keyboard; these names take the place of the keys. */
 const BUTTON_FOR: Readonly<Record<string, string>> = {
-  E: 'X', F: 'RT', G: 'LT', Q: 'D-pad ↓', R: 'Y', X: 'RB', Z: 'Right stick', Space: 'A', Tab: 'Menu',
+  E: 'X', F: 'RT', G: 'LT', Q: 'D-pad ↓', R: 'Y', V: 'D-pad ↑', X: 'RB', Z: 'Right stick', Space: 'A', Tab: 'Menu',
 }
 /** What is called differently on one kind of controller. */
 const ON: Readonly<Record<PadKind, Readonly<Record<string, string>>>> = { standard: {}, steam: { Z: 'Right pad' } }

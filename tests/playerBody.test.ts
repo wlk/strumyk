@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { targetEnvironment, type EnvironmentState } from '../src/config/environment'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { quatFromAxis, quatMultiply, vec3 } from '../src/core/math'
+import { quatFromAxis, quatMultiply, vec3, type Vec3 } from '../src/core/math'
 import { Companions, type WalkerPose } from '../src/game/companions'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { clothingFor, IN_THE_PHOTOS, type Clothing } from '../src/player/clothing'
@@ -221,10 +221,10 @@ const pose: WalkerPose = {
 const PATIENT = 90
 /** Whatever was loaded or built meanwhile arrives. */
 const later = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
-const room = ({ load = () => Promise.resolve(skins), compile }: { load?: () => Promise<Skins>; compile?: Compile } = {}) => {
+const room = ({ load = () => Promise.resolve(skins), compile, keepsDry }: { load?: () => Promise<Skins>; compile?: Compile; keepsDry?: (place: Vec3) => boolean } = {}) => {
   const physics = new PhysicsWorld()
   physics.addGround(() => 0, { minX: -6, maxX: 6, minZ: -6, maxZ: 6 }, 0.5)
-  const [companions, view] = [new Companions(physics), new CompanionsView(load, compile)]
+  const [companions, view] = [new Companions(physics), new CompanionsView(load, compile, keepsDry)]
   const picture = (unseen: boolean, environment = weather('overcast')): void => view.update({ companions, physics, environment }, poseOf, 1, STEP, true, unseen)
   const draw = (pictures = 1, environment?: EnvironmentState): void => { for (let n = 0; n < pictures; n++) picture(false, environment) }
   /** Draws until everything has been made that the others are drawn with. */
@@ -236,7 +236,9 @@ const room = ({ load = () => Promise.resolve(skins), compile }: { load?: () => P
   }
   const bodies = (): readonly THREE.Object3D[] => view.group.children.filter(({ visible }) => visible)
   const drawn = (): readonly THREE.SkinnedMesh[] => bodies().flatMap(meshesOf).filter(({ visible }) => visible)
-  return { companions, view, picture, draw, settle, bodies, drawn }
+  /** Of everybody, whether the hood is over the head. */
+  const hoodsUp = (): readonly boolean[] => bodies().map((body) => top(cornersOf(meshesOf(body).filter((mesh) => mesh.visible && mesh.geometry.getAttribute('aCloth')?.getX(0) === CLOTH.hood))) > 1.7)
+  return { companions, view, picture, draw, settle, bodies, drawn, hoodsUp }
 }
 
 describe('the others in the picture', () => {
@@ -299,19 +301,29 @@ describe('the others in the picture', () => {
   })
 
   it('put up their hoods when it rains, and those who like it keep them up', async () => {
-    const { companions, view, draw, settle, bodies } = room()
-    const isUp = (): readonly boolean[] => bodies().map((body) => top(cornersOf(meshesOf(body).filter((mesh) => mesh.visible && mesh.geometry.getAttribute('aCloth')?.getX(0) === CLOTH.hood))) > 1.7)
+    const { companions, view, draw, settle, hoodsUp } = room()
     const [bare, hooded] = [true, false].map((wanted) => ['Anna', 'Bob', 'Cleo', 'Dan', 'Eve', 'Finn', 'Gail'].find((name) => lookOf(name).hood !== wanted)!) as [string, string]
     companions.receive(4, pose, 0)
     companions.receive(5, pose, 0)
     companions.name(4, bare)
     companions.name(5, hooded)
     await settle()
-    expect(isUp()).toEqual([false, true])
+    expect(hoodsUp()).toEqual([false, true])
     draw(6 / STEP, weather('rain'))
-    expect(isUp()).toEqual([true, true])
+    expect(hoodsUp()).toEqual([true, true])
     draw(18 / STEP)
-    expect(isUp()).toEqual([false, true])
+    expect(hoodsUp()).toEqual([false, true])
+    view.dispose()
+  })
+
+  it('need no hood in the rain under a roof that somebody built', async () => {
+    const { companions, view, draw, settle, hoodsUp } = room({ keepsDry: ({ x }) => x > 0 })
+    const bare = ['Anna', 'Bob', 'Cleo', 'Dan', 'Eve', 'Finn', 'Gail'].filter((name) => !lookOf(name).hood)
+    const [inside, outside] = [pose, { ...pose, feet: vec3(-2, 0, 1) }]
+    ;[inside, outside].forEach((place, n) => { companions.receive(4 + n, place, 0); companions.name(4 + n, bare[n]!) })
+    await settle()
+    draw(6 / STEP, weather('rain'))
+    expect(hoodsUp()).toEqual([false, true])
     view.dispose()
   })
 })

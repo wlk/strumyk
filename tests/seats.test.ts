@@ -150,7 +150,7 @@ describe('loose things', () => {
     const scene = walkScene()
     const { world, go } = scene
     // The thickest log, 2.6 m long, across the way.
-    world.addLying({ id: 5, kind: 'log', variant: 5, scale: 1 }, { position: vec3(START.x + 0.75, 0.16, START.z), rotation: quatFromAxis(vec3(0, 1, 0), Math.PI / 2), awake: false })
+    world.addLying({ id: 5, kind: 'log', variant: 5, scale: 1 }, { position: vec3(START.x + 0.75, 0.16, START.z), rotation: quatFromAxis(vec3(0, 1, 0), Math.PI / 2), awake: false, fast: false })
     const item = world.items.get(5)!
     go(0.1)
     if (moving) item.body.setLinvel(vec3(0.6, 0, 0), true)

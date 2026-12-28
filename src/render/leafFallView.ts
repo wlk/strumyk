@@ -16,7 +16,7 @@ const DOWN = vec3(0, -1, 0)
 /** Ice carries leaves where it covers at least this much of the water. */
 const CARRIES = 0.5
 /** Leaves come to rest on these; trunks of living trees are too steep. */
-const HOLDS: Readonly<Record<Owner['type'], boolean>> = { stone: true, wood: true, planks: true, ground: false, tree: false, item: false }
+const HOLDS: Readonly<Record<Owner['type'], boolean>> = { stone: true, wood: true, planks: true, mud: true, ground: false, tree: false, item: false }
 /** However far away, a leaf is drawn at least this wide, pixels: thinner ones would flicker. */
 const LEAST_WIDTH = 1.5
 /** Width of a leaf as part of its length, as in `leafGeometry`. */

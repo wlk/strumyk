@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hints, type Situation } from '../src/ui/hints'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false, seat: false, sitting: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false, seat: false, sitting: false, ...patch })
 const PUT_DOWN = /\[(G|Q)\] put down/
 
 describe('hints', () => {
@@ -50,6 +50,16 @@ describe('hints', () => {
     expect(hints(situation({ held: 'shovel' })).hand).toBe('[Q] put down   [R] backpack')
     expect(hints(situation({ held: 'shovel', canDig: true })).hand).toBe('[F] dig   [Q] put down   [R] backpack')
     expect(hints(situation({ held: 'shovel', canDig: true, hasSoil: true })).hand).toBe('[F] dig   [G] heap up soil   [Q] put down   [R] backpack')
+  })
+
+  it('shovel: soil goes on wood and stones where the player looks at them', () => {
+    expect(hints(situation({ held: 'shovel', canDaub: true, hasSoil: true })).hand).toBe('[G] plaster it with soil   [Q] put down   [R] backpack')
+    expect(hints(situation({ held: 'shovel', canDaub: true })).hand).toBe('[Q] put down   [R] backpack')
+  })
+
+  it('sticks and branches can be stood up', () => {
+    expect(hints(situation({ held: 'stick', canStandUp: true })).hand).toBe('[F] hit, hold to throw   [V] stand it up   [G] put down   [R] backpack')
+    expect(hints(situation({ held: 'branch', dragging: true, canStandUp: true })).hand).toBe('[V] lean it on something   Let go of [E] to leave the branch here')
   })
 
   it('ice within reach of a boot can be broken, if nothing more important is ahead', () => {

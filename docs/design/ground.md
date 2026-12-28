@@ -33,6 +33,11 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
 - Wild boar have one wallow in the whole forest, beside the outlet of the pond at 155 m (`world/wallow.ts`): a hollow that was there already, between trees, with ways trodden to them and to the stream.
   For everything that asks `mireAt` it is deep mud, but the shape of the ground stays as it is.
 - The trees beside it have dried mud on their bark, as high as the flanks of a boar and on the side toward the wallow (`render/rubbedBark.ts`).
+- Soil that somebody heaped into the water goes soft and drifts off if nothing holds it (`world/looseSoil.ts`): a shovelful is gone after a minute in the stream, and after about three in a pond.
+  Stones, wood and the bank hold it, and then only fast water tears it away.
+  So a heap in the middle of the stream vanishes, and a dam between stones stays.
+  A thin layer always settles where the water stands.
+- What the water takes is on its way (`sim/sediment.ts`): it drifts with the stream, makes it muddy, and settles where it slows down.
 
 ## Risks
 

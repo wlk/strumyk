@@ -2,9 +2,11 @@ import { isPlayerName } from '../../config/playerName'
 import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
+import type { Daub } from '../../world/daub'
 import { BEHIND, stepAt } from '../companions'
 import { concernsOthers, type GameEvent, type Told } from '../events'
 import type { Simulation } from '../simulation'
+import { Building } from '../systems/building'
 import { Rainwater } from '../systems/rainwater'
 import { Skies, type WeatherEvent } from '../systems/skies'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
@@ -29,7 +31,7 @@ const MOST_UNSEEN = 1000
 const MOST_LATER = 5000
 
 /** What changes the forest for everybody. */
-type Change = Extract<Message, { readonly type: 'op' | 'climate' | 'ground' | 'deed' | 'things' }>
+type Change = Extract<Message, { readonly type: 'op' | 'climate' | 'ground' | 'mud' | 'deed' | 'things' }>
 /** Somebody left while this player was still being told about the forest. `last` is the last that was heard of them. */
 interface Gone { readonly type: 'gone'; readonly last: WalkerPose | null }
 
@@ -287,12 +289,19 @@ export class SharedWorld {
     this.things.step()
     if (this.sim.companions.ownName !== this.toldName) this.tellName()
     if (this.waiting) return false
+    const touched = [...this.sim.get(Building).takeTouched()]
+    // Mud that came off with wood is told before who has that wood now, or whoever decides there would let it fall once more.
+    if (touched.length > 0 && !this.isAlone) {
+      this.tellGround()
+      this.flush()
+    }
     const ops = this.things.ownOps()
     for (const op of ops) this.order(op)
     for (const event of events) if (event.type === 'weather') this.weatherBegins(event)
     const changed = ops.length > 0 || events.some((event) => event.type === 'soil' && !this.repeated.has(event))
     // What is hit or kicked goes where it goes for the one who did it.
     for (const event of events) if (event.type === 'strike' && event.target.type === 'item' && this.things.canClaim(event.target.id)) this.order(this.things.claim(event.target.id))
+    for (const id of touched) if (this.things.canClaim(id)) this.order(this.things.claim(id))
     const isTurn = this.steps % TELL_EVERY === 0
     if (isTurn) for (const op of this.things.claims()) this.order(op)
     if (this.isAlone) {
@@ -325,10 +334,17 @@ export class SharedWorld {
   private keepQuiet(): void {
     this.before = null
     this.sim.takeDeeds()
-    if (this.steps % GROUND_EVERY === 0) this.sim.ground.takeEdits()
+    if (this.steps % GROUND_EVERY !== 0) return
+    this.sim.ground.takeEdits()
+    this.daub.takeChanges()
   }
 
+  private get daub(): Daub { return this.sim.get(Building).daub }
+
+  /** Soil in the ground, and on wood and stones. */
   private tellGround(): void {
+    const lumps = this.daub.takeChanges()
+    for (let from = 0; from < lumps.length; from += MOST.lumps) this.tell({ type: 'mud', count: ++this.count, lumps: lumps.slice(from, from + MOST.lumps) })
     const edits = this.sim.ground.takeEdits()
     if (!edits) return
     for (let from = 0; from < edits.cells.length; from += MOST.cells) {
@@ -433,6 +449,7 @@ export class SharedWorld {
     if (message.count <= (this.seen.get(from) ?? 0)) return
     this.seen.set(from, message.count)
     if (message.type === 'deed') return this.sim.repeat(message.deed)
+    if (message.type === 'mud') return this.daub.apply(message.lumps)
     this.sim.ground.applyEdits(message.edits)
   }
 
@@ -445,7 +462,7 @@ export class SharedWorld {
     const { x, z } = this.sim.player.feet
     const birdsUp = this.sim.birdsUp === null ? null : this.sim.time - this.sim.birdsUp
     const { ledger, states } = this.things.everything()
-    const text = writeSnapshot({ ...this.hooks.climate(), seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
+    const text = writeSnapshot({ ...this.hooks.climate(), seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), mud: [...this.daub.all], birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
     this.answers = [...this.answers.filter((answer) => answer.to !== to), { to, parts: inParts(text).map((part, n, all) => encode({ type: 'state', part: n, of: all.length, text: part })) }]
     this.answerMore(ANSWER.atOnce)
   }
@@ -470,7 +487,7 @@ export class SharedWorld {
     else this.ask([...waiting.silent, waiting.of])
   }
 
-  private arrive({ climate, byItself, seen, ledger, things, ground, birdsUp, rain, spot }: Snapshot): void {
+  private arrive({ climate, byItself, seen, ledger, things, ground, mud, birdsUp, rain, spot }: Snapshot): void {
     const { sim, later } = this
     this.waiting = null
     this.later = []
@@ -481,6 +498,8 @@ export class SharedWorld {
     const angle = this.me * 2.4
     sim.teleport(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE)
     this.things.adopt(ledger, things)
+    // Which things it holds is told with them. Others may only have come to lie on it.
+    this.daub.apply(mud, 'before')
     sim.birdsWereUp(birdsUp)
     sim.get(Rainwater).stands(rain)
     this.seen.clear()

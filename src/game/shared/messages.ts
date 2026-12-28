@@ -1,8 +1,11 @@
 import { RANGES, SEASONS, WEATHERS, type Climate } from '../../config/settings'
 import type { Quat, Vec3 } from '../../core/math'
 import { packCells, packFloats, unpackCells, unpackFloats } from '../../net/pack'
+import type { Lump } from '../../world/daub'
 import type { GroundEdits } from '../../world/ground'
 import { WORLD } from '../../world/stream'
+import type { SoilAction } from '../gear'
+import { lumpRow, parseLumps } from '../lumpRow'
 import type { Deed, StepSurface, Told } from '../simulation'
 import type { WalkerPose } from '../walkerPose'
 import { OP_TYPES, type ThingOp } from './ledger'
@@ -38,6 +41,8 @@ export type Message =
   | { readonly type: 'pose'; readonly pose: WalkerPose; readonly ago: number }
   | { readonly type: 'things'; readonly things: readonly ThingState[] }
   | { readonly type: 'ground'; readonly count: number; readonly edits: GroundEdits }
+  /** Soil that somebody put on wood or stones, or that came off them: how much more there is of each lump. */
+  | { readonly type: 'mud'; readonly count: number; readonly lumps: readonly Lump[] }
   | { readonly type: 'deed'; readonly count: number; readonly deed: Deed }
   | { readonly type: 'told'; readonly event: Told }
   | { readonly type: 'op'; readonly op: ThingOp }
@@ -54,12 +59,12 @@ export type Message =
   | { readonly type: 'name'; readonly name: string }
 
 /** Most things in one message, cells in one edit of the ground, and pieces of an answer. A message has to fit into a frame of the relay. */
-export const MOST = { things: 300, cells: 2000, parts: 400, id: MOST_ID, count: 1e12, together: 64 } as const
+export const MOST = { things: 300, cells: 2000, lumps: 400, parts: 400, id: MOST_ID, count: 1e12, together: 64 } as const
 /** Letters of messages that travel in one frame: the relay takes 64,000. */
 export const FRAME_ROOM = 48_000
 const SURFACES = ['wood', 'ground', 'stone'] as const
 const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice', 'mud', 'earth', 'grass', 'moss', 'sand'] as const satisfies readonly StepSurface[]
-const ACTIONS = ['dig', 'heap'] as const
+const ACTIONS = ['dig', 'heap', 'daub', 'scrape', 'crumble'] as const satisfies readonly SoilAction[]
 const ICE_LOADS = ['blow', 'weight'] as const
 /** Nothing that a boot stands on is higher or lower than this, metres. */
 const HIGHEST = 400
@@ -93,6 +98,7 @@ export const encode = (message: Message): string => {
     case 'pose': return JSON.stringify(['p', ...encodePose(message.pose), message.ago])
     case 'things': return JSON.stringify(['i', ...message.things.map(encodeThing)])
     case 'ground': return JSON.stringify(['g', message.count, packCells(message.edits.cells), packFloats(message.edits.deltas)])
+    case 'mud': return JSON.stringify(['m', message.count, message.lumps.map(lumpRow)])
     case 'deed': return JSON.stringify(['d', message.count, ...encodeDeed(message.deed)])
     case 'told': return JSON.stringify(['e', ...encodeTold(message.event)])
     case 'op': return JSON.stringify(['o', message.op.type, message.op.id, message.op.type === 'unstow' ? bit(message.op.toHand) : 0])
@@ -162,6 +168,10 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
       return things.length <= MOST.things && things.every((thing) => thing !== null) ? { type: 'things', things } : null
     }
     case 'g': return { type: 'ground', count: row.whole(0, MOST.count), edits: parseEdits(row) }
+    case 'm': {
+      const [count, lumps] = [row.whole(0, MOST.count), parseLumps(row.next(), MOST.lumps)]
+      return lumps && { type: 'mud', count, lumps }
+    }
     case 'd': return { type: 'deed', count: row.whole(0, MOST.count), deed: parseDeed(row) }
     case 'e': return { type: 'told', event: parseTold(row) }
     case 'o': return { type: 'op', op: parseOp(row) }

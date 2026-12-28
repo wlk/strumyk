@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
+import type { Vec3 } from '../core/math'
 import { postureOf } from '../game/companionPosture'
 import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
@@ -28,8 +29,8 @@ export class CompanionsView {
   private rehearsal: Rehearsal | null = null
   private ready = true
 
-  /** `load`: called as soon as somebody may come, and again if that fails. */
-  constructor(private readonly load: () => Promise<Skins>, private readonly compile?: Compile) {}
+  /** `load`: called as soon as somebody may come, and again if that fails. `keepsDry`: whether rain does not get to a place. */
+  constructor(private readonly load: () => Promise<Skins>, private readonly compile?: Compile, private readonly keepsDry?: (place: Vec3) => boolean) {}
 
   /** False while somebody is here, or may come, who cannot be drawn yet. */
   get isReady(): boolean { return this.ready }
@@ -58,7 +59,7 @@ export class CompanionsView {
       const { figure, dressing, body } = walker
       const pose = figure.update(postureOf(companion, physics, drawn, alpha, footwork && ((feet) => footwork.footingAround(feet))), dt)
       const look = companions.lookOf(companion.id)
-      const { clothing, hood } = dressing.update(environment, pose.get('head')!.position, look, dt)
+      const { clothing, hood } = dressing.update(environment, pose.get('head')!.position, look, dt, this.keepsDry)
       body.wear(look, clothing)
       body.dirty(companion.now.dirt)
       body.update(pose, shadow, hood)
