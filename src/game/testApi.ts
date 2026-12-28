@@ -2,6 +2,14 @@ import { STEP } from '../physics/physicsWorld'
 import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
 import type { ParticleKind } from '../render/particles'
+import { EffectsPart } from '../render/parts/effectsPart'
+import { InsectsPart } from '../render/parts/insectsPart'
+import { LeafFallPart } from '../render/parts/leafFallPart'
+import { LitterPart } from '../render/parts/litterPart'
+import { MushroomsPart } from '../render/parts/mushroomsPart'
+import { OthersPart } from '../render/parts/othersPart'
+import { PlayerPart } from '../render/parts/playerPart'
+import type { ViewPart, ViewPartType } from '../render/parts/studio'
 import { sightThrough } from '../sim/fauna/watcher'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
@@ -15,6 +23,8 @@ export const createTestApi = (game: Game) => {
     if (!simulation) throw new Error('The game is still loading')
     return simulation
   }
+  /** A part of the picture, or null while there is no picture. */
+  const seen = <T extends ViewPart>(type: ViewPartType<T>): T | null => game.gameView?.get(type) ?? null
   return {
     get ready(): boolean { return game.gameView !== null },
     state() {
@@ -35,21 +45,27 @@ export const createTestApi = (game: Game) => {
     expectOthers: () => { sim().companions.expected = true },
     /** For measuring: lets a script switch parts of the picture off. */
     view: () => game.gameView,
-    particles: (kind: ParticleKind) => game.gameView?.particles.countOf(kind) ?? 0,
+    /** The own body and the other players, as they are drawn. */
+    body: () => seen(PlayerPart)?.body ?? null,
+    others: () => seen(OthersPart)?.walkers ?? null,
+    particles: (kind: ParticleKind) => seen(EffectsPart)?.particles.countOf(kind) ?? 0,
     /** Fallen leaves that move at the moment. They only do so in pictures, not while time passes without drawing. */
-    leavesInMotion: () => game.gameView?.litter.litter.flying ?? 0,
+    leavesInMotion: () => seen(LitterPart)?.view.litter.flying ?? 0,
     /** Leaves that came from the trees: how many are in the air, on the ground and on the water, and how many have let go in all. */
     fallingLeaves() {
-      const fall = game.gameView?.leafFall.fall
+      const fall = seen(LeafFallPart)?.view.fall
       return { inAir: fall?.leaves.inAir ?? 0, lying: fall?.leaves.lying ?? 0, afloat: fall?.leaves.afloat ?? 0, fallen: fall?.fallen ?? 0 }
     },
     /** How high loose leaves lie at world x, z, metres. */
-    leavesAt: (x: number, z: number) => game.gameView?.litter.litter.loftAt(x, z) ?? 0,
+    leavesAt: (x: number, z: number) => seen(LitterPart)?.view.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
     /** Where a joint of the player appears in the picture: -1..1 from left to right and from bottom to top. Null behind the camera. */
-    onScreen: (bone: Bone) => game.gameView?.onScreen(bone) ?? null,
+    onScreen(bone: Bone) {
+      const place = seen(PlayerPart)?.body.placeOf(bone)
+      return place ? game.gameView?.inPicture(place) ?? null : null
+    },
     lookAt(x: number, y: number, z: number) {
       // The eyes move when the head turns: a few rounds get close enough.
       for (let i = 0; i < 6; i++) {
@@ -72,9 +88,9 @@ export const createTestApi = (game: Game) => {
       item?.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     },
     animals: () => sim().wildlife.animals.map(({ id, look, action, position: { x, y, z }, up, speed }) => ({ id, look, action, x, y, z, upY: up.y, speed })),
-    insects: () => game.gameView?.insectCount ?? 0,
+    insects: () => seen(InsectsPart)?.count ?? 0,
     /** Mushrooms that are up in this season. */
-    mushrooms: () => (game.gameView?.mushrooms.standing ?? []).map(({ kind, at: { x, y, z }, size, soil }) => ({ kind, x, y, z, size, soil })),
+    mushrooms: () => (seen(MushroomsPart)?.view.standing ?? []).map(({ kind, at: { x, y, z }, size, soil }) => ({ kind, x, y, z, size, soil })),
     /** Let somebody come now instead of waiting for them. Returns false if this is no place for them. */
     summon(kind: AnimalKind): boolean {
       const { wildlife, player: { feet: { x, z } }, environment } = sim()

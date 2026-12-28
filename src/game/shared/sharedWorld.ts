@@ -3,7 +3,8 @@ import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
 import { BEHIND, stepAt } from '../companions'
-import type { GameEvent, Simulation, Telling, Told } from '../simulation'
+import { concernsOthers, type GameEvent, type Told } from '../events'
+import type { Simulation } from '../simulation'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
@@ -53,8 +54,6 @@ export interface SharedHooks {
   /** Milliseconds that only go forward, to measure how much a player sends. The clock of the browser unless a test has its own. */
   readonly now?: () => number
 }
-
-const isTold = (event: GameEvent): event is Telling => event.type === 'impact' || event.type === 'splash' || event.type === 'soil' || event.type === 'step' || event.type === 'leaves'
 
 /**
  * Keeps one forest for all players of a room, although each of them simulates their own. What a player does is told
@@ -288,7 +287,7 @@ export class SharedWorld {
     this.beforeWasTold = isTelling
     // Deeds first: a rock breaks the ice before the water comes out, and the others have to hear it in that order.
     for (const deed of this.sim.takeDeeds()) this.tell({ type: 'deed', count: ++this.count, deed })
-    for (const event of events) if (isTold(event) && !this.repeated.has(event)) this.tell({ type: 'told', event })
+    for (const event of events) if (concernsOthers(event) && !this.repeated.has(event)) this.tell({ type: 'told', event })
     if (this.steps % GROUND_EVERY === 0) this.tellGround()
     if (isTelling) {
       // Until the last step everything went on as it was.

@@ -56,9 +56,10 @@ const twoWalkers = () => {
       look(Math.atan2(-way.x, -way.z), Math.atan2(way.y, Math.hypot(way.x, way.z)))
     }
   }
+  /** One that lies still: what was thrown before may roll away, or under the feet. */
   const nearest = (kind: ItemKind, lightest: number, heaviest: number): Item => {
     const far = ({ body }: Item): number => length(sub(body.translation(), sim.player.feet))
-    return [...sim.physics.nearby].filter((item) => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled()).sort((a, b) => far(a) - far(b))[0]!
+    return [...sim.physics.nearby].filter((item) => item.kind === kind && item.mass > lightest && item.mass < heaviest && item.body.isEnabled() && item.body.isSleeping()).sort((a, b) => far(a) - far(b))[0]!
   }
   const goTo = (item: Item): void => {
     const { x, z } = item.body.translation()

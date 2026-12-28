@@ -1,0 +1,14 @@
+import { CompanionsView } from '../companionsView'
+import type { Frame, Studio, ViewPart } from './studio'
+import { ThingsPart } from './thingsPart'
+
+/** The other players of the room. They are also seen in the water. */
+export class OthersPart implements ViewPart {
+  readonly objects
+  readonly walkers = new CompanionsView()
+
+  constructor(private readonly studio: Studio) { this.objects = [this.walkers.group] }
+
+  update({ alpha, dt, sunny }: Frame): void { this.walkers.update(this.studio.sim, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny) }
+  dispose(): void { this.walkers.dispose() }
+}

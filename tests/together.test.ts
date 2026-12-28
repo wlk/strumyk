@@ -8,15 +8,17 @@ beforeAll(loadRapier)
 
 const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const placeOf = (sim: Simulation, id: number) => sim.physics.items.get(id)!.body.translation()
-/** Something that can be carried, the nearest to the player that no test has used yet. */
+/** A rock that can be carried, the nearest to the player that no test has used yet. No sticks: they roll down the bank and drift away. */
 const used = new Set<number>()
 const rockNear = (sim: Simulation): Item => {
   const { feet } = sim.player
-  const rock = [...sim.physics.nearby].filter(({ id, kind, mass }) => (kind === 'rock' || kind === 'stick') && mass < 6 && !used.has(id))
+  const rock = [...sim.physics.nearby].filter(({ id, kind, mass }) => kind === 'rock' && mass < 6 && !used.has(id))
     .sort((a, b) => distance(a.body.translation(), feet) - distance(b.body.translation(), feet))[0]!
   used.add(rock.id)
   return rock
 }
+/** No rock rolls for longer than this, seconds. */
+const ROLLS = 12
 /** Stand next to a thing and take it. */
 const take = ({ sim }: Walker, id: number) => {
   const { x, z } = placeOf(sim, id)
@@ -29,6 +31,11 @@ describe('two players in one room', () => {
   let a: Walker
   let b: Walker
   const pass = (seconds: number): void => together(relay, [a, b], seconds)
+  /** On a slope a thing may roll for a while. Until it lies still, the other sees it where it was a moment ago. */
+  const untilItLies = (id: number): void => {
+    const isLying = ({ sim }: Walker): boolean => sim.physics.items.get(id)!.body.isSleeping()
+    for (let t = 0; t < ROLLS && ![a, b].every(isLying); t += 0.5) pass(0.5)
+  }
 
   beforeAll(() => {
     relay = new TestRelay()
@@ -41,7 +48,7 @@ describe('two players in one room', () => {
     const rock = rockNear(a.sim)
     expect(take(a, rock.id)).toBe('held')
     for (let n = 0; n < 60; n++) a.step()
-    for (let n = 0; n < 30; n++) a.step({ forward: 1 })
+    for (let n = 0; n < 60; n++) a.step({ forward: 1 })
     a.sim.gear.putDown()
     const { x, z } = a.sim.player.feet
     const dug = a.sim.ground.dig(x + 1.2, z)
@@ -93,7 +100,7 @@ describe('two players in one room', () => {
     // The second player cannot take it out of the hands of the first.
     expect(b.sim.gear.hands.take(rock.id)).toBeNull()
     a.sim.gear.putDown()
-    pass(2.5)
+    untilItLies(rock.id)
     expect(b.sim.physics.isCarried(rock.id)).toBe(false)
     expect(theirs.body.isDynamic()).toBe(true)
     expect(distance(theirs.body.translation(), rock.body.translation())).toBeLessThan(0.02)
@@ -110,7 +117,7 @@ describe('two players in one room', () => {
     pass(0.4)
     // On a slope it may roll back.
     for (const { sim } of [a, b]) expect(distance(placeOf(sim, rock.id), a.sim.player.feet)).toBeGreaterThan(1.5)
-    pass(4)
+    untilItLies(rock.id)
     expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.02)
   })
 
@@ -126,9 +133,8 @@ describe('two players in one room', () => {
     expect(a.shared.ledger.get(rock.id)).toEqual(b.shared.ledger.get(rock.id))
     expect(a.shared.ledger.get(rock.id)!.holder).toBe(winner.shared.player)
     winner.sim.gear.putDown()
-    pass(2)
-    // A stick may drift away on the stream. The others see it where it was a moment ago.
-    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.05)
+    untilItLies(rock.id)
+    expect(distance(placeOf(a.sim, rock.id), placeOf(b.sim, rock.id))).toBeLessThan(0.02)
   })
 
   it('what one puts into the backpack is gone for the other, until it is taken out again', () => {
@@ -144,7 +150,7 @@ describe('two players in one room', () => {
     expect(a.sim.physics.items.get(first.id)!.body.isEnabled()).toBe(true)
     expect(a.sim.physics.isCarried(first.id)).toBe(true)
     b.sim.gear.putDown()
-    pass(2)
+    untilItLies(first.id)
     expect(distance(placeOf(a.sim, first.id), placeOf(b.sim, first.id))).toBeLessThan(0.02)
   })
 
