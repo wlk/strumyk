@@ -21,6 +21,8 @@ const SAME_THING = 0.13
  * and `leaves` are how far the ground is pressed down, 0..1, the slopes are for a depth of one metre. `mud` is what the boots
  * brought along and left there, 0..1.
  * mudOnTop(p, away): the same mud on a trunk, a stone or a floor that is so far away from the eye. Both need `vnoise`.
+ *
+ * Every mark has a call of its own: a loop around them made the whole picture slower, also where nobody ever went.
  */
 export const GLSL_BOOT_MARKS = /* glsl */ `
 uniform usampler2D uMarkCells;
@@ -58,13 +60,14 @@ float muddied(vec2 q, vec2 at, float mud, float soft, float tread){
   float least = 0.1 + 0.5 * lumps + 0.3 * (1.0 - bars);
   return inside * smoothstep(least - 0.12, least + 0.18, mud * 1.3 + 0.08);
 }
-uvec4 marksAt(vec2 p){
+/** The newest mark that touches this piece of the ground, and the one before it. 0: there is none. */
+ivec2 marksAt(vec2 p){
   ivec2 cell = ivec2(floor(p * ${CELLS.perMetre.toFixed(1)}));
-  return texelFetch(uMarkCells, ivec2(cell.y & ${CELLS.alongZ - 1}, cell.x & ${CELLS.alongX - 1}), 0);
+  ivec4 found = ivec4(texelFetch(uMarkCells, ivec2(cell.y & ${CELLS.alongZ - 1}, cell.x & ${CELLS.alongX - 1}), 0));
+  return found.xz + found.yw * 256;
 }
-/** The newest mark that is found there (n is 0), or the one before it. False where p is too far away from it. */
-bool markAt(uvec4 found, int n, vec2 p, out BootMark mark){
-  int id = n == 0 ? int(found.r) + int(found.g) * 256 : int(found.b) + int(found.a) * 256;
+/** False where p is too far away from it. */
+bool markAt(int id, vec2 p, out BootMark mark){
   if (id == 0) return false;
   vec4 place = texelFetch(uMarks, ivec2(0, id - 1), 0);
   vec2 d = p - place.xy;
@@ -74,38 +77,43 @@ bool markAt(uvec4 found, int n, vec2 p, out BootMark mark){
   mark.on = vec2(dot(d, mark.outward), dot(d, mark.ahead));
   return true;
 }
+/** "free" is what newer marks have left of the ground. */
+void addMark(inout BootMarks sum, inout float free, int id, vec2 p, float soft, float tread){
+  BootMark mark;
+  if (!markAt(id, p, mark) || mark.more.z > 0.5) return;
+  vec2 q = mark.on, outward = mark.outward, ahead = mark.ahead;
+  vec4 kind = mark.kind;
+  const float e = 0.003;
+  float h = bootHeight(q, soft, tread);
+  vec2 slope = (outward * (bootHeight(q + vec2(e, 0.0), soft, tread) - h) + ahead * (bootHeight(q + vec2(0.0, e), soft, tread) - h)) / e;
+  float press = clamp(-h, 0.0, 1.0);
+  sum.snow = max(sum.snow, press * kind.x * free); sum.earth = max(sum.earth, press * kind.y * free); sum.leaves = max(sum.leaves, press * kind.w * free);
+  sum.snowSlope += slope * kind.x * free; sum.groundSlope += slope * max(kind.y, kind.w) * free;
+  sum.mud = max(sum.mud, muddied(q, p, mark.more.x, soft, tread) * free);
+  free *= 1.0 - smoothstep(0.0, 0.5, press);
+}
 BootMarks bootMarks(vec2 p, float pixel){
   BootMarks sum = BootMarks(0.0, 0.0, 0.0, 0.0, vec2(0.0), vec2(0.0));
-  uvec4 found = marksAt(p);
-  float soft = max(0.007, pixel), tread = 1.0 - smoothstep(0.003, 0.009, pixel);
-  float free = 1.0;
-  BootMark mark;
+  ivec2 ids = marksAt(p);
+  if (ids.x == 0) return sum;
+  float soft = max(0.007, pixel), tread = 1.0 - smoothstep(0.003, 0.009, pixel), free = 1.0;
   // The newer mark first: it wins where both overlap.
-  for (int n = 0; n < 2; n++) {
-    if (!markAt(found, n, p, mark) || mark.more.z > 0.5) continue;
-    vec2 q = mark.on, outward = mark.outward, ahead = mark.ahead;
-    vec4 kind = mark.kind;
-    const float e = 0.003;
-    float h = bootHeight(q, soft, tread);
-    vec2 slope = (outward * (bootHeight(q + vec2(e, 0.0), soft, tread) - h) + ahead * (bootHeight(q + vec2(0.0, e), soft, tread) - h)) / e;
-    float press = clamp(-h, 0.0, 1.0);
-    sum.snow = max(sum.snow, press * kind.x * free); sum.earth = max(sum.earth, press * kind.y * free); sum.leaves = max(sum.leaves, press * kind.w * free);
-    sum.snowSlope += slope * kind.x * free; sum.groundSlope += slope * max(kind.y, kind.w) * free;
-    sum.mud = max(sum.mud, muddied(q, p, mark.more.x, soft, tread) * free);
-    free *= 1.0 - smoothstep(0.0, 0.5, press);
-  }
+  addMark(sum, free, ids.x, p, soft, tread);
+  addMark(sum, free, ids.y, p, soft, tread);
   return sum;
 }
+float mudFrom(int id, vec3 p, float soft, float tread){
+  BootMark mark;
+  if (!markAt(id, p.xz, mark) || mark.more.z < 0.5 || abs(p.y - mark.more.y) > ${SAME_THING}) return 0.0;
+  return muddied(mark.on, p.xz, mark.more.x, soft, tread);
+}
 float mudOnTop(vec3 p, float away){
-  uvec4 found = marksAt(p.xz);
-  if (found == uvec4(0u)) return 0.0;
+  ivec2 ids = marksAt(p.xz);
+  if (ids.x == 0) return 0.0;
   // Seen at a slant, which is how one mostly looks at the ground, a pixel covers more of it.
   float pixel = away * uPixel * 3.0;
-  float mud = 0.0, soft = max(0.007, pixel), tread = 1.0 - smoothstep(0.003, 0.009, pixel);
-  BootMark mark;
-  for (int n = 0; n < 2; n++) if (markAt(found, n, p.xz, mark) && mark.more.z > 0.5 && abs(p.y - mark.more.y) < ${SAME_THING})
-    mud = max(mud, muddied(mark.on, p.xz, mark.more.x, soft, tread));
-  return mud;
+  float soft = max(0.007, pixel), tread = 1.0 - smoothstep(0.003, 0.009, pixel);
+  return max(mudFrom(ids.x, p, soft, tread), mudFrom(ids.y, p, soft, tread));
 }
 `
 
