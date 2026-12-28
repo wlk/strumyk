@@ -29,7 +29,8 @@ export const RELIEF_DEPTH = {
   rock: 0.005,
   sand: 0.0031,
   sand_leaves: 0.0037,
-  soil: 0.0032,
+  soil: 0.0085,
+  subsoil: 0.0085,
   turf: 0.006,
   wood_weathered: 0.0043,
 } as const
