@@ -45,7 +45,7 @@ export const canReach = (view: View, point: Vec3, slack = 0): boolean => {
   return length(way) < MOST.all + ARM.one + HAND + slack && Math.hypot(way.x, way.z) < MOST.level + ARM.one + slack
 }
 
-type Places = Readonly<Record<Side, { readonly position: Vec3 } | null>>
+export type Places = Readonly<Record<Side, { readonly position: Vec3 } | null>>
 /** How far the upper body has to move so that the hands get to their places: nothing at all for what is close. */
 export const bendTo = (view: View, grips: Places): Vec3 => {
   const shoulders = shouldersOf(view)
@@ -82,10 +82,10 @@ export const withRoom = (world: PhysicsWorld, eye: Vec3, shift: Vec3): Vec3 => {
   return add(free, untilStopped(world, add(eye, free), sub(rest, scale(normal, dot(rest, normal)))).free)
 }
 
-/** Whether the hands get to their places when the body is bent like this. */
-export const getThere = (view: View, bend: Vec3, grips: Places): boolean => {
+/** Whether the hands get to their places when the body is bent like this, with `spare` metres left. */
+export const getThere = (view: View, bend: Vec3, grips: Places, spare = 0): boolean => {
   const shoulders = shouldersOf(view)
-  return SIDES.every((side) => !grips[side] || length(sub(grips[side].position, add(shoulders[side], bend))) < ARM.one + ARM.slack)
+  return SIDES.every((side) => !grips[side] || length(sub(grips[side].position, add(shoulders[side], bend))) < ARM.one + ARM.slack - spare)
 }
 /** Whether a hand gets to this point, with everything that is in the way of the head. */
 export const hasRoomFor = (world: PhysicsWorld, view: View, position: Vec3): boolean => {

@@ -1,8 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { add, clamp01, length, lerp, lerp3, minimumJerk, moveToward, normalize, quatFromYaw, quatInverse, quatLerp, quatMultiply, quatNear, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
-import { carriedBy } from './carrying'
-import { graspOf, onThing, type Grasp } from './grasp'
+import { lumpOf } from '../world/shapes'
+import { carriedBy, turnFor } from './carrying'
+import { graspOf, onThing, roughGrips, type Grasp } from './grasp'
 import type { View } from './hands'
 import type { Reach } from './reach'
 import type { BonePose, Side } from './skeleton'
@@ -29,6 +30,11 @@ export const GOES_AFTER = 2.5
 /** Then the hands stop after this part of the way, and only for so long, seconds. */
 const ALMOST_THERE = 0.98
 const PATIENCE = 1
+/**
+ * An arm must have this much left for a thing that is offered, metres. `exact`: it may still creep a little. `rough`: enough for
+ * grips that are only guessed, tried out with every shape in `tests/reaching.test.ts`. Long pieces of bark need the most.
+ */
+const SPARE = { exact: 0.02, rough: 0.09 } as const
 
 /** Where something is for a player who would see this without bending, and sees that at the moment. */
 export type Place = (upright: View, bent: View) => BonePose
@@ -78,13 +84,27 @@ const inHands = (view: View, { position, rotation }: BonePose, along: number): P
 /** For somebody who is bent that far. */
 const secondsToLift = ({ mass }: Item, bend: Vec3): number =>
   lerp(LIFTING.light, LIFTING.heavy, clamp01(mass / LIFTING.heavyFrom)) + LIFTING.perMetre * length(bend)
-/** Reach for something that lies there. */
-export const fromGround = (world: PhysicsWorld, item: Item, hands: readonly Side[], turn: Quat, view: View): PickUp => {
+/** How the hands take something that lies there. */
+const graspOnGround = (item: Item, hands: readonly Side[], turn: Quat, view: View): Grasp => {
   const yaw = quatInverse(quatFromYaw(yawOf(view)))
   const at = poseOf(item)
   const reach = rotate(yaw, normalize(sub(at.position, shouldersOf(view).middle)))
-  const grasp = graspOf(item, { lain: quatMultiply(yaw, at.rotation), held: turn, reach, hands, ...carriedBy(item, hands) })
-  const bend = bendFor(world, view, grasp, at)
+  return graspOf(item, { lain: quatMultiply(yaw, at.rotation), held: turn, reach, hands, ...carriedBy(item, hands) })
+}
+/**
+ * Whether these hands would get to something that lies there. Only what passes may be offered to the player: the hands give up
+ * the rest after a second. It is asked in every picture, so for stones and the like it is a guess on the safe side.
+ */
+export const isInReach = (world: PhysicsWorld, item: Item, hands: readonly Side[], view: View): boolean => {
+  const lump = lumpOf(item.shape)
+  const grips = lump ? roughGrips(lump, item, hands, quatFromYaw(yawOf(view)))
+    : onThing(graspOnGround(item, hands, turnFor(item, view, item.body.rotation(), hands[0]), view)(0), poseOf(item))
+  return getThere(view, withRoom(world, view.eye, bendTo(view, grips)), grips, lump ? SPARE.rough : SPARE.exact)
+}
+/** Reach for something that lies there. */
+export const fromGround = (world: PhysicsWorld, item: Item, hands: readonly Side[], turn: Quat, view: View): PickUp => {
+  const grasp = graspOnGround(item, hands, turn, view)
+  const bend = bendFor(world, view, grasp, poseOf(item))
   return { item, grasp, hands, turn, bend, time: 0, from: null, waited: 0, turns: NOT_TURNED, reaching: REACHING.least + REACHING.perMetre * length(bend), lifting: secondsToLift(item, bend) }
 }
 /** Take something out of the backpack. */

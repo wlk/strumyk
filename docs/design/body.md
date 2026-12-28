@@ -160,7 +160,10 @@ Everything follows from what the player does at the moment, so a new action need
   A stone of up to 15 kg rests on one arm for the moment that the other hand needs.
   A heavier one keeps both: it has to be put down or packed before anything else is taken, and a tree is only leaned on.
 - **Hands close only on what they reach.**
-  What a trunk or a bank keeps out of reach is not offered, and a thing that stays out of reach is given up after a second.
+  Aiming asks what the hands ask: whether the arm that would come gets to its grip (`isInReach` in `player/pickUp.ts`).
+  So what is offered is taken, and what is too far away, or behind a trunk or a bank, is not offered.
+  The exact grip on a stone takes milliseconds to find, too long for every picture: there a guess on the safe side decides, about ten centimetres short of what the arm could do.
+  A thing that gets out of reach afterwards is given up after a second.
   Nothing is in the backpack that no hand has had.
 - **Speeds are per second, never per picture.**
   The simulation makes 60 steps, the screen shows 30 to 240 pictures.
