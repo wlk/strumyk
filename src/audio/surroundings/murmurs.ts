@@ -33,7 +33,7 @@ export const MURMURS = {
   falls: { made: 'noise', filter: 'lowpass', q: 0.5, level: ({ env, land, speed }) => 0.17 * Math.min(1, land.falls) * (0.7 + 0.3 * Math.min(1, speed)) * (1 - 0.6 * env.ice), hertz: () => 640 },
   grass: { made: 'noise', filter: 'bandpass', q: 0.6, level: ({ env, land, gust }) => 0.035 * land.grass * (1 - env.snowCover) * gust ** 1.3, hertz: ({ gust }) => 3600 + gust * 1600 },
   insects: { made: 'swarm', filter: 'lowpass', q: 0.4, level: ({ env, land, insects }) => 0.006 * insects * Math.max(land.grass, 0.6 * env.foliage * land.trees), hertz: () => 1500 },
-  leaves: { made: 'noise', filter: 'bandpass', q: 0.45, level: (around) => 0.07 * around.land.trees * around.env.foliage * (1 - dry(around)) * around.gust ** 1.4, hertz: ({ gust }) => 1500 + gust * 1300 },
+  leaves: { made: 'noise', filter: 'bandpass', q: 0.45, level: (around) => 0.05 * around.land.trees * around.env.foliage * (1 - dry(around)) * around.gust ** 1.4, hertz: ({ gust }) => 1500 + gust * 1300 },
   /** Rain on the whole forest around. */
   rain: { made: 'noise', filter: 'bandpass', q: 0.35, level: ({ env, sky }) => 0.055 * env.rainRate * outside(sky, 0.35, 1), hertz: ({ sky }) => outside(sky, 900, 2600) },
   rainOnGround: { made: 'crackle', filter: 'bandpass', q: 0.5, level: (around) => 0.06 * around.env.rainRate * around.sky * (1 - 0.7 * leafy(around)) * (1 - around.env.snowCover), hertz: () => 900 },

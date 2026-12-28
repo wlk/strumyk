@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { registerOf } from '../src/audio/score'
-import { FLUTE, hertz, REED, roomSamples, STRINGS, stringSamples, tineSamples, vowelAt } from '../src/audio/timbres'
+import { FLUTE, hertz, PLUCK_RATE, REED, roomSamples, STRINGS, stringSamples, tineSamples, vowelAt } from '../src/audio/timbres'
 import { createRandom } from '../src/core/random'
 
-const RATE = 48_000
+const RATE = PLUCK_RATE
 const loudest = (samples: Float32Array, from = 0, to = samples.length): number => {
   let most = 0
   for (let i = Math.max(0, from); i < to; i++) most = Math.max(most, Math.abs(samples[i]!))
@@ -33,9 +33,9 @@ const notes = (voice: 'harp' | 'kalimba' | 'pluck'): readonly number[] => {
 
 describe('instruments made of samples', () => {
   const made = {
-    harp: (midi: number) => stringSamples(RATE, hertz(midi), STRINGS.harp, createRandom(midi)),
-    kalimba: (midi: number) => tineSamples(RATE, hertz(midi), createRandom(midi)),
-    pluck: (midi: number) => stringSamples(RATE, hertz(midi), STRINGS.pluck, createRandom(midi)),
+    harp: (midi: number) => stringSamples(hertz(midi), STRINGS.harp, createRandom(midi)),
+    kalimba: (midi: number) => tineSamples(hertz(midi), createRandom(midi)),
+    pluck: (midi: number) => stringSamples(hertz(midi), STRINGS.pluck, createRandom(midi)),
   }
 
   it.each(['harp', 'kalimba', 'pluck'] as const)('%s is in tune on every note that it plays', (voice) => {
@@ -55,10 +55,14 @@ describe('instruments made of samples', () => {
     }
   })
 
+  it('needs little room: a note is smaller than a small picture', () => {
+    for (const voice of ['harp', 'kalimba', 'pluck'] as const) expect(made[voice](60).byteLength).toBeLessThan(400_000)
+  })
+
   it('a harp rings longer and is rounder than a plucked string', () => {
     const [harp, pluck] = [made.harp(57), made.pluck(57)]
     expect(harp.length).toBeGreaterThan(pluck.length)
-    const high = (samples: Float32Array): number => [9, 10, 11, 12, 13].reduce((sum, n) => sum + waveAt(samples, hertz(57) * n, 0, 4800).size, 0) / waveAt(samples, hertz(57), 0, 4800).size
+    const high = (samples: Float32Array): number => [9, 10, 11, 12, 13].reduce((sum, n) => sum + waveAt(samples, hertz(57) * n, 0, RATE / 10).size, 0) / waveAt(samples, hertz(57), 0, RATE / 10).size
     expect(high(harp)).toBeLessThan(high(pluck) * 0.6)
   })
 })

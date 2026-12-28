@@ -1,7 +1,7 @@
 import { clamp } from '../core/math'
 import { between, type Random } from '../core/random'
 import type { Note, Voice } from './score'
-import { FLUTE, hertz, REED, STRINGS, stringSamples, tineSamples, vowelAt, type Harmonics } from './timbres'
+import { FLUTE, hertz, PLUCK_RATE, REED, STRINGS, stringSamples, tineSamples, vowelAt, type Harmonics } from './timbres'
 
 /** Where the players sit, from the left ear to the right one. Notes share these few nodes instead of having one each. */
 const SEATS = [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42] as const
@@ -64,12 +64,14 @@ const STRUCK: Readonly<Record<StruckVoice, Struck>> = {
 
 type SampledVoice = 'harp' | 'kalimba' | 'pluck'
 /** An instrument that is plucked: finished samples, made once for every note that it plays. */
-interface Sampled { readonly level: number; readonly render: (rate: number, f: number, random: Random) => Float32Array<ArrayBuffer> }
+interface Sampled { readonly level: number; readonly render: (f: number, random: Random) => Float32Array<ArrayBuffer> }
 const SAMPLED: Readonly<Record<SampledVoice, Sampled>> = {
-  harp: { level: 0.3, render: (rate, f, random) => stringSamples(rate, f, STRINGS.harp, random) },
+  harp: { level: 0.3, render: (f, random) => stringSamples(f, STRINGS.harp, random) },
   kalimba: { level: 0.2, render: tineSamples },
-  pluck: { level: 0.3, render: (rate, f, random) => stringSamples(rate, f, STRINGS.pluck, random) },
+  pluck: { level: 0.3, render: (f, random) => stringSamples(f, STRINGS.pluck, random) },
 }
+/** So many plucked notes are remembered, at most 400 kB each. A piece has hardly more, and whoever walks on through all keys would fill the memory of a phone. */
+const KEPT = 32
 
 /** Something that plays, and when it is over by itself, seconds of the audio clock. */
 export interface Sounding { readonly source: AudioScheduledSourceNode; readonly until: number }
@@ -201,9 +203,7 @@ export class Instruments {
 
   private pluck({ midi, velocity }: Note, at: number, voice: SampledVoice, { level, render }: Sampled, seat: AudioNode): readonly Sounding[] {
     const { context } = this
-    const key = `${voice} ${midi}`
-    const buffer = this.samples.get(key) ?? this.bufferOf(render(context.sampleRate, hertz(midi), this.random))
-    this.samples.set(key, buffer)
+    const buffer = this.remembered(`${voice} ${midi}`, () => this.bufferOf(render(hertz(midi), this.random), PLUCK_RATE))
     const [source, gain] = [context.createBufferSource(), context.createGain()]
     source.buffer = buffer
     gain.gain.value = velocity * level
@@ -212,8 +212,17 @@ export class Instruments {
     return [{ source, until: at + buffer.duration }]
   }
 
-  private bufferOf(samples: Float32Array<ArrayBuffer>): AudioBuffer {
-    const buffer = this.context.createBuffer(1, samples.length, this.context.sampleRate)
+  /** The notes that were played last are at the end of the map, and the first ones are forgotten. */
+  private remembered(key: string, make: () => AudioBuffer): AudioBuffer {
+    const buffer = this.samples.get(key) ?? make()
+    this.samples.delete(key)
+    this.samples.set(key, buffer)
+    for (const oldest of [...this.samples.keys()].slice(0, -KEPT)) this.samples.delete(oldest)
+    return buffer
+  }
+
+  private bufferOf(samples: Float32Array<ArrayBuffer>, rate = this.context.sampleRate): AudioBuffer {
+    const buffer = this.context.createBuffer(1, samples.length, rate)
     buffer.copyToChannel(samples, 0)
     return buffer
   }

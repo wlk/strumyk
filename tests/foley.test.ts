@@ -66,6 +66,10 @@ describe('sounds that are made for the moment', () => {
       const part = samples.length / 5
       expect(size(samples, 2 * part, 3 * part)).toBeGreaterThan(size(samples, 0, part) * 3)
       expect(size(samples, 2 * part, 3 * part)).toBeGreaterThan(size(samples, 4 * part, 5 * part) * 3)
+      // It flies in from where nobody hears it, and is not switched on there.
+      const loud = size(samples, 2 * part, 3 * part)
+      expect(size(samples, RATE * 0.05, RATE * 0.15)).toBeLessThan(loud * 0.02)
+      expect(size(samples, samples.length - RATE * 0.15, samples.length - RATE * 0.05)).toBeLessThan(loud * 0.02)
     }
   })
 })

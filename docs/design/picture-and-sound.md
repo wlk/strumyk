@@ -7,6 +7,37 @@ Here is what concerns the whole picture and all sound.
 
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them.
   What one player may send was enough for thousands of sounds in one step, and 7500 pieces of breaking ice stood for four seconds.
+- What is decided is plain code: which piece, which notes, which sound when, and every sample.
+  Only `Instruments`, `MusicPlayer`, `Surroundings`, `Echo`, `Ambience` and `playFrom` know the browser, and their tests run with `tests/fakeAudio.ts`.
+- Music and sounds follow the place where the ears are: the head of the player, or a camera on its flight.
+
+### Music
+
+- A piece has three layers, in `audio/pieces.ts`.
+  The season gives key, scale, chords and pace (`SEASON_SCORES`), the weather slows, darkens or thins it (`TINTS`), and the kind of land says who plays (`COLOURS`).
+- The forest leaves the instruments to season and weather, because that is the music in which most walks begin.
+- Every land has chords or a tune by somebody else than all other lands, and its tune comes right after the first chord: one hears within two bars where one is.
+- The key of a land lies at most one fifth from that of the forest, so the pieces on both sides of a border share at least six of their seven notes.
+- There is no beat, no drum and hardly more than a note a second.
+  A piece goes on in sections of one to two minutes with one tune each, which comes back a little changed (`audio/composer.ts`).
+- After a section it breathes for 8 to 19 seconds.
+  That is long enough to hear the forest, and too short to think that the music has stopped.
+- A new kind of land counts only after 7 m and 6 s in it, or after 30 s for somebody who stands there, and none gives way in its first 45 s (`Whereabouts` in `audio/regions.ts`).
+  A camera flies over a whole land in ten seconds, and the music must not follow each of them.
+- Whoever changes season or weather hears it at once.
+  When only the land has changed, the old piece finishes its bar and fades for ten seconds.
+
+### Sounds
+
+- What goes on all the time is a line in `MURMURS`, what happens now and then a line in `HAPPENINGS`, and what that sounds like a function in `FOLEY`, all in `audio/surroundings/`.
+- Their rules read numbers, never the name of a season or a place: leaves on the trees, wetness, ice, the wind of this moment, and what the land is like (`landAt`).
+- Leaves, twigs, grass and trunks follow the same gust.
+- Rare sounds are rare: a twig cracks far away every few minutes, and creaking trunks, nuts, sliding snow and singing ice come at most two or three times a minute.
+- A murmur that nobody hears does not play, and its nodes are taken away after three seconds.
+- Rock walls throw back single sounds, not murmurs, which would only get louder.
+  The echo is connected only where such walls stand.
+- Loops have no seam and no moment that stands out, or one would hear it come round.
+- Steps sound like the ground only where few leaves lie on it (`groundKindAt` in `world/underfoot.ts`).
 
 ## Risks
 
@@ -15,9 +46,17 @@ Here is what concerns the whole picture and all sound.
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
-| Sound starts late when the main thread is busy | Fades are part of the samples; bubbles are planned 0.3 s ahead |
+| Sound starts late when the main thread is busy | Fades are part of the samples; bubbles are planned 0.3 s ahead, and a bar of music that is late begins late as a whole |
+| The music flickers for somebody who walks along a border | `Whereabouts` waits for some metres and seconds behind it, and keeps a land for a while |
+| A piece that is still coming in goes on getting louder although the next one has begun | The old one is taken from where it is at that moment; before, a ramp that had begun ran to its end |
+| Notes of old pieces go on unheard and use the processor | They are stopped when their piece has faded, and the nodes that it played through are disconnected |
+| New instruments make some lands louder than others | Chords and drone have a factor for each land (`loud`); measured, all pieces of a season lie within a few decibels |
+| Heavy rain hisses and covers everything | It is made of what it falls on, leaves, ground, water and hood, and is softer than before |
+| Making a sound holds up the picture | Every sound is made in a few milliseconds when it is first needed, and a few of each kind are kept |
+| Plucked notes in all keys fill the memory of a phone | They are made at 24 kHz, and only the last 32 are remembered |
 
 ## Tests
 
-- `npx vitest run quality screenFit environment seasonsTurn skyShade viewParts particles noiseTile grains music eventSounds`
+- `npx vitest run quality screenFit environment seasonsTurn skyShade viewParts particles noiseTile`
+- `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert`
 - `npx playwright test settings`: all looks.

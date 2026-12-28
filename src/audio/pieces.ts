@@ -98,7 +98,7 @@ const COLOURS: Readonly<Record<Region, Colour>> = {
   forest: { fifths: 0, pad: 'pad', contours: ['arch', 'wave'], pace: 1, density: 1, echo: 1, loud: 1, figures: [], brightness: 1, space: 0 },
   // Wide water: long tones like wet glass, and a harp that runs over them.
   lake: {
-    fifths: 0, pad: 'strings', lead: 'glass', answer: 'flute', contours: ['rise', 'fall'], pace: 1.06, density: 0.8, echo: 0.6, loud: 1,
+    fifths: 0, pad: 'strings', lead: 'glass', answer: 'flute', contours: ['rise', 'fall'], pace: 1.06, density: 0.8, echo: 0.6, loud: 1.15,
     figures: [{ voice: 'harp', kind: 'run', chance: 0.6 }], drone: false, brightness: 1.1, space: 0.12,
   },
   // Great old trunks: low voices, a cello, a flute from far away.
@@ -107,7 +107,7 @@ const COLOURS: Readonly<Record<Region, Colour>> = {
   },
   // Wind and grass: a wooden flute and a harp, and nothing that throws the sound back.
   open: {
-    fifths: 1, pad: 'pad', lead: 'flute', answer: 'harp', contours: ['rise', 'arch'], pace: 1, density: 0.95, echo: 0.6, loud: 1,
+    fifths: 1, pad: 'pad', lead: 'flute', answer: 'harp', contours: ['rise', 'arch'], pace: 1, density: 0.95, echo: 0.6, loud: 1.15,
     figures: [{ voice: 'harp', kind: 'run', chance: 0.35 }], drone: false, brightness: 1.2, space: -0.12,
   },
   // Cold stone: hollow chords, bells that fall, a horn between the walls.

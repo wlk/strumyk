@@ -71,7 +71,8 @@ const bumblebee = (random: Random): Samples => {
       const away = (t / seconds - nearest) / near
       // Lower when it has passed.
       step = (pitch * (1 + 0.02 * Math.sin(2 * Math.PI * slow * t) + 0.015 * Math.sin(2 * Math.PI * slower * t) - 0.012 * Math.tanh(away))) / FOLEY_RATE
-      level = (1 + 0.2 * Math.sin(2 * Math.PI * 7.3 * t)) / (1 + away * away)
+      // From out of hearing and back there: distance alone would leave it a twelfth of its loudness at both ends.
+      level = ((1 + 0.2 * Math.sin(2 * Math.PI * 7.3 * t)) * Math.sin((Math.PI * t) / seconds) ** 2) / (1 + away * away)
     }
     turns = (turns + step) % 1
     samples[i] = level * buzzAt(turns)

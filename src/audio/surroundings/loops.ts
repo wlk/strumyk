@@ -1,6 +1,6 @@
 import { between, type Random } from '../../core/random'
-import type { LoopName } from './murmurs'
 import { buzzAt, evenedTo, type Samples } from '../samples'
+import type { LoopName } from './murmurs'
 
 /*
  * A few seconds of sound that repeat without a seam: whatever is added near the end goes on at the beginning. Pure code, like
