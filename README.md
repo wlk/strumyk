@@ -344,8 +344,8 @@ where you release the key. What is too heavy to be lifted holds you back: pull i
 
 **Collect.** While your hand is full, `E` lets the other one put the next thing into the backpack. It has 8 slots (each
 for 4 rocks, 8 sticks, 6 slabs of bark, 6 fungi or 4 cushions of moss) and holds 40 kg. A heavy backpack makes you
-slower. After a throw, the next one from the same slot is in your hand. A rock above 15 kg keeps both hands: pack it or
-put it down before you take something else.
+slower. After a throw, the next one from the same slot is in your hand. Each slot shows the very thing that comes out of
+it next. A rock above 15 kg keeps both hands: pack it or put it down before you take something else.
 
 ### Shovel and stream
 

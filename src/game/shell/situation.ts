@@ -1,4 +1,4 @@
-import type { Belongings } from '../../ui/hotbar'
+import type { Carried } from '../../ui/hotbar'
 import type { Situation } from '../../ui/hints'
 import type { Simulation } from '../simulation'
 
@@ -14,4 +14,4 @@ export const situationOf = ({ gear, physics, player, footwork }: Simulation, yaw
   }
 }
 
-export const belongingsOf = ({ gear }: Simulation): Belongings => ({ pack: gear.backpack, held: gear.hands.item?.kind ?? null, selected: gear.selectedSlot })
+export const belongingsOf = ({ gear }: Simulation): Carried => ({ pack: gear.backpack, held: gear.hands.item ?? null, selected: gear.selectedSlot })

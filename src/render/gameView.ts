@@ -91,7 +91,7 @@ export class GameView {
     shared.uNoise.value = this.noise.value
     shared.uFbm.value = this.noise.fbm
     this.sky = new Sky(renderer, this.scene, preset.shadowSize)
-    this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group))
+    this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group), renderer)
     this.parts = PARTS.map((type) => this.get(type))
     this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
     this.hiddenInMirror = this.parts.flatMap(({ hiddenInMirror }) => hiddenInMirror ?? [])

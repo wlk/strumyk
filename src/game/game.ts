@@ -8,6 +8,7 @@ import { nextSlot } from '../player/backpack'
 import type { Action, Input } from '../player/input'
 import type { PanelPress } from '../player/padControls'
 import type { GameView } from '../render/gameView'
+import { PortraitsPart } from '../render/parts/portraitsPart'
 import { BackpackPanel } from '../ui/backpackPanel'
 import { isHandheld } from '../ui/device'
 import type { Loading } from '../ui/loading'
@@ -21,6 +22,7 @@ import { START } from '../world/places'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
 import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
+import { Album } from './shell/album'
 import { choose, climateOf, concernsClimate, followRoom, toSave, walkAlone, type Choices } from './shell/choices'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
@@ -64,6 +66,7 @@ export class Game implements Commanded {
   private readonly introduction: Introduction
   private readonly devices: Devices
   private readonly bag: BackpackPanel
+  private readonly album = new Album()
   private readonly menu: Menu
   private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.beginWith(id, true))
   /** The flight over the forest that can be watched before the walk. */
@@ -449,7 +452,7 @@ export class Game implements Commanded {
     this.flyover.show()
     // Three minutes without a key or a touch.
     if (this.flyover.on) devices.keepAwake()
-    const [situation, belongings] = [situationOf(sim, yaw), belongingsOf(sim)]
+    const [situation, belongings] = [situationOf(sim, yaw), this.album.show(belongingsOf(sim), view.get(PortraitsPart))]
     this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now })
     devices.update(situation, playing)
     this.bag.update(belongings)
