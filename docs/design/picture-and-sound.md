@@ -8,6 +8,9 @@ Here is what concerns the whole picture and all sound.
 - The bar at the bottom and the backpack show the very things that are in them, not signs for their kind: `render/portraits.ts` takes a picture of each, once, from the shapes and materials of the forest (`itemGeometry`, `lookOf`).
   So a new kind of thing needs no drawing, only a line in `POSES` (`render/portraitPose.ts`) that says how it is held before the camera.
   All pictures have the same light, whatever the weather was when the thing was picked up.
+- What a shader could do costs time in every pixel of its material, also where it is never done.
+  A loop that reads textures is the worst of it: one that only turned where prints are made every picture 2 ms longer at 3840 × 2160, with no print in sight.
+  Write few turns out as calls, look first whether there is anything to do at all, and measure where the new thing is *not*.
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them.
   What one player may send was enough for thousands of sounds in one step, and 7500 pieces of breaking ice stood for four seconds.
 - What is decided is plain code: which piece, which notes, which sound when, and every sample.
@@ -52,6 +55,7 @@ Here is what concerns the whole picture and all sound.
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
+| Differences of a few percent drown in the noise of the measurement | Draw a hundred pictures without waiting for the screen, and take turns between the old and the new text of the shader within one running page |
 | The walk stops when the first thing is picked up, because the graphics card gets new shaders | The pictures use the same lights and kinds of meshes as the forest, and so the same shaders. The few others are rehearsed behind the loading screen |
 | Reading a picture back makes the processor wait for the graphics card | It is read when it is ready (`readRenderTargetPixelsAsync`), one thing at a time; the slot is empty for that moment |
 | The graphics card is taken away, and the bar is empty | The pictures are kept outside of it, in `Album`. One that got lost on the way is taken by the next view |
