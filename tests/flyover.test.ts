@@ -96,10 +96,12 @@ describe('the flight over the forest', () => {
   })
 
   it('names every place of the tour in its turn, long enough to read it', () => {
-    const named = moments(0.25).map((t) => flight.sightAt(t))
+    // Finer than the names are short: with quarters of a second 3.1 s counted as 3 or 3.25, as the way began.
+    const every = 0.05
+    const named = moments(every).map((t) => flight.sightAt(t))
     const inTurn = named.filter((name, n) => name !== null && name !== named[n - 1])
     expect(inTurn).toEqual(SIGHTS.map(({ sight }) => sight.name))
-    for (const { sight } of SIGHTS) expect(named.filter((name) => name === sight.name).length * 0.25, sight.name).toBeGreaterThan(3)
+    for (const { sight } of SIGHTS) expect(named.filter((name) => name === sight.name).length * every, sight.name).toBeGreaterThan(3)
   })
 
   it('looks at every place while it is named', () => {

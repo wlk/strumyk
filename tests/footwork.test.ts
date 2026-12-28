@@ -21,8 +21,10 @@ const yawToStream = (x: number, z: number): number => (streamDistance(x, z) > 0 
 const SAME_STEP = { place: 0.032, yaw: 0.105 } as const
 const holes = () => sim.ice.damage.reduce((n, d) => n + (d > 0.55 ? 1 : 0), 0)
 
-/** Stand at the edge of frozen water that lies within reach of a boot. */
-const standAtIce = (): { readonly yaw: number } => {
+/** Ice without a hole of an earlier test that is just freezing over. */
+const WHOLE = 0.9
+/** Stand at the edge of frozen water that lies within reach of a boot. `cover`: how whole the ice there is at least. */
+const standAtIce = (cover = 0): { readonly yaw: number } => {
   for (let x = 56; x < 100; x += 0.5) for (const side of [-1, 1]) for (let d = 0.7; d < 2.6; d += 0.1) {
     const z = zAt(x, side * d)
     if (sim.water.sim.depthAt(x, z) > 0.002) continue
@@ -31,6 +33,9 @@ const standAtIce = (): { readonly yaw: number } => {
     run(STEP, { yaw })
     if (sim.footwork.kickTarget()?.type !== 'ice') continue
     run(0.2, { yaw })
+    // The boot reaches another spot once the player stands still.
+    const reached = sim.footwork.kickTarget()?.position
+    if (cover > 0 && (!reached || sim.ice.coverAt(reached.x, reached.z) < cover)) continue
     return { yaw }
   }
   throw new Error('No frozen water next to dry ground')
@@ -312,7 +317,7 @@ describe('in a frozen forest', () => {
   })
 
   it('things move with the current again where the ice is broken', () => {
-    const { yaw } = standAtIce()
+    const { yaw } = standAtIce(WHOLE)
     const target = sim.footwork.kickTarget()!
     const { x, z } = target.position
     expect(sim.ice.coverAt(x, z)).toBeGreaterThan(0.5)
