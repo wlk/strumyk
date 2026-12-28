@@ -30,7 +30,7 @@ Players stand up sticks, lean branches on trees and on each other, and throw mud
   What nothing holds goes soft and is gone after one or two minutes (`sim/mudWash.ts`).
   It is not lost: it drifts, makes the water muddy, and settles where that slows down ([ground](ground.md)).
 - Mud above keeps rain and snow away (`Building.keepsDry`): no drops are drawn below it, hoods come down, and things there get no snow.
-  Boots stay as dirty as they are, and so do prints of mud.
+  Boots stay as dirty as they are, and so do prints of mud, and the rain sounds duller, without drops on the hood.
   A hole below a roof gets only the rain of that part of its hollow that lies in the open ([water](water.md)).
   Branches alone keep nothing away.
 - Mud is mud wherever it is: lumps squelch below boots and stick to them.

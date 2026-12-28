@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import type { Around } from '../src/audio/surroundings/around'
+import { MURMURS } from '../src/audio/surroundings/murmurs'
 import { DEFAULT_SETTINGS, type Settings } from '../src/config/settings'
 import { vec3, type Vec3 } from '../src/core/math'
+import { listenerOf, soundscapeOf } from '../src/game/shell/soundscape'
 import type { Simulation } from '../src/game/simulation'
 import { Boots } from '../src/game/systems/boots'
 import { Building } from '../src/game/systems/building'
@@ -103,6 +106,27 @@ describe('a roof of mud', () => {
     expect(dry.boots).toBe(0)
     takeAway()
   }, 60_000)
+})
+
+describe('the sound of rain', () => {
+  it('is duller below a roof of mud, and no drop falls on the hood', () => {
+    const [open, under] = [{ x: 20, z: -6.5 }, { x: 22, z: -6.5 }]
+    cover(under, 2.1)
+    sim.configure({ ...DEFAULT_SETTINGS, weatherChanges: false, ...RAIN })
+    sim.settleEnvironment()
+    const heardAt = ({ x, z }: Spot): readonly number[] => {
+      sim.player.teleport(x, z)
+      session.run(0.3)
+      const around: Around = { ...soundscapeOf(sim, { ...DEFAULT_SETTINGS, ...RAIN }, listenerOf(sim, 0)), gust: 0, near: 0, speed: 0, lively: 0, crowns: 0 }
+      return [MURMURS.rain.level(around), MURMURS.rainOnHood.level(around)]
+    }
+    const [[rain, hood], [below, none]] = [heardAt(open), heardAt(under)] as [[number, number], [number, number]]
+    expect(hood).toBeGreaterThan(0.01)
+    expect(none).toBe(0)
+    expect(below).toBeLessThan(rain * 0.7)
+    expect(below).toBeGreaterThan(rain * 0.3)
+    takeAway()
+  })
 })
 
 describe('mud that somebody threw', () => {
