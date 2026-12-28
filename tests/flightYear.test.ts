@@ -130,6 +130,8 @@ describe('the forest while a camera flies over it', () => {
     forest.watch(over, middleOf('summer'))
     own = { ...RAINY, season: 'winter', weather: 'snow' }
     sim.configure(own)
+    forest.remind()
+    expect(sim.get(Frogs).life.life).toEqual(frogsIn({ ...own, season: 'summer', weather: 'clear' }))
     run(0.5, () => forest.watch(over, middleOf('summer')))
     expect(sim.environment.foliage).toBe(1)
     expect(new Set(heard.map(({ season, weather }) => `${season} ${weather}`))).toEqual(new Set(['summer clear']))

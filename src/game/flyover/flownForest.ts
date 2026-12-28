@@ -15,8 +15,6 @@ import { clearDayIn, planYear, type MomentOfYear } from './year'
 export class FlownForest implements Watched {
   private readonly momentAt: (share: number) => MomentOfYear
   private season: Season | null = null
-  /** The settings of the player that the forest was last told of. */
-  private own: Settings | null = null
 
   /**
    * `settingsNow` are the player's own, which may change meanwhile. `onSeason` hears of every season, and in the end of those
@@ -30,14 +28,15 @@ export class FlownForest implements Watched {
     const moment = this.momentAt(share)
     this.sim.get(Environment).guide(moment)
     this.sim.get(Watching).watch(onlooker)
-    const own = this.settingsNow()
-    // Their weather may change by itself meanwhile, and then everybody has just heard of a shower that nobody here sees.
-    if (moment.season === this.season && own === this.own) return
+    if (moment.season === this.season) return
     // Nobody sees the first season come: the trees are ready for it at once.
     if (this.season === null) this.sim.get(Woods).settle()
     this.season = moment.season
-    this.own = own
-    this.live(clearDayIn(moment.season, own))
+    this.remind()
+  }
+
+  remind(): void {
+    if (this.season !== null) this.live(clearDayIn(this.season, this.settingsNow()))
   }
 
   leave(): void {
@@ -45,7 +44,6 @@ export class FlownForest implements Watched {
     this.sim.get(Watching).watch(null)
     this.sim.get(Woods).settle()
     this.season = null
-    this.own = null
     this.live(this.settingsNow())
   }
 

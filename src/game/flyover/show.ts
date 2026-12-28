@@ -7,6 +7,8 @@ import { planFlight, type Flight, type FlightPose } from './flight'
 export interface Watched {
   /** It is alive where the camera is, and the year has got as far as the flight: `share` goes from 0 to 1. */
   watch(onlooker: Onlooker, share: number): void
+  /** The settings of the player are others now, and everybody has heard of them. The season of the flight counts all the same. */
+  remind(): void
   /** The camera is gone: it is alive around the player again, in the season that they chose. */
   leave(): void
 }
@@ -122,6 +124,9 @@ export class FlightShow {
     if (watched) this.forest?.leave()
     this.forest = null
   }
+
+  /** Call it right after everybody has heard of new settings: music or frogs of another season must not begin. */
+  remind(): void { if (this.apart) this.forest?.remind() }
 
   /** The camera goes on by one step of the simulation, and the forest comes to life where it is. Before that step. */
   step(): void {

@@ -331,6 +331,7 @@ export class Game implements Commanded {
     this.sim?.configure(settings)
     this.input.sensitivity = settings.sensitivity
     this.listenTo(settings)
+    this.flyover.remind()
   }
 
   /** Walk on, without anything that needs a click first. */

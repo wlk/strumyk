@@ -37,7 +37,7 @@
 | The flight leads through a trunk, a log, a wall or the ground | The floor of the way is the highest of ground, banks, logs and boulders within 5 m along it, evened out; a test measures the room to every trunk, log, boulder and wall of the forest for the whole flight |
 | A flight before the walk spoils what an earlier walk left: a dam lets its water go, things that float sink | The camera only moves the part of the forest that is alive, as walking there would. No time passes because it jumps: a test counts the steps of water and things |
 | Snow never lies on trees in clear weather, or stays on them in spring | While the year is guided the trees settle as fast as before a walk (`isGuided`) |
-| A shower that comes by itself during the flight brings its music and its animals along | `FlownForest` looks at the settings of the player with every step, and says again what its own season is when they are others |
+| A shower that comes by itself during the flight brings its music and its animals along | `Game.apply` tells the flight of it at once (`remind`), and `FlownForest` says again which season it shows |
 | The first leaves of spring are brown, because their colour is still on its way from winter | They get their colour in the first fifth of the change, while there are next to none |
 | The sky does not follow, because it is painted anew only while season or weather change | `soon` is the forest a second later: as long as it differs from now, the sky is painted often |
 | The camera flies over a forest where nothing lies and no water runs | The live part of the simulation follows the camera, with three portions of new forest per step instead of one; a test flies at full speed and checks water and things ahead |

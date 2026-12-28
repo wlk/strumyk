@@ -22,6 +22,7 @@ const forest = {
     shares.push(share)
     log.push('camera')
   },
+  remind: (): void => { log.push('season') },
   leave: (): void => {
     watched.push(null)
     log.push('player')
@@ -60,6 +61,19 @@ beforeEach(() => {
 })
 
 describe('the show of the flight over the forest', () => {
+  it('tells the forest of new settings as long as the camera is in it', async () => {
+    show.remind()
+    show.begin(forest, layout)
+    show.remind()
+    expect(log).not.toContain('season')
+    await settled()
+    show.remind()
+    expect(log.filter((word) => word === 'season')).toHaveLength(1)
+    await show.land()
+    show.remind()
+    expect(log.filter((word) => word === 'season')).toHaveLength(1)
+  })
+
   it('moves the camera to the lake only in the dark, and flies when the picture is back', async () => {
     expect(show.on).toBe(false)
     expect(show.cameraAt(1)).toBeNull()
