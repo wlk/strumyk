@@ -26,7 +26,7 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
 - Leaves fall one by one: each leaf of a spray has a number, and `isGone` in `foliage.ts` compares it with how many are left.
 - Fallen trunks keep limbs only toward their thin end and at their sides.
   The top stays free, because people walk there. Very mossy trunks lay long enough to lose all but the stubs.
-- A tree that a storm tore out has its roots at its foot (`world/uprooted.ts` lists all five): a wall of earth, jagged above and broad below, which still sticks in the ground.
+- A tree that a storm tore out has its roots at its foot (`world/uprooted.ts` lists the five along the stream; those on the land beside it have no hollow, see `world/land/timber.ts`): a wall of earth, jagged above and broad below, which still sticks in the ground.
   The trunk parts into main roots that run over its front, some roots on its sides still go into the ground, and thin pale ones hang from its edge.
   Behind it, where the tree stood, is a small hollow that fills with leaves. `hollowDepth` is part of `terrainHeight`, so feet, things and picture agree.
 - The wall is a surface of its own (`world/rootWall.ts`, `render/earthWall.ts`), and most roots are only drawn (`world/plateRoots.ts`). Solid is what is inside the wall: thin capsules, close enough that nobody gets through. Their number belongs to saved walks, so they end a little inside the jagged edge, and a stone can fly through its outermost peaks.
