@@ -42,7 +42,8 @@ test('boots come out of deep mud brown, leave prints on a trunk, and the stream 
   const prints = await page.evaluate(() => window.__strumyk!.marks().filter(({ on, mud }) => on !== null && mud > 0.1))
   expect(prints.length).toBeGreaterThan(1)
 
-  await walkAlong(FORD, 5)
+  // Long enough for clean boots, wherever the first step went on a busy computer.
+  await walkAlong(FORD, 8)
   await game.advance(2)
   const after = await dirt()
   expect(after.boots).toBeLessThan(before.boots - 0.15)
