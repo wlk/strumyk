@@ -51,6 +51,37 @@ export const lookRate = (way: Way): { readonly yaw: number; readonly pitch: numb
   return { yaw: -x * LOOK.yaw, pitch: -y * LOOK.pitch }
 }
 
+/** Which controller it is: the one of Steam, or any that the browser knows by itself. */
+export type PadKind = 'standard' | 'steam'
+
+/** A stick or a trigger this far from its rest is held by somebody. Less may be a worn one on the table. Shares of the whole way. */
+export const MEANT = 0.5
+const isUsed = ({ move, look, swipe, triggers: { lt, rt }, pressed }: PadState): boolean =>
+  pressed.size > 0 || pullOf(swipe) > 0 || Math.max(pullOf(move), pullOf(look), lt, rt) > MEANT
+
+/** Seconds. Steam shows its controller a second time, as one of the others, and that one lets go a little later. */
+const MIRRORED = 1
+
+/** Which controller the player holds, when there are several: the one that was used last. */
+export class InHand {
+  private held: PadKind | null = null
+  /** Seconds since a Steam Controller was used. */
+  private steamRests = 0
+
+  /** Null without any controller. */
+  get kind(): PadKind | null { return this.held }
+
+  /** All that are there now, `seconds` after the last time. */
+  see(steam: readonly PadState[], standard: readonly PadState[], seconds: number): void {
+    const steamUsed = steam.some(isUsed)
+    this.steamRests = steamUsed || steam.length === 0 ? 0 : this.steamRests + seconds
+    if (steam.length === 0) this.held = standard.length === 0 ? null : 'standard'
+    else if (steamUsed || standard.length === 0) this.held = 'steam'
+    else if (this.steamRests > MIRRORED && standard.some(isUsed)) this.held = 'standard'
+    else this.held ??= 'steam'
+  }
+}
+
 const further = (a: Way, b: Way): Way => (pullOf(b) > pullOf(a) ? b : a)
 
 /** All controllers together are one. So nothing happens twice when a program such as Steam shows the same one a second time. */

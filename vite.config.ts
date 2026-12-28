@@ -31,6 +31,7 @@ export default defineConfig(({ command }) => ({
         'src/game/shared/**',
         'src/game/shell/choices.ts',
         'src/game/shell/commands.ts',
+        'src/game/shell/introduction.ts',
         'src/game/shell/loop.ts',
         'src/game/shell/situation.ts',
         'src/game/shell/soundscape.ts',

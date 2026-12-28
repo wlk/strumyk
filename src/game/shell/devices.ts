@@ -1,4 +1,5 @@
 import { Input, type Action } from '../../player/input'
+import type { PadKind } from '../../player/pad'
 import { PadControls, type PanelPress, type Place } from '../../player/padControls'
 import type { Steering } from '../../player/touchStick'
 import { Controllers } from '../../ui/controllers'
@@ -48,6 +49,8 @@ export class Devices {
   }
 
   get now(): Device { return this.inUse }
+  /** The controller that is there, also while the player uses keys and mouse. Whoever touches the screen holds none. */
+  get controller(): PadKind | null { return this.inUse === 'touch' ? null : this.controllers.kind }
   /** The buttons on a touch screen. */
   get buttons(): HTMLElement { return this.touch.root }
   /** The browser can talk to a Steam Controller. */
