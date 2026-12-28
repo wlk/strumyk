@@ -1,6 +1,6 @@
 import { FakeSteamController, FakeXbox } from './controllers'
 import { expect, test } from './game'
-import { eyeHeight, goToSeat, untilSitting } from './seat'
+import { eyeHeight, goToBank, goToJetty, goToSeat, untilSitting } from './seat'
 
 /** Seconds until the forest has got used to somebody who sits, and a little more. */
 const USED_TO = 17
@@ -28,6 +28,34 @@ test('Z sits down on a trunk, with the forest in front, and a step stands up aga
   await expect.poll(() => eyeHeight(game), { timeout: 10_000 }).toBeGreaterThan(standing - 0.08)
   await game.advance(2)
   expect((await game.state()).stillness).toBe(0)
+})
+
+test('Z sits down at the end of the jetty, with the lake ahead', async ({ game }) => {
+  await game.open()
+  await goToJetty(game)
+  await expect(game.page.getByTestId(hint)).toHaveText(/Z Sit down$/)
+  const [{ yaw }, standing] = [await game.state(), (await game.state()).camera!.y]
+  await game.page.keyboard.press('KeyZ')
+  await untilSitting(game, true)
+  await expect.poll(async () => (await game.state()).camera!.y, { timeout: 10_000 }).toBeLessThan(standing - 0.7)
+  // The lake was ahead before, and still is.
+  expect(Math.cos((await game.state()).yaw - yaw)).toBeGreaterThan(0.99)
+  await game.page.keyboard.press('KeyZ')
+  await untilSitting(game, false)
+  await expect.poll(async () => (await game.state()).camera!.y, { timeout: 10_000 }).toBeGreaterThan(standing - 0.05)
+})
+
+test('the bank is a seat for whoever looks at the ground there, and not for whoever looks across the water', async ({ game }) => {
+  await game.open()
+  await goToBank(game, -0.1)
+  await expect(game.page.getByTestId(hint)).not.toContainText('Sit down')
+  await goToBank(game, -0.6)
+  await expect(game.page.getByTestId(hint)).toHaveText(/Z Sit down$/)
+  await game.page.keyboard.press('KeyZ')
+  await untilSitting(game, true)
+  await expect.poll(() => eyeHeight(game), { timeout: 10_000 }).toBeLessThan(1.1)
+  await game.page.keyboard.press('Space')
+  await untilSitting(game, false)
 })
 
 test('Z does nothing where there is no seat', async ({ game }) => {

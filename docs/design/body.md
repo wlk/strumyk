@@ -107,6 +107,15 @@ Everything follows from what the player does at the moment, so a new action need
   On a thick trunk the hips are in front of its middle and on a stone near its edge, and the legs point away from it.
   Boots stand on the ground, or hang where it is too far below.
   Nobody is told of a seat that they could not take.
+- **People also sit down where they stand** (`Search.below` and `Search.onGround`): with the legs over an edge ahead of them, across the trunk below them, or on the ground of a bank.
+  What they look at goes first, then the edge, then what is right behind them, and the ground last.
+  An edge is found with rays from above in three lines (`ledge.ts`), so the legs hang square to it.
+  Every height there is the highest of three: a single ray falls through the gaps between the poles of a deck.
+  There must be nothing in front of the chest: nobody sits with the legs under the rail of the footbridge.
+- **The ground is a seat only beside water, and only for whoever looks at it** (`BANK` in `game/systems/sitting.ts`).
+  Otherwise the hint would be there all the time.
+- **On a seat like that the hips go down first and the legs come after** (`before` of a `Seat`), and it takes a third longer: it is twice as far down as to a chair.
+  Over an edge the boots follow the body (`hangs`), even where they reach the ground there: looking for a foothold on the way they would jump.
 - **Sitting down is a plan and a share of it** (`sitting.ts`), as a climb is.
   The boots take their places, the body turns and the hips follow in an arc, and standing up is the same way back: it can begin at any moment, and ends where the player stood.
   The view turns along once, as far as the player does not turn round themselves, and they can look elsewhere meanwhile (`game/shell/turnToSeat.ts`).
@@ -235,6 +244,8 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 | --- | --- |
 | Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
 | Whoever sits down ends inside a tree, over the edge of the forest or behind a wall | A seat needs free room for the body and for the head at several places of its way, and boots no further away than a step; the way back ends where it began. A test sits down on real seats all along the stream and looks where eyes and feet are |
+| Boots go through the edge of a deck on the way over it | The hips come down above it first, then the boots go out, and down last; a test follows both ways on decks, stones, steps, trunks and banks |
+| Somebody sits in the air because the bank below them was dug away | They get up when the ground there is 9 cm higher or lower than it was |
 | A wave of the stream drives somebody from their seat | It has to rise 4 cm higher than for somebody who wants to sit down there |
 | Looking for a seat in every step costs time | It is looked for ten times a second by somebody who moves slowly, and hardly ever by somebody who stands |
 | Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
@@ -283,7 +294,7 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 ## Tests
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
-- `npx vitest run seats sitting turnToSeat`: seats that are found and those that are not, hips, knees and eyes of a sitter on low, high, thin and thick seats, and what makes them stand up.
+- `npx vitest run seats sitting turnToSeat sitHere`: seats that are found and those that are not, hips, knees and eyes of a sitter on low, high, thin and thick seats, on edges and on banks, and what makes them stand up.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.

@@ -1,8 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, clamp01, dot, length, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, dot, length, lerp3, normalize, quatFromYaw, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, solidOf, type Owner, type PhysicsWorld, type RayHit, type Segment } from '../physics/physicsWorld'
 import { limitToCorridor } from '../world/stream'
 import { aheadOf } from './head'
+import { aroundPlace, ledgeAhead } from './ledge'
 import type { Carrying } from './player'
 import { eyesDuring, HIPS_ABOVE, type Seat } from './sitting'
 import { BODY, BOOT_SIZE } from './skeleton'
@@ -39,6 +40,19 @@ const REACH = 0.95
 const ROOM = { radius: 0.16, height: 0.84, above: 0.03, head: 0.15, chest: 1, waist: 0.35 } as const
 /** Shares of the way down at which the head must have room. */
 const ON_THE_WAY = [0.3, 0.65] as const
+/** The boots of somebody on an edge first stand right behind it, with the point between them so far away from it, metres. */
+const BEFORE_EDGE = 0.16
+/**
+ * Whoever sits down where they stand: the seat is no higher or lower than this, seen from their feet, and on the ground no steeper to the side
+ * nor to the front, as differences over the lengths of `EVEN`. The hips go down a little behind the feet. Metres.
+ */
+const HERE = { differs: 0.13, across: 0.045, along: 0.05, behind: 0.15 } as const
+/** On the ground the boots may be a little higher than the seat, metres: no bank is quite level. */
+const LOWEST = -0.05
+/** Nobody sits with a rail, a post or a stem in front of the chest: a round room, so far ahead of the hips and above the seat, metres. */
+const VIEW = { ahead: 0.3, above: 0.65, half: 0.3, radius: 0.19 } as const
+/** On a stair the next step is right behind the hips: the room for the back begins above it, so far above them, metres. */
+const ABOVE_STEP = 0.14
 /** What moves slower than this lies still, m/s and radians per second. */
 const STILL = 0.04
 const DOWN = vec3(0, -1, 0)
@@ -49,6 +63,8 @@ const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
  * a stump is round on top, which is not to be seen: `dome` is its radius, metres, and 0 for everything else.
  */
 interface Place { readonly at: Vec3; readonly out: Vec3; readonly dome: number }
+/** Whether the ground is a place to sit down on, for somebody there who looks this way: beside water it is. */
+export type Bank = (at: Vec3, out: Vec3) => boolean
 
 const level = ({ x, z }: Vec3): Vec3 => normalize(vec3(x, 0, z))
 const isSame = (a: Owner, b: Owner): boolean => a.type === b.type && (a.type !== 'item' || (b.type === 'item' && a.id === b.id))
@@ -65,7 +81,7 @@ const carries = (world: PhysicsWorld, owner: Owner): boolean => {
 
 /** The search for one seat. */
 class Search {
-  constructor(private readonly world: PhysicsWorld, private readonly feet: Vec3, private readonly iceAt: Carrying) {}
+  constructor(private readonly world: PhysicsWorld, private readonly feet: Vec3, private readonly iceAt: Carrying, private readonly bank: Bank) {}
 
   /** The highest thing at a place that is no higher than a seat may be. */
   private topAt({ x, z }: Vec3, down: number = HEIGHT.most): RayHit | null {
@@ -85,6 +101,71 @@ class Search {
       if (seat) return seat
     }
     return null
+  }
+
+  /** Where the player stands: across the trunk below them, or on an edge ahead with the legs over it. A footbridge, a step and a flat stone have one. */
+  below(yaw: number): Seat | null {
+    const [hit, ahead] = [this.topAt(this.feet, HEIGHT.most + HERE.differs), aheadOf(yaw)]
+    if (hit?.segment && hit.segment.radius >= WOOD.thin) {
+      const [place] = this.onWood(hit.point, hit.segment, ahead)
+      const isAhead = place && place.dome === 0 && Math.abs(turnBetween(yaw, Math.atan2(-place.out.x, -place.out.z))) < FACES
+      const seat = isAhead ? this.here(place, this.feet) : null
+      return seat && { ...seat, hangs: true }
+    }
+    const ledge = ledgeAhead((x, z) => this.topAt(vec3(x, 0, z), HEIGHT.most + 2 * HERE.differs)?.point.y ?? null, this.feet, yaw)
+    if (!ledge) return null
+    const { at, out } = ledge
+    for (const behind of FRONT.stone) {
+      const seat = this.here({ at: sub(at, scale(out, behind)), out, dome: 0 }, sub(at, scale(out, BEFORE_EDGE)))
+      // The legs go over the edge together with the body, whether or not they reach the ground there.
+      if (seat) return { ...seat, hangs: true }
+    }
+    return null
+  }
+
+  /** On the ground itself. */
+  onGround(yaw: number): Seat | null {
+    const out = aheadOf(yaw)
+    const seat = this.here({ at: sub(this.feet, scale(out, HERE.behind)), out, dome: 0 }, this.feet)
+    // Nobody sits down in the middle of a floor or of a stone.
+    return seat?.onGround ? seat : null
+  }
+
+  /** The highest thing around a place, so that no gap between two poles counts. */
+  private floorAt(at: Vec3): RayHit | null {
+    return aroundPlace(at, (x, z) => this.topAt(vec3(x, 0, z), HEIGHT.most + 2 * HERE.differs))
+      .reduce((highest, hit) => (hit && (!highest || hit.point.y > highest.point.y) ? hit : highest), null)
+  }
+
+  /** `before`: where the boots stand until the hips are down. */
+  private here({ at, out }: Place, before: Vec3): Seat | null {
+    const hit = this.floorAt(at)
+    if (!hit || Math.abs(hit.point.y - this.feet.y) > HERE.differs) return null
+    const onGround = hit.owner.type === 'ground'
+    // Ice is no ground, and what lies below it no seat.
+    if (onGround ? this.iceAt(at.x, at.z, true) !== null : !carries(this.world, hit.owner)) return null
+    const top = vec3(at.x, hit.point.y, at.z)
+    if (!this.isLevel(top, out, onGround ? HERE : { across: EVEN.differs, along: EVEN.differs }) || (onGround && !this.bank(top, out))) return null
+    const boots = this.bootsFor(top, out, onGround ? LOWEST : HEIGHT.least)
+    if (!boots) return null
+    const seat: Seat = {
+      from: this.feet, before: vec3(before.x, top.y, before.z), ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: hit.owner.type === 'item' ? hit.owner.id : null, onGround,
+    }
+    return this.hasRoom(seat, 0, hit.owner.type === 'stone' ? ABOVE_STEP : ROOM.above) && this.hasView(seat) ? seat : null
+  }
+
+  /** Whether it goes on at this height all around the hips, no further up or down than these, metres. */
+  private isLevel(top: Vec3, out: Vec3, { across, along }: { readonly across: number; readonly along: number }): boolean {
+    const right = vec3(-out.z, 0, out.x)
+    return ([[right, EVEN.aside, across], [right, -EVEN.aside, across], [out, EVEN.along, along], [out, -EVEN.along, along]] as const).every(([way, by, differs]) => {
+      const there = this.floorAt(add(top, scale(way, by)))
+      return there !== null && Math.abs(there.point.y - top.y) < differs
+    })
+  }
+
+  private hasView({ top, yaw }: Seat): boolean {
+    const at = add(top, add(scale(aheadOf(yaw), VIEW.ahead), vec3(0, VIEW.above, 0)))
+    return this.world.rapier.intersectionWithShape(at, quatFromYaw(yaw), new RAPIER.Cylinder(VIEW.half, VIEW.radius), undefined, FILTER.world) === null
   }
 
   private on(hit: RayHit): Seat | null {
@@ -109,16 +190,17 @@ class Search {
     return solid.segments.reduce((best, piece) => (from(piece) < from(best) ? piece : best))
   }
 
-  private onWood(point: Vec3, piece: Segment): readonly Place[] {
+  /** `toward`: roughly where the legs should point. */
+  private onWood(point: Vec3, piece: Segment, toward: Vec3 = sub(this.feet, point)): readonly Place[] {
     const { a, b, radius } = piece
     const axis = normalize(sub(b, a))
     if (Math.abs(axis.y) > WOOD.upright) {
-      const [end, out] = [a.y > b.y ? a : b, level(sub(this.feet, point))]
+      const [end, out] = [a.y > b.y ? a : b, level(toward)]
       return radius < WOOD.stump ? [] : [{ at: add(end, scale(out, Math.max(0, radius - FRONT.hips))), out, dome: radius }]
     }
     if (radius < WOOD.thin || Math.abs(axis.y) > WOOD.steep) return []
     const across = level(vec3(-axis.z, 0, axis.x))
-    const out = dot(across, sub(this.feet, point)) < 0 ? scale(across, -1) : across
+    const out = dot(across, toward) < 0 ? scale(across, -1) : across
     // On thick wood in front of its middle: further there it falls off too steeply.
     return [{ at: add(nearestOn(piece, point), scale(out, clamp(radius - FRONT.hips, 0, radius / 2))), out, dome: 0 }]
   }
@@ -153,7 +235,7 @@ class Search {
     const top = dome > 0 ? at : hit.point
     const boots = this.bootsFor(top, out)
     if (!boots) return null
-    const seat: Seat = { from: this.feet, ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: owner.type === 'item' ? owner.id : null }
+    const seat: Seat = { from: this.feet, before: null, ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: owner.type === 'item' ? owner.id : null, onGround: false }
     return this.hasRoom(seat, dome) ? seat : null
   }
 
@@ -168,16 +250,18 @@ class Search {
 
   /** The ground for a boot, or null if it is far below, or too high. Ice that carries a walker carries boots as well: no ray knows of it. */
   private groundAt({ x, z }: Vec3): number | null {
-    const solid = this.world.castRay(vec3(x, this.feet.y + GROUND.up, z), DOWN, GROUND.up + GROUND.down, FILTER.boots)?.point.y ?? null
+    const heights = aroundPlace({ x, z }, (px, pz) => this.world.castRay(vec3(px, this.feet.y + GROUND.up, pz), DOWN, GROUND.up + GROUND.down, FILTER.boots)?.point.y ?? -Infinity)
+    const highest = Math.max(...heights)
+    const solid = highest > -Infinity ? highest : null
     const ice = this.iceAt(x, z, true)
     return ice !== null && ice > (solid ?? -Infinity) && ice - this.feet.y < GROUND.up ? ice : solid
   }
 
-  private bootsFor(top: Vec3, out: Vec3): Pick<Seat, 'boots' | 'hangs'> | null {
+  private bootsFor(top: Vec3, out: Vec3, least: number = HEIGHT.least): Pick<Seat, 'boots' | 'hangs'> | null {
     const placed = (ahead: number, y: number): Vec3 => add(vec3(top.x, y, top.z), scale(out, ahead + ANKLES_BEHIND))
     const ground = this.groundAt(placed(LEGS.ahead, 0))
     const height = ground === null ? Infinity : top.y - ground
-    if (height < HEIGHT.least || (ground !== null && height > HEIGHT.most)) return null
+    if (height < least || (ground !== null && height > HEIGHT.most)) return null
     if (ground !== null && height < HANGING.from) {
       const front = Math.max(this.frontOf(top, out, ground + BODY.ankle, LEGS.most + BOOT_SIZE.tip) + LEGS.heel, this.frontOf(top, out, ground + height * 0.6, LEGS.most) + LEGS.calf)
       const ahead = Math.max(LEGS.ahead + Math.max(0, LEGS.usual - height) * LEGS.perMetre, front)
@@ -190,7 +274,8 @@ class Search {
     return isFree ? { boots: placed(LEGS.ahead, top.y - HANGING.soles), hangs: true } : null
   }
 
-  private hasRoom(seat: Seat, dome: number): boolean {
+  /** `above`: from the hips up to where the room for the back begins, metres. */
+  private hasRoom(seat: Seat, dome: number, above: number = ROOM.above): boolean {
     const { from, boots, top, yaw } = seat
     if (Math.hypot(boots.x - from.x, boots.z - from.z) > REACH || limitToCorridor(boots.x, boots.z).limited) return false
     const [hips, out, chest] = [add(top, vec3(0, HIPS_ABOVE, 0)), aheadOf(yaw), add(from, vec3(0, ROOM.chest, 0))]
@@ -198,8 +283,8 @@ class Search {
     if (this.world.castRay(add(hips, scale(out, LEGS.ahead)), scale(out, -1), LEGS.ahead - Math.max(dome, ROOM.radius), FILTER.world)) return false
     const way = sub(add(hips, vec3(0, ROOM.waist, 0)), chest)
     if (this.world.castRay(chest, normalize(way), length(way), FILTER.boots)) return false
-    const body = new RAPIER.Capsule((ROOM.height - ROOM.above) / 2 - ROOM.radius, ROOM.radius)
-    if (this.touches(body, add(hips, vec3(0, (ROOM.height + ROOM.above) / 2, 0)), top, dome)) return false
+    const body = new RAPIER.Capsule((ROOM.height - above) / 2 - ROOM.radius, ROOM.radius)
+    if (this.touches(body, add(hips, vec3(0, (ROOM.height + above) / 2, 0)), top, dome)) return false
     const head = new RAPIER.Ball(ROOM.head)
     return ON_THE_WAY.every((share) => !this.touches(head, eyesDuring(seat, share), top, dome))
   }
@@ -216,10 +301,13 @@ const nearestOn = ({ a, b }: Segment, point: Vec3): Vec3 => {
   return lerp3(a, b, clamp01(dot(sub(point, a), along) / Math.max(1e-9, dot(along, along))))
 }
 
-/** A place to sit down on within reach of somebody who stands there and looks this way, or null. `iceAt`: the ice that carries them. */
-export const findSeat = (world: PhysicsWorld, feet: Vec3, yaw: number, iceAt: Carrying = () => null): Seat | null => {
-  const search = new Search(world, feet, iceAt)
+/**
+ * A place to sit down on within reach of somebody who stands there and looks this way, or null. What they see goes first, then the edge that
+ * they stand on, what is right behind them, and last of all the ground. `iceAt`: the ice that carries them. `bank`: where the ground is a seat.
+ */
+export const findSeat = (world: PhysicsWorld, feet: Vec3, yaw: number, iceAt: Carrying = () => null, bank: Bank = () => false): Seat | null => {
+  const search = new Search(world, feet, iceAt, bank)
   const first = (around: number, distances: readonly number[]): Seat | null =>
     PROBES.aside.reduce<Seat | null>((found, aside) => found ?? search.toward(around + aside, distances), null)
-  return first(yaw, PROBES.ahead) ?? first(yaw + Math.PI, PROBES.behind)
+  return first(yaw, PROBES.ahead) ?? search.below(yaw) ?? first(yaw + Math.PI, PROBES.behind) ?? search.onGround(yaw)
 }
