@@ -5,6 +5,7 @@ import { STEP } from '../../physics/physicsWorld'
 import { BEHIND, stepAt } from '../companions'
 import { concernsOthers, type GameEvent, type Told } from '../events'
 import type { Simulation } from '../simulation'
+import { Rainwater } from '../systems/rainwater'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
@@ -416,7 +417,7 @@ export class SharedWorld {
     const { x, z } = this.sim.player.feet
     const birdsUp = this.sim.birdsUp === null ? null : this.sim.time - this.sim.birdsUp
     const { ledger, states } = this.things.everything()
-    const text = writeSnapshot({ climate: this.hooks.climate(), seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, spot: { x, z } })
+    const text = writeSnapshot({ climate: this.hooks.climate(), seen: new Map([...this.seen, [this.me, this.count]]), ledger, things: states, ground: this.sim.ground.allEdits(), birdsUp, rain: this.sim.get(Rainwater).gathered, spot: { x, z } })
     this.answers = [...this.answers.filter((answer) => answer.to !== to), { to, parts: inParts(text).map((part, n, all) => encode({ type: 'state', part: n, of: all.length, text: part })) }]
     this.answerMore(ANSWER.atOnce)
   }
@@ -441,7 +442,7 @@ export class SharedWorld {
     else this.ask([...waiting.silent, waiting.of])
   }
 
-  private arrive({ climate, seen, ledger, things, ground, birdsUp, spot }: Snapshot): void {
+  private arrive({ climate, seen, ledger, things, ground, birdsUp, rain, spot }: Snapshot): void {
     const { sim, later } = this
     this.waiting = null
     this.later = []
@@ -451,6 +452,7 @@ export class SharedWorld {
     sim.teleport(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE)
     this.things.adopt(ledger, things)
     sim.birdsWereUp(birdsUp)
+    sim.get(Rainwater).stands(rain)
     this.seen.clear()
     for (const [player, count] of seen) if (player !== this.me) this.seen.set(player, count)
     for (const [from, what] of later) {

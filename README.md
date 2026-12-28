@@ -298,6 +298,11 @@ minute or two in the summer sun, after several minutes in cold mist. The rock al
 water is muddy there, and the stream takes the cloud along until it has settled. Your boots and the shovel do the same:
 a little over the sand of the ravine, much more where the water is slow and silt lies on the bed.
 
+**Puddles.** Rain gathers in the hollows of the forest, and in every hole that you dig. It takes a few minutes until they are
+full, and longer until the ground has taken the water again; in spring and in late autumn some never dry up. A few leaves
+float on them, and in winter they freeze. Jump into one and the water flies to all sides, run through it and every step
+splashes, kick it and it goes ahead of you. If you just walk through, there are only rings.
+
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one
 follows.

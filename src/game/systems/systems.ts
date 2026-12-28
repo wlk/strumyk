@@ -15,7 +15,9 @@ import { Footsteps } from './footsteps'
 import { Gaze } from './gaze'
 import { Handiwork } from './handiwork'
 import { LostThings } from './lostThings'
+import { Paddling } from './paddling'
 import { Puddles } from './puddles'
+import { Rainwater } from './rainwater'
 import { Settling } from './settling'
 import { ShovelPlace } from './shovelPlace'
 import { Sightseeing } from './sightseeing'
@@ -40,9 +42,11 @@ export const SYSTEMS: readonly SystemType[] = [
   Handiwork,
   Footsteps,
   Treading,
+  Paddling,
   // The stream, and everything that can move.
   Adrift,
   Stream,
+  Rainwater,
   Collisions,
   Settling,
   // What weather, water and time do to the forest.

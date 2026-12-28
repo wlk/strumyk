@@ -6,6 +6,7 @@
 
 - A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers, things as one row each.
   Things come back asleep in the section where they lay, not in the one where the layout put them.
+- Of the puddles only one number is saved, how much rain has gathered: all of them follow from it ([water](water.md)). A walk from before there were any begins with what is usual for its weather.
 - Changing to another walk loads the page again.
   So there is one way into a walk, and nothing of the old one can stay behind.
 

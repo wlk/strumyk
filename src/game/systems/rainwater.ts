@@ -1,0 +1,69 @@
+import type { EnvironmentState } from '../../config/environment'
+import { STEP } from '../../physics/physicsWorld'
+import type { Hollow } from '../../sim/hollows'
+import { rainAfter, usualRain } from '../../sim/rainfall'
+import { RainPools } from '../../sim/rainPools'
+import { streamBedOf } from '../../sim/streamBed'
+import { isIndoors } from '../../world/site'
+import { Environment } from './environment'
+import type { Stage, System } from './stage'
+import { Watching } from './watching'
+
+/** Hollows that hold rain: metres deep and square metres large. Leaves cover all smaller ones. Whoever digs a hole sees it fill, however small. */
+const NATURAL = { depth: 0.045, area: 0.3 } as const
+const DUG = { depth: 0.03, area: 0.04 } as const
+/** Weather never changes more than this in one step, unless it jumps: shares of 1, and for the season metres of rain. */
+const JUMP = { weather: 0.05, season: 0.001 } as const
+
+/** Rain stands in the hollows of the ground and in holes that somebody dug, until it has seeped away. */
+export class Rainwater implements System {
+  readonly pools: RainPools
+  private metres: number
+  /** The weather in the last step. */
+  private before: EnvironmentState
+
+  constructor(private readonly stage: Stage) {
+    const { water: { sim }, ground, saved } = stage
+    this.before = stage.get(Environment).now
+    this.metres = saved?.rain ?? usualRain(this.before)
+    this.pools = new RainPools(sim, { isOutlet: streamBedOf(sim), gathers: (hollow) => this.gathers(hollow) })
+    // The water has heard of it before: it is older.
+    ground.onChange((area) => this.pools.reshape(area))
+    // Before the first picture: leaves are laid out where no water stands.
+    this.pools.update(STEP, saved?.player.x ?? stage.get(Watching).x, this.metres)
+  }
+
+  /** How much rain stands on the ground, metres. All puddles follow from it. */
+  get gathered(): number { return this.metres }
+
+  /** Somebody who was here before knows how much rain has gathered. */
+  stands(metres: number): void {
+    this.metres = metres
+    this.before = this.stage.get(Environment).now
+    this.pools.atOnce()
+  }
+
+  step(): void {
+    const { now } = this.stage.get(Environment)
+    const hasJumped = this.hasJumped(now)
+    if (hasJumped) this.pools.atOnce()
+    this.metres = hasJumped ? usualRain(now) : rainAfter(this.metres, now, STEP)
+    this.before = now
+    this.pools.update(STEP, this.stage.get(Watching).x, this.metres)
+  }
+
+  /** Whoever comes into another weather finds the forest as if it had been like that for long. */
+  private hasJumped({ rainRate, wetness, standingRain }: EnvironmentState): boolean {
+    const { before } = this
+    return Math.max(Math.abs(rainRate - before.rainRate), Math.abs(wetness - before.wetness)) > JUMP.weather || Math.abs(standingRain - before.standingRain) > JUMP.season
+  }
+
+  private gathers({ cells, brim, area }: Hollow): boolean {
+    const { ground } = this.stage
+    const lowest = cells[0]!
+    const least = cells.some((c) => ground.change[c] !== 0) ? DUG : NATURAL
+    if (brim - ground.cellHeight(lowest) < least.depth || area < least.area) return false
+    const [i, k] = [Math.floor(lowest / ground.nz), lowest % ground.nz]
+    return !isIndoors(ground.minX + (i + 0.5) * ground.cell, ground.minZ + (k + 0.5) * ground.cell)
+  }
+}

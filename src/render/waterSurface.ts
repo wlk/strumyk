@@ -4,10 +4,12 @@ import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
 import { ICE_GLSL } from '../sim/ice'
 import type { IceSheet } from '../sim/iceSheet'
+import type { RainPools } from '../sim/rainPools'
 import type { Silt } from '../sim/silt'
 import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 import { SiltMap } from './siltMap'
+import { Bands } from './waterBands'
 
 const WET = 0.002
 /** Circular waves: how many at once, how fast they fade per second, and after how many seconds nothing is left. */
@@ -26,7 +28,11 @@ const VELOCITY_EASE = 0.25
 /** Columns of water that are drawn: about 48 m up and down the stream. */
 const WINDOW = 960
 const WINDOW_STEP = 40
+/** Slopes of the small waves: on water that rests, on a slow stream, and so much more where it is fast. Above `moves`, m/s, water does not rest. */
+const WAVES = { resting: 0.022, slow: 0.085, fast: 0.42, moves: 0.012 } as const
 const DRY = -999
+/** The height of the water is written so many rows beyond it, where the shore is drawn. */
+const SHORE = 2
 
 /** Tiling slope map of small waves, made from a few hundred random directions. */
 const makeRippleTexture = (): THREE.DataTexture => {
@@ -131,7 +137,8 @@ void main(){
   float busy = smoothstep(0.02, 0.75, speed);
   float steep = length(vGrad);
   float far = smoothstep(5.0, 30.0, vFogDepth);
-  vec2 slope = waves.xy * (0.085 + 0.42 * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
+  float moves = smoothstep(0.0, ${WAVES.moves.toFixed(3)}, speed);
+  vec2 slope = waves.xy * (mix(${WAVES.resting.toFixed(3)}, ${WAVES.slow.toFixed(3)}, moves) + ${WAVES.fast.toFixed(2)} * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
   slope += clamp(vGrad, vec2(-0.9), vec2(0.9)) * 0.85;
   float churned = 0.0;
   for (int i = 0; i < ${RINGS}; i++) {
@@ -162,8 +169,8 @@ void main(){
   vec3 look = vPos - uProbe + bounce * 13.0;
   vec3 mirror = textureLod(uReflection, look, 0.6 + busy * 1.6 + ice * 3.0).rgb;
 
-  // What the water itself adds and hides: sandy upstream, silty on the floodplain.
-  float plain = smoothstep(42.0, 56.0, vPos.x);
+  // What the water itself adds and hides: sandy upstream, silty on the floodplain. Rain that stands on old leaves is as dark as that.
+  float plain = max(smoothstep(42.0, 56.0, vPos.x), 1.0 - moves);
   vec3 murk = mix(vec3(0.2, 0.158, 0.1), vec3(0.075, 0.064, 0.048), plain) * uLight;
   float path = depth * (1.0 + 0.6 / max(view.y, 0.25));
   float clear = exp(-path * mix(2.6, 3.8, plain) * (1.0 + uRain * 0.8));
@@ -222,8 +229,11 @@ export class WaterSurface {
   readonly probe: THREE.WebGLCubeRenderTarget
   private readonly data: Float32Array
   private readonly index: THREE.BufferAttribute
-  private readonly oldLo: Int16Array
-  private readonly oldHi: Int16Array
+  /** Where there is water in the map, and where there was when it was written last. */
+  private bands: Bands
+  private oldBands: Bands
+  /** The rows of one column that have to be looked at. */
+  private readonly rows = new Bands(1)
   private readonly material: THREE.ShaderMaterial
   /** Velocities of one column, x and z in turn. */
   private readonly velocity: Float32Array
@@ -235,7 +245,8 @@ export class WaterSurface {
   private readonly mud: SiltMap
   private readonly rings: THREE.Vector4[] = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0))
 
-  constructor(private readonly sim: WaterSim, private readonly ground: Ground, ice: IceSheet, silt: Silt, reflectionSize: number) {
+  /** `pools`: water that rests beside the stream. The solver does not look at it, so it does not know either where it is. */
+  constructor(private readonly sim: WaterSim, private readonly ground: Ground, ice: IceSheet, silt: Silt, private readonly pools: Pick<RainPools, 'eachSpan'>, reflectionSize: number) {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
@@ -244,8 +255,8 @@ export class WaterSurface {
     this.holes = new IceMap(ice, sim, this.columns, nz)
     this.mud = new SiltMap(silt, this.columns, nz)
     this.velocity = new Float32Array(nz * 2)
-    this.oldLo = new Int16Array(this.columns)
-    this.oldHi = new Int16Array(this.columns)
+    this.bands = new Bands(this.columns)
+    this.oldBands = new Bands(this.columns)
     this.probe = new THREE.WebGLCubeRenderTarget(reflectionSize, {
       type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
@@ -317,9 +328,11 @@ export class WaterSurface {
     const wanted = Math.round(((cameraX - sim.minX) / sim.cell - columns / 2) / WINDOW_STEP) * WINDOW_STEP
     const first = Math.min(sim.nx - columns, Math.max(0, wanted))
     if (first !== this.first) this.moveWindow(first)
+    this.findWater()
     this.writeState()
     this.extendShores()
     this.writeIndex()
+    ;[this.bands, this.oldBands] = [this.oldBands, this.bands]
     this.holes.update(first)
     this.material.uniforms.uMuddy!.value = this.mud.update(first) ? 1 : 0
     this.texture.needsUpdate = true
@@ -331,8 +344,7 @@ export class WaterSurface {
     this.first = first
     data.fill(0)
     for (let at = 0; at < data.length; at += 4) data[at] = DRY
-    this.oldLo.fill(sim.nz)
-    this.oldHi.fill(-1)
+    this.oldBands.clear()
     this.bed.image = { data: this.bedFrom(first), width: sim.nz, height: columns }
     this.bed.needsUpdate = true
     shared.uWaterRect.value.set(sim.minX + first * sim.cell, sim.minZ, columns * sim.cell, sim.nz * sim.cell)
@@ -343,31 +355,43 @@ export class WaterSurface {
     return base.subarray(first * nz, (first + this.columns) * nz) as Float32Array<ArrayBuffer>
   }
 
+  private findWater(): void {
+    const { bands, first, columns, sim: { lo, hi } } = this
+    bands.clear()
+    for (let n = 0; n < columns; n++) bands.add(n, lo[n + first]!, hi[n + first]!)
+    this.pools.eachSpan(first, first + columns, (i, from, to) => bands.add(i - first, from, to))
+  }
+
+  /** The new state of all water, and dry ground where there was some before. */
   private writeState(): void {
-    const { sim, data, velocity, first } = this
-    const { nz, bed, depth, lo, hi } = sim
+    const { rows, bands, oldBands, sim: { nz } } = this
     for (let n = 0; n < this.columns; n++) {
-      const i = n + first
-      const from = Math.max(0, Math.min(this.oldLo[n]!, lo[i]!) - 2)
-      const to = Math.min(nz - 1, Math.max(this.oldHi[n]!, hi[i]!) + 2)
-      this.oldLo[n] = lo[i]!
-      this.oldHi[n] = hi[i]!
-      sim.columnVelocity(i, from, to, velocity)
-      for (let k = from, v = 0, at = (n * nz + from) * 4; k <= to; k++, v += 2, at += 4) {
-        const c = i * nz + k
-        const d = depth[c]!
-        if (d > WET) {
-          const ease = data[at + 1] === 0 ? 1 : VELOCITY_EASE
-          const oldX = data[at + 2]!
-          const oldZ = data[at + 3]!
-          data[at] = bed[c]! + d
-          data[at + 1] = d
-          data[at + 2] = oldX + (velocity[v]! - oldX) * ease
-          data[at + 3] = oldZ + (velocity[v + 1]! - oldZ) * ease
-        } else {
-          data[at] = DRY
-          data[at + 1] = data[at + 2] = data[at + 3] = 0
-        }
+      rows.clear()
+      rows.addAll(0, oldBands, n, SHORE)
+      rows.addAll(0, bands, n, SHORE)
+      for (let m = 0; m < rows.count(0); m++) this.writeRows(n, Math.max(0, rows.from(0, m)), Math.min(nz - 1, rows.to(0, m)))
+    }
+  }
+
+  private writeRows(n: number, from: number, to: number): void {
+    const { sim, data, velocity } = this
+    const { nz, bed, depth } = sim
+    const i = n + this.first
+    sim.columnVelocity(i, from, to, velocity)
+    for (let k = from, v = 0, at = (n * nz + from) * 4; k <= to; k++, v += 2, at += 4) {
+      const c = i * nz + k
+      const d = depth[c]!
+      if (d > WET) {
+        const ease = data[at + 1] === 0 ? 1 : VELOCITY_EASE
+        const oldX = data[at + 2]!
+        const oldZ = data[at + 3]!
+        data[at] = bed[c]! + d
+        data[at + 1] = d
+        data[at + 2] = oldX + (velocity[v]! - oldX) * ease
+        data[at + 3] = oldZ + (velocity[v + 1]! - oldZ) * ease
+      } else {
+        data[at] = DRY
+        data[at + 1] = data[at + 2] = data[at + 3] = 0
       }
     }
   }
@@ -377,50 +401,61 @@ export class WaterSurface {
    * disappears inside the bank and gives a clean shoreline; where it is lower the edge bends down.
    */
   private extendShores(): void {
-    const { data, first } = this
-    const { nz, bed, lo, hi } = this.sim
+    const { rows, bands, sim: { nz } } = this
     for (let n = 1; n < this.columns - 1; n++) {
-      const i = n + first
-      const from = Math.max(1, Math.min(lo[i - 1]!, lo[i]!, lo[i + 1]!) - 1)
-      const to = Math.min(nz - 2, Math.max(hi[i - 1]!, hi[i]!, hi[i + 1]!) + 1)
-      for (let k = from; k <= to; k++) {
-        const w = n * nz + k
-        if (data[w * 4 + 1]! > 0) continue
-        let sum = 0
-        let count = 0
-        for (let dn = -1; dn <= 1; dn++) for (let dk = -1; dk <= 1; dk++) {
-          const at = (w + dn * nz + dk) * 4
-          if (data[at + 1]! > 0) { sum += data[at]!; count++ }
-        }
-        const ground = bed[i * nz + k]!
-        const level = count > 0 ? sum / count : DRY
-        data[w * 4] = count > 0 && ground < level - 0.004 ? ground - 0.012 : level
+      rows.clear()
+      for (let beside = n - 1; beside <= n + 1; beside++) rows.addAll(0, bands, beside, 1)
+      for (let m = 0; m < rows.count(0); m++) this.extendRows(n, Math.max(1, rows.from(0, m)), Math.min(nz - 2, rows.to(0, m)))
+    }
+  }
+
+  private extendRows(n: number, from: number, to: number): void {
+    const { data, sim: { nz, bed } } = this
+    const i = n + this.first
+    for (let k = from; k <= to; k++) {
+      const w = n * nz + k
+      if (data[w * 4 + 1]! > 0) continue
+      let sum = 0
+      let count = 0
+      for (let dn = -1; dn <= 1; dn++) for (let dk = -1; dk <= 1; dk++) {
+        const at = (w + dn * nz + dk) * 4
+        if (data[at + 1]! > 0) { sum += data[at]!; count++ }
       }
+      const ground = bed[i * nz + k]!
+      const level = count > 0 ? sum / count : DRY
+      data[w * 4] = count > 0 && ground < level - 0.004 ? ground - 0.012 : level
     }
   }
 
   private writeIndex(): void {
-    const { data, index, first } = this
-    const { nz, lo, hi } = this.sim
-    const out = index.array as Uint32Array
+    const { index, rows, bands, sim: { nz } } = this
     let count = 0
     for (let n = 1; n < this.columns - 2; n++) {
-      const i = n + first
-      const from = Math.max(1, Math.min(lo[i]!, lo[i + 1]!) - 1)
-      const to = Math.min(nz - 3, Math.max(hi[i]!, hi[i + 1]!) + 1)
-      for (let k = from; k <= to; k++) {
-        const w = (n * nz + k) * 4
-        const wet = data[w + 1]! + data[w + 5]! + data[w + nz * 4 + 1]! + data[w + nz * 4 + 5]!
-        if (wet === 0) continue
-        const a = n * nz + k
-        out[count] = a; out[count + 1] = a + 1; out[count + 2] = a + nz
-        out[count + 3] = a + 1; out[count + 4] = a + nz + 1; out[count + 5] = a + nz
-        count += 6
-      }
+      rows.clear()
+      rows.addAll(0, bands, n, 1)
+      rows.addAll(0, bands, n + 1, 1)
+      for (let m = 0; m < rows.count(0); m++) count = this.joinRows(n, Math.max(1, rows.from(0, m)), Math.min(nz - 3, rows.to(0, m)), count)
     }
     index.clearUpdateRanges()
     index.addUpdateRange(0, count)
     index.needsUpdate = true
     this.mesh.geometry.setDrawRange(0, count)
+  }
+
+  /** Two triangles for every four cells of columns n and n + 1 of which one is wet. Returns how long the index is with them. */
+  private joinRows(n: number, from: number, to: number, start: number): number {
+    const { data, index, sim: { nz } } = this
+    const out = index.array as Uint32Array
+    let count = start
+    for (let k = from; k <= to; k++) {
+      const w = (n * nz + k) * 4
+      const wet = data[w + 1]! + data[w + 5]! + data[w + nz * 4 + 1]! + data[w + nz * 4 + 5]!
+      if (wet === 0) continue
+      const a = n * nz + k
+      out[count] = a; out[count + 1] = a + 1; out[count + 2] = a + nz
+      out[count + 3] = a + 1; out[count + 4] = a + nz + 1; out[count + 5] = a + nz
+      count += 6
+    }
+    return count
   }
 }

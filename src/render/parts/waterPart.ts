@@ -1,3 +1,4 @@
+import { Rainwater } from '../../game/systems/rainwater'
 import { WaterSurface } from '../waterSurface'
 import type { Frame, Studio, ViewPart } from './studio'
 
@@ -8,7 +9,7 @@ export class WaterPart implements ViewPart {
   readonly surface: WaterSurface
 
   constructor({ sim, preset }: Studio) {
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, preset.reflectionSize)
+    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, sim.get(Rainwater).pools, preset.reflectionSize)
     this.objects = this.hiddenInMirror = [this.surface.mesh]
   }
 

@@ -16,6 +16,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Whoever leads a thing also tells its knocks and splashes; for everybody else these are switched off for that thing (`PhysicsWorld.led`), so nothing is heard twice.
 - Water is not sent at all.
   Everybody computes it from the same bed, the same things in it and the same inflow, and it comes out alike within a few centimetres.
+  Puddles follow from how much rain has gathered: whoever comes later is told that number, and from then on everybody has the same weather.
   Ground is sent as differences per cell, which add up in any order, so soil stays conserved.
   Where several stand at one dam, only the one with the lowest number lets the stream wash soil away.
   A player tells only their own changes: what another did to a cell in the same moment is taken out of what they tell (`Ground.applyEdits`).

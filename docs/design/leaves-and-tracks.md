@@ -12,6 +12,8 @@ What boots do to the ground, and what comes down on it.
   `sim/litter` keeps each leaf around the player: boots and things push it, it flies, comes to rest on the others or floats away.
   The boots are those of the picture, so leaves move once per picture, like the drifting ones on the water, and belong to the view.
   The rest of the simulation knows only how deep they lie (`looseDepth`), for the sound and for the kick.
+- Where water comes up, in a puddle or beside a stream that swells, leaves are soaked and lie on the bottom, where the picture of the ground shows them (`soakedLeaves.ts`).
+  A few float: on still water they stay where they are and follow its level, a stream takes them along.
 - `sim/leafFall` brings new leaves down from the trees around the player.
   How many let go follows the season (`EnvironmentState.leafFall`), the leaves that a tree still has, gusts and rain.
   Every leaf swings, tumbles or circles (`manners.ts`), lands on what is really there, and the boots of all players throw it up like the others.
@@ -48,5 +50,5 @@ What boots do to the ground, and what comes down on it.
 
 ## Tests
 
-- `npx vitest run bootMark litter leaf fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
+- `npx vitest run bootMark litter leaf soakedLeaves fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
 - `npx playwright test leaves ice walking`

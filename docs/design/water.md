@@ -16,6 +16,20 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   Boots and the shovel churn up the bed as well (`systems/churning.ts`).
   A boot raises more from deep silt than from clean sand (`terrainMasks`), and more at a run than on careful feet; the shovel clouds the water wherever it works.
   Both listen to the events of a step and of soil, and those of other players come the same way, so the water is brown for everybody in a room.
+- Whoever comes down in water after a jump, runs through it or kicks it makes a splash like any other (`systems/paddling.ts`).
+  Calm steps only make rings: a walk stays quiet.
+- Rain stands in the hollows of the ground and in holes that somebody dug (`systems/rainwater.ts`).
+  There is one number for the whole forest, how many metres of rain have gathered (`sim/rainfall.ts`); it follows the weather, and every season has some that never dries (`standingRain`).
+  How high the water stands in a hollow follows from that number and the shape of the hollow, so nothing is kept for single puddles: a saved walk holds the one number, and so does the answer to a player who comes into a room.
+- `sim/hollows.ts` finds the hollows: ground that is filled up to where water would run away.
+  The stream takes all water that reaches it, so hollows end at its bed (`sim/streamBed.ts`).
+  They are looked for in stretches of 4 m around the player, a small portion in every step, and again where somebody has dug.
+  Only those worth a look hold rain (`NATURAL` in `rainwater.ts`), but every hole that somebody dug does.
+- The water of a puddle is ordinary water of the solver that rests (`WaterSim.rest`): it lies outside of the cells that are worked out, and costs nothing.
+  Steps, things and ice find it like all water.
+  Whatever touches it (`disturb`, a changed bed) wakes it, and `sim/rainPools.ts` puts it to rest again when it is calm.
+- The picture draws the moving water of each column, and beside it the puddles, in pieces (`render/waterBands.ts`).
+  Water that rests is smooth, and dark like everything that stands on old leaves.
 - Water that has run the same way for a while is worked out in every fourth step only, column by column in turns (`WaterSim.takeTurns`).
   Whatever changes the water from outside has to `stir` it there: `WaterSim` does that by itself for water that is added, for splashes and for a new flow, `StreamWater` for a new bed.
   Things that come and go need not: they close the way of the water bit by bit, so steady water notices them within four steps.
@@ -39,8 +53,14 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 | Most of the stream runs the same way for minutes, and costs as much as a flood | Steady columns take turns. A step of theirs counts for all that were left out, so nothing is lost and no wave gets slower |
 | Steady water does not notice that something has changed | `stir` lets those columns answer at once, and a wave wakes the next ones. `tests/steadyWater.test.ts` compares with water that never rests |
 | The gaps of dams clog in every step, although it takes minutes | They clog every 6 seconds, by as much |
+| Hundreds of puddles are worked out for ever | Water that rests is not worked out at all, and a look at its level comes four times a second, only near the player. A step takes as long as without puddles |
+| A puddle never comes to rest, because its thin edge creeps on | Calm is what moves slower than `CALM`; then it is levelled, and what is left thinner than a film counts as wet ground |
+| The search for hollows holds up a step | It goes on in portions of about an eighth of a millisecond. Only where a player arrives all of it is done at once, before the first picture |
+| Puddles rise or vanish before the eyes of whoever has just come | Beyond 45 m, after a jump, a reload or a change of the weather by hand the water is there at once |
+| Every dent of the forest floor becomes a puddle | Hollows less than 4.5 cm deep or smaller than a third of a square metre take the rain at once: that leaves about one puddle every five metres |
+| Leaves stand out of the water of a puddle | Water soaks the leaves that it reaches: they sink one by one, a few float ([leaves](leaves-and-tracks.md)) |
 
 ## Tests
 
-- `npx vitest run tests/water faces steadyWater blockage rasterize drift dam flow trench splash spatter silt brownWater wetM`: also the balance of the water, dams in the real stream, drops one by one.
-- `npx playwright test digging`
+- `npx vitest run tests/water faces steadyWater blockage rasterize drift dam flow trench splash spatter silt brownWater wetM hollows rain restingWater paddling`: also the balance of the water, dams in the real stream, drops one by one.
+- `npx playwright test puddles digging`
