@@ -214,7 +214,9 @@ player can touch.
   start screen with `walk=alone` in the address (`TEST_PAGE`): only tests of that screen open the page without it. Press real keys for what is
   being tested, and use `window.__strumyk` (`game/testApi.ts`) only to set up the scene and read the state. Let time
   pass with `game.advance(seconds)` rather than by waiting. Find elements by `data-testid`.
-- Development versions are silent until a box is ticked. Tests that need sound ask for it: `?effectsOn=true&musicOn=true`.
+- Tests must not be heard on the computer that runs them. Development versions are silent until a box is ticked. Tests that
+  need sound ask for it: `?effectsOn=true&musicOn=true`, and only in Chrome, which the configuration mutes. A built game
+  sounds by default: open it with `&musicOn=false&effectsOn=false`.
 - `__strumyk` exists on the development server, and in a build with `?test=1`. For pictures of one look, use the
   address: `?season=winter&weather=snow&quality=high`.
 - On a busy computer browser tests can fail for lack of time. Run the test alone, and compare with `main`, before you
