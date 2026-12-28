@@ -20,6 +20,7 @@ import { StartScreen } from '../ui/startScreen'
 import type { Layout } from '../world/layout'
 import { START } from '../world/places'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
+import { FlownForest } from './flyover/flownForest'
 import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
 import { Album } from './shell/album'
@@ -37,7 +38,6 @@ import { belongingsOf, situationOf } from './shell/situation'
 import { listenerOf, soundscapeOf } from './shell/soundscape'
 import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
-import { Watching } from './systems/watching'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
 import type { WalkShelf, WalkStart } from './walkShelf'
 
@@ -75,6 +75,8 @@ export class Game implements Commanded {
   private readonly pointer: PointerLock
   private readonly loop: Loop
   private choices: Choices
+  /** Music and birds go by these: the settings of the player, or the season that passes while the camera flies. */
+  private heard: Settings
   private sim: Simulation | null = null
   /** Null where no relay is known: then everybody walks alone. */
   private lobby: Lobby | null = null
@@ -88,6 +90,7 @@ export class Game implements Commanded {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly ui: HTMLElement, settings: Settings,
     private readonly storage: Storage | null, private readonly loading: Loading) {
     this.choices = { settings, own: null }
+    this.heard = settings
     this.overlay = new Overlay((slot) => this.selectSlot(slot))
     this.overlay.showMap(settings.mapOn)
     this.introduction = new Introduction(this.overlay.padChart)
@@ -165,9 +168,9 @@ export class Game implements Commanded {
   private listen(): void {
     this.canvas.addEventListener('click', () => { if (this.playing) this.capturePointer() })
     // Browsers allow sound only after the first key or click. Touching counts when the finger leaves the screen.
-    for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.settings) }, { capture: true })
+    for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.heard) }, { capture: true })
     // On a phone nobody expects a page to go on playing after switching to something else.
-    if (this.handheld) document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.pause(); else this.audio.resume(this.settings) })
+    if (this.handheld) document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.pause(); else this.audio.resume(this.heard) })
   }
 
   get input(): Input { return this.devices.input }
@@ -258,8 +261,13 @@ export class Game implements Commanded {
       this.startScreen.open()
       return
     }
-    if (navigator.userActivation?.hasBeenActive) this.audio.start(this.settings)
-    this.flyover.begin(sim.get(Watching), sim.layout)
+    if (navigator.userActivation?.hasBeenActive) this.audio.start(this.heard)
+    this.flyover.begin(new FlownForest(sim, () => this.settings, (settings) => this.listenTo(settings)), sim.layout)
+  }
+
+  private listenTo(settings: Settings): void {
+    this.heard = settings
+    this.audio.apply(settings)
   }
 
   private async openRooms(sim: Simulation, shelf: WalkShelf, door: Door | null): Promise<void> {
@@ -306,7 +314,7 @@ export class Game implements Commanded {
     this.overlay.showMap(settings.mapOn)
     this.sim?.configure(settings)
     this.input.sensitivity = settings.sensitivity
-    this.audio.apply(settings)
+    this.listenTo(settings)
   }
 
   /** Walk on, without anything that needs a click first. */
@@ -456,7 +464,7 @@ export class Game implements Commanded {
     this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now })
     devices.update(situation, playing)
     this.bag.update(belongings)
-    this.audio.ambience?.update(soundscapeOf(sim, this.settings, this.ears(sim, yaw)))
+    this.audio.ambience?.update(soundscapeOf(sim, this.heard, this.ears(sim, yaw)))
     this.audio.update()
   }
 }

@@ -3,18 +3,20 @@ import type { Layout } from '../../world/layout'
 import { zAt } from '../../world/stream'
 import type { TourStop } from '../../world/tour'
 import { floors, heights, topsOf } from './floor'
-import { evened } from './rows'
-import { aside, betweenTrunks, trunksOf } from './trunks'
+import { gliding } from './glide'
+import { betweenTrunks, corridor, trunksOf } from './trunks'
 
 /** Metres between two places of the way. */
 export const GRAIN = 0.5
 /** The way ends this many metres before its last stop: that one is looked at, not flown over. */
 const SHORT = 6
 /**
- * The stream winds a few metres to each side every dozen metres. A camera that followed it would be thrown about, so
- * the way only meets the stream at its stops, and is rounded over so many metres between them.
+ * What goes to one side and back again within fewer metres than these is smoothed away. The stream winds every dozen metres: a
+ * camera that followed it would be thrown about, so the way only meets the stream near its stops.
  */
-const ROUNDED = 6
+const CALM = { plan: 60, across: 55, up: 60 } as const
+/** Whatever lies below is passed at least so high above it, metres. */
+const LEAST = 1.5
 /** Moving aside changes what lies below, and the new height may meet another trunk: so often it is looked at again. */
 const ROUNDS = 2
 
@@ -44,17 +46,15 @@ export const planRoute = (layout: Layout, stops: readonly TourStop[]): Route => 
   const xs = Float64Array.from({ length: count }, (_, n) => first.x - n * GRAIN)
   const lift = xs.map((x) => between(stops, x, ({ lift: up }) => up))
   const [tops, trunks] = [topsOf(layout), trunksOf(layout)]
-  const rounding = Math.round(ROUNDED / GRAIN)
-  const planned = evened(evened(xs.map((x) => between(stops, x, (stop) => zAt(stop.x, stop.pass))), rounding), rounding)
-  const above = floors(xs, planned, tops)
-  let z = betweenTrunks(xs, heights(above, lift, GRAIN), planned, trunks, GRAIN)
-  let floor = floors(xs, z, tops, { z: planned, floor: above })
-  let y = heights(floor, lift, GRAIN)
+  const levelled = (floor: Float64Array): Float64Array =>
+    gliding(heights(floor, lift, GRAIN), CALM.up / GRAIN, { low: floor.map((y) => y + LEAST), high: floor.map(() => Infinity) })
+  const planned = gliding(xs.map((x) => between(stops, x, (stop) => zAt(stop.x, stop.pass))), CALM.plan / GRAIN)
+  let y = levelled(floors(xs, planned, tops))
+  const passing = betweenTrunks(xs, y, planned, trunks, GRAIN)
+  let z = passing
   for (let round = 0; round < ROUNDS; round++) {
-    const moved = aside(xs, y, z, trunks, GRAIN)
-    floor = floors(xs, moved, tops, { z, floor })
-    z = moved
-    y = heights(floor, lift, GRAIN)
+    z = gliding(passing, CALM.across / GRAIN, corridor(xs, y, passing, trunks))
+    y = levelled(floors(xs, z, tops))
   }
   return { from: first.x, count, z, y }
 }

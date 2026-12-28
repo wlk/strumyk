@@ -8,16 +8,23 @@ let layout: Layout
 /** What happened on the stage, in its order. */
 let log: string[]
 let watched: (Onlooker | null)[]
+/** How far the year had got each time. */
+let shares: number[]
 let failed: unknown[]
 let show: FlightShow
 /** While this is set, the forest cannot be looked at: the graphics card is gone, or the like. */
 let broken = false
 
 const forest = {
-  watch: (onlooker: Onlooker | null): void => {
-    if (broken && onlooker) throw new Error('The forest cannot be watched')
+  watch: (onlooker: Onlooker, share: number): void => {
+    if (broken) throw new Error('The forest cannot be watched')
     watched.push(onlooker)
-    log.push(onlooker ? 'camera' : 'player')
+    shares.push(share)
+    log.push('camera')
+  },
+  leave: (): void => {
+    watched.push(null)
+    log.push('player')
   },
 }
 const said = (word: string) => async (): Promise<void> => { log.push(word) }
@@ -46,6 +53,7 @@ const pending = (): { readonly wait: () => Promise<void>; readonly end: () => vo
 beforeEach(() => {
   log = []
   watched = []
+  shares = []
   failed = []
   broken = false
   show = showOn()
@@ -80,6 +88,20 @@ describe('the show of the flight over the forest', () => {
     expect(before.x).toBeGreaterThan(now.x)
     expect(before.x - now.x).toBeLessThan(12 * STEP)
     expect(show.cameraAt(0.5)!.x).toBeCloseTo((before.x + now.x) / 2, 2)
+  })
+
+  it('takes the year along from its beginning to its end, evenly', async () => {
+    show.begin(forest, layout)
+    await settled()
+    expect(shares).toEqual([0])
+    fly(3)
+    shares.slice(1).forEach((share, n) => expect(share).toBeGreaterThan(shares[n]!))
+    const { lasts } = show.state!
+    expect(shares.at(-1)).toBeCloseTo(3 / lasts, 3)
+    show.skip(lasts - 2)
+    fly(1)
+    expect(shares.at(-1)).toBeGreaterThan(0.99)
+    expect(shares.at(-1)).toBeLessThanOrEqual(1)
   })
 
   it('ends when asked: dark, the forest back around the player, then the choice how to begin', async () => {

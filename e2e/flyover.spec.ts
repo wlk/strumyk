@@ -27,11 +27,11 @@ test.describe('the flight over the forest', () => {
     expect(after.camera!.x).toBeLessThan(before.camera!.x - 25)
     expect(Math.abs(after.feet.x - before.feet.x)).toBeLessThan(0.01)
     expect(after.discovered).toEqual(before.discovered)
-    // Eight seconds after its beginning the camera has turned to the first place on its way. Asked in one go, because
+    // Ten seconds after its beginning the camera has turned to the first place on its way. Asked in one go, because
     // the flight goes on between two questions.
     const shown = await page.evaluate(async () => {
       const g = window.__strumyk!
-      g.skipFlight(8)
+      g.skipFlight(10)
       g.advance(0.2)
       for (let picture = 0; picture < 2; picture++) await new Promise(requestAnimationFrame)
       return { place: g.state().flight!.place, words: document.querySelector('[data-testid=flight-place]')!.textContent }
