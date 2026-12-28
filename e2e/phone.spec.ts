@@ -294,7 +294,7 @@ test('a room is opened, shown as a code, locked and left again with taps alone',
   await page.getByTestId('room-code').tap()
   await expect(page.getByTestId('room-qr')).toBeVisible()
   await page.getByTestId('room-lock').tap()
-  await expect(page.getByTestId('room-password')).toContainText(/[a-z]+-[a-z]+-[a-z]+/)
+  await expect(page.getByTestId('room-password')).toContainText(/[a-z]+(-[a-z]+){3}/)
   await expect(page.getByTestId('room-address')).toContainText('#key=')
   const { width } = page.viewportSize()!
   for (const name of ['player-name-shown', 'player-name-new', 'room-address', 'room-copy', 'room-code', 'room-qr', 'room-password', 'room-lock', 'room-leave']) {

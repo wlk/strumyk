@@ -13,7 +13,8 @@ export interface Env {
   readonly SOURCE?: string
 }
 
-const ROOM_PATH = /^\/rooms\/([a-z-]{1,40})$/
+/** How long a name may be is up to `isName`, so that there is one rule for it. */
+const ROOM_PATH = /^\/rooms\/([a-z-]+)$/
 /** Sockets that have not said hello yet are counted too, so nobody can fill a room with silence. */
 const MOST_WAITING = 4
 const STORED = 'room'
