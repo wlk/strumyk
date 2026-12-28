@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { length } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
-import { IDLE, Player } from '../src/player/player'
+import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { MESH } from '../src/world/land/net'
 import { fromTop, MOUNTAIN } from '../src/world/land/mountain'
 import { BOULDER_RADIUS } from '../src/world/land/room'
@@ -75,6 +75,23 @@ describe('the mountain', () => {
       }
       expect(fromTop(player.feet.x, player.feet.z)).toBeLessThan(5.1)
     }
+  })
+
+  it('somebody who sneaks or crouches gets up wherever others do, only slower', () => {
+    const world = bareMountain()
+    const climbed = (turn: number, how: Partial<MoveIntent>): number => {
+      const player = new Player(world, MOUNTAIN.x + Math.cos(turn) * 24, MOUNTAIN.z + Math.sin(turn) * 24)
+      const before = player.feet.y
+      for (let seconds = 0; seconds < 7; seconds += STEP) {
+        const { x, z } = player.feet
+        player.step({ ...IDLE, ...how, forward: 1, yaw: Math.atan2(x - MOUNTAIN.x, z - MOUNTAIN.z) }, STEP)
+        world.step()
+      }
+      return player.feet.y - before
+    }
+    const turns = Array.from({ length: 16 }, (_, n) => (n / 16) * Math.PI * 2).filter((turn) => climbed(turn, {}) > 3)
+    expect(turns.length).toBeGreaterThan(11)
+    for (const turn of turns) for (const how of [{ slow: true }, { crouch: true }]) expect(climbed(turn, how), `${JSON.stringify(how)}, side ${turn.toFixed(1)}`).toBeGreaterThan(1.5)
   })
 })
 
