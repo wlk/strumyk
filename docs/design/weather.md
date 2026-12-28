@@ -18,8 +18,9 @@ What the sky does, by itself and when the player asks for it.
 - The stream follows the rain: it swells within a minute or two, and runs brown as long as water comes down from the slopes (`Rainwater.runoff`).
   Puddles fill and seep away ([water](water.md)).
 - The weather in the settings panel and the music are those of the moment.
-  What is saved is the choice of the player: the next walk begins with it.
-  Somebody who changes the wind, the stream or the season during a shower has not chosen the shower (`choose` in `shell/choices.ts`).
+  What is saved is the weather that somebody chose, never one that came by itself: the next walk begins with it (`before` in `shell/choices.ts`).
+  Somebody who changes the wind, the stream or the season during a shower has not chosen the shower, and neither has somebody who opens, enters or leaves a room.
+  Whoever wants no more changes keeps the weather that is coming up, and it goes on coming as slowly as it was.
 - The season never changes by itself.
 - In a room all have one weather ([rooms](rooms.md)).
   The player who has been there longest decides when it changes; each of the others waits 20 seconds longer.
@@ -31,7 +32,8 @@ What the sky does, by itself and when the player asks for it.
 | Changing weather is restless, and the walk is no longer calm | Every spell lasts minutes, the change itself takes a minute, nothing is announced, and there are neither storms nor thunder |
 | Somebody wants the look of the photos, or takes pictures | A check box in the settings, `weatherChanges=false` in the address. Browser tests always use it |
 | A change of the volume in the middle of a shower makes the rain come at once | `configure` is called for every setting: `Environment` and `Skies` compare whether the weather is another one |
-| The weather of a shower is saved, and the next walk begins in the rain | It is in force like the weather of a room, beside the own choice (`followSky` in `shell/choices.ts`) |
+| The weather of a shower is saved, and the next walk begins in the rain | The weather that was chosen is kept beside the one that is in force, alone and in a room (`followSky` and `followRoom` in `shell/choices.ts`) |
+| Whoever enters a room during a heavy shower has heavy weather for ever | How strong somebody likes the weather comes from their own choices only: a weather that they find is followed, not chosen (`Skies.follow`) |
 | Every walk has the same showers at the same time | What comes next follows from where the player stands, to the millimetre, and from the time. A test gets the same every time |
 | Several players change the weather at once, or nobody does because the first one looks at another tab | They take turns, 20 seconds apart. Who hears of a change waits as long as such a weather can last. All changes come in one order from the relay |
 | The light of the sky is made anew four times a second for minutes | Only when the sky has changed by a hundredth, which is once every few seconds |

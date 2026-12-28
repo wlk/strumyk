@@ -135,10 +135,10 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
   let refusal: Refusal | null = null
   const shared = new SharedWorld(sim, {
     climate: () => climateOf(own),
-    onClimate: (climate, atOnce) => {
+    onClimate: (climate, turn) => {
       own = { ...own, ...climate }
       sim.configure(own)
-      if (atOnce) sim.settleEnvironment()
+      if (turn === 'found') sim.settleEnvironment()
     },
     onArrived: (found) => said.push(found ? 'arrived' : 'nobody answered'),
     onUnheard: () => said.push('unheard'),

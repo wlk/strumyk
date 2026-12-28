@@ -45,11 +45,14 @@ interface Waiting {
   readonly silent: readonly number[]
 }
 
+/** How the season and the weather of the room come: somebody chose them, they changed by themselves, or whoever has just come in finds them like that. */
+export type ClimateTurn = 'chosen' | 'byItself' | 'found'
+
 export interface SharedHooks {
   /** Season and weather as this player has them. */
   readonly climate: () => Climate
-  /** The room has another season or weather now. `atOnce` on arrival: no need to watch it change. */
-  readonly onClimate: (climate: Climate, atOnce: boolean) => void
+  /** The room has another season or weather now. */
+  readonly onClimate: (climate: Climate, turn: ClimateTurn) => void
   /** The player knows what the forest is like and walks in it with the others; or nobody could tell. */
   readonly onArrived?: (found: boolean) => void
   /** Somebody sent far more than a walker would and is not listened to any more. */
@@ -405,7 +408,7 @@ export class SharedWorld {
         if (message.byItself) this.sim.get(Skies).follow(message.climate)
         // Whoever changes nothing has chosen the weather that is just coming up.
         else if (isSameClimate(message.climate, this.hooks.climate())) this.sim.get(Skies).choose()
-        this.hooks.onClimate(message.climate, false)
+        this.hooks.onClimate(message.climate, message.byItself ? 'byItself' : 'chosen')
       }
       return
     }
@@ -454,7 +457,9 @@ export class SharedWorld {
     const { sim, later } = this
     this.waiting = null
     this.later = []
-    this.hooks.onClimate(climate, true)
+    // Whatever weather they find is no choice of theirs, nor how strong it is.
+    sim.get(Skies).follow(climate)
+    this.hooks.onClimate(climate, 'found')
     sim.ground.applyEdits(ground)
     const angle = this.me * 2.4
     sim.teleport(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE)

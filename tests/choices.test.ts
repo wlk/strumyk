@@ -7,21 +7,21 @@ const OF_ROOM = { season: 'winter', weather: 'snow', intensity: 0.9, wind: 0.1, 
 
 describe('season and weather of a room', () => {
   it('are in force, while the own choice stays saved', () => {
-    const together = followRoom(MINE, OF_ROOM)
+    const together = followRoom(MINE, OF_ROOM, 'found')
     expect(climateOf(together.settings)).toEqual(OF_ROOM)
     expect(toSave(together)).toEqual(MINE.settings)
     // The room changes them again: what was saved is still the player's own.
-    expect(toSave(followRoom(together, { ...OF_ROOM, wind: 1 }))).toEqual(MINE.settings)
+    expect(toSave(followRoom(together, { ...OF_ROOM, wind: 1 }, 'chosen'))).toEqual(MINE.settings)
   })
 
   it('leave everything else to the player', () => {
-    const louder = choose(followRoom(MINE, OF_ROOM), { volume: 0.8 })
+    const louder = choose(followRoom(MINE, OF_ROOM, 'found'), { volume: 0.8 })
     expect(louder.settings).toMatchObject({ ...OF_ROOM, volume: 0.8 })
     expect(toSave(louder)).toEqual({ ...MINE.settings, volume: 0.8 })
   })
 
   it('are the own choice as soon as the player changes them, or walks on alone', () => {
-    const together = followRoom(MINE, OF_ROOM)
+    const together = followRoom(MINE, OF_ROOM, 'found')
     const changed = choose(together, { wind: 0.7 })
     expect(toSave(changed)).toEqual({ ...together.settings, wind: 0.7 })
     expect(toSave(walkAlone(together))).toEqual(together.settings)
@@ -61,8 +61,28 @@ describe('weather that changed by itself', () => {
     expect(toSave(choose(sunny, { intensity: 0.9 }))).toMatchObject({ weather: 'clear', intensity: 0.9 })
   })
 
+  it('does not become the own choice when a room is opened, was not found or is left', () => {
+    expect(toSave(walkAlone(sunny))).toEqual(MINE.settings)
+    expect(walkAlone(sunny).settings).toEqual(sunny.settings)
+    expect(toSave(choose(walkAlone(sunny), { volume: 0.1 }))).toEqual({ ...MINE.settings, volume: 0.1 })
+  })
+
+  it('is no choice of the others in a room either', () => {
+    const together = followRoom(MINE, OF_ROOM, 'found')
+    const cleared = followRoom(together, { ...OF_ROOM, weather: 'clear', intensity: 0.4 }, 'byItself')
+    expect(cleared.settings).toMatchObject({ season: 'winter', weather: 'clear', intensity: 0.4 })
+    expect(toSave(cleared)).toEqual(MINE.settings)
+    // Somebody there changes only the wind. It is still the weather of the sky.
+    const windy = followRoom(cleared, { ...OF_ROOM, weather: 'clear', intensity: 0.4, wind: 0.8 }, 'chosen')
+    expect(toSave(choose(windy, { flow: 3 }))).toEqual({ ...MINE.settings, ...OF_ROOM, wind: 0.8, flow: 3 })
+    expect(toSave(walkAlone(cleared))).toEqual({ ...MINE.settings, ...OF_ROOM })
+    // Until somebody chooses another one.
+    const foggy = followRoom(cleared, { ...OF_ROOM, weather: 'fog', intensity: 0.6 }, 'chosen')
+    expect(toSave(walkAlone(foggy))).toEqual({ ...MINE.settings, ...OF_ROOM, weather: 'fog', intensity: 0.6 })
+  })
+
   it('is what others in a room have chosen as well: there everything becomes the own choice at once', () => {
-    const together = followRoom(sunny, OF_ROOM)
+    const together = followRoom(sunny, OF_ROOM, 'found')
     expect(toSave(together)).toEqual(MINE.settings)
     expect(toSave(choose(together, { wind: 0.7 }))).toEqual({ ...together.settings, wind: 0.7 })
   })
