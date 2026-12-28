@@ -1,12 +1,19 @@
 import type { AmbienceState } from '../../audio/ambience'
-import type { Listener } from '../../audio/birds'
-import { choirIn } from '../../config/fauna'
+import type { Listener } from '../../audio/fromAfar'
+import { landAt } from '../../audio/surroundings/land'
+import { choirIn, insectsIn } from '../../config/fauna'
 import type { Settings } from '../../config/settings'
+import { daylightAt } from '../../world/daylight'
 import { halfWidth, streamDistance } from '../../world/stream'
 import type { Simulation } from '../simulation'
+import { Watching } from '../systems/watching'
+import { Woods } from '../systems/woods'
 
 /** Where one listens to the stream, metres up (-) and down (+) from the ears. */
 const LISTENED = [-1, 0, 1, 2] as const
+
+/** With so many bumblebees around, the air is as full of insects as it gets. */
+const BUSY = 4
 
 const streamMiddle = (x: number): number => -streamDistance(x, 0)
 
@@ -22,5 +29,9 @@ export const listenerOf = ({ player: { feet: { x, z } } }: Simulation, yaw: numb
 /** What is heard all the time where the ears are. */
 export const soundscapeOf = (sim: Simulation, settings: Settings, listener: Listener): AmbienceState => {
   const { x, z } = listener
-  return { env: sim.environment, streamDistance: Math.abs(streamDistance(x, z)) - halfWidth(x), streamSpeed: speedNear(sim, x), choir: choirIn(settings), listener }
+  const onFoot = sim.get(Watching).onlooker === null
+  return {
+    env: sim.environment, streamDistance: Math.abs(streamDistance(x, z)) - halfWidth(x), streamSpeed: speedNear(sim, x), choir: choirIn(settings), listener, land: landAt(x, z),
+    wetTrees: sim.get(Woods).forest.usual.wet, insects: Math.min(1, insectsIn(settings).bumblebee / BUSY), sky: onFoot ? daylightAt(sim.player.feet) : 1, onFoot,
+  }
 }

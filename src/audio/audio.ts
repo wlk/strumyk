@@ -1,13 +1,17 @@
 import { loudness, type Settings } from '../config/settings'
 import { Ambience } from './ambience'
-import { MusicPlayer } from './music'
-import { chooseMood, type MoodName } from './score'
+import { MusicPlayer, type Scene } from './music'
+import { regionAt, Whereabouts } from './regions'
 
 /** Starts on the first click (browsers demand that) and stays silent if audio is missing. */
 export class Audio {
   ambience: Ambience | null = null
   private music: MusicPlayer | null = null
   private context: AudioContext | null = null
+  private readonly whereabouts = new Whereabouts()
+  private settings: Settings | null = null
+  /** When somebody last said where the ears are, seconds of the audio clock. */
+  private asked = 0
 
   start(settings: Settings): void {
     if (this.context) {
@@ -32,14 +36,33 @@ export class Audio {
 
   apply(settings: Settings): void {
     const { music, effects } = loudness(settings)
+    this.settings = settings
     this.ambience?.setVolume(effects)
     this.music?.setVolume(music)
-    this.music?.play(chooseMood(settings.season, settings.weather))
+    this.choose()
   }
 
-  update(): void { this.music?.update() }
+  /** Call for every picture. `ears` is where one listens: the music follows the land there. */
+  update(ears: { readonly x: number; readonly z: number }): void {
+    const { music, context } = this
+    if (!music || !context) return
+    this.whereabouts.update(ears, regionAt(ears.x, ears.z), context.currentTime - this.asked)
+    this.asked = context.currentTime
+    this.choose()
+    music.update()
+  }
 
-  get mood(): MoodName | null { return this.music?.currentMood ?? null }
+  /** Before the first picture nobody knows where the walk begins, and there is no music yet. */
+  private choose(): void {
+    const { settings, whereabouts: { now: region } } = this
+    if (settings && region) this.music?.play({ season: settings.season, weather: settings.weather, region })
+  }
+
+  /** What the music goes by, and how many pieces have begun. */
+  get piece(): (Scene & { readonly changes: number }) | null {
+    const { music } = this
+    return music?.now ? { ...music.now, changes: music.changes } : null
+  }
   /** How loud both parts are at this moment; null before the first click. */
   get levels(): { readonly music: number; readonly effects: number } | null {
     return this.music && this.ambience ? { music: this.music.level, effects: this.ambience.level } : null

@@ -1,7 +1,7 @@
 import type { EnvironmentState } from '../config/environment'
 import { handleWith, type GameEvent, type Handlers } from '../game/events'
 import type { Ambience } from './ambience'
-import type { Listener } from './birds'
+import type { Listener } from './fromAfar'
 
 /** Who hears it, and what the forest is like around them. */
 export interface Ear {

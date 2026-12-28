@@ -513,11 +513,20 @@ kept.
 
 Seasons are spring, summer, autumn, late autumn and winter; weathers are clear, overcast, mist, rain and snow. Snow falls
 only in late autumn and winter, and there is no rain in winter; everything else can be combined, together with weather
-strength, wind and stream flow. The music follows them: calm and airy for
-autumn, winter and mist, brighter for spring and summer. All sounds are generated while you play.
+strength, wind and stream flow. All sounds are generated while you play.
+
+The music follows season, weather and land. A season has its key and its pace: calm and airy for autumn and winter,
+brighter for spring and summer, slower in mist. The land says who plays: a low clarinet at the fen and the ponds, a wooden
+flute and a harp in the meadow, bells and glass between rocks, low voices and a cello in the old forest, a harp in the
+ruins, wet glass at the lake. When you walk from one to the next, the old piece finishes its bar and fades slowly. Now and
+then the music rests for some seconds.
+
+The forest sounds different everywhere, too. Listen for leaves that rush in summer and rattle in autumn, bare twigs in the
+wind, rain on leaves, on water and on your hood, drops that fall from wet trees, trunks that creak, acorns, snow that slides
+off a branch, the singing ice of ponds in frost, the echo in the gorge, and your own steps on leaves, grass, moss and sand.
 
 *Music* and *Sound effects* each have a check box and a volume, so either can be switched off without the other.
-Sound effects are everything but the music: stream, wind, rain, birds, steps, throws and digging.
+Sound effects are everything but the music: stream, wind, rain, animals, steps, throws and digging.
 With `npm run dev`, and so in the browser tests, both are off until you tick them. The browser remembers your choice.
 
 **The weather changes by itself.** After some minutes clouds gather, a shower passes and lets the stream swell, and the sun
@@ -738,7 +747,7 @@ src/
                 flyover/ the way of the camera that shows the forest before the walk
   net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture; parts/ has one file for everything there is to see
-  audio/        generated music and forest sounds
+  audio/        generated music and forest sounds; surroundings/ is what the forest sounds like without anybody in it
   ui/           what is page and not forest: start screen, settings, hints, panels, map, buttons
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
