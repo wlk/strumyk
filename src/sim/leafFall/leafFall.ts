@@ -24,7 +24,7 @@ const ARRIVAL = { jump: 24, seconds: 16, step: 0.1 } as const
 /** Far away leaves are hardly seen: trees lose all of theirs up to the first distance, and only this share at the edge, metres. */
 const SEEN = { all: 8, atEdge: 0.2 } as const
 /** Leaves that let go in each second, for every twig that is full of loose ones. */
-const PER_TWIG = 0.0045
+const PER_TWIG = 0.005
 /** That many in still air, more in a gust at full wind, and more in pouring rain. */
 const LETS_GO = { calm: 0.45, gust: 3.2, rain: 0.6 } as const
 /** Twigs of young trees have fewer leaves. */

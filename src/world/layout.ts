@@ -32,6 +32,9 @@ export interface TreePlacement {
 /** What the surface of old wood looks like. Without a name it goes by thickness and moss. */
 export type WoodSkin = 'flaked' | 'bare' | 'rotten' | 'smooth' | 'clay' | 'earth' | 'turf'
 
+/** `snag`: a dead tree that still stands, without its crown. */
+export type WoodForm = 'bough' | 'snag' | 'stump' | 'trunk'
+
 export interface FallenWood {
   readonly nodes: readonly BranchNode[]
   readonly moss: number
@@ -40,6 +43,10 @@ export interface FallenWood {
   readonly skin?: WoodSkin
   /** Lumps and dents, as a share of the thickness: earth between roots is not round. */
   readonly rough?: number
+  /** What it was. People's planks and poles have no name. Only the picture asks: see `woodDetail.ts`. */
+  readonly form?: WoodForm
+  /** Which ends broke off and are full of splinters. */
+  readonly torn?: readonly [first: boolean, last: boolean]
 }
 
 export interface ItemSpawn {

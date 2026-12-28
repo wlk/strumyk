@@ -1,6 +1,6 @@
 import { add, lerp, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
-import type { FallenWood, WoodSkin } from '../layout'
+import type { FallenWood, WoodForm, WoodSkin } from '../layout'
 import { placeIn, type Frame, type Place } from '../site'
 import { terrainHeight } from '../terrain'
 import type { BranchNode } from '../treeSkeleton'
@@ -8,10 +8,10 @@ import type { BranchNode } from '../treeSkeleton'
 /** The end of a log that somebody sawed through. */
 export interface CutFace { readonly center: Vec3; readonly normal: Vec3; readonly r: number; /** 0 = still yellow, 1 = grey and full of moss. */ readonly age: number }
 
-export interface WoodLook { readonly moss?: number; readonly skin?: WoodSkin; readonly solid?: boolean; readonly rough?: number }
+export interface WoodLook { readonly moss?: number; readonly skin?: WoodSkin; readonly solid?: boolean; readonly rough?: number; readonly form?: WoodForm }
 
-export const wood = (nodes: readonly BranchNode[], { moss = 0.3, solid = true, skin, rough }: WoodLook = {}): FallenWood => ({
-  nodes, moss, solid, ...(skin ? { skin } : {}), ...(rough ? { rough } : {}),
+export const wood = (nodes: readonly BranchNode[], { moss = 0.3, solid = true, skin, rough, form }: WoodLook = {}): FallenWood => ({
+  nodes, moss, solid, ...(skin ? { skin } : {}), ...(rough ? { rough } : {}), ...(form ? { form } : {}),
 })
 
 /** A place in the axes of a frame, `up` metres above the ground there. */
@@ -41,6 +41,9 @@ const SUNK_IN = 0.3
 /** Broken ends are splintered: they get thin over this length, in thicknesses of the trunk. */
 const SPLINTERS = [[0.35, 0.8], [0.75, 0.45], [1, 0.14]] as const
 
+/** Shorter pieces were cut for firewood, metres. Longer ones are trunks with what is left of their limbs. */
+const TRUNK_FROM = 2.8
+
 /** A trunk that lies on the ground. */
 export const lying = (frame: Frame, { from, to, r, lift = [0, 0], bow = 0, parts = 10, broken, ...look }: Lying): FallenWood => {
   const [da, db] = [to[0] - from[0], to[1] - from[1]]
@@ -58,7 +61,7 @@ export const lying = (frame: Frame, { from, to, r, lift = [0, 0], bow = 0, parts
     const thick = lerp(r[0], r[1], t) * (1 + 0.025 * Math.sin(i * 2.3 + from[0]))
     return { x, z, y: line(t) + highest * (1 - SUNK_IN) + thick * 0.78 + lerp(lift[0], lift[1], t), r: thick }
   })
-  return wood([...(broken?.[0] ? splintered(nodes[0]!, nodes[1]!).toReversed() : []), ...nodes, ...(broken?.[1] ? splintered(nodes.at(-1)!, nodes.at(-2)!) : [])], look)
+  return wood([...(broken?.[0] ? splintered(nodes[0]!, nodes[1]!).toReversed() : []), ...nodes, ...(broken?.[1] ? splintered(nodes.at(-1)!, nodes.at(-2)!) : [])], { ...look, ...(long > TRUNK_FROM ? { form: 'trunk' } : {}) })
 }
 
 const splintered = (end: BranchNode, before: BranchNode): readonly BranchNode[] => {
@@ -96,5 +99,5 @@ export const brush = (frame: Frame, [a, b]: Place, count: number, reach: number,
     const t = i / parts
     const spot = onGround(frame, [pa + Math.cos(yaw) * long * (t - 0.5), pb + Math.sin(yaw) * long * (t - 0.5) + Math.sin(t * 5 + arch * 9) * 0.07])
     return { ...spot, y: spot.y + 0.04 + arch * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.08)), r: r * lerp(1, 0.3, t) }
-  }), { moss: 0, solid: false })
+  }), { moss: 0, solid: false, form: 'bough' })
 })

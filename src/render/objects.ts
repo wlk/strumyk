@@ -1,48 +1,33 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 import type { SnowCap } from '../sim/snowCaps'
 import { ITEM_SHAPES, SHOVEL, type ItemShape } from '../world/itemShapes'
 import { SAWN } from '../world/kinds'
-import type { FallenWood, ItemSpawn, WoodSkin } from '../world/layout'
+import type { FallenWood, ItemSpawn } from '../world/layout'
+import { grownOn, twigletsOn } from '../world/woodDetail'
 import { createRockMaterial, rockGeometry } from './boulders'
 import { barkGeometry, fungusGeometry, mossGeometry } from './findMeshes'
 import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
 import { mossOn, skinOf } from './skins'
-import { layerIndex, type Layer } from './textures'
-import { buildTubes } from './tubes'
-import { createWoodDepthMaterial, createWoodMaterial, PALE } from './woodMaterial'
-
-const DEADWOOD = layerIndex('deadwood')
-const FURROWED = layerIndex('bark_furrowed')
-
-const SKINS: Readonly<Record<WoodSkin, Layer>> = { flaked: 'bark_flaked', smooth: 'bark_smooth', bare: 'deadwood', rotten: 'bark_furrowed', clay: 'clay', earth: 'soil', turf: 'moss' }
-const layerOf = ({ skin, moss }: FallenWood, thick: number): number => (skin ? layerIndex(SKINS[skin]) : moss > 0.55 && thick > 0.07 ? FURROWED : DEADWOOD)
-/** How wet it is in dry weather. Torn earth stays damp inside. */
-const DAMP = { wood: 0.25, earth: 0.95 } as const
-/** Lumps need more corners than a round trunk. */
-const ROUGH_SIDES = 26
+import { buildTubes, type Tube } from './tubes'
+import { createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
+import { BROKEN_FACE, dentsOf, SAWN_FACE, tubeOf } from './woodTubes'
 
 /** Fallen wood is drawn in stretches of this length, so that those out of sight can be skipped, metres. */
 const STRETCH = 16
 
-/** Fallen trunks, roots, stumps and brush. */
-export const createFallenWood = (wood: readonly FallenWood[]): THREE.Group => {
+/** Fallen trunks, roots, stumps and brush, with the limbs that are left on them. Those give way to `fungi`. */
+export const createFallenWood = (wood: readonly FallenWood[], fungi: readonly Vec3[] = []): THREE.Group => {
   const [material, depth] = [createWoodMaterial(), createWoodDepthMaterial()]
   const stretches = Map.groupBy(wood, ({ nodes }) => Math.floor(nodes[0]!.x / STRETCH))
-  return new THREE.Group().add(...stretches.values().map((pieces) => createStretch(pieces, material, depth)))
+  return new THREE.Group().add(...stretches.values().map((pieces) => createStretch(pieces.flatMap((piece) => [piece, ...grownOn(piece, fungi)]), material, depth)))
 }
 
 const createStretch = (wood: readonly FallenWood[], material: THREE.Material, depth: THREE.Material): THREE.Mesh => {
-  const geometry = buildTubes(wood.map((w, n) => {
-    // Not the first node: broken trunks begin with a splinter.
-    const thick = Math.max(...w.nodes.map(({ r }) => r))
-    return {
-      nodes: w.nodes, sides: w.rough ? ROUGH_SIDES : thick > 0.3 ? 18 : thick > 0.1 ? 12 : thick > 0.035 ? 8 : 5, phase: n * 1.3,
-      look: [layerOf(w, thick) + (w.skin === 'bare' ? PALE : 0), w.skin === 'clay' || w.skin === 'earth' ? DAMP.earth : DAMP.wood, 0, w.moss] as const, ...(w.rough ? { rough: w.rough } : {}),
-    }
-  }))
+  const geometry = buildTubes(wood.map(tubeOf))
   geometry.computeBoundingSphere()
   const mesh = new THREE.Mesh(geometry, material)
   mesh.customDepthMaterial = depth
@@ -111,16 +96,19 @@ export interface ItemMoment {
   readonly snowOn: (id: number) => SnowCap | null
 }
 
-const [SAWN_FACE, BROKEN_FACE] = [layerIndex('cut_wood'), layerIndex('wood_weathered')]
-
 /** How something that is no rock looks. All of these share the material of wood. */
 const woodGeometry = (shape: ItemShape, { kind, variant }: ItemSpawn): THREE.BufferGeometry => {
   if (shape.kind === 'rock') return kind === 'moss' ? mossGeometry(shape) : fungusGeometry(shape)
   if (shape.kind === 'bark') return barkGeometry(shape)
   const isLog = shape.kind === 'log'
-  return buildTubes(shape.limbs.map((nodes, n) => ({
-    nodes, sides: n === 0 ? (isLog ? 14 : 8) : 5, phase: variant + n * 0.7, ...(isLog && n === 0 && { ends: SAWN.has(variant) ? SAWN_FACE : BROKEN_FACE }),
-  })))
+  const isSawn = SAWN.has(variant)
+  return buildTubes([
+    ...shape.limbs.map((nodes, n): Tube => ({
+      nodes, sides: n === 0 ? (isLog ? 14 : 8) : 5, phase: variant + n * 0.7,
+      ...(isLog && n === 0 && { ends: isSawn ? SAWN_FACE : BROKEN_FACE, broken: [!isSawn, !isSawn], rough: dentsOf(nodes[0]!.r) }),
+    })),
+    ...(shape.kind === 'branch' ? twigletsOn(shape, variant).map((nodes): Tube => ({ nodes, sides: 3, phase: variant })) : []),
+  ])
 }
 
 /** Everything that the player can pick up or pull along. */

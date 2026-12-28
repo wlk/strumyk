@@ -49,13 +49,22 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
   ${ORIGIN}
   float real = aTwig.x * size;
   vCover = 1.0;
+  #ifdef USE_INSTANCING
+    vec3 outward = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
+  #else
+    vec3 outward = mat3(modelMatrix) * normal;
+  #endif
+  if (dot(normal, normal) > 2.0) {
+    vec3 toEye = normalize(cameraPosition - world.xyz);
+    outward = cross(outward, toEye);
+    // Whoever looks along a twig sees next to nothing of it.
+    outward /= max(length(outward), 1e-4);
+    world.xyz += outward * real;
+    ${thicken ? '// Light falls on it as on a round twig.\n    transformedNormal = mat3(viewMatrix) * normalize(toEye + outward * 0.8);' : ''}
+  }
+  outward = normalize(outward);
   ${thicken ? /* glsl */ `
   // Never thinner than a pixel: fade it instead, or distant twigs flicker.
-  #ifdef USE_INSTANCING
-    vec3 outward = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-  #else
-    vec3 outward = normalize(mat3(modelMatrix) * normal);
-  #endif
   float least = length(cameraPosition - world.xyz) * uPixel;
   if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }` : ''}
   world.xyz += sway(world.xyz, max(0.0, aTwig.y), aTwig.z, aShake, aLook.z, root);
@@ -102,13 +111,15 @@ const SURFACE = /* glsl */ `
   float foot = exp(-vRise * 1.4) * step(0.001, vLook.z);
   float side = dot(gNormal, normalize(vec3(-0.5, 0.35, -0.7)));
   float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : skyward)) + foot * 0.45 * (0.5 + vLook.w);
-  mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius) * (1.0 - face);
+  // Old stumps are green on top, fresh cuts are not.
+  mossy = smoothstep(0.42, 0.62, mossy + (broad - 0.5) * 1.1 + (relief.z - 0.5) * 0.25) * smoothstep(0.008, 0.03, vRadius) * (1.0 - face * step(vLook.w, 0.5));
   float wet = max(uWet, vLook.y);
   // Splashes show on top of wood that lies where it fell. Trees are too tall for a map of the ground, and loose things move.
   float spill = vLook.z <= 0.0 && vSpot.w < 0.5 ? spilledAt(vWorldPos.xz) : 0.0;
   if (spill > 0.0) wet = max(wet, soakedBy(spill, vWorldPos.xz) * smoothstep(0.1, 0.6, skyward));
   color *= mix(vec3(1.0), vec3(0.76, 0.69, 0.63), wet * 0.85);
-  if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(spot.xz * 1.3 + spot.y * 0.9, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
+  // Around the wood like its bark: laid on from above, moss was drawn out to long streaks on the sides.
+  if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(vBarkUv + 0.37, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
   sRough = mix(mix(0.95, 0.64 + 0.28 * (1.0 - relief.z), wet * 0.8), 1.0, mossy);
 
   // Snow lies on whatever faces up, and thinner on the weather side of trunks.
@@ -132,6 +143,17 @@ ${GLSL_NOISE}
 ${GLSL_SPILLED}
 `
 
+/** The finest twigs are a pixel wide and there are 100 000 of them: bark, moss and stains would cost much and show nothing. */
+const TWIG_SURFACE = /* glsl */ `
+  float skyward = dot(gNormal, vec3(0.0, 1.0, 0.0));
+  vec3 color = vec3(0.105, 0.082, 0.07) * (0.95 + 0.25 * fract(vRise * 1.7 + vBarkUv.y)) * mix(vec3(1.0), vec3(0.76, 0.69, 0.63), uWet * 0.85);
+  float snow = smoothstep(0.62 - vLoad * 0.55, 0.8 - vLoad * 0.45, skyward) * smoothstep(0.03, 0.25, vLoad);
+  sAlbedo = mix(color, vec3(0.83, 0.86, 0.91), snow);
+  sRough = 0.9;
+  sOcclusion = 0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y);
+  sAlpha = vCover;
+`
+
 const patch = (thicken: boolean): Patch => ({
   vertexHead: VERTEX_HEAD + SWAY, vertexWorld: vertexWorld(thicken), fragmentHead: FRAGMENT_HEAD, surface: SURFACE,
 })
@@ -140,6 +162,13 @@ export const createWoodMaterial = (ribbons = false): THREE.MeshStandardMaterial 
   const material = new THREE.MeshStandardMaterial({ metalness: 0, side: ribbons ? THREE.DoubleSide : THREE.FrontSide })
   material.alphaToCoverage = true
   return patchMaterial(material, `wood-${ribbons}`, patch(true))
+}
+
+/** For ribbons only. They always turn their front to the eye. */
+export const createTwigMaterial = (): THREE.MeshStandardMaterial => {
+  const material = new THREE.MeshStandardMaterial({ metalness: 0 })
+  material.alphaToCoverage = true
+  return patchMaterial(material, 'wood-twigs', { ...patch(true), surface: TWIG_SURFACE })
 }
 
 /** Shadow pass: same movement, true thickness. */

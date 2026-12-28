@@ -1,3 +1,4 @@
+import { fungiOnWood } from '../../world/mushrooms'
 import { createFallenWood } from '../objects'
 import { createSpotDetails } from '../spotDetails'
 import type { Studio, ViewPart } from './studio'
@@ -9,7 +10,7 @@ export class WoodPart implements ViewPart {
 
   constructor({ layout }: Studio) {
     const details = createSpotDetails(layout.spots)
-    this.objects = [createFallenWood(layout.wood), details]
+    this.objects = [createFallenWood(layout.wood, fungiOnWood(layout)), details]
     this.hiddenInMirror = [details]
   }
 }

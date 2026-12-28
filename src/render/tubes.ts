@@ -1,28 +1,37 @@
 import * as THREE from 'three'
-import { cross, dot, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, cross, dot, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import { fbm2 } from '../core/noise'
+import { swellAt, type Flare } from '../world/treeFoot'
 import type { BranchNode } from '../world/treeSkeleton'
 
 export interface Tube {
   readonly nodes: readonly BranchNode[]
-  /** Corners around; 2 makes a flat ribbon for distant twigs. */
+  /** Corners around; 2 makes a flat ribbon for thin or distant twigs, which the wood shader turns toward the eye, see `RIBBON`. */
   readonly sides: number
   /** Keep every n-th node. */
   readonly skip?: number
   readonly phase?: number
   readonly flex?: readonly [number, number]
-  /** Swelling at the foot of a trunk. */
-  readonly flare?: number
+  /** Swelling at the foot of a trunk, with a ridge above every main root. */
+  readonly flare?: Flare
   /** Per-vertex look, for meshes that are not instanced: bark layer, wetness, height, moss. */
   readonly look?: readonly [number, number, number, number]
   /** Texture layer of both ends, laid over them once from edge to edge: the rings of sawn wood. */
   readonly ends?: number
+  /** Which ends broke off and are splintered instead of flat. Only together with `ends`. */
+  readonly broken?: readonly [first: boolean, last: boolean]
   /** Lumps and dents, as a share of the radius. */
   readonly rough?: number
 }
 
 /** How a corner tells the wood shader that it shows another texture layer than the rest: in the place of its flex. */
 export const faceOf = (layer: number): number => -1 - layer
+
+/**
+ * A ribbon in one plane would vanish for whoever looks along that plane. So its corners lie on the middle line, and in place of the
+ * normal they have the direction of the twig, this long, with a sign for the side: the shader does the rest.
+ */
+export const RIBBON = 2
 
 /** Metres of bark covered by one texture tile. */
 const TILE = 0.85
@@ -63,7 +72,7 @@ interface Face {
 
 /** A flat end with corners of its own, because light and texture break at its edge. */
 const addFace = ({ position, normal, uv, twig, look, index }: Growing, { node, out, rim, sides, isFar, twig: ofTwig, look: ofLook }: Face): void => {
-  const add = (x: number, y: number, z: number, u: number, v: number): void => {
+  const corner = (x: number, y: number, z: number, u: number, v: number): void => {
     position.push(x, y, z)
     normal.push(out.x, out.y, out.z)
     uv.push(u, v)
@@ -71,13 +80,43 @@ const addFace = ({ position, normal, uv, twig, look, index }: Growing, { node, o
     if (ofLook) look.push(...ofLook)
   }
   const center = position.length / 3
-  add(node.x, node.y, node.z, 0.5, 0.5)
+  corner(node.x, node.y, node.z, 0.5, 0.5)
   for (let s = 0; s <= sides; s++) {
     const [at, angle] = [(rim + s) * 3, (s / sides) * Math.PI * 2]
-    add(position[at]!, position[at + 1]!, position[at + 2]!, 0.5 + SAWN_EDGE * Math.cos(angle), 0.5 + SAWN_EDGE * Math.sin(angle))
+    corner(position[at]!, position[at + 1]!, position[at + 2]!, 0.5 + SAWN_EDGE * Math.cos(angle), 0.5 + SAWN_EDGE * Math.sin(angle))
   }
   // The rings run the same way at both ends, so one of the faces has to be turned over.
   for (let s = 1; s <= sides; s++) index.push(...(isFar ? [center, center + s, center + s + 1] : [center, center + s + 1, center + s]))
+}
+
+/**
+ * Wood tears along its fibres: from the edge of a broken end splinters stand up, and the middle is hollow. Rings from the bark
+ * to the middle: distance from the axis, share of the length of the splinters, and where the light comes from, outward and along.
+ */
+const TORN = [{ out: 1, up: 0, lit: [1, 0] }, { out: 0.84, up: 1, lit: [0.75, 0.65] }, { out: 0.5, up: 0.35, lit: [-0.55, 0.83] }, { out: 0, up: 0.12, lit: [0, 1] }] as const
+/** Length of the splinters, in radii. */
+const SPLINTER = [0.1, 0.9] as const
+const splinterAt = (s: number, phase: number): number => lerp(...SPLINTER, (0.5 + 0.5 * Math.sin(s * 2.4 + phase * 5.3)) * (0.5 + 0.5 * Math.sin(s * 5.1 + phase * 3.7)) ** 2)
+
+const addTear = ({ position, normal, uv, twig, look, index }: Growing, { node, out, rim, sides, isFar, twig: ofTwig, look: ofLook }: Face): void => {
+  const first = position.length / 3
+  const middle = vec3(node.x, node.y, node.z)
+  for (const ring of TORN) for (let s = 0; s <= sides; s++) {
+    const at = (rim + s) * 3
+    const away = sub(vec3(position[at]!, position[at + 1]!, position[at + 2]!), middle)
+    const up = node.r * (ring.out === 0 ? ring.up : splinterAt(s % sides, ofTwig[2]) * ring.up)
+    const place = add(middle, add(scale(away, ring.out), scale(out, up)))
+    const lit = normalize(add(scale(normalize(away), ring.lit[0]), scale(out, ring.lit[1])))
+    position.push(place.x, place.y, place.z)
+    normal.push(lit.x, lit.y, lit.z)
+    uv.push(s / sides, (up + node.r * (1 - ring.out)) / TILE)
+    twig.push(...ofTwig)
+    if (ofLook) look.push(...ofLook)
+  }
+  for (let r = 1; r < TORN.length; r++) for (let s = 0; s < sides; s++) {
+    const [a, b] = [first + (r - 1) * (sides + 1) + s, first + r * (sides + 1) + s]
+    index.push(...(isFar ? [a, a + 1, b, a + 1, b + 1, b] : [a, b, a + 1, a + 1, b, b + 1]))
+  }
 }
 
 /** Lumps per radius around, and per node along. */
@@ -109,6 +148,8 @@ const bendNormals = (position: readonly number[], normal: number[], index: reado
   }
 }
 
+/** Clods are at least this rough. Bark has smaller dents, and goes around also the shortest stump. */
+const CLOD = 0.08
 /** How much the texture of a clod also moves along its axis, or it would be drawn out on the sides. */
 const SLANT = 0.6
 /**
@@ -117,7 +158,7 @@ const SLANT = 0.6
  */
 const acrossClod = ({ nodes, rough }: Tube): ((point: Vec3) => readonly [number, number]) | null => {
   const way = sub(nodes.at(-1)!, nodes[0]!)
-  if (!rough || Math.hypot(way.x, way.y, way.z) > 2 * Math.max(...nodes.map(({ r }) => r))) return null
+  if (!rough || rough < CLOD || Math.hypot(way.x, way.y, way.z) > 2 * Math.max(...nodes.map(({ r }) => r))) return null
   const axis = normalize(way)
   const aside = normalize(cross(axis, Math.abs(axis.y) < 0.9 ? vec3(0, 1, 0) : vec3(0, 0, 1)))
   const up = cross(axis, aside)
@@ -159,15 +200,16 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
       const t = i / (nodes.length - 1)
       const rise = node.y - tube.nodes[0]!.y
       for (let s = 0; s < ring; s++) {
-        const angle = (s / sides) * Math.PI * 2 + (sides === 2 ? phase * 5 : 0)
+        const angle = (s / sides) * Math.PI * 2
         const [c, n] = [Math.cos(angle), Math.sin(angle)]
         const out = vec3(side.x * c + up.x * n, side.y * c + up.y * n, side.z * c + up.z * n)
-        const roots = tube.flare ? 1 + tube.flare * 1.25 * Math.exp(-Math.max(0, rise + 0.1) / 0.24) * (0.42 + 0.58 * Math.cos(angle * 5 + phase) ** 2) : 1
+        const roots = tube.flare ? swellAt(tube.flare, nodes[0]!.r, rise, Math.atan2(out.z, out.x)) : 1
         const fluted = tube.flare ? 1 + 0.05 * Math.cos(angle * 3 + phase + rise * 0.3) + 0.025 * Math.cos(angle * 7 + rise) : 1
         const r = node.r * roots * fluted * (tube.rough ? 1 + tube.rough * lumpAt(angle, i, phase) : 1)
-        const at = vec3(node.x + out.x * r, node.y + out.y * r, node.z + out.z * r)
+        const at = sides === 2 ? node : vec3(node.x + out.x * r, node.y + out.y * r, node.z + out.z * r)
+        const facing = sides === 2 ? scale(dir, s === 0 ? -RIBBON : RIBBON) : out
         position.push(at.x, at.y, at.z)
-        normal.push(out.x, out.y, out.z)
+        normal.push(facing.x, facing.y, facing.z)
         uv.push(...(across?.(at) ?? [(s / sides) * repeats, along / TILE]))
         twig.push(r, lerp(f0, f1, t), phase, Math.max(0, rise))
         if (tube.look) look.push(...tube.look)
@@ -178,7 +220,8 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         index.push(prev + s, prev + s + 1, start + s, prev + s + 1, start + s + 1, start + s)
       }
     })
-    if (tube.rough) bendNormals(position, normal, index, first, ring, nodes.length)
+    // Ribbons keep the direction of the twig there.
+    if ((tube.rough || tube.flare) && sides > 2) bendNormals(position, normal, index, first, ring, nodes.length)
     if (sides > 4) {
       const lastRing = position.length / 3 - ring
       // Close the far end, seen on broken wood.
@@ -187,7 +230,8 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
       for (const [node, facing] of [[last, 1], [nodes[0]!, -1]] as const) {
         if (tube.ends !== undefined) {
           const isFar = facing === 1
-          addFace({ position, normal, uv, twig, look, index }, {
+          const close = tube.broken?.[isFar ? 1 : 0] ? addTear : addFace
+          close({ position, normal, uv, twig, look, index }, {
             node, out: scale(dir, facing), rim: isFar ? lastRing : lastRing - (nodes.length - 1) * ring, sides, isFar,
             twig: [node.r, faceOf(tube.ends), phase, Math.max(0, node.y - tube.nodes[0]!.y)], look: tube.look,
           })
