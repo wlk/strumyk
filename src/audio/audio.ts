@@ -1,5 +1,6 @@
 import { loudness, type Settings } from '../config/settings'
 import { Ambience } from './ambience'
+import { hearingOf } from './hearing'
 import { MusicPlayer, type Scene } from './music'
 import { regionAt, Whereabouts } from './regions'
 
@@ -48,13 +49,14 @@ export class Audio {
     this.choose()
   }
 
-  /** Call for every picture. `ears` is where one listens: the music follows the land there. */
-  update(ears: { readonly x: number; readonly z: number }): void {
+  /** Call for every picture. `ears` is where one listens: the music follows the land there. `stillness` 0..1: how long the player has been sitting still. */
+  update(ears: { readonly x: number; readonly z: number }, stillness = 0): void {
     const { music, context } = this
     if (!music || !context) return
     this.whereabouts.update(ears, regionAt(ears.x, ears.z), context.currentTime - this.asked)
     this.asked = context.currentTime
     this.choose()
+    music.stepBack(hearingOf(stillness).music)
     music.update()
   }
 

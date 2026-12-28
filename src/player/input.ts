@@ -16,6 +16,7 @@ export type Action =
   | 'primaryEnd'
   | 'primaryStart'
   | 'secondary'
+  | 'sit'
   | 'stow'
   | 'use'
   | 'useEnd'
@@ -40,6 +41,7 @@ const PRESS: Readonly<Record<string, Action>> = {
   KeyQ: 'drop',
   KeyR: 'stow',
   KeyX: 'kick',
+  KeyZ: 'sit',
 }
 /** What ends when its key is let go. */
 const LET_GO: Readonly<Record<string, Action>> = {

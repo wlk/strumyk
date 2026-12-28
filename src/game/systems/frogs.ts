@@ -9,6 +9,7 @@ import { Shore, type Land } from '../../sim/frogs/shore'
 import { Spawn } from '../../sim/frogs/spawn'
 import { fall, spatter, splashStrength, type Drop } from '../../sim/spatter'
 import { every, NOTICE_SECONDS } from './clock'
+import { Sitting } from './sitting'
 import { Splashes } from './splashes'
 import type { Moment, Stage, System } from './stage'
 import { Watching, type Onlooker } from './watching'
@@ -42,7 +43,7 @@ export class Frogs implements System {
   private readonly random = createRandom(SEEDS.drops)
   private readonly isDue = every(NOTICE_SECONDS, 0)
   /** Everybody who walks here. The same objects in every step. */
-  private readonly walkers: { x: number; z: number; speed: number; isCrouching: boolean }[] = []
+  private readonly walkers: { x: number; z: number; speed: number; isCrouching: boolean; stillness: number }[] = []
 
   constructor(private readonly stage: Stage) {
     const { sim } = stage.water
@@ -79,18 +80,20 @@ export class Frogs implements System {
   private gather(): void {
     const { player, companions } = this.stage
     const { feet, speed, isCrouching } = player
-    this.put(0, feet, speed, isCrouching)
+    this.put(0, feet, speed, isCrouching, this.stage.get(Sitting).stillness)
     let n = 1
-    for (const { now: { feet: at, motion, body } } of companions.all) this.put(n++, at, Math.hypot(motion.x, motion.z), body.crouch > 0.5)
+    // How long the others have been sitting nobody tells: frogs trust them as soon as they do.
+    for (const { now: { feet: at, motion, body, seat } } of companions.all) this.put(n++, at, Math.hypot(motion.x, motion.z), body.crouch > 0.5, seat?.share ?? 0)
     this.walkers.length = n
   }
 
-  private put(n: number, { x, z }: Vec3, speed: number, isCrouching: boolean): void {
-    const walker = this.walkers[n] ??= { x, z, speed, isCrouching }
+  private put(n: number, { x, z }: Vec3, speed: number, isCrouching: boolean, stillness: number): void {
+    const walker = this.walkers[n] ??= { x, z, speed, isCrouching, stillness }
     walker.x = x
     walker.z = z
     walker.speed = speed
     walker.isCrouching = isCrouching
+    walker.stillness = stillness
   }
 
   /** A noise there: up to where they notice it, and up to where they fall silent, metres. */

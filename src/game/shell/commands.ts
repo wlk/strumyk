@@ -1,6 +1,7 @@
 import { SEASONS, weathersOf, type Settings } from '../../config/settings'
 import type { Action } from '../../player/input'
 import type { Simulation } from '../simulation'
+import { Sitting } from '../systems/sitting'
 
 /** What keys and buttons can ask for. */
 export interface Commanded {
@@ -19,6 +20,11 @@ type Command = (game: Commanded) => void
 const following = <T>(all: readonly T[], now: T): T => all[(all.indexOf(now) + 1) % all.length]!
 /** Something that the player does in the forest. */
 const doing = (act: (sim: Simulation) => void): Command => ({ simulation }) => { if (simulation) act(simulation) }
+const sits = (sim: Simulation): boolean => sim.get(Sitting).isSitting
+/** The same for what takes somebody who stands: on a seat hands and tools have too little room. */
+const standing = (act: (sim: Simulation) => void): Command => doing((sim) => { if (!sits(sim)) act(sim) })
+/** Whoever sits only gets up. */
+const kick = (sim: Simulation): void => { if (!sim.get(Sitting).rise()) sim.footwork.kick() }
 
 /** What becomes of every action, whether a key, a finger or a controller asks for it. One entry each, by the alphabet. */
 export const COMMANDS: Readonly<Record<Action, Command>> = {
@@ -27,16 +33,17 @@ export const COMMANDS: Readonly<Record<Action, Command>> = {
     game.releaseDevices()
     game.simulation?.gear.cancel()
   },
-  drop: doing(({ gear }) => gear.putDown()),
-  kick: doing(({ footwork }) => footwork.kick()),
+  drop: standing(({ gear }) => gear.putDown()),
+  kick: doing(kick),
   menu: (game) => game.switchMenu(),
   nextSeason: (game) => game.change({ season: following(SEASONS, game.settings.season) }),
   nextWeather: (game) => game.change({ weather: following(weathersOf(game.settings.season), game.settings.weather) }),
   primaryEnd: doing(({ gear, player }) => gear.primaryEnd(player.motion)),
   // Empty hands have nothing to hit with, but there are still the boots.
-  primaryStart: doing(({ gear, footwork }) => { if (gear.isEmptyHanded) footwork.kick(); else gear.primaryStart() }),
-  secondary: doing(({ gear }) => gear.secondary()),
+  primaryStart: doing((sim) => { if (sim.gear.isEmptyHanded) kick(sim); else if (!sits(sim)) sim.gear.primaryStart() }),
+  secondary: standing(({ gear }) => gear.secondary()),
+  sit: doing((sim) => sim.get(Sitting).switch()),
   stow: doing(({ gear }) => gear.stowHeld()),
-  use: doing(({ gear }) => gear.use()),
+  use: standing(({ gear }) => gear.use()),
   useEnd: doing(({ gear }) => gear.useEnd()),
 }

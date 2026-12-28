@@ -11,16 +11,16 @@ import { createRandom } from '../src/core/random'
 import { extentOf, PLACES, type PlaceName } from '../src/world/places'
 import { FALLS, halfWidth, zAt } from '../src/world/stream'
 
-interface Scene extends Partial<Settings> { readonly place?: PlaceName; readonly x?: number; /** Metres from the edge of the water. */ readonly fromWater?: number; readonly gust?: number; readonly onFoot?: boolean; readonly sky?: number }
+interface Scene extends Partial<Settings> { readonly place?: PlaceName; readonly x?: number; /** Metres from the edge of the water. */ readonly fromWater?: number; readonly gust?: number; readonly onFoot?: boolean; readonly sky?: number; readonly crowns?: number }
 
 const middleOf = (name: PlaceName): number => { const [from, to] = extentOf(name); return Number.isFinite(from) && Number.isFinite(to) ? (from + to) / 2 : Number.isFinite(to) ? to - 8 : from + 4 }
 /** Somebody stands on the right bank of the stream and listens. */
-const around = ({ place = 'floodplain', x = middleOf(place), fromWater = 5, gust, onFoot = true, sky = 1, ...settings }: Scene = {}): Around => {
+const around = ({ place = 'floodplain', x = middleOf(place), fromWater = 5, gust, onFoot = true, sky = 1, crowns = 1, ...settings }: Scene = {}): Around => {
   const all: Settings = { ...DEFAULT_SETTINGS, season: 'lateAutumn', weather: 'overcast', ...settings }
   const env = targetEnvironment(all)
   const z = zAt(x, halfWidth(x) + fromWater)
   return {
-    env, land: landAt(x, z), gust: gust ?? env.wind * 0.9, near: 1 / (1 + Math.max(0, fromWater) ** 1.5 * 0.35), speed: 0.35, lively: 0.6 * (1 - 0.6 * env.ice), onFoot, sky,
+    env, land: landAt(x, z), gust: gust ?? env.wind * 0.9, near: 1 / (1 + Math.max(0, fromWater) ** 1.5 * 0.35), speed: 0.35, lively: 0.6 * (1 - 0.6 * env.ice), onFoot, sky, crowns,
     wetTrees: env.treeWetTarget, insects: all.season === 'summer' ? clamp01(all.weather === 'clear' ? 1 : all.weather === 'overcast' ? 0.6 : 0) : 0,
   }
 }
@@ -82,6 +82,16 @@ describe('what goes on all the time', () => {
       const scene = { season: name === 'twigs' ? 'winter' : name === 'dryLeaves' ? 'autumn' : 'summer', place: name === 'grass' ? 'meadow' : 'floodplain' } as const
       expect(level(name, { ...scene, wind: 0.9 }), name).toBeGreaterThan(level(name, { ...scene, wind: 0.2 }) * 3)
       expect(level(name, { ...scene, wind: 0 }), name).toBeLessThan(UNHEARD)
+    }
+  })
+
+  it('somebody who sits still hears more of a light wind above them, while a gust stays as loud as it is', () => {
+    const OPEN = 1.6
+    for (const [name, season] of [['leaves', 'summer'], ['twigs', 'winter'], ['dryLeaves', 'autumn'], ['wind', 'autumn']] as const) {
+      const at = (gust: number, crowns: number): number => level(name, { season, gust, crowns })
+      expect(at(0.15, OPEN), name).toBeGreaterThan(at(0.15, 1) * 1.4)
+      expect(at(1, OPEN), name).toBeCloseTo(at(1, 1), 6)
+      expect(at(1.4, OPEN), name).toBeCloseTo(at(1.4, 1), 6)
     }
   })
 

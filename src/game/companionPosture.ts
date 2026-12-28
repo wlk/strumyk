@@ -44,10 +44,10 @@ export const postureOf = (
   companion: Companion, physics: PhysicsWorld, drawn: Drawn, alpha: number, footing: (feet: Vec3) => Footing = (feet) => footingAround(physics, feet),
 ): Posture => {
   const pose = companion.poseAt(alpha)
-  const { feet, yaw, pitch, motion, grounded, stride, body, lunge, kick } = pose
+  const { feet, yaw, pitch, motion, grounded, stride, body, lunge, kick, seat } = pose
   const level = companion.levelIn(pose, alpha)
   return {
-    feet, level, yaw, pitch, motion, grounded, stride, lunge, kick, climb: companion.climbIn(pose),
+    feet, level, yaw, pitch, motion, grounded, stride, lunge, kick, seat, climb: companion.climbIn(pose),
     footing: footing(feet), free: roomAhead(physics, level, yaw), ...body, ...handlingIn(physics, pose, drawn),
   }
 }

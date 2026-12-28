@@ -15,11 +15,13 @@ const VARIANTS = 4
 export class Birds {
   private readonly concert = new Concert(Math.random)
   private readonly songs = new Map<Voice, readonly AudioBuffer[]>()
+  private reach = 1
 
   constructor(private readonly context: BaseAudioContext, private readonly destination: AudioNode) {}
 
-  /** Lets the choir sing. */
-  update(choir: Choir, { yaw }: Listener): void {
+  /** Lets the choir sing. `reach`: so many times as far as usual the listener hears them, and every animal that calls. */
+  update(choir: Choir, { yaw }: Listener, reach: number): void {
+    this.reach = reach
     const song = this.concert.next(this.context.currentTime, choir)
     if (song) this.play(song.voice, song.distance, song.angle, yaw)
   }
@@ -31,7 +33,7 @@ export class Birds {
 
   /** `angle` from +x to +z. */
   private play(voice: Voice, distance: number, angle: number, yaw: number): void {
-    playFrom(this.context, this.songFor(voice), { distance, angle, loudness: LOUDNESS[voice] }, yaw, this.destination)
+    playFrom(this.context, this.songFor(voice), { distance: distance / this.reach, angle, loudness: LOUDNESS[voice] }, yaw, this.destination)
   }
 
   private songFor(voice: Voice): AudioBuffer {

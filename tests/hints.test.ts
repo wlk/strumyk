@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hints, type Situation } from '../src/ui/hints'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, bothHands: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, bothHands: false, seat: false, sitting: false, ...patch })
 const PUT_DOWN = /\[(G|Q)\] put down/
 
 describe('hints', () => {
@@ -51,6 +51,20 @@ describe('hints', () => {
     expect(hints(situation({ icy: true, target: 'tree' })).around).toBe('[E] Shake the tree   [F] Break the ice')
     expect(hints(situation({ icy: true, target: 'tree', held: 'rock' })).around).toBe('[E] Shake the tree   [X] Break the ice')
     expect(hints(situation({ icy: true, climbable: true })).around).toBe('[Space] Climb onto the trunk')
+  })
+
+  it('offer a seat after everything else, and never as the reason why something else does not work', () => {
+    expect(hints(situation({ seat: true })).around).toBe('[Z] Sit down')
+    expect(hints(situation({ seat: true, target: 'stick' })).around).toBe('[E] Pick up the stick   [Z] Sit down')
+    expect(hints(situation({ seat: true, climbable: true })).around).toBe('[Space] Climb onto the trunk   [Z] Sit down')
+    expect(hints(situation({ seat: true, held: 'rock', target: 'branch' })).around).toBe('To drag the branch, put the rock down first')
+    expect(hints(situation({ seat: true, held: 'rock' })).hand).toMatch(PUT_DOWN)
+  })
+
+  it('leave somebody who sits in peace', () => {
+    for (const held of [null, 'rock', 'shovel'] as const) for (const target of [null, 'tree', 'stick'] as const) {
+      expect(hints(situation({ sitting: true, held, target, canDig: true, icy: true, climbable: true }))).toEqual({ around: '', hand: '' })
+    }
   })
 
   it('say how to let go of a dragged branch, and nothing else', () => {

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { CONNECTED, steamState, type Fingers } from '../tests/steamReports'
 
 /** Numbers of the buttons in the standard layout, as an Xbox controller has them. */
-export const XBOX = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, menu: 9, stick: 10, up: 12, down: 13, left: 14, right: 15 } as const
+export const XBOX = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, menu: 9, stick: 10, lookStick: 11, up: 12, down: 13, left: 14, right: 15 } as const
 export type XboxButton = keyof typeof XBOX
 
 interface Faked { mapping: string; connected: boolean; id: string; axes: number[]; buttons: { pressed: boolean; value: number }[] }

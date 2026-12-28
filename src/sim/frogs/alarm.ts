@@ -1,4 +1,5 @@
 import { lerp } from '../../core/math'
+import { boldness } from '../fauna/trust'
 
 /** Somebody who walks through the forest, as far as frogs care. */
 export interface Walker {
@@ -7,6 +8,8 @@ export interface Walker {
   /** Metres per second. */
   readonly speed: number
   readonly isCrouching: boolean
+  /** How long they have been sitting still, 0..1. */
+  readonly stillness?: number
 }
 
 /** How near somebody gets before a frog leaves, metres, by how fast they come, m/s: standing, slowly, walking, running. */
@@ -18,7 +21,8 @@ const STANDS = 0.3
 /** A voice falls silent this many times further away than the singer leaves. */
 const HUSH = 3.5
 
-export const fearOf = ({ speed, isCrouching }: Walker): number => {
+export const fearOf = (walker: Walker): number => {
+  const { speed, isCrouching } = walker
   let metres: number = FEAR.at(-1)![1]
   for (let n = 1; n < FEAR.length; n++) {
     const [[slow, near], [fast, far]] = [FEAR[n - 1]!, FEAR[n]!]
@@ -26,7 +30,7 @@ export const fearOf = ({ speed, isCrouching }: Walker): number => {
     metres = lerp(near, far, (speed - slow) / (fast - slow))
     break
   }
-  return metres * (isCrouching ? CROUCHING : 1)
+  return metres * (isCrouching ? CROUCHING : 1) * boldness(walker)
 }
 
 /** Somebody who stands still is forgotten after a while: they silence nobody. */

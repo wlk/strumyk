@@ -9,13 +9,13 @@ import { halfWidth, zAt } from '../src/world/stream'
 import { FakeAudio, FakeNode } from './fakeAudio'
 
 const TICK = 1 / 15
-interface Scene extends Partial<Settings> { readonly x?: number; readonly fromWater?: number; readonly speed?: number; readonly insects?: number; readonly quietBirds?: boolean }
+interface Scene extends Partial<Settings> { readonly x?: number; readonly fromWater?: number; readonly speed?: number; readonly insects?: number; readonly quietBirds?: boolean; readonly stillness?: number }
 
-const stateOf = ({ x = 70, fromWater = 6, speed = 0.4, insects = 0, quietBirds = true, ...patch }: Scene = {}): AmbienceState => {
+const stateOf = ({ x = 70, fromWater = 6, speed = 0.4, insects = 0, quietBirds = true, stillness = 0, ...patch }: Scene = {}): AmbienceState => {
   const settings: Settings = { ...DEFAULT_SETTINGS, season: 'lateAutumn', weather: 'overcast', ...patch }
   const [env, z] = [targetEnvironment(settings), zAt(x, halfWidth(x) + fromWater)]
   const choir = choirIn(settings)
-  return { env, streamDistance: fromWater, streamSpeed: speed, choir: quietBirds ? { ...choir, perMinute: 0 } : choir, listener: { x, z, yaw: 0 }, land: landAt(x, z), wetTrees: env.treeWetTarget, insects, sky: 1, onFoot: true }
+  return { env, streamDistance: fromWater, streamSpeed: speed, choir: quietBirds ? { ...choir, perMinute: 0 } : choir, listener: { x, z, yaw: 0 }, land: landAt(x, z), wetTrees: env.treeWetTarget, insects, sky: 1, onFoot: true, stillness }
 }
 const setUp = (volume = 0.7) => {
   const audio = new FakeAudio()

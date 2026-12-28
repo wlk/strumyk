@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
 import { concernsOthers } from '../src/game/events'
 import type { GameEvent } from '../src/game/simulation'
 import { Frogs } from '../src/game/systems/frogs'
+import { Sitting } from '../src/game/systems/sitting'
 import { extentOf } from '../src/world/places'
 import { halfWidth, zAt } from '../src/world/stream'
 import { gap } from './frogPond'
@@ -85,6 +86,24 @@ describe('frogs in the forest', () => {
     sim.hear({ type: 'soil', action: 'dig', position: { x: x + 0.4, y, z }, volume: 0.004 })
     run(1)
     expect(life.frogs.find((frog) => frog.id === id)?.doing ?? 'gone').not.toBe('sits')
+  })
+
+  it('hardly mind somebody who has been sitting still for a while', () => {
+    const { sim, run } = spring
+    sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
+    run(60)
+    const { life } = sim.get(Frogs)
+    const { id, x, z } = life.frogs.find(({ doing, self }) => doing === 'sits' && self.shyness > 0.75)!
+    const doing = (): string => life.frogs.find((frog) => frog.id === id)?.doing ?? 'gone'
+    // There is no seat beside every frog, and all that counts is how long somebody has been still.
+    const quiet = vi.spyOn(sim.get(Sitting), 'stillness', 'get').mockReturnValue(1)
+    sim.player.teleport(x, z + (z > zAt(x, 0) ? 0.55 : -0.55))
+    run(1.5)
+    expect(doing()).toBe('sits')
+    quiet.mockReturnValue(0)
+    run(1.5)
+    expect(doing()).not.toBe('sits')
+    quiet.mockRestore()
   })
 
   it('are gone in late autumn', () => {

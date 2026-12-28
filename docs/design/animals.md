@@ -23,6 +23,11 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
   Then hips and shoulders are held above the feet, and every leg is bent until its foot is there.
   It reads only how far the body moved since the last picture (`trail.ts`), so it belongs to the picture and nothing of it is simulated, saved or sent.
   Visits are rare by the table in `config/fauna.ts`: all kinds together about one every two minutes.
+- **Whoever sits still is forgotten.**
+  `Sitting.stillness` (`game/systems/sitting.ts`) goes from 0 to 1 while somebody sits, and animals get it with the place of the player (`Watcher.stillness`).
+  With it they plan to pass closer, take flight later, come twice as often, and choose among several places one that nothing hides (`sim/fauna/trust.ts`): about one visit every minute instead of every two.
+  A hedgehog walks up to the boots, and no bird flies through a face.
+  For everybody who does not sit all of these factors are exactly 1, and the same animals come at the same moments as ever.
 - Songs are lists of notes (`audio/birdsong.ts`), written so that they can be tested without a browser.
   `audio/concert.ts` decides who sings when.
 
@@ -39,6 +44,8 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 - Nobody appears in view: a frog is already there when its place comes into view, or it hides in the water and comes up after a while.
 - How near somebody may come depends on how they move (`alarm.ts`): five metres when they run, one when they stand, less when they crouch.
   Whatever splashes into the water scares them as well.
+  Somebody who has been sitting still for a while is minded half as much, as by all animals (`fauna/trust.ts`).
+  How long others in the room have been sitting nobody tells, so frogs trust them as soon as they sit.
 - Most of the chorus is only heard (`chorus.ts`): singers sit at fixed places of the still waters and of the slow brook, sing in bouts, and fall silent when somebody walks near them.
   They begin again one by one, each after a patience of its own.
 - Spawn lies in the same shallows for everybody: every three metres of the stream have a sequence of their own (`spawn.ts`), and the water decides whether there is a place for it.
@@ -55,6 +62,8 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 | Animals slide over the ground like toys on wheels, and their legs swing like sticks | Feet are planted in the world and legs are bent to reach them; a test measures every sole of every kind in every gait |
 | A new gait starts in the middle of a step, and legs jump | Ways of going are mixed over a moment, a foot in the air finishes its step, and who stops puts its feet in order one at a time |
 | Animals everywhere make the forest a zoo | One visit every two minutes or so for all kinds together; a test adds the table up for every season |
+| Whoever sits down is overrun by animals, or has a deer on the lap | Visits are only twice as many and keep about half of the usual distance; a test counts them and measures how near they come to the head |
+| Whoever sits waits for animals that pass behind a trunk | The middle of their way is a place that can be seen from the seat; a test compares the seconds in which they are really seen |
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Every squirrel looks like the last one | Traits are drawn from a bell curve per kind; dark, pale, young and female animals have bodies of their own |
@@ -69,5 +78,5 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 
 ## Tests
 
-- `npx vitest run fauna wildlife individual animalBodies animalGait insects birdsong concert frog`
+- `npx vitest run fauna wildlife quietSitter individual animalBodies animalGait insects birdsong concert frog`
 - `npx playwright test animals frogs`

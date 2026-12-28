@@ -24,6 +24,7 @@ import { Rainwater } from './rainwater'
 import { Settling } from './settling'
 import { ShovelPlace } from './shovelPlace'
 import { Sightseeing } from './sightseeing'
+import { Sitting } from './sitting'
 import { Skies } from './skies'
 import { SnowOnThings } from './snowOnThings'
 import type { SystemType } from './stage'
@@ -49,6 +50,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Treading,
   Paddling,
   Boots,
+  Sitting,
   // The stream, and everything that can move.
   Adrift,
   Stream,

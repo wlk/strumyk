@@ -52,6 +52,7 @@ const anyPose = (random: Random): WalkerPose => {
     })),
     hands: { left: maybe(random, () => anyHand(random)), right: maybe(random, () => anyHand(random)) },
     held: THINGS.filter(() => random() < 0.4).map((id) => ({ id, position: somewhere(random, 3), rotation: anyTurn(random) })), soil: 0, dirt: WALKED,
+    seat: maybe(random, () => ({ yaw: between(random, -3.1, 3.1), share: random(), hangs: random() < 0.5 })),
   }
 }
 

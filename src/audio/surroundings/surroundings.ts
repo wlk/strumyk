@@ -37,8 +37,8 @@ export class Surroundings {
   /** Murmurs play into one node, single sounds into the other. */
   constructor(private readonly context: BaseAudioContext, private readonly murmurs: AudioNode, private readonly singles: AudioNode) {}
 
-  /** Call often. Nothing plays while it is `silent`. */
-  update(here: Omit<Around, 'gust'>, listener: Listener, silent: boolean): void {
+  /** Call often. Nothing plays while it is `silent`. `reach`: so many times as far as usual single sounds are heard. */
+  update(here: Omit<Around, 'gust'>, listener: Listener, silent: boolean, reach = 1): void {
     const now = this.context.currentTime
     const seconds = now - this.looked
     if (seconds < LOOK_EVERY) return
@@ -47,7 +47,7 @@ export class Surroundings {
     for (const name of NAMES) this.murmur(name, MURMURS[name], silent ? 0 : MURMURS[name].level(around), around)
     if (silent) return
     this.ends = this.ends.filter((end) => end > now)
-    for (const happened of this.happenings.next(seconds, around)) if (this.ends.length < MOST) this.ends = [...this.ends, this.happen(happened, listener)]
+    for (const happened of this.happenings.next(seconds, around)) if (this.ends.length < MOST) this.ends = [...this.ends, this.happen(happened, listener, reach)]
   }
 
   private murmur(name: MurmurName, murmur: Murmur, level: number, around: Around): void {
@@ -84,9 +84,9 @@ export class Surroundings {
     return { source, filter, gain }
   }
 
-  private happen({ name, distance, angle }: Happened, { yaw }: Listener): number {
+  private happen({ name, distance, angle }: Happened, { yaw }: Listener, reach: number): number {
     const { sound, loudness, passes }: Happening = HAPPENINGS[name]
-    return playFrom(this.context, this.soundOf(sound), { distance, angle, loudness, passes }, yaw, this.singles)
+    return playFrom(this.context, this.soundOf(sound), { distance: distance / reach, angle, loudness, passes }, yaw, this.singles)
   }
 
   private loop(name: LoopName): AudioBuffer {

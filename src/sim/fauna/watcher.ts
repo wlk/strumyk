@@ -10,7 +10,11 @@ export interface Watcher {
   readonly speedZ: number
   /** How far one can see through the haze, metres. */
   readonly range: number
+  /** 0..1: how much the forest has forgotten that they are there, because they sit still. See `trust.ts`. */
+  readonly stillness?: number
 }
+/** Where the player stands and looks. */
+export type Standpoint = Omit<Watcher, 'speedX' | 'speedZ'>
 
 /** Wider than any screen, so that nobody appears at its edge. */
 const HALF_ANGLE_COS = Math.cos((62 * Math.PI) / 180)

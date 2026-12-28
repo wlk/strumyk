@@ -133,8 +133,13 @@ export interface Leg extends LegState { readonly bones: readonly (readonly [Bone
 /** The leg in the picture before, `dt` seconds ago. */
 export interface LegBefore { readonly leg: LegState | null; readonly dt: number }
 
-/** Thigh, shin, foot and toes between the hip and the ground. `hips` is their direction, `view` that of a kick. The knees keep out of the ground of `footing`. */
-export const legPose = (side: Side, pelvis: BonePose, foot: FootPose, hips: number, kick: Swing | null, view: number, { leg: before, dt }: LegBefore, footing: Footing | null = null): Leg => {
+/**
+ * Thigh, shin, foot and toes between the hip and the ground. `hips` is their direction, `view` that of a kick. The knees keep out of the ground
+ * of `footing`. `seated`, 0..1: the front of a thigh that lies on a seat looks up, also when the knee is above the hip.
+ */
+export const legPose = (
+  side: Side, pelvis: BonePose, foot: FootPose, hips: number, kick: Swing | null, view: number, { leg: before, dt }: LegBefore, footing: Footing | null = null, seated = 0,
+): Leg => {
   const [hip, usual] = [jointOf(pelvis, side), ankleOf(foot)]
   const away = sub(unfolded(usual, hip, foot.lifted), usual)
   const pushed = before ? moveToward(before.pushed, away, PUSH_RATE * dt) : away
@@ -143,14 +148,14 @@ export const legPose = (side: Side, pelvis: BonePose, foot: FootPose, hips: numb
   const wanted = kneeOf(side, hip, target.ankle, hips, foot, footing)
   const knee = before ? swungAround(normalize(sub(target.ankle, hip)), rotate(quatFromYaw(hips), before.knee), wanted, KNEE_RATE * dt) : wanted
   const { joint, end } = bend(hip, target.ankle, THIGH, SHIN, knee)
-  const toes = aheadOf(target.yaw)
+  const front = add(aheadOf(target.yaw), scale(UP, seated))
   const pitched = (angle: number): BonePose['rotation'] => quatMultiply(quatFromYaw(target.yaw), quatFromAxis(vec3(1, 0, 0), target.slope - angle))
   const rotation = pitched(target.tilt)
   return {
     knee: rotate(quatFromYaw(-hips), knee), pushed,
     bones: [
-      [`${side}:thigh`, boneAlong(hip, sub(joint, hip), toes)],
-      [`${side}:shin`, boneAlong(joint, sub(end, joint), toes)],
+      [`${side}:thigh`, boneAlong(hip, sub(joint, hip), front)],
+      [`${side}:shin`, boneAlong(joint, sub(end, joint), front)],
       [`${side}:foot`, { position: end, rotation }],
       [`${side}:toes`, { position: add(end, rotate(rotation, vec3(0, TOES.up - BODY.ankle, -TOES.ahead))), rotation: pitched(toePitch(target.tilt)) }],
     ],

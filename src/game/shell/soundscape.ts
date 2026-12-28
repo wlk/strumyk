@@ -6,6 +6,7 @@ import type { Settings } from '../../config/settings'
 import { daylightAt } from '../../world/daylight'
 import { halfWidth, streamDistance } from '../../world/stream'
 import type { Simulation } from '../simulation'
+import { Sitting } from '../systems/sitting'
 import { Watching } from '../systems/watching'
 import { Woods } from '../systems/woods'
 
@@ -33,5 +34,6 @@ export const soundscapeOf = (sim: Simulation, settings: Settings, listener: List
   return {
     env: sim.environment, streamDistance: Math.abs(streamDistance(x, z)) - halfWidth(x), streamSpeed: speedNear(sim, x), choir: choirIn(settings), listener, land: landAt(x, z),
     wetTrees: sim.get(Woods).forest.usual.wet, insects: Math.min(1, insectsIn(settings).bumblebee / BUSY), sky: onFoot ? daylightAt(sim.player.feet) : 1, onFoot,
+    stillness: sim.get(Sitting).stillness,
   }
 }

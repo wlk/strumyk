@@ -18,6 +18,7 @@ import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
 import { Boots } from './systems/boots'
 import { Frogs } from './systems/frogs'
+import { Sitting } from './systems/sitting'
 import { Skies } from './systems/skies'
 
 /** Window into the game for the browser tests. Only installed with ?test=1 or in development. */
@@ -35,7 +36,7 @@ export const createTestApi = (game: Game) => {
       const s = sim()
       const { feet } = s.player
       return {
-        feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, onIce: s.player.standsOnIce, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
+        feet, yaw: game.input.yaw, pitch: game.input.pitch, playing: game.playing, crouching: s.player.isCrouching, sitting: s.player.isSitting, stillness: s.get(Sitting).stillness, onIce: s.player.standsOnIce, hands: s.hands.state, aim: s.gear.aim(), speed: s.player.speed, time: s.time,
         fromStream: streamDistance(feet.x, feet.z), settings: game.settings, environment: s.environment, piece: game.piece, sound: game.sound, soundRunning: game.soundRunning,
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,

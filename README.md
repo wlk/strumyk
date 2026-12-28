@@ -96,6 +96,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Shift` | hold to walk slowly |
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
+| `Z` | sit down on a trunk, a log, a stump or a boulder; `Z` again, or any step, and you stand up |
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: kick |
 | `X` | kick, also with something in your hands |
@@ -120,6 +121,7 @@ counts: a key hides them, a touch brings them back.
 | Rest of the screen | drag to look around |
 | **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
 | **Crouch** | crouch, tap again to stand up |
+| **Sit down**, **Stand up** | when there is something to sit on in front of you |
 | **Pick up**, **Take**, **Shake**, **Collect** | what you can do with the thing in the middle of the picture |
 | **Hold to drag** | a branch comes along until you let go; move the thumb to look around while you do |
 | **Hit / throw** | tap to hit, hold and let go to throw |
@@ -166,6 +168,7 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | Right stick | right pad | look around; the pad rolls on after a flick, like a ball |
 | `A` | `A`, or right grip | jump, or climb onto a trunk in front of you |
 | `B` | `B` | crouch, again to stand up |
+| click the right stick | click the right pad | sit down on what is in front of you, again to stand up |
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: kick |
 | `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil |
@@ -261,6 +264,13 @@ it was: whoever loses the balance on it lands in the leaves. What you throw or k
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one: you put your
 hands on the bark, one foot up and the other one after it. On top you keep your balance along the trunk and your feet stay
 dry.
+
+**Sit down.** Fallen trunks, logs, stumps and boulders that are about as high as a chair are good to sit on. Stand before
+one and press `Z`: you turn round and sit down, with your hands on your legs or around what they hold. Look around as you
+like, and stay as long as you like. After a quarter of a minute the forest has got used to you. Animals come closer, and a
+little more often. You hear what is lost between your steps: the stream from further away, the wind in the crowns, birds in
+the distance, and the music steps back. Any step, a jump, a kick or `Z` again, and you stand up. You also do when the water
+rises to your seat, or when what you sit on is taken away. Hands and tools have to wait until then.
 
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
@@ -390,8 +400,8 @@ shovel.
 
 ### Animals and mushrooms
 
-**Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
-flee, fly off or, like the hedgehog, roll up. No two look quite the same.
+**Watch animals.** They live here and want nothing from you. Stand still and they stay longer, sit down for a while and they
+come closer; walk toward them and they flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
   goes on feeding and wanders off; walk up to it, and it is gone.

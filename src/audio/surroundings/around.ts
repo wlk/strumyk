@@ -17,4 +17,6 @@ export interface Around {
   /** How much of the sky is open above the ears, 0 under a roof, and whether it is somebody with a hood who listens, not a camera. */
   readonly sky: number
   readonly onFoot: boolean
+  /** So many times as much of a light wind in the crowns is heard: 1 on the way, more for somebody who sits still. */
+  readonly crowns: number
 }

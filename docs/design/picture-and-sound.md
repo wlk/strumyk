@@ -41,6 +41,9 @@ Here is what concerns the whole picture and all sound.
   The echo is connected only where such walls stand.
 - Loops have no seam and no moment that stands out, or one would hear it come round.
 - Steps sound like the ground only where few leaves lie on it (`groundKindAt` in `world/underfoot.ts`).
+- **The ears open while somebody sits still** (`audio/hearing.ts`).
+  `AmbienceState.stillness` is the only thing that the sounds are told of it: the stream fades less with the distance, every voice and every single sound reaches twice as far, there is more of a light wind in the crowns, and the music steps back to a good half of the volume that the player has set.
+  Everything changes slowly, and nothing gets loud: what is heard then was there before, and a gust is no louder than on the way.
 
 ## Risks
 
@@ -66,6 +69,6 @@ Here is what concerns the whole picture and all sound.
 ## Tests
 
 - `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade viewParts particles noiseTile`
-- `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert`
+- `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert hearing audio`
 - `npx playwright test settings`: all looks.
 - `npx playwright test backpack`: the pictures of things.

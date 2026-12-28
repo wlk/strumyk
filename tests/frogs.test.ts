@@ -57,6 +57,9 @@ describe('somebody who comes', () => {
   it('silences them before they leave, but not by standing there', () => {
     expect(hushOf(walkerAt(0, 0, { speed: 2.1 }))).toBeGreaterThan(fearOf(walkerAt(0, 0, { speed: 2.1 })) * 2)
     expect(hushOf(walkerAt(0, 0))).toBe(0)
+    // Whoever has been sitting still for a while is hardly minded any more.
+    expect(fearOf(walkerAt(0, 0, { stillness: 1 }))).toBeLessThan(fearOf(walkerAt(0, 0)) * 0.6)
+    expect(fearOf(walkerAt(0, 0, { stillness: 0 }))).toBe(fearOf(walkerAt(0, 0)))
   })
 })
 

@@ -25,6 +25,8 @@ const PAUSE = { first: 0.3, asked: 1.5, drifted: 0 } as const
 const OVER = 1.7
 /** Seconds of the sound that comes back from the forest. */
 const ROOM = 6
+/** Whoever sits and listens to the forest has the music further away. Smaller changes than `least` are not worth it, and nobody should notice when it happens. */
+const BACK = { least: 0.01, seconds: 1.5 } as const
 
 const isSame = (a: Scene, b: Scene): boolean => a.season === b.season && a.weather === b.weather && a.region === b.region
 
@@ -43,6 +45,8 @@ interface Stage {
 /** Plays the endless music of the forest, one piece at a time. */
 export class MusicPlayer {
   private readonly output: GainNode
+  /** Behind the volume: how far the music stands back, whatever the player has set. */
+  private readonly behind: GainNode
   private readonly reverb: ConvolverNode
   private readonly instruments: Instruments
   private stage: Stage | null = null
@@ -53,13 +57,15 @@ export class MusicPlayer {
   private sounding: readonly Sounding[] = []
   private leaving: readonly { readonly stage: Stage; readonly until: number }[] = []
   private silent = false
+  private share = 1
   private nextBar = 0
   private count = 0
 
   constructor(private readonly context: BaseAudioContext, destination: AudioNode, private readonly random: Random = createRandom(Date.now() & 0xffff)) {
     this.output = context.createGain()
     this.output.gain.value = 0
-    this.output.connect(destination)
+    this.behind = context.createGain()
+    this.output.connect(this.behind).connect(destination)
     this.instruments = new Instruments(context, random)
     this.reverb = context.createConvolver()
     this.reverb.buffer = this.room()
@@ -78,6 +84,13 @@ export class MusicPlayer {
   setVolume(volume: number): void {
     this.silent = volume === 0
     this.output.gain.setTargetAtTime(volume * volume * 0.9, this.context.currentTime, 0.4)
+  }
+
+  /** So much of it is left for somebody who listens to the forest, 0..1. */
+  stepBack(share: number): void {
+    if (Math.abs(share - this.share) < BACK.least) return
+    this.share = share
+    this.behind.gain.setTargetAtTime(share, this.context.currentTime, BACK.seconds)
   }
 
   /** Says what fits now. Another season or weather is heard at once, unless it came `byItself`. That and another land are heard when the bar is over. */

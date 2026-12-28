@@ -9,6 +9,7 @@ import { Birds } from './birds'
 import type { Listener } from './fromAfar'
 import { noiseGrain, toneGrain, type Tone } from './grains'
 import { GROUND_STEPS, isGround } from './groundSteps'
+import { hearingOf } from './hearing'
 import type { Around } from './surroundings/around'
 import { Echo } from './surroundings/echo'
 import { Surroundings } from './surroundings/surroundings'
@@ -74,6 +75,8 @@ export interface AmbienceState extends Pick<Around, 'land' | 'wetTrees' | 'insec
   readonly streamSpeed: number
   readonly choir: Choir
   readonly listener: Listener
+  /** 0..1: how long they have been sitting still, see `hearing.ts`. */
+  readonly stillness: number
 }
 
 /** Forest sounds made from filtered noise and short tones. */
@@ -109,19 +112,20 @@ export class Ambience {
     this.output.gain.setTargetAtTime(volume * volume, this.context.currentTime, 0.2)
   }
 
-  update({ streamDistance, streamSpeed: speed, choir, listener, ...here }: AmbienceState): void {
+  update({ streamDistance, streamSpeed: speed, choir, listener, stillness, ...here }: AmbienceState): void {
     const now = this.context.currentTime
-    const near = 1 / (1 + Math.max(0, streamDistance) ** 1.5 * 0.35)
+    const hearing = hearingOf(stillness)
+    const near = 1 / (1 + Math.max(0, streamDistance) ** 1.5 * 0.35 * hearing.near)
     // Ice muffles the stream.
     const lively = Math.min(1, 0.25 + speed * 1.1) * (1 - 0.6 * here.env.ice)
-    this.surroundings.update({ ...here, near, speed, lively }, listener, this.silent)
+    this.surroundings.update({ ...here, near, speed, lively, crowns: hearing.crowns }, listener, this.silent, hearing.reach)
     this.echo.update(here.land.walls)
     this.nextBubble = Math.max(this.nextBubble, now)
     while (near > 0.08 && this.nextBubble < now + LOOKAHEAD) {
       this.bubble(near * lively * (0.2 + Math.random() * 0.8), this.nextBubble - now)
       this.nextBubble += 0.03 + Math.random() * 0.16 / lively
     }
-    if (!this.silent) this.birds.update(choir, listener)
+    if (!this.silent) this.birds.update(choir, listener, hearing.reach)
   }
 
   /** Small rising tone: the sound of a closing air bubble. */

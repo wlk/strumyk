@@ -88,9 +88,7 @@ describe('deep mud on the bank', () => {
       expect((sim.player.distanceWalked - begun) / seconds).toBeGreaterThan(1.2)
       expect(sim.player.feet.x - x).toBeGreaterThan(long)
       // In the middle of it rain may stand.
-      const heard = surfaces(events)
-      heard.delete('water')
-      expect(heard).toEqual(new Set(['mud']))
+      expect([...surfaces(events)].filter((surface) => surface !== 'water')).toEqual(['mud'])
     }
   })
 
