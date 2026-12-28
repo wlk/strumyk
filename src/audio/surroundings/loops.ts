@@ -43,10 +43,16 @@ const taps = (random: Random): Samples => {
     // One in every slot, and none much louder than the others: whatever stands out would be heard each time it comes round.
     const first = Math.floor(((n + random()) / (perSecond * seconds)) * samples.length)
     const [f, gone, size] = [between(random, ...TAPS.hertz), between(random, ...TAPS.gone), between(random, 0.45, 1)]
+    // Every value of a sine follows from the two before it, and every loudness from the last one: this is made while somebody walks.
+    const [turn, keeps] = [2 * Math.cos((2 * Math.PI * f) / rate), 10 ** (-3 / (gone * rate))]
+    let [wave, before, level] = [0, -Math.sin((2 * Math.PI * f) / rate), size]
     for (let i = 0; i < gone * rate; i++) {
-      const t = i / rate
-      const fades = Math.min(1, t / 0.0015) * 10 ** ((-3 * t) / gone)
-      samples[(first + i) % samples.length]! += size * fades * (Math.sin(2 * Math.PI * f * t) + 0.35 * (random() * 2 - 1))
+      const fades = level * Math.min(1, i / (0.0015 * rate))
+      samples[(first + i) % samples.length]! += fades * (wave + 0.35 * (random() * 2 - 1))
+      const next = turn * wave - before
+      before = wave
+      wave = next
+      level *= keeps
     }
   }
   return evenedTo(samples, STRENGTH)
