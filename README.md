@@ -331,8 +331,9 @@ drops snow. It needs new rain or snow before it works again. With something in o
 with both hands full you lean against the trunk.
 
 **Drag branches and logs.** They are too long for one hand. Hold `E` and both hands take hold of one, where it is balanced
-if that is close to the place you look at. Keep the key down and walk: it comes along and slows you down, and it stays
-where you release the key. What is too heavy to be lifted holds you back: pull it by one end, or let go.
+if that is close to the place you look at. Taken by one end it slopes: the other end stays on the ground and swings around
+behind you. Keep the key down and walk: it comes along and slows you down, and it stays where you release the key. Of a
+trunk that nobody can carry you lift one end, and drag it. The heaviest ones stay down and hold you back.
 
 **Collect.** While your hand is full, `E` lets the other one put the next thing into the backpack. It has 8 slots (each
 for 4 rocks, 8 sticks, 6 slabs of bark, 6 fungi or 4 cushions of moss) and holds 40 kg. A heavy backpack makes you

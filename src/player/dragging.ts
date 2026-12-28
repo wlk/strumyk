@@ -12,6 +12,8 @@ const NOT_BENT = vec3(0, 0, 0)
  * a hand that takes hold of it once more, the other way round.
  */
 const GRAB = { least: 0.3, perMetre: 0.3, again: 0.3 } as const
+/** Hands that have just taken wood in another way keep it like that for so long, seconds, unless it is on the wrong side of the body. */
+const KEEPS = 0.8
 /** How fast a bent body follows the wood, per second. */
 const FOLLOWING = 14
 
@@ -49,10 +51,10 @@ export const dragOn = (world: PhysicsWorld, item: Item, dragged: Dragging, { vie
   const at = poseOf(item)
   // The arms come from where the body is, or will be in a moment.
   const bentBy = (shift: Vec3): View => ({ eye: add(view.eye, shift), direction: view.direction })
-  const pull = turnedPull(dragged.pull, item, view)
+  const pull = turnedPull(dragged.pull, item, view, dragged.lift && { view: bentBy(dragged.bend), twist, isSettled: !dragged.again || dragged.time > KEEPS }, dt)
   if (isTorn(world, item, pull, view)) return null
   // Hands turn around one after the other: the wood does not fall. Those that are still on their way just take it differently.
-  const before = pull === dragged.pull || !dragged.lift ? dragged : { ...dragged, time: 0, reaching: GRAB.again, again: true }
+  const before = pull.thumbs === dragged.pull.thumbs || !dragged.lift ? dragged : { ...dragged, time: 0, reaching: GRAB.again, again: true }
   const wanted = (now: View): Vec3 => withRoom(world, view.eye, bendTo(view, gripsOnWood(pull, at, now, twist)))
   const first = before.reaching ? null : wanted(view)
   const reaching = before.reaching || GRAB.least + GRAB.perMetre * length(first ?? NOT_BENT)

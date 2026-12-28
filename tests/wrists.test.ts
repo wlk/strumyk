@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { quatFromYaw, vec3 } from '../src/core/math'
+import { add, quatFromYaw, rotate, vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { SIDES } from '../src/player/skeleton'
 import { beyondHuman, handScene, type Lying, type Picture } from './handScene'
@@ -93,10 +93,13 @@ describe.each(Object.entries(THINGS))('no wrist is bent further than a person ca
 })
 
 describe('no wrist is bent further than a person can: wood is dragged', () => {
-  const drag = (lying: Lying) => {
+  /** `beside`: from where it is balanced, metres along the wood. */
+  const drag = (lying: Lying, beside?: number) => {
     const scene = handScene(lying)
     const { seen, worst } = watch()
-    take(scene)
+    const { body } = scene.item
+    if (beside === undefined) take(scene)
+    else scene.hands.take(1, add(body.worldCom(), rotate(body.rotation(), vec3(beside, 0, 0))))
     scene.go(2, seen('taken'))
     scene.go(2, (picture) => {
       scene.player.feet = vec3(0, 0, scene.player.feet.z + 0.9 * scene.hands.slowdown(vec3(0, 0, 1)) * STEP)
@@ -105,7 +108,17 @@ describe('no wrist is bent further than a person can: wood is dragged', () => {
     return worst()
   }
 
-  it.each([{ variant: 1, size: 1 }, { variant: 2, size: 0.9 }, { variant: 4, size: 0.8 }])('log $variant, in every direction', (log) => {
+  it('a log by its end, in every direction: it slopes, and the hands slide to where that is easy', () => {
+    for (const { variant, size, beside } of [{ variant: 1, size: 1, beside: 0.5 }, { variant: 2, size: 1, beside: -0.5 }, { variant: 4, size: 0.8, beside: 0.5 }, { variant: 4, size: 1, beside: -0.5 }]) {
+      for (let turn = 0; turn < Math.PI * 2; turn += 0.8) {
+        const { beyond, at } = drag({ kind: 'log', variant, size, at: vec3(0, 0.2, -0.9), turn: quatFromYaw(turn) }, beside)
+        // For a moment on the way there it may be a little more.
+        expect(beyond, `log ${variant}, taken ${beside} m beside the middle, turned ${turn.toFixed(1)}, ${at}`).toBeLessThan(11)
+      }
+    }
+  })
+
+  it.each([{ variant: 1, size: 1 }, { variant: 2, size: 0.9 }, { variant: 4, size: 0.7 }])('log $variant, in every direction', (log) => {
     for (let turn = 0; turn < Math.PI * 2; turn += 0.4) {
       const { beyond, at } = drag({ ...log, kind: 'log', at: vec3(0, 0.2, -0.9), turn: quatFromYaw(turn) })
       expect(beyond, `turned ${turn.toFixed(1)}, ${at}`).toBeLessThan(0)

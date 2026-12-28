@@ -37,7 +37,7 @@ const pulling = (item: Item, { pull, time, reaching }: NonNullable<Hands['work']
   const done = clamp01((time - ago) / Math.max(reaching, 1e-6))
   const at = drawn(item)
   // Whenever a hand has to take the wood in another way, that is something new for it.
-  return both(gripsOnWood(pull, at, view, twist), { what: pull, at, id: item.id }, done < 1 ? { hand: done, body: done } : null)
+  return both(gripsOnWood(pull, at, view, twist), { what: pull.thumbs, at, id: item.id }, done < 1 ? { hand: done, body: done } : null)
 }
 
 /** Elbows point where they have to for what the arms do, unless the grip itself knows better. `share` 0..1: only from the moment on when the thing is lifted. */
