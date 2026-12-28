@@ -22,6 +22,8 @@ export const shared = {
   uFlowers: { value: 0 },
   uLeafA: { value: new THREE.Color(1, 1, 1) },
   uLeafB: { value: new THREE.Color(1, 1, 1) },
+  /** Share of their leaves that the crowns (x) and young trees and bushes (y) still have. */
+  uLeafing: { value: new THREE.Vector2(1, 1) },
   /** World size of half a pixel at one metre. */
   uPixel: { value: 0.001 },
   uAlbedo: { value: null as THREE.DataArrayTexture | null },

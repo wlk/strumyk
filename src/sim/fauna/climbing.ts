@@ -1,6 +1,7 @@
-import { add, cross, lerp, normalize, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, cross, lerp, normalize, quatInverse, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, pick } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
+import { swellAt } from '../../world/treeFoot'
 import { TREE_SHAPES, treeRotation } from '../../world/treeShapes'
 import { SPECIES } from '../../world/treeSkeleton'
 import { move, stay, UP, type Leg, type Waypoint } from './route'
@@ -14,8 +15,6 @@ const CLIMB_SPEED = 1.5
 /** Distance between two points on a trunk, and where the way from the trunk to the ground begins, metres. */
 const POINT = 0.22
 const FOOT = 0.55
-/** The roots swell the foot of a trunk, see `flare` in render/tubes.ts. */
-const SWELL = { much: 0.9, height: 0.24 } as const
 /** Paws keep their body so far from the bark. */
 const CLEARANCE = 0.012
 
@@ -27,7 +26,8 @@ export const isClimbable = (tree: TreePlacement): boolean => {
 
 /** On the bark, `height` above the foot, on the side that points to `angle`. */
 export const onTrunk = (tree: TreePlacement, height: number, angle: number): Waypoint => {
-  const stem = TREE_SHAPES[tree.species]![tree.shape]!.stems[0]!
+  const { stems, roots } = TREE_SHAPES[tree.species]![tree.shape]!
+  const stem = stems[0]!
   const n = Math.max(1, stem.findIndex(({ y }) => y * tree.scale >= height))
   const [a, b] = [stem[n - 1]!, stem[n]!]
   const t = (height / tree.scale - a.y) / (b.y - a.y)
@@ -36,7 +36,10 @@ export const onTrunk = (tree: TreePlacement, height: number, angle: number): Way
   const middle = add(vec3(tree.x, tree.y, tree.z), rotate(turn, scale(vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t)), tree.scale)))
   const outward = vec3(Math.cos(angle), 0, Math.sin(angle))
   const up = normalize(cross(cross(axis, outward), axis))
-  const radius = lerp(a.r, b.r, t) * tree.scale * (1 + SPECIES[tree.species]!.flare * SWELL.much * Math.exp(-height / SWELL.height))
+  // The ridges above the roots turn with the tree.
+  const side = rotate(quatInverse(turn), up)
+  const swell = swellAt({ much: SPECIES[tree.species]!.flare, ridges: roots.filter((root) => root.stem === 0) }, stem[0]!.r, height / tree.scale, Math.atan2(side.z, side.x))
+  const radius = lerp(a.r, b.r, t) * tree.scale * swell
   return { at: add(middle, scale(up, radius + CLEARANCE)), up }
 }
 

@@ -1,0 +1,43 @@
+# Trees, bushes and dead wood
+
+How they grow is in `world/treeGrowth.ts`, the kinds in `world/treeSkeleton.ts`.
+What lies on the ground is in `world/deadwood.ts` and `world/spots/timber.ts`, and what is left on it in `world/woodDetail.ts`.
+The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.ts` and `render/sprays.ts`.
+
+## Rules
+
+- Trees follow what real ones do, not what looks busy:
+  - Where a branch forks, the areas of the parts add up to the area before (Leonardo's rule), and the thicker part keeps the direction.
+  - Broad-leaved trees lose their leader: the trunk forks into rising limbs. Alders keep it (`fork` and `tops` of a species).
+  - Limbs sag under their weight, and their tips turn up to the light.
+  - Upright wood branches all around, level wood to the left and right. Young trees in the shade hold their twigs flat (`flat`).
+  - Below the crown the shade killed the limbs: only stubs are left (`stubs`).
+  - Main roots leave the trunk as ridges and dive into the ground.
+- Trunks below 3 m and the nodes of solid wood belong to physics, water and saved walks.
+  Everything else on trees and wood is only drawn: nobody bumps into a twig.
+- `woodDetail` has random numbers of its own, made from the place of the wood.
+  So limbs and stubs can change without moving the forest, and no saved walk ends.
+- Solid wood is drawn as thick as its nodes say (`render/woodTubes.ts`), because bodies, water and fungi go by them.
+  Limbs and roots that are only drawn stay thinner than an arm.
+- The shape of the foot of a trunk is in `world/treeFoot.ts`, for the picture and for the squirrels that run over it.
+- Leaves fall one by one: each leaf of a spray has a number, and `isGone` in `foliage.ts` compares it with how many are left.
+- Fallen trunks keep limbs only toward their thin end and at their sides.
+  The top stays free, because people walk there. Very mossy trunks lay long enough to lose all but the stubs.
+- People saw trees off low and storms break them higher: stumps are flat, snags and broken logs have splinters.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| A new shape of wood ends all saved walks | `forestMark` knows only the number of nodes and the first node of a piece; both stay, and so does the order of the random numbers in `makeWood` |
+| Fine twigs cost too much | They are ribbons of two triangles that turn to the eye, with a cheap material (`createTwigMaterial`) and without shadow. Far trees draw every third one, and none while they are full of leaves; sketches have none |
+| Twigs vanish or turn into dots | Ribbons turn to the eye in the shader. Thinner than a pixel, they fade instead of getting thinner |
+| Bare crowns wear a veil of half transparent leaves | Leaves are taken away before the edge of the texture is sharpened, and sprays with few leaves vanish in the distance |
+| Moss is drawn out to streaks on steep sides | It is laid around the wood like the bark |
+| A limb grows over fungi, which vanish inside it | `grownOn` leaves out limbs that touch one of `fungiOnWood` |
+| Birds sit on twigs that cannot carry them | Twigs are kept apart from `branches`, where birds look for a perch |
+
+## Tests
+
+- `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
+- Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.

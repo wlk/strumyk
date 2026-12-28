@@ -11,6 +11,7 @@ export const shareEnvironment = (env: EnvironmentState): void => {
   shared.uIce.value = env.ice
   shared.uLeafA.value.setRGB(...env.foliageColorA)
   shared.uLeafB.value.setRGB(...env.foliageColorB)
+  shared.uLeafing.value.set(env.foliage, env.understorey)
   shared.uLitterTint.value.setRGB(...env.litterTint)
   shared.uRain.value = env.rainRate
   shared.uSnow.value = env.snowCover
