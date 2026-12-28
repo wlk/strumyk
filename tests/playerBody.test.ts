@@ -2,9 +2,10 @@ import * as THREE from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { targetEnvironment, type EnvironmentState } from '../src/config/environment'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { vec3 } from '../src/core/math'
+import { quatFromAxis, quatMultiply, vec3, type Vec3 } from '../src/core/math'
 import { Companions, type WalkerPose } from '../src/game/companions'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
+import { clothingFor, IN_THE_PHOTOS, type Clothing } from '../src/player/clothing'
 import { Figure, type Posture } from '../src/player/figure'
 import { HALF_CLOSED } from '../src/player/handPose'
 import { lookOf, type Look } from '../src/player/look'
@@ -32,6 +33,7 @@ const posed = (posture: Partial<Posture> = {}): FigurePose => {
   const figure = new Figure(1, 'hanging')
   return Array.from({ length: 60 }, () => figure.update({ ...standing, ...posture }, STEP)).at(-1)!
 }
+const weather = (kind: 'overcast' | 'rain', season = DEFAULT_SETTINGS.season): EnvironmentState => targetEnvironment({ ...DEFAULT_SETTINGS, season, weather: kind, intensity: 1 })
 const meshesOf = (group: THREE.Object3D): readonly THREE.SkinnedMesh[] => {
   const meshes: THREE.SkinnedMesh[] = []
   group.traverse((object) => { if (object instanceof THREE.SkinnedMesh) meshes.push(object) })
@@ -82,18 +84,58 @@ describe('the body of a walker in the picture', () => {
     other.dispose()
   })
 
-  it('gets the colours of a look: of their own, players see no more than jacket and trousers', () => {
+  it('gets the colours of a look: of their own, players see no more than clothes and bare hands', () => {
     const [own, other] = [new PlayerBody(), new PlayerBody(skins)]
     for (const name of ['Anna', 'Bob']) {
       const look = lookOf(name)
       own.wear(look)
       other.wear(look)
-      expect(coloursOf(own.group)).toEqual({ ...clothesOf(look), hat: undefined, scarf: undefined, skin: undefined, hair: undefined, eyes: undefined })
+      expect(coloursOf(own.group)).toEqual({ ...clothesOf(look), hat: undefined, scarf: undefined, skin: look.face.skin, hair: undefined, eyes: undefined })
       expect(coloursOf(other.group)).toEqual(allOf(look))
     }
     expect(allOf(lookOf('Anna'))).not.toEqual(allOf(lookOf('Bob')))
     own.dispose()
     other.dispose()
+  })
+
+  it('changes its clothes when all of the new ones are made, and goes on in the old ones until then', () => {
+    const DOWN: Clothing = { ...IN_THE_PHOTOS, top: 'down' }
+    const [own, look] = [new PlayerBody(), lookOf('Anna')]
+    const top = (): number => meshesOf(own.group)[1]!.geometry.getAttribute('aCloth').getX(0)
+    own.wear(look, DOWN)
+    // The colours do not wait for them.
+    expect(coloursOf(own.group).jacket).toEqual(look.jacket)
+    expect(top()).toBe(CLOTH.jacket)
+    let pictures = 1
+    for (; top() !== CLOTH.down && pictures < 20; pictures++) own.wear(look, DOWN)
+    expect(pictures).toBeGreaterThan(1)
+    expect(pictures).toBeLessThan(10)
+    // Now they lie ready.
+    own.wear(look, IN_THE_PHOTOS)
+    expect(top()).toBe(CLOTH.jacket)
+    own.wear(look, DOWN)
+    expect(top()).toBe(CLOTH.down)
+    own.dispose()
+  })
+
+  it('has bare arms in a shirt, which do not get thin where a hand is turned over', () => {
+    const own = new PlayerBody(null, clothingFor(weather('overcast', 'summer'), 0))
+    const pose = posed()
+    const turned: FigurePose = new Map([...pose, ['right:hand', { ...pose.get('right:hand')!, rotation: quatMultiply(pose.get('right:foreArm')!.rotation, quatFromAxis(vec3(0, 1, 0), 2.4)) }]])
+    const hands = meshesOf(own.group)[2]!
+    const rest = hands.geometry.getAttribute('position')
+    const around = Array.from({ length: rest.count }, (_, n) => n).filter((n) => rest.getX(n) > 0 && rest.getY(n) > BODY.wrist - 0.005 && rest.getY(n) < BODY.wrist + 0.06)
+    expect(hands.geometry.getAttribute('aCloth').getX(0)).toBe(CLOTH.skin)
+    expect(around.length).toBeGreaterThan(100)
+    /** How far the skin of the wrist is from the line through the middle of the forearm. */
+    const thin = (at: FigurePose): number => {
+      own.update(at, true)
+      const [elbow, wrist] = [at.get('right:foreArm')!.position, at.get('right:hand')!.position].map(({ x, y, z }) => new THREE.Vector3(x, y, z)) as [THREE.Vector3, THREE.Vector3]
+      const bone = new THREE.Line3(elbow, wrist)
+      return Math.min(...around.map((n) => { const corner = hands.getVertexPosition(n, new THREE.Vector3()); return corner.distanceTo(bone.closestPointToPoint(corner, false, new THREE.Vector3())) }))
+    }
+    expect(thin(turned)).toBeGreaterThan(thin(pose) * 0.75)
+    own.dispose()
   })
 
   it('has a hood that lies behind the neck, goes over the head, and shades the face', () => {
@@ -174,15 +216,14 @@ const pose: WalkerPose = {
   feet: vec3(2, 0, 1), yaw: 0.4, pitch: -0.1, eyes: vec3(0, EYE.y, 0), motion: vec3(0, 0, 0), grounded: true, stride: { count: 0, progress: 0, length: 0.75 }, pace: 'walk',
   body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null, hands: { left: null, right: null }, held: [], soil: 0,
 }
-const weather = (kind: 'overcast' | 'rain'): EnvironmentState => targetEnvironment({ ...DEFAULT_SETTINGS, weather: kind, intensity: 1 })
 /** Nobody waits longer than so many pictures to see the others. */
 const PATIENT = 90
 /** Whatever was loaded or built meanwhile arrives. */
 const later = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
-const room = ({ load = () => Promise.resolve(skins), compile }: { load?: () => Promise<Skins>; compile?: Compile } = {}) => {
+const room = ({ load = () => Promise.resolve(skins), compile, keepsDry }: { load?: () => Promise<Skins>; compile?: Compile; keepsDry?: (place: Vec3) => boolean } = {}) => {
   const physics = new PhysicsWorld()
   physics.addGround(() => 0, { minX: -6, maxX: 6, minZ: -6, maxZ: 6 }, 0.5)
-  const [companions, view] = [new Companions(physics), new CompanionsView(load, compile)]
+  const [companions, view] = [new Companions(physics), new CompanionsView(load, compile, keepsDry)]
   const picture = (unseen: boolean, environment = weather('overcast')): void => view.update({ companions, physics, environment }, poseOf, 1, STEP, true, unseen)
   const draw = (pictures = 1, environment?: EnvironmentState): void => { for (let n = 0; n < pictures; n++) picture(false, environment) }
   /** Draws until everything has been made that the others are drawn with. */
@@ -194,7 +235,9 @@ const room = ({ load = () => Promise.resolve(skins), compile }: { load?: () => P
   }
   const bodies = (): readonly THREE.Object3D[] => view.group.children.filter(({ visible }) => visible)
   const drawn = (): readonly THREE.SkinnedMesh[] => bodies().flatMap(meshesOf).filter(({ visible }) => visible)
-  return { companions, view, picture, draw, settle, bodies, drawn }
+  /** Of everybody, whether the hood is over the head. */
+  const hoodsUp = (): readonly boolean[] => bodies().map((body) => top(cornersOf(meshesOf(body).filter((mesh) => mesh.visible && mesh.geometry.getAttribute('aCloth')?.getX(0) === CLOTH.hood))) > 1.7)
+  return { companions, view, picture, draw, settle, bodies, drawn, hoodsUp }
 }
 
 describe('the others in the picture', () => {
@@ -239,20 +282,47 @@ describe('the others in the picture', () => {
     view.dispose()
   })
 
-  it('put up their hoods when it rains, and those who like it keep them up', async () => {
+  it('dress for the season that comes, each in their own time, and put on a coat when it rains in summer', async () => {
     const { companions, view, draw, settle, bodies } = room()
-    const isUp = (): readonly boolean[] => bodies().map((body) => top(cornersOf(meshesOf(body).filter((mesh) => mesh.visible && mesh.geometry.getAttribute('aCloth')?.getX(0) === CLOTH.hood))) > 1.7)
+    const worn = (): readonly number[] => bodies().map((body) => meshesOf(body)[1]!.geometry.getAttribute('aCloth').getX(0))
+    const hats = (): readonly number[] => bodies().flatMap((body) => meshesOf(body).map(({ geometry }) => geometry.getAttribute('aCloth')?.getX(0))).filter((cloth) => cloth === CLOTH.hat || cloth === CLOTH.cap)
+    companions.receive(4, pose, 0)
+    companions.receive(5, pose, 0)
+    await settle()
+    expect([worn(), hats()]).toEqual([[CLOTH.jacket, CLOTH.jacket], [CLOTH.hat, CLOTH.hat]])
+    draw(0.5 / STEP, weather('overcast', 'summer'))
+    expect(worn()).toEqual([CLOTH.jacket, CLOTH.jacket])
+    draw(6 / STEP, weather('overcast', 'summer'))
+    expect([worn(), hats()]).toEqual([[CLOTH.shirt, CLOTH.shirt], [CLOTH.cap, CLOTH.cap]])
+    draw(8 / STEP, weather('rain', 'summer'))
+    expect(worn()).toEqual([CLOTH.jacket, CLOTH.jacket])
+    view.dispose()
+  })
+
+  it('put up their hoods when it rains, and those who like it keep them up', async () => {
+    const { companions, view, draw, settle, hoodsUp } = room()
     const [bare, hooded] = [true, false].map((wanted) => ['Anna', 'Bob', 'Cleo', 'Dan', 'Eve', 'Finn', 'Gail'].find((name) => lookOf(name).hood !== wanted)!) as [string, string]
     companions.receive(4, pose, 0)
     companions.receive(5, pose, 0)
     companions.name(4, bare)
     companions.name(5, hooded)
     await settle()
-    expect(isUp()).toEqual([false, true])
+    expect(hoodsUp()).toEqual([false, true])
     draw(6 / STEP, weather('rain'))
-    expect(isUp()).toEqual([true, true])
+    expect(hoodsUp()).toEqual([true, true])
     draw(18 / STEP)
-    expect(isUp()).toEqual([false, true])
+    expect(hoodsUp()).toEqual([false, true])
+    view.dispose()
+  })
+
+  it('need no hood in the rain under a roof that somebody built', async () => {
+    const { companions, view, draw, settle, hoodsUp } = room({ keepsDry: ({ x }) => x > 0 })
+    const bare = ['Anna', 'Bob', 'Cleo', 'Dan', 'Eve', 'Finn', 'Gail'].filter((name) => !lookOf(name).hood)
+    const [inside, outside] = [pose, { ...pose, feet: vec3(-2, 0, 1) }]
+    ;[inside, outside].forEach((place, n) => { companions.receive(4 + n, place, 0); companions.name(4 + n, bare[n]!) })
+    await settle()
+    draw(6 / STEP, weather('rain'))
+    expect(hoodsUp()).toEqual([false, true])
     view.dispose()
   })
 })

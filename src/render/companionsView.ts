@@ -1,18 +1,25 @@
 import * as THREE from 'three'
+import type { EnvironmentState } from '../config/environment'
 import type { Vec3 } from '../core/math'
 import { postureOf } from '../game/companionPosture'
 import type { Companion } from '../game/companions'
 import type { Simulation } from '../game/simulation'
 import { Figure } from '../player/figure'
 import type { Drawn } from '../player/handling'
-import { fallingOn, HoodMotion } from '../player/hood'
+import { clothingFor, type Clothing } from '../player/clothing'
+import { Dressing } from '../player/dressing'
+import { CHILLY } from '../player/look'
 import { solesOf } from '../player/soles'
 import type { Booted } from '../sim/litter/othersInLeaves'
 import type { Skins } from './head/skinGeometry'
 import { PlayerBody } from './playerBody'
 import { Rehearsal, type Compile } from './rehearsal'
+import { isReady } from './wardrobe'
 
-interface Walker extends Booted { readonly figure: Figure; readonly hood: HoodMotion; readonly body: PlayerBody; soles: Booted['soles'] }
+/** Everybody feels the same air a little differently: what they may wear, most of them first. */
+const wornBySome = (environment: EnvironmentState): readonly Clothing[] => [0, -CHILLY, CHILLY].map((chilly) => clothingFor(environment, chilly))
+
+interface Walker extends Booted { readonly figure: Figure; readonly dressing: Dressing; readonly body: PlayerBody; soles: Booted['soles'] }
 
 /** The other players of a room, as they walk through this player's picture. */
 export class CompanionsView {
@@ -35,33 +42,45 @@ export class CompanionsView {
   update({ companions, physics, environment, footwork }: Pick<Simulation, 'companions' | 'physics' | 'environment'> & Partial<Pick<Simulation, 'footwork'>>, drawn: Drawn, alpha: number, dt: number, shadow: boolean, unseen = false): void {
     const here = companions.all
     if (!companions.expected && here.length === 0 && this.walkers.size === 0) return
-    this.rehearsal ??= new Rehearsal(this.load, this.group, this.compile)
+    this.rehearsal ??= new Rehearsal(this.load, this.group, wornBySome(environment), this.compile)
     // Nobody is shown before everything is there that they are drawn with: that takes about a second.
     const skins = this.rehearsal.step(unseen)
     this.ready = skins !== null
     if (!skins) return
-    this.keep(here, skins)
+    this.keep(here, (id) => {
+      const clothing = clothingFor(environment, companions.lookOf(id).chilly)
+      // The weather may be another one than when all was made ready.
+      while (!isReady(clothing, true, unseen)) if (!unseen) return null
+      return this.addBody(skins, clothing)
+    })
     for (const companion of here) {
-      const walker = this.walkers.get(companion.id)!
-      const { figure, hood, body } = walker
+      const walker = this.walkers.get(companion.id)
+      if (!walker) { this.ready = false; continue }
+      const { figure, dressing, body } = walker
       const pose = figure.update(postureOf(companion, physics, drawn, alpha, footwork && ((feet) => footwork.footingAround(feet))), dt)
       const look = companions.lookOf(companion.id)
-      body.wear(look)
-      body.update(pose, shadow, hood.update(fallingOn(pose.get('head')!.position, environment, this.keepsDry), look.hood, dt))
+      const { clothing, hood } = dressing.update(environment, pose.get('head')!.position, look, dt, this.keepsDry)
+      body.wear(look, clothing)
+      body.update(pose, shadow, hood)
       walker.soles = solesOf(pose)
     }
   }
 
-  /** A body for everybody who is there, and none for those who left. */
-  private keep(here: readonly Companion[], skins: Skins): void {
+  /** A body for everybody who is there, and none for those who left. `make` gives null as long as their clothes are not ready. */
+  private keep(here: readonly Companion[], make: (id: number) => PlayerBody | null): void {
     const ids = new Set(here.map(({ id }) => id))
     if (ids.size === this.walkers.size && [...ids].every((id) => this.walkers.has(id))) return
     for (const [id, { body }] of this.walkers) if (!ids.has(id)) this.remove(body)
-    this.walkers = new Map(here.map(({ id }) => [id, this.walkers.get(id) ?? { figure: new Figure(id, 'hanging'), hood: new HoodMotion(id), body: this.addBody(skins), soles: [] }]))
+    this.walkers = new Map(here.flatMap(({ id }): (readonly [number, Walker])[] => {
+      const known = this.walkers.get(id)
+      if (known) return [[id, known]]
+      const body = make(id)
+      return body ? [[id, { figure: new Figure(id, 'hanging'), dressing: new Dressing(id), body, soles: [] }]] : []
+    }))
   }
 
-  private addBody(skins: Skins): PlayerBody {
-    const body = new PlayerBody(skins)
+  private addBody(skins: Skins, clothing: Clothing): PlayerBody {
+    const body = new PlayerBody(skins, clothing)
     this.group.add(body.group)
     return body
   }
