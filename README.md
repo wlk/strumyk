@@ -16,13 +16,21 @@ places, above all a ravine with eroded banks and a flat floodplain with a windin
 runs 1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
 dig, and build dams that really hold back the water.
 
-![The pond in autumn: low sun on the water, rushes and orange trees](docs/screenshots/autumn-pond.webp)
+![The ruin of a water mill with its broken wheel beside the stream, under orange trees](docs/screenshots/mill.webp)
 
-| ![A small fall between mossy rocks in the mist](docs/screenshots/mist-falls.webp) | ![The same fall in winter, with ice and snow](docs/screenshots/winter-falls.webp) |
+| ![A thin stream comes out between mossy boulders in a green hollow](docs/screenshots/source.webp) | ![Water falls between boulders into a pool, bare trees in the mist](docs/screenshots/cascades.webp) |
 | --- | --- |
-| A small fall in the gorge, late autumn | The same place in winter |
-| ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![A row of rocks and soil across the stream, a rock in the hand and the empty backpack below](docs/screenshots/dam.webp) |
-| The floodplain in the mist | A dam of rocks and soil |
+| The source in spring | The high fall of the cascades, late autumn |
+| ![A dome of snowy sticks in a frozen pond while it snows](docs/screenshots/beaver-lodge.webp) | ![Water runs over a dam of gnawed sticks, orange trees behind it](docs/screenshots/beaver-dam.webp) |
+| The beaver lodge in the snow | The beaver dam in autumn |
+| ![A wooden footbridge over the clear stream between eroded banks](docs/screenshots/footbridge.webp) | ![A ruined tower deep in ivy, a fallen tree leans against it](docs/screenshots/tower.webp) |
+| The footbridge in summer | The ruins of a tower |
+| ![A small fall between eroded banks in the mist](docs/screenshots/mist-falls.webp) | ![The same fall in winter, with ice and snow](docs/screenshots/winter-falls.webp) |
+| A small fall, late autumn | The same place in winter |
+| ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![Two tents of sticks on a slope covered with leaves](docs/screenshots/shelter.webp) |
+| The floodplain in the mist | The shelter of sticks |
+| ![The stream winds through tall grass and yellow flowers](docs/screenshots/meadow.webp) | ![A row of rocks and soil across the stream, a shovel in the hands and the empty backpack below](docs/screenshots/dam.webp) |
+| The meadow in summer | A dam of rocks and soil |
 
 The hosted version needs the newest Chrome, Firefox or Safari, and on a computer a real graphics card. It downloads
 about 9 MB.
