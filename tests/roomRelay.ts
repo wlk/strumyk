@@ -131,6 +131,8 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
   let choices: Choices = chosen({ ...DEFAULT_SETTINGS, weatherChanges: false, ...settings })
   const sim = new Simulation(LAYOUT, choices.settings, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
   const said: string[] = []
+  /** Seconds for which their tab was hidden. */
+  let hidden = 0
   const turned: { readonly byItself: boolean; readonly atOnce: boolean }[] = []
   const goBy = (next: Choices): void => {
     choices = next
@@ -148,7 +150,7 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
     onArrived: (found) => said.push(found ? 'arrived' : 'nobody answered'),
     onUnheard: () => said.push('unheard'),
     // The forest runs faster than the clock on the wall: what a player may send is measured in its own time.
-    now: () => sim.time * 1000,
+    now: () => (sim.time + hidden) * 1000,
   })
   const events: RoomEvents = {
     welcome: (you, players) => shared.enter(seat!, you, players),
@@ -186,6 +188,8 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
       if (choosesWeather(patch)) sim.get(Skies).choose()
       shared.changeClimate(choosesWeather(patch))
     },
+    /** Browsers draw nothing in a hidden tab, so nothing moves there. Only the clock on the wall goes on. */
+    hide: (seconds: number): void => { hidden += seconds },
     /** The player gives themselves another name in the settings. */
     rename: (name: string): void => goBy(choose(choices, { name })),
     step: (intent: Partial<MoveIntent> = {}, pitch = -0.6): void => {

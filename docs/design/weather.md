@@ -26,7 +26,7 @@ What the sky does, by itself and when the player asks for it.
   Nobody works that out by comparing: a season that turns rain into snow looks like a choice, and the wind that somebody moves just as another weather is on its way looks like one, too.
 - The season never changes by itself.
 - In a room all have one weather ([rooms](rooms.md)).
-  The player who has been there longest decides when it changes; each of the others waits 20 seconds longer.
+  The player with the lowest number decides when it changes, which nearly always is the one who has been there longest; each of the others waits 20 seconds longer.
 
 ## Risks
 
@@ -40,6 +40,7 @@ What the sky does, by itself and when the player asks for it.
 | Whoever enters a room during a heavy shower has heavy weather for ever | How strong somebody likes the weather comes from their own choices only: a weather that they find is followed, not chosen (`Skies.follow`) |
 | Every walk has the same showers at the same time | What comes next follows from where the player stands, to the millimetre, and from the time. A test gets the same every time |
 | Several players change the weather at once, or nobody does because the first one looks at another tab | They take turns, 20 seconds apart. Who hears of a change waits as long as such a weather can last. All changes come in one order from the relay |
+| Rain is counted in steps, and a hidden tab takes none: its player would come back to a clear stream and dry holes, and stay behind for minutes | What was missed is caught up by the clock (`Rainwater.passes`), before the weather changes for them, before they answer somebody, and when they come back. Alone it waits for them like all else |
 | The light of the sky is made anew four times a second for minutes | Only when the sky has changed by a hundredth, which is once every few seconds |
 | Rain swells the stream for minutes and keeps all its water awake | Measured: a step costs the same in mist, during a shower and after it |
 

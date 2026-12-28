@@ -61,6 +61,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   A browser draws nothing in a hidden tab, so its player takes no steps and tells nothing, but still hears the room.
   Whoever opens a room usually leaves the tab to send the address, and guests found an empty forest.
   No time passes for a hidden player, so one pose is enough: they stand where they stood.
+  Only sky and rain go on for them by the clock (`game/shared/lostTime.ts`): whoever comes back finds the weather and the puddles that the others have, and whoever asks them meanwhile is told how much rain has fallen.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward.
   All that they do waits just as long (`SharedWorld.whenSeen`), or a stone would fly off before the hand opens.
   Only who has which thing is written down at once, because all have to agree on that.

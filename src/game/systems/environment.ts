@@ -54,9 +54,12 @@ export class Environment implements System {
     this.state = this.goal
     this.pace = 1
   }
-  step(): void {
+  step(): void { this.passes(STEP) }
+
+  /** So many seconds pass at once. That is the same as step by step. */
+  passes(seconds: number): void {
     const { state, goal, pace, answers } = this
-    const next = approachEnvironment(state, goal, STEP * pace)
-    this.state = answers ? { ...next, ...approachEnvironment(answersOf(state), answersOf(goal), STEP) } : next
+    const next = approachEnvironment(state, goal, seconds * pace)
+    this.state = answers ? { ...next, ...approachEnvironment(answersOf(state), answersOf(goal), seconds) } : next
   }
 }

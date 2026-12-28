@@ -13,6 +13,7 @@ import { Skies, type WeatherEvent } from '../systems/skies'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
+import { LostTime } from './lostTime'
 import { encode, MOST, parseAll, together, type Message, type RoomClimate } from './messages'
 import { OwnPose } from './ownPose'
 import { inParts, readSnapshot, writeSnapshot, type Snapshot } from './snapshot'
@@ -103,10 +104,12 @@ export class SharedWorld {
   /** What others did, until they are seen doing it, and the step in which it was heard. Changed in place: it can be hundreds. */
   private readonly unseen: { readonly at: number; readonly work: number; readonly happen: () => void }[] = []
   private unseenWork = 0
+  private readonly lost: LostTime
 
   constructor(private readonly sim: Simulation, private readonly hooks: SharedHooks) {
     this.things = new SharedThings(sim, 0)
     this.own = new OwnPose(sim)
+    this.lost = new LostTime(() => this.now())
   }
 
   get player(): number { return this.me }
@@ -285,6 +288,8 @@ export class SharedWorld {
   /** After every step of the simulation, with what happened in it. Returns whether the player took, put down, dug or heaped up something. */
   update(yaw: number, pitch: number, events: readonly GameEvent[]): boolean {
     this.steps++
+    this.lost.step()
+    this.rainOn()
     this.gaze = { yaw, pitch }
     this.catchUp(stepAt(this.sim.time) + 1 - BEHIND)
     this.things.step()
@@ -424,8 +429,15 @@ export class SharedWorld {
     }
   }
 
+  /** While this player was in another tab, rain fell on all others, or dried. Before anybody goes by it, and before the weather is another one. */
+  private rainOn(): void {
+    const seconds = this.lost.take()
+    if (seconds > 0 && !this.isAlone) this.sim.get(Rainwater).passes(seconds)
+  }
+
   /** Another player tells what season and weather it is now. */
   private turnTo({ climate, byItself, begins }: Extract<Message, { readonly type: 'climate' }>): void {
+    this.rainOn()
     const skies = this.sim.get(Skies)
     // Before anybody goes by it, or it would be there at once, and as if somebody liked it as strong as that.
     if (byItself) skies.follow(climate, begins)
@@ -457,6 +469,7 @@ export class SharedWorld {
 
   /** Tell somebody who arrived what the forest is like at this moment. */
   private answer(to: number): void {
+    this.rainOn()
     // What this player has done is told to everybody first, so that it is in the answer and nowhere else.
     for (const deed of this.sim.takeDeeds()) this.tell({ type: 'deed', count: ++this.count, deed })
     this.tellGround()
@@ -491,6 +504,8 @@ export class SharedWorld {
 
   private arrive({ climate, byItself, seen, ledger, things, ground, mud, birdsUp, rain, spot }: Snapshot): void {
     const { sim, later } = this
+    // What they hear is as it is now, however long they waited for it.
+    this.lost.take()
     this.waiting = null
     this.later = []
     // Whatever weather they find is no choice of theirs, nor how strong it is.

@@ -22,6 +22,8 @@ const LOOKS = 60
 const JUMP = { weather: 0.05, season: 0.001 } as const
 /** Rain runs off when more of it has fallen than the ground takes up, metres: from the first of these on some of it, from the second on much. */
 const RUNS_OFF = [0.015, 0.1] as const
+/** Weather that was missed is worked out in portions of so many seconds, and nobody misses more than an hour of it: by then all is as it always is in this weather. */
+const MISSED = { portion: 5, most: 3600 } as const
 /** The ground freezes between these amounts of ice on the stream, 0..1. */
 const FREEZES = [0.1, 0.4] as const
 
@@ -54,6 +56,18 @@ export class Rainwater implements System {
   stands(metres: number): void {
     this.metres = metres
     this.before = this.stage.get(Environment).now
+    this.pools.atOnce()
+  }
+
+  /** So many seconds have passed for everybody else, but nothing moved here: sky and rain go on to where they are for the others. */
+  passes(seconds: number): void {
+    const sky = this.stage.get(Environment)
+    for (let left = Math.min(seconds, MISSED.most); left > 0; left -= MISSED.portion) {
+      const portion = Math.min(left, MISSED.portion)
+      sky.passes(portion)
+      this.metres = rainAfter(this.metres, sky.now, portion)
+    }
+    this.before = sky.now
     this.pools.atOnce()
   }
 
