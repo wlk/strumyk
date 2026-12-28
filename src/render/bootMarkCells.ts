@@ -15,7 +15,7 @@ const HALF_WIDTH = BOOT.width / 2 + BOOT.rim
 const CORNER = Math.SQRT1_2 / CELLS.perMetre
 
 /** All cells that the mark or its rim reaches, as columns and rows. */
-export const cellsOf = ({ x, z, yaw }: Footfall): readonly (readonly [number, number])[] => {
+export const cellsOf = ({ x, z, yaw }: Pick<Footfall, 'x' | 'z' | 'yaw'>): readonly (readonly [number, number])[] => {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
   const reach = Math.hypot(HALF_LENGTH, HALF_WIDTH) + CORNER
   const cell = (v: number): number => Math.floor(v * CELLS.perMetre)
@@ -33,7 +33,7 @@ export class CellStamps {
   readonly touching = new Uint8Array(CELLS.alongX * CELLS.alongZ * 4)
 
   /** Puts a mark on top of the others. Returns the cells that changed. */
-  stamp(slot: number, mark: Footfall): readonly number[] {
+  stamp(slot: number, mark: Pick<Footfall, 'x' | 'z' | 'yaw'>): readonly number[] {
     const { touching } = this
     const id = slot + 1
     const cells = cellsOf(mark).map(([i, k]) => cellIndex(i, k)).filter((cell) => this.idAt(cell, 0) !== id)

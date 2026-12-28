@@ -97,8 +97,8 @@ describe('fallen leaves around the player', () => {
     expect(within(leaves, at.x, at.z, 0.2)).toHaveLength(0)
   })
 
-  it('do not lie where there is water', () => {
-    const leaves = all(carpet({ water: { ...DRY, surfaceAt: (_, z) => (z < -0.7 ? 0.1 : null) } }))
+  it('do not lie where water flows', () => {
+    const leaves = all(carpet({ water: { surfaceAt: (_, z) => (z < -0.7 ? 0.1 : null), velocityAt: () => ({ x: 0.2, z: 0 }) } }))
     expect(leaves.length).toBeGreaterThan(5000)
     expect(Math.min(...leaves.map(({ z }) => z))).toBeGreaterThan(-0.701)
   })
@@ -351,7 +351,8 @@ describe('leaves that were moved', () => {
     const litter = carpet(pond(0))
     lead(litter, KICK_SECONDS, kickFrom(0, 0))
     wait(litter, 5, AWAY)
-    const afloat = all(litter).filter(({ z, y }) => z < -0.75 && y > -0.05)
+    // A few lay on the still water before.
+    const afloat = all(litter).filter(({ z, y, isResting }) => z < -0.75 && y > -0.05 && !isResting)
     expect(afloat.length).toBeGreaterThan(5)
     const { flying } = litter
     const { x, z } = afloat[0]!
@@ -360,7 +361,7 @@ describe('leaves that were moved', () => {
     wait(litter, 0.5, { x, y: -0.25, z, yaw: 0 })
     expect(litter.flying).toBe(flying)
     wait(litter, 75, AWAY)
-    expect(all(litter).filter((leaf) => leaf.z < -0.75 && leaf.y > -0.05)).toHaveLength(0)
+    expect(all(litter).filter((leaf) => leaf.z < -0.75 && leaf.y > -0.05 && !leaf.isResting)).toHaveLength(0)
   })
 
   it('are pushed by a boot that wades through them, high above the bed of the pond', () => {

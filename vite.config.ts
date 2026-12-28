@@ -17,13 +17,9 @@ export default defineConfig(({ command }) => ({
     testTimeout: 40_000,
     coverage: {
       provider: 'v8',
-      // Rendering, audio and UI need a real browser: the Playwright suite covers them.
+      // Rendering and UI need a real browser: the Playwright suite covers them. What plays sound is tested with tests/fakeAudio.ts.
       include: [
-        'src/audio/birdsong.ts',
-        'src/audio/concert.ts',
-        'src/audio/eventSounds.ts',
-        'src/audio/grains.ts',
-        'src/audio/score.ts',
+        'src/audio/**',
         'src/config/**',
         'src/core/**',
         'src/game/*.ts',
@@ -36,6 +32,7 @@ export default defineConfig(({ command }) => ({
         'src/game/shell/loop.ts',
         'src/game/shell/situation.ts',
         'src/game/shell/soundscape.ts',
+        'src/game/shell/turnToSeat.ts',
         'src/game/shell/warmUp.ts',
         'src/game/systems/**',
         'src/net/**',
@@ -44,8 +41,9 @@ export default defineConfig(({ command }) => ({
         'src/sim/**',
         'src/world/**',
       ],
-      // They listen to the page, and the browser tests press the keys.
+      // They listen to the page or start its sound, and the browser tests press the keys.
       exclude: [
+        'src/audio/audio.ts',
         'src/game/game.ts',
         'src/game/testApi.ts',
         'src/game/walkKeeper.ts',

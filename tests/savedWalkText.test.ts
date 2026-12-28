@@ -33,10 +33,17 @@ describe('the text of a saved walk', () => {
       { player: null }, { player: { ...(raw.player as object), x: null } }, { seconds: 'long' }, { things: {} }, { things: [[1, 2]] }, { things: [[99_999, ...rows[0]!.slice(1)]] },
       { things: [rows[0], rows[0]] }, { things: [[rows[0]![0], 1e6, ...rows[0]!.slice(2)]] }, { soil: [[-1, 5]] }, { soil: [[5, 1e9]] }, { water: [[1e9, 5]] }, { shovelSpot: 99 },
       { pack: null }, { pack: { slots: [], soil: 0 } }, { things: [], pack: slots([branch]) }, { things: [], pack: slots(rocks.slice(0, 5)) }, { things: [], pack: slots([]) },
-      { things: [], hand: { id: branch, slot: null } }, { things: [], pack: slots([rocks[0]]), hand: { id: rocks[0], slot: 1 } }, { hand: 3 }, { places: 'oaks' },
+      { things: [], hand: { id: branch, slot: null } }, { things: [], pack: slots([rocks[0]]), hand: { id: rocks[0], slot: 1 } }, { hand: 3 }, { places: 'oaks' }, { rain: 'much' },
     ]
     for (const change of bad) expect(readWalk(JSON.stringify({ ...raw, ...change }), layout), JSON.stringify(change).slice(0, 80)).toBeNull()
     for (const nothing of [null, '', '[]', '{']) expect(readWalk(nothing, layout)).toBeNull()
+  })
+
+  it('may be from before rain stood on the ground', () => {
+    expect(walk.rain).toBeGreaterThanOrEqual(0)
+    const { rain: _, ...before } = JSON.parse(text) as Record<string, unknown>
+    expect(readWalk(JSON.stringify(before), layout)!.rain).toBeNull()
+    expect(readWalk(JSON.stringify({ ...before, rain: 1e6 }), layout)!.rain).toBeLessThan(5)
   })
 
   it('wakes what lay on a bank that deep mud has worn down since, and nothing else', () => {

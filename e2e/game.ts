@@ -8,7 +8,7 @@ const ADVICE = /incurring lazy initialization|no further warnings will be report
  * The game as the tests open it. `walk=alone` answers how to begin, so that the walk begins by itself: only tests of
  * the start screen leave it out. An address with a room in it needs neither.
  */
-export const TEST_PAGE = '/?test=1&walk=alone'
+export const TEST_PAGE = '/?test=1&walk=alone&weatherChanges=false'
 
 /** One loaded game per test. Any console error fails the test. */
 export class GamePage {

@@ -73,6 +73,7 @@ export class Menu {
       this.play, this.status, this.walks.root, this.room.root,
       this.choice('Season', 'season', SEASONS),
       this.choice('Weather', 'weather', WEATHERS),
+      this.toggle('weatherChanges', 'Weather changes by itself'),
       this.slider('intensity'),
       this.slider('wind'),
       this.slider('flow'),

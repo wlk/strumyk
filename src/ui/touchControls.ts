@@ -49,6 +49,7 @@ export class TouchControls {
       prop: this.button('prop', () => onAction('prop')),
       drop: this.button('drop', () => onAction('drop')),
       stow: this.button('stow', () => onAction('stow')),
+      sit: this.button('sit', () => onAction('sit')),
       jump: this.button('jump', onJump),
       crouch: this.button('crouch', () => this.crouch(!this.crouched)),
     }

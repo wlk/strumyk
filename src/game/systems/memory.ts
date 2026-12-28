@@ -7,6 +7,7 @@ import { Clock } from './clock'
 import { Discoveries } from './discoveries'
 import { Handiwork } from './handiwork'
 import { LostThings } from './lostThings'
+import { Rainwater } from './rainwater'
 import { ShovelPlace } from './shovelPlace'
 import { Sightseeing } from './sightseeing'
 import type { Stage } from './stage'
@@ -29,6 +30,7 @@ export class Memory {
       soil: ground.changes(),
       mud: [...stage.get(Building).daub.all],
       water: water.raised(),
+      rain: stage.get(Rainwater).gathered,
       things: this.things(new Set(carriedIds(carried)), far),
       shovelSpot: stage.get(ShovelPlace).spot,
       places: stage.get(Discoveries).places,

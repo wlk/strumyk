@@ -11,8 +11,10 @@ import { isName } from './words'
  *                    `m2…`    from player 2
  *
  * What comes after the letters is between the players (see `messages.ts`); the relay never looks into it.
+ *
+ * 2: passwords have four words. Pages from before take them for nonsense, and would lock a room without a word of why.
  */
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 export const MOST_PLAYERS = 4
 /** Characters in one frame, and what one player may send: frames and characters per second, with room for a burst. */
 export const LIMITS = { frame: 64_000, frames: 240, characters: 600_000, burstSeconds: 3 } as const

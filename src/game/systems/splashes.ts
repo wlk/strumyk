@@ -74,7 +74,7 @@ export class Splashes {
   }
 
   /** The highest of ground and water: where a drop comes down. */
-  private readonly floorAt: FloorAt = (x, z) => {
+  readonly floorAt: FloorAt = (x, z) => {
     const ground = this.stage.ground.heightAt(x, z)
     const surface = this.stage.water.sim.surfaceAt(x, z)
     return surface !== null && surface > ground ? { height: surface, water: true } : { height: ground, water: false }

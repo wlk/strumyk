@@ -1,7 +1,9 @@
-import { vec3 } from '../../core/math'
+import { vec3, type Vec3 } from '../../core/math'
 import { BootMarks } from '../../sim/bootMarks'
 import { IceSheet } from '../../sim/iceSheet'
 import { Footwork, type FootworkEvent } from '../footwork'
+import { Boots } from './boots'
+import { Building } from './building'
 import { Environment } from './environment'
 import { Footsteps } from './footsteps'
 import { Gaze } from './gaze'
@@ -21,8 +23,9 @@ export class Treading implements System {
   constructor(private readonly stage: Stage) {
     const { physics, ground, water: { sim: water }, player, events, deeds } = stage
     this.ice = new IceSheet(water)
-    this.footwork = new Footwork({ physics, ground, water, ice: this.ice, marks: this.marks }, player,
-      (event) => this.hear(event), (strike) => events.add(strike), (deed) => deeds.add(deed))
+    const keepsDry = (place: Vec3): boolean => stage.get(Building).keepsDry(place)
+    this.footwork = new Footwork({ physics, ground, water, ice: this.ice, marks: this.marks, keepsDry }, player,
+      (event) => this.hear(event), (strike) => events.add(strike), (deed) => deeds.add(deed), (side, under) => stage.get(Boots).tread(side, under))
   }
 
   step(): void {

@@ -1,7 +1,7 @@
 import type { EnvironmentState } from '../config/environment'
 import { handleWith, type GameEvent, type Handlers } from '../game/events'
 import type { Ambience } from './ambience'
-import type { Listener } from './birds'
+import type { Listener } from './fromAfar'
 
 /** Who hears it, and what the forest is like around them. */
 export interface Ear {
@@ -24,6 +24,7 @@ const SOUNDS: Required<Handlers<readonly [ambience: Ambience, ear: Ear]>> = {
   impact: ({ surface, strength, position }, ambience, ear) => ambience.knock(surface, strength, apart(position, ear)),
   leaves: ({ depth, position }, ambience, ear) => ambience.leaves(depth, apart(position, ear)),
   notice: silent,
+  plop: ({ strength, position }, ambience, ear) => ambience.plop(strength, apart(position, ear)),
   scrape: ({ strength, position }, ambience, ear) => ambience.scrape(strength, apart(position, ear)),
   shake: ({ drops, snow }, ambience, { env }) => ambience.shake(drops, snow, env.understorey),
   soil: ({ action, position }, ambience, ear) => ambience.soil(action, apart(position, ear)),
@@ -31,6 +32,8 @@ const SOUNDS: Required<Handlers<readonly [ambience: Ambience, ear: Ear]>> = {
   step: ({ surface, pace, leaves, position }, ambience, ear) => ambience.step(surface, pace, leaves, apart(position, ear)),
   strike: silent,
   swing: (_event, ambience) => ambience.swing(),
+  // Rain and wind are heard as the forest gets them, little by little.
+  weather: silent,
 }
 
 export const soundOf = (event: GameEvent, ambience: Ambience, ear: Ear): void => handleWith(SOUNDS, event, ambience, ear)

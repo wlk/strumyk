@@ -1,9 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { skyDistance, targetEnvironment, type EnvironmentState } from '../src/config/environment'
 import { DEFAULT_SETTINGS, type Season, type Settings } from '../src/config/settings'
+import { frogsIn } from '../src/config/frogs'
 import { FlownForest } from '../src/game/flyover/flownForest'
 import { planYear, YEAR } from '../src/game/flyover/year'
 import { Simulation } from '../src/game/simulation'
+import { Frogs } from '../src/game/systems/frogs'
+import { Rainwater } from '../src/game/systems/rainwater'
+import { Skies } from '../src/game/systems/skies'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { createLayout } from '../src/world/layout'
@@ -120,16 +124,70 @@ describe('the forest while a camera flies over it', () => {
   })
 
   it('hears of other settings during the flight only when it is over', () => {
-    const told: Settings[] = []
+    heard.length = 0
     let own = RAINY
-    const forest = new FlownForest(sim, () => own, (settings) => told.push(settings))
+    const forest = new FlownForest(sim, () => own, (settings) => heard.push(settings))
     forest.watch(over, middleOf('summer'))
     own = { ...RAINY, season: 'winter', weather: 'snow' }
     sim.configure(own)
     run(0.5, () => forest.watch(over, middleOf('summer')))
     expect(sim.environment.foliage).toBe(1)
+    expect(new Set(heard.map(({ season, weather }) => `${season} ${weather}`))).toEqual(new Set(['summer clear']))
     forest.leave()
-    expect(sim.environment).toEqual(targetEnvironment(own))
-    expect(told.at(-1)).toBe(own)
+    expect(sim.targetEnvironment).toEqual(targetEnvironment(own))
+    expect(heard.at(-1)).toBe(own)
+    sim.configure(RAINY)
+    sim.settleEnvironment()
+  })
+
+  it('keeps its clear sky when the weather of the player changes by itself, and shows it afterwards', () => {
+    let own = RAINY
+    const forest = new FlownForest(sim, () => own, () => undefined)
+    sim.get(Skies).hurry()
+    let changes = 0
+    for (let t = 0; t < 4; t += STEP) {
+      forest.watch(over, middleOf('spring'))
+      sim.step(IDLE, 0)
+      for (const event of sim.takeEvents()) if (event.type === 'weather') {
+        changes++
+        own = { ...own, weather: event.weather, intensity: event.intensity }
+        sim.configure(own)
+      }
+      expect(sim.environment).toMatchObject({ rainRate: 0, snowRate: 0 })
+    }
+    expect(changes).toBe(1)
+    forest.leave()
+    expect(sim.targetEnvironment).toEqual(targetEnvironment(own))
+    // It is still on its way, as if nobody had looked away.
+    expect(sim.environment).not.toEqual(targetEnvironment(own))
+    expect(sim.environment).not.toEqual(targetEnvironment(RAINY))
+    sim.configure(RAINY)
+    sim.settleEnvironment()
+  })
+
+  it('keeps the rain that has gathered on the ground for the walk, also for one that is saved meanwhile', () => {
+    const rain = sim.get(Rainwater)
+    run(0.1)
+    rain.stands(0.09)
+    const forest = new FlownForest(sim, () => RAINY, () => undefined)
+    run(3, () => forest.watch(over, middleOf('summer')))
+    expect(rain.gathered).toBeCloseTo(0.09, 2)
+    // Clear summer days leave no puddles, and make no stream brown.
+    expect(rain.runoff).toBe(0)
+    forest.leave()
+    run(0.1)
+    expect(rain.gathered).toBeCloseTo(0.09, 2)
+    expect(rain.runoff).toBeGreaterThan(0)
+  })
+
+  it('has frogs in its spring and none in its winter', () => {
+    const frogs = sim.get(Frogs)
+    const forest = new FlownForest(sim, () => RAINY, () => undefined)
+    forest.watch(over, middleOf('spring'))
+    expect(frogs.life.life).toEqual(frogsIn({ ...RAINY, season: 'spring', weather: 'clear' }))
+    forest.watch(over, middleOf('winter'))
+    expect(frogs.life.life).toBeNull()
+    forest.leave()
+    expect(frogs.life.life).toEqual(frogsIn(RAINY))
   })
 })

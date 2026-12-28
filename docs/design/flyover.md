@@ -15,8 +15,9 @@
   Every season stands still for a while and then turns slowly into the next. The weather is always clear.
 - The year is only looked at. `Environment.guide` puts it in the place of the settings, from moment to moment, and `FlownForest` takes it away again in the dark after the flight.
   It never goes through `Game.change`: the settings of the player are neither changed nor saved.
+  Their own weather goes on below it (`Environment.own`), also when it changes by itself, and so does the rain that has gathered on the ground. Whatever is saved or told to others takes that one, whatever is seen or felt takes `now`.
   Water that flows in and warmth stay as the player has them, so nothing happens to a dam of an earlier walk.
-  Music, birds and animals know no season in between: they change once, in the middle of the turn.
+  Music, birds, frogs and animals know no season in between: they change once, in the middle of the turn.
 - Only the camera flies.
   The player stays where the walk begins, and nothing is found for the map.
   The simulation makes the forest alive where the camera is instead of around the player (`game/systems/watching.ts`): things lie there, the water runs, animals show themselves to it.
@@ -36,6 +37,7 @@
 | The flight leads through a trunk, a log, a wall or the ground | The floor of the way is the highest of ground, banks, logs and boulders within 5 m along it, evened out; a test measures the room to every trunk, log, boulder and wall of the forest for the whole flight |
 | A flight before the walk spoils what an earlier walk left: a dam lets its water go, things that float sink | The camera only moves the part of the forest that is alive, as walking there would. No time passes because it jumps: a test counts the steps of water and things |
 | Snow never lies on trees in clear weather, or stays on them in spring | While the year is guided the trees settle as fast as before a walk (`isGuided`) |
+| A shower that comes by itself during the flight brings its music and its animals along | `FlownForest` looks at the settings of the player with every step, and says again what its own season is when they are others |
 | The first leaves of spring are brown, because their colour is still on its way from winter | They get their colour in the first fifth of the change, while there are next to none |
 | The sky does not follow, because it is painted anew only while season or weather change | `soon` is the forest a second later: as long as it differs from now, the sky is painted often |
 | The camera flies over a forest where nothing lies and no water runs | The live part of the simulation follows the camera, with three portions of new forest per step instead of one; a test flies at full speed and checks water and things ahead |

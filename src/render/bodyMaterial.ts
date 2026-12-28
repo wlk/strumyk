@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import type { Clothing } from '../player/clothing'
+import { WALKED, type Dirt } from '../player/dirt'
 import type { Look } from '../player/look'
 import { BODY } from '../player/skeleton'
 import { CLOTH, SOLE_PLATE } from './bodyShape'
 import { DOWN, GLSL_COATS, IN_FOLDS, SHIRT } from './clothShader'
 import { GLOVE_HEM } from './handShape'
-import { GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { BARE_SKIN, GLSL_SKIN_LIGHT } from './skinShader'
 
 const number = (value: number): string => value.toFixed(4)
@@ -16,7 +17,7 @@ export const GLSL_PARTS = 'varying float vCloth, vOpen; varying vec4 vDetail;'
 export const GLSL_CLOTH = /* glsl */ `
 varying vec3 vRest;
 uniform float uWet;
-${GLSL_NOISE}
+${GLSL_MUD}${GLSL_NOISE}
 float cloth(float fine){ return vnoise(vRest.xy * fine) * 0.5 + vnoise(vRest.zy * fine + 7.3) * 0.5; }
 /** A soft line where d is 0, as wide as given. Metres. */
 float line(float d, float wide){ return exp(-d * d / (wide * wide)); }
@@ -73,6 +74,15 @@ Cloth hood(float worn){
   return c;
 }`
 
+/**
+ * Mud on boots (x) and trousers (y), and how high the cloth is wet (z, metres), as in `Dirt`. A pattern of 0..1 and a little more
+ * near the ground tells where mud sticks first: `mudFrom(share)` is how much of the pattern it takes at least.
+ */
+const DIRT = /* glsl */ `
+uniform vec3 uDirt;
+float mudFrom(float share){ return share < 0.35 ? mix(1.6, 0.5, share / 0.35) : mix(0.5, 0.34, (share - 0.35) / 0.65); }
+`
+
 /** Heavy cotton trousers with a seam down the outside, muddy from the knees downward. */
 const TROUSERS = /* glsl */ `
 uniform vec3 uTrousers;
@@ -87,23 +97,26 @@ Cloth trousers(float worn){
   float seam = line(vRest.z - 0.004, 0.0016) * step(${number(BODY.hip.x)}, abs(vRest.x));
   c.height -= 0.0011 * seam;
   c.color *= 1.0 - 0.3 * seam;
-  float mud = smoothstep(0.52, 0.78, cloth(14.0) * 0.8 + cloth(70.0) * 0.2 + 0.34 * smoothstep(0.62, 0.36, vRest.y));
-  c.color = mix(c.color, vec3(0.074, 0.053, 0.036) * (0.8 + 0.4 * cloth(90.0)), mud * 0.75);
+  // Splashes: the more of them, the higher they got.
+  float low = smoothstep(0.62 + 0.2 * uDirt.y, 0.36, vRest.y), least = mudFrom(uDirt.y);
+  float mud = smoothstep(least, least + 0.26, cloth(14.0) * 0.8 + cloth(70.0) * 0.2 + 0.34 * low);
+  c.color = mix(c.color, MUD_COLOR * 0.9 * (0.8 + 0.4 * cloth(90.0)), mud * 0.75);
   c.height += mud * cloth(110.0) * 0.0006;
   return c;
 }`
 
 /**
- * Rubber: smooth and a little shiny where no mud has dried. That is thick around the sole and only in patches on top of the foot:
- * a foot that was all mud looked like the end of a stump among the leaves.
+ * Rubber: smooth and a little shiny where no mud sticks. That is thick around the sole and only in patches on top of the foot:
+ * a foot that was all mud looked like the end of a stump among the leaves. Only whoever comes out of deep mud has it up to the ankles.
  */
 const BOOTS = /* glsl */ `
 Cloth boots(float worn){
   Cloth c = Cloth(mix(vec3(0.026, 0.042, 0.028), vec3(0.05, 0.07, 0.047), worn), 0.4, cloth(38.0) * 0.0009);
   c.color = mix(c.color, vec3(0.017), smoothstep(${number(SOLE_PLATE.top + 0.002)}, ${number(SOLE_PLATE.top - 0.002)}, vRest.y));
   c.height -= 0.0009 * line(vRest.y - ${number(SOLE_PLATE.top + 0.007)}, 0.0012) + 0.0008 * line(vRest.y - 0.338, 0.0011);
-  float mud = smoothstep(0.48, 0.72, cloth(21.0) * 0.75 + cloth(85.0) * 0.25 + 0.5 * smoothstep(0.065, 0.02, vRest.y));
-  c.color = mix(c.color, vec3(0.082, 0.06, 0.041) * (0.75 + 0.5 * cloth(120.0)), mud * 0.88);
+  float least = mudFrom(uDirt.x), deep = smoothstep(0.35, 1.0, uDirt.x);
+  float mud = smoothstep(least, least + 0.24, cloth(21.0) * 0.75 + cloth(85.0) * 0.25 + 0.5 * smoothstep(0.065, 0.02, vRest.y) + 0.7 * deep * smoothstep(0.23, 0.08, vRest.y));
+  c.color = mix(c.color, MUD_COLOR * (0.75 + 0.5 * cloth(120.0)), mud * 0.88);
   c.height += mud * (0.0006 + cloth(95.0) * 0.0009);
   c.rough = mix(c.rough, 0.93, mud);
   return c;
@@ -188,20 +201,23 @@ Cloth pack(float worn){ return Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket,
 
 /** The material of a part of a walker, and a way to give it the colours of a look and what the clothes are made of. */
 export interface Clothes { readonly material: THREE.MeshStandardMaterial; readonly wear: (look: Look, clothing: Clothing) => void }
+/** Clothes that get dirty and wet. */
+export interface WornClothes extends Clothes { readonly dirty: (dirt: Dirt) => void }
 
 /**
  * Everything below the neck: jackets, shirt, trousers, rubber boots, gloves and bare arms. All patterns stick to the upright shape.
  * Every walker has a material of their own: the colours are theirs. The program is the same for all and for every weather, so nobody
  * has to wait for a shader when the season changes.
  */
-export const createClothes = (): Clothes => {
+export const createClothes = (): WornClothes => {
   const [jacket, trousers, skin, coat, light, scarfOn] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector2(), { value: 0 }, { value: 0 }]
+  const dirt = new THREE.Vector3(WALKED.boots, WALKED.trousers, WALKED.soaked)
   const material = patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'body', {
     unshaded: true,
-    uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers }, uSkin: { value: skin }, uCoat: { value: coat }, uLight: light, uScarfOn: scarfOn },
+    uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers }, uSkin: { value: skin }, uCoat: { value: coat }, uLight: light, uScarfOn: scarfOn, uDirt: { value: dirt } },
     vertexHead: 'attribute float aCloth, aOpen; attribute vec4 aDetail; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = aDetail;',
-    fragmentHead: `${GLSL_SKIN_LIGHT}${GLSL_PARTS}${GLSL_CLOTH}${GLSL_COATS}${JACKET}${DOWN}${HOOD}${SHIRT}${PACK}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}${BARE_SKIN}`,
+    fragmentHead: `${GLSL_SKIN_LIGHT}${GLSL_PARTS}${GLSL_CLOTH}${GLSL_COATS}${JACKET}${DOWN}${HOOD}${SHIRT}${PACK}${DIRT}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}${BARE_SKIN}`,
     surface: /* glsl */ `
       float worn = cloth(9.0) * 0.6 + cloth(31.0) * 0.4;
       Cloth c;
@@ -226,6 +242,8 @@ export const createClothes = (): Clothes => {
       sRough = c.rough;
       bool rubber = vCloth > ${CLOTH.trousers}.5 && vCloth < ${CLOTH.boots}.5;
       float soaked = uWet * (rubber || gSkin > 0.5 ? 0.4 : 1.0);
+      // Up to where the water was, legs are wet through. The edge is ragged like that of any stain.
+      if (uDirt.z > 0.0 && vCloth > ${CLOTH.jacket}.5 && vCloth < ${CLOTH.boots}.5) soaked = max(soaked, smoothstep(0.02, -0.02, vRest.y - uDirt.z - (cloth(23.0) - 0.5) * 0.09));
       sAlbedo *= mix(1.0, 0.68, soaked);
       sRough *= mix(1.0, 0.72, soaked);`,
   })
@@ -239,5 +257,6 @@ export const createClothes = (): Clothes => {
       light.value = Number(kind === 'light')
       scarfOn.value = Number(scarf)
     },
+    dirty: ({ boots, trousers: legs, soaked }) => { dirt.set(boots, legs, soaked) },
   }
 }
