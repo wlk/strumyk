@@ -1,11 +1,6 @@
-import type { Direction } from '../player/padControls'
 import { el, onTap, show } from './dom'
-import { useWithPad } from './panelFocus'
+import { useWithKeys } from './panelFocus'
 import type { StartChoice, StartId } from './startChoices'
-
-const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
-/** What takes keys for itself when it has the focus. The hidden field of the game does not count. */
-const USED_WITH_KEYS = 'button, input, select, summary, a[href]'
 
 /**
  * The ways to begin, over the forest that has just grown: one click, tap or press chooses and begins. It lies where
@@ -25,22 +20,7 @@ export class StartScreen {
     this.root = el('section', { class: 'start', 'aria-label': 'Begin', 'data-testid': 'start', hidden: '' },
       el('h1', {}, 'Strumyk'), el('div', { class: 'start-choices' }, ...this.buttons))
     // On the window: a click into the forest takes the focus from the buttons, and the keys must still find them.
-    addEventListener('keydown', (event) => this.key(event))
-  }
-
-  /** Tab and Enter work as on every page. The arrows are what a hand on the keys of the game finds first. */
-  private key(event: KeyboardEvent): void {
-    if (!this.isOpen) return
-    const { activeElement } = document
-    const here = this.root.contains(activeElement)
-    // Something else is being used with the keyboard, such as the settings after the picture was lost.
-    if (!here && activeElement instanceof HTMLElement && activeElement.matches(USED_WITH_KEYS)) return
-    const direction = ARROWS[event.code]
-    if (direction) {
-      event.preventDefault()
-      // Without the focus on a choice, this gives it to the first one.
-      useWithPad(this.root, direction)
-    } else if (event.code === 'Enter' && !here && !event.repeat) this.buttons[0]?.click()
+    addEventListener('keydown', (event) => { if (this.isOpen) useWithKeys(this.root, event) })
   }
 
   get isOpen(): boolean { return !this.root.hidden }

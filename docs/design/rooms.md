@@ -30,6 +30,9 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   What the newcomer hears before it comes back is in the answer already; what comes after it, also that somebody left, is done on top of the answer in the same order.
 - What a player did and the room has not passed on yet is kept (`SharedWorld.pending`).
   If the room is lost, it counts.
+- **Whoever is invited and cannot come in reads why before the walk begins** (`ui/closedDoor.ts`), and tries again or walks alone.
+  It is not a short message: that fades while the player still looks around, and then they wait for others in an empty forest.
+  All other failures stand in the settings, where the room was asked for.
 - Losing the room never stops the walk: the forest stays as it is and the others are gone from it.
 - A splash is told with how the thing went into the water, not with its drops.
   Everybody who hears of it throws the drops up again (`Simulation.hear`), so banks get wet and water muddy for all, alike but not drop for drop.
@@ -109,6 +112,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
 | The host is in another tab, sending the address, while the guest arrives | Each player shows themselves to whoever comes in, without waiting for their own next step |
 | Every change of the game ends all rooms, because the relay is published with it | The relay is published only when its bundle has changed (`tools/publish_relay.sh`) |
+| The development server has no relay, and every room "cannot be reached" | It starts one of its own on a free port, and the page asks for rooms under its own address (`tools/devRelay.ts`); an address with `localhost` in it would lead a phone to itself |
 | The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
 | Two players sit down in the same place | A place where somebody sits is offered to nobody else; two who do it at the same moment sit in each other, as they also stand in each other |
@@ -125,3 +129,4 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 
 - `npx vitest run together room allowance companions seenByOthers`: two or more whole simulations over a relay without sockets. Arriving late, carrying, throwing, two hands on one rock, a dam that holds water for both, weather, leaving, lost connection, password, full room, a saved walk as the forest of a room, the saved walk of a visitor.
 - `npx playwright test rooms`: two browsers in one room.
+- `npx playwright test invitation`: an invitation that leads into its room, and one that does not.

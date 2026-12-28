@@ -386,6 +386,37 @@ test('the ways to begin fit on every screen, and a tap begins the walk', async (
   await expect(page.getByTestId('notice')).toContainText('Left thumb')
 })
 
+test('why a room cannot be reached fits on every screen, and a tap walks alone', async ({ game }) => {
+  const { page } = game
+  await page.routeWebSocket(/\/rooms\//, (socket) => socket.close())
+  await page.goto(`/?room=quiet-mossy-brook&test=1&quality=low${LOOK}`)
+  const popup = page.getByTestId('closed-door')
+  await expect(popup).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('loading')).toBeHidden()
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    const [text, again, alone] = await Promise.all([popup.getByRole('paragraph'), page.getByTestId('door-again'), page.getByTestId('door-alone')].map(async (part) => (await part.boundingBox())!))
+    for (const [name, box] of Object.entries({ text: text!, again: again!, alone: alone! })) {
+      const where = `${name} at ${width} × ${height}`
+      expect(box.x, where).toBeGreaterThanOrEqual(0)
+      expect(box.y, where).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, where).toBeLessThanOrEqual(width)
+      expect(box.y + box.height, where).toBeLessThanOrEqual(height)
+    }
+    for (const button of [again!, alone!]) {
+      expect(button.height, `button at ${width} × ${height}`).toBeGreaterThanOrEqual(44)
+      expect(button.y, `button at ${width} × ${height}`).toBeGreaterThanOrEqual(text!.y + text!.height)
+    }
+    expect(again!.x + again!.width <= alone!.x || again!.y + again!.height <= alone!.y, `buttons at ${width} × ${height}`).toBe(true)
+  }
+  await page.getByTestId('door-alone').tap()
+  await game.started()
+  await expect(popup).toBeHidden()
+  await expect(page.getByTestId('touch')).toBeVisible()
+  // Some browsers report the closed connection themselves.
+  game.errors.splice(0)
+})
+
 test('the picture comes back after the phone took the graphics card away', async ({ game }) => {
   const { page } = game
   await game.open(LOOK)

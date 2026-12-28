@@ -10,10 +10,11 @@ import type { PanelPress } from '../player/padControls'
 import type { GameView } from '../render/gameView'
 import { PortraitsPart } from '../render/parts/portraitsPart'
 import { BackpackPanel } from '../ui/backpackPanel'
+import { ClosedDoor } from '../ui/closedDoor'
 import { isHandheld } from '../ui/device'
 import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
-import { FLIGHT_ALONE, FLIGHT_FAILED, NO_SOUND_YET, ROOM_EVENTS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
+import { FLIGHT_ALONE, FLIGHT_FAILED, NO_SOUND_YET, ROOM_EVENTS, ROOM_PROBLEMS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { useWithPad } from '../ui/panelFocus'
 import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
@@ -73,6 +74,8 @@ export class Game implements Commanded {
   private readonly album = new Album()
   private readonly menu: Menu
   private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.beginWith(id, true))
+  /** In front of the forest when an invitation did not lead into its room. The address still names the room, so loading the page again knocks once more. */
+  private readonly closedDoor = new ClosedDoor({ onAgain: () => location.reload(), onAlone: () => this.play() })
   /** The flight over the forest that can be watched before the walk. */
   readonly flyover: Flyover
   private readonly picture: Picture
@@ -118,7 +121,7 @@ export class Game implements Commanded {
       isReady: () => this.picture.shown !== null, step: () => this.advance(), draw: (alpha, elapsed) => this.draw(alpha, elapsed),
     })
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.overlay.notice, this.startScreen.root, ...this.flyover.roots, this.menu.root)
+    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, ...this.flyover.roots, this.menu.root)
     this.listen()
   }
 
@@ -187,7 +190,7 @@ export class Game implements Commanded {
   get roomActions(): Pick<Rooms, 'start' | 'join' | 'leave' | 'lock'> | null { return this.rooms }
   get gameView(): GameView | null { return this.picture.view }
   get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen }
-  private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.startScreen].find(({ isOpen }) => isOpen)?.root ?? null }
+  private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.startScreen, this.closedDoor].find(({ isOpen }) => isOpen)?.root ?? null }
   get piece(): Audio['piece'] { return this.audio.piece }
   get sound(): Audio['levels'] { return this.audio.levels }
   get soundRunning(): boolean { return this.audio.running }
@@ -223,8 +226,15 @@ export class Game implements Commanded {
     })
     const step = firstStep(this.startScreen.choices, location.search, door !== null, takeChosenWalk())
     if (step === 'ask') this.startScreen.open()
-    else if (step === 'invited') this.enter()
+    else if (step === 'invited') this.enterInvited()
     else this.beginWith(step, false)
+  }
+
+  /** The invitation in the address leads into its room. If it did not, the walk waits until the player has read why. */
+  private enterInvited(): void {
+    const problem = this.room?.problem
+    if (problem) this.closedDoor.open(ROOM_PROBLEMS[problem])
+    else this.enter()
   }
 
   /** What each way to begin does. `byHand`: with a click, a tap or a key, which is what browsers want to see before they give the mouse away. */
@@ -329,6 +339,7 @@ export class Game implements Commanded {
     this.flyover.abandon()
     this.started = true
     this.startScreen.close()
+    this.closedDoor.close()
     this.menu.close()
     this.input.sensitivity = this.settings.sensitivity
     this.input.listen(true)
