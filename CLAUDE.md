@@ -41,8 +41,8 @@ npm run test:built      # builds the game and starts it in Chrome, Firefox and W
 tools/check_rules.sh    # layers, seeded randomness, no markup strings, named exports only; CI runs it
 npm run seasons         # takes the pictures of the loading screen again; the game must be running; needs uv
 tools/check_metadata.sh # no picture carries photo metadata; CI runs it; needs exiftool
-npm install --prefix server       # once: the relay for rooms is a package of its own
-npm run dev --prefix server       # the relay on http://localhost:8787; the browser tests start it themselves
+npm install --prefix server       # once: the relay for rooms is a package of its own. `npm run dev` starts it, and so do the browser tests
+npm run dev --prefix server       # a relay by itself on http://localhost:8787, for VITE_ROOMS=ws://localhost:8787 npm run dev
 npm run typecheck --prefix server && npm run check --prefix server   # what CI runs for the relay
 ```
 
@@ -52,7 +52,8 @@ must pass. If water tests run into the time limit on a busy computer, use the li
 
 **Several checkouts:** port 5180 is fixed, and the browser tests reuse whatever already runs there. With git worktrees
 they can silently test the code of another checkout. Check with `lsof -nP -iTCP:5180 -sTCP:LISTEN` first, and do not
-stop a server that you did not start. Use a port of your own instead: `PORT=5190 npx playwright test`.
+stop a server that you did not start. Use a port of your own instead: `PORT=5190 npx playwright test`. Every server has a
+relay of its own on a free port (`tools/devRelay.ts`).
 
 ## Architecture
 

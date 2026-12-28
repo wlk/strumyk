@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { FakeXbox } from './controllers'
 import { expect, GamePage, test } from './game'
 
-/** Without `walk=`: the player is asked how to begin. Rooms need the relay: Playwright starts it, see playwright.config.ts. */
+/** Without `walk=`: the player is asked how to begin. Rooms need the relay: the development server starts it, see tools/devRelay.ts. */
 const ASKING = '/?test=1&quality=low&season=lateAutumn&weather=overcast&wind=0'
 /** The forest has to grow first. */
 const GROWN = { timeout: 30_000 }

@@ -79,8 +79,9 @@ When the forest has grown, you stand in it and the game asks how you want to wal
 With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the others. A controller moves and
 presses as in the settings. The forest does not wait meanwhile: the stream runs and leaves fall.
 
-Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone`,
-`?walk=together` and `?walk=demo` in the address choose in your place. A game that was built without rooms does not
+Nothing is asked where the answer is known. An address with a room in it leads into that room; if you cannot come in, the
+game says why before the walk begins, and you try again or walk alone. `?walk=alone`, `?walk=together` and `?walk=demo` in
+the address choose in your place. A game that was built without rooms does not
 offer to walk together: there the first way is called *Begin the walk*.
 Whoever goes on with another [saved walk](#saved-walks), or begins a new one in the settings, walks alone in it at once.
 
@@ -621,7 +622,7 @@ npm run test:built      # builds the game and starts it once in Chrome, Firefox 
 ```
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
-it if necessary. It also starts the relay for rooms on port 8787, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
+it if necessary. The relay for rooms comes with it, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 
 ```sh
 npx playwright test e2e/digging.spec.ts
@@ -639,7 +640,8 @@ npx playwright test e2e/phone.spec.ts --project=iphone-safari
 ```
 
 Imitated phones have the speed and the graphics card of your computer. To try a real one in the same network, run
-`npm run dev -- --host` and open the *Network* address that it prints.
+`npm run dev -- --host` and open the *Network* address that it prints. Open a room there, not under `localhost`, if its address
+is to lead a phone into it.
 
 `test:built` builds the game, serves `dist/` on port 5181 and starts it once in Chrome, Firefox and WebKit, the engine of
 Safari. It only shows that the game would start as it is published; what the player can do is the business of `test:e2e`.
@@ -669,11 +671,20 @@ puts it on the branch `gh-pages`, which GitHub Pages serves. That branch holds b
 
 ### The relay for rooms
 
-`server/` is a Cloudflare Worker with one Durable Object per room. It fits the free plan. To try it on your computer:
+`server/` is a Cloudflare Worker with one Durable Object per room. It fits the free plan. To try it on your computer, install it once:
 
 ```sh
 npm install --prefix server
-npm run dev --prefix server   # http://localhost:8787, which `npm run dev` of the game expects
+```
+
+From then on `npm run dev` starts a relay together with the game and ends it again (`tools/devRelay.ts`). It listens on a free
+port, and the page reaches it under its own address, so several checkouts and phones in the same network do not get in
+each other's way. If the game says that the rooms cannot be reached, the reason is in the terminal of `npm run dev`. To run
+a relay by itself:
+
+```sh
+npm run dev --prefix server                    # http://localhost:8787
+VITE_ROOMS=ws://localhost:8787 npm run dev     # the game with that relay instead of its own
 ```
 
 The published game only has rooms if it was built with the address of a relay in `VITE_ROOMS`. To host your own:

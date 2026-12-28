@@ -1,10 +1,13 @@
 import { defineConfig } from 'vitest/config'
+import { devRelay } from './tools/devRelay.ts'
 
 export default defineConfig(({ command }) => ({
   // Relative addresses: the build works in any folder of a host, such as /strumyk/ on GitHub Pages.
   base: './',
   // Shown in the game as its version. A development server has no build time.
   define: { __BUILD_TIME__: JSON.stringify(command === 'build' ? new Date().toISOString() : '') },
+  // `npm run dev` has rooms to walk in together, without starting anything else.
+  plugins: [devRelay()],
   server: { port: 5180, strictPort: true },
   preview: { port: 5181, strictPort: true },
   // Most of the bundle is the physics engine, which is needed from the first frame.
