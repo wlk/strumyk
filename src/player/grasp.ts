@@ -6,6 +6,7 @@ import { around, NO_GRIPS, palmOn, thumbSide, type Grips } from './grips'
 import { mixHands, type HandPose } from './handPose'
 import { graspShovel } from './shovelling'
 import { signOf, square, type BonePose, type Side } from './skeleton'
+import type { Places } from './stoop'
 import { closedOn, facingOf, gapBelow, laidOn, outOf, palmPoints, rockSurface, thumbInside, type Surface } from './touch'
 
 /** How a thing is turned when somebody takes it. All seen by a player who looks ahead: x to the right, y up, -z ahead. */
@@ -155,6 +156,20 @@ export const graspOf = (item: Item, taken: Taken): Grasp => {
   if (lump) return graspStone(lump, item, taken)
   if (shape.kind === 'shovel') return graspShovel(taken)
   return shape.kind === 'stick' ? graspStick(shape, item, taken) : () => NO_GRIPS
+}
+
+/** From the surface of a stone to the wrist of a hand that takes it, metres. */
+const WRIST = 0.08
+/**
+ * About where the wrists will be on something that is held like a stone, in the world. To find the exact places takes
+ * milliseconds, too long for every picture. These are often 10 cm off and sometimes 25, mostly sideways, where it changes little.
+ */
+export const roughGrips = ({ radii }: RockShape, { body, scale: size }: Item, hands: readonly Side[], yaw: Quat): Places => {
+  const far = ((radii.x + radii.y + radii.z) / 3) * size + WRIST
+  const { start } = hands.length > 1 ? STONE.two : STONE.one
+  const at = (side: Side): Places[Side] =>
+    hands.includes(side) ? { position: add(body.translation(), rotate(yaw, scale(normalize(mirrored(side, start)), far))) } : null
+  return { left: at('left'), right: at('right') }
 }
 
 /** Hands that were worked out for a thing, where the thing is now. */
