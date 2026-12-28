@@ -295,7 +295,8 @@ fungi and cushions of moss. These float, and are too soft to hit anything with, 
 down, a big one more than a small one, and a flat throw sends most of it ahead. Where the drops and lumps come down
 on dry ground they leave wet marks, dark on leaves and earth, grey on snow. The marks dry from the rim: within a
 minute or two in the summer sun, after several minutes in cold mist. The rock also churns up the bed: for a while the
-water is muddy there, and the stream takes the cloud along until it has settled.
+water is muddy there, and the stream takes the cloud along until it has settled. Your boots and the shovel do the same:
+a little over the sand of the ravine, much more where the water is slow and silt lies on the bed.
 
 **Hit.** A short tap swings the rock or stick in your hand instead of throwing it. Hit a trunk or a low branch to shake
 the tree, the ground, the water, or something lying there to knock it away. Tap again during a blow and another one

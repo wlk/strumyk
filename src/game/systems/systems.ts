@@ -2,6 +2,7 @@ import { Adrift } from './adrift'
 import { Animals } from './animals'
 import { Approach } from './approach'
 import { Blows } from './blows'
+import { Churning } from './churning'
 import { Clock } from './clock'
 import { Collisions } from './collisions'
 import { Company } from './company'
@@ -60,5 +61,6 @@ export const SYSTEMS: readonly SystemType[] = [
   Approach,
   // These do nothing in a step. They wait for something to happen.
   Blows,
+  Churning,
   Digging,
 ]

@@ -13,6 +13,9 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 - `Silt` is the mud that a splash churns up.
   It lives in the cells of the water, drifts with the flow, spreads, sinks, and costs nothing while the water is clear.
   Whatever makes a splash goes through `Splashes.splash`: drops, wet marks and silt come from there together.
+  Boots and the shovel churn up the bed as well (`systems/churning.ts`).
+  A boot raises more from deep silt than from clean sand (`terrainMasks`), and more at a run than on careful feet; the shovel clouds the water wherever it works.
+  Both listen to the events of a step and of soil, and those of other players come the same way, so the water is brown for everybody in a room.
 - Water that has run the same way for a while is worked out in every fourth step only, column by column in turns (`WaterSim.takeTurns`).
   Whatever changes the water from outside has to `stir` it there: `WaterSim` does that by itself for water that is added, for splashes and for a new flow, `StreamWater` for a new bed.
   Things that come and go need not: they close the way of the water bit by bit, so steady water notices them within four steps.
@@ -39,5 +42,5 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 
 ## Tests
 
-- `npx vitest run tests/water faces steadyWater blockage rasterize drift dam flow trench splash spatter silt wetM`: also the balance of the water, dams in the real stream, drops one by one.
+- `npx vitest run tests/water faces steadyWater blockage rasterize drift dam flow trench splash spatter silt brownWater wetM`: also the balance of the water, dams in the real stream, drops one by one.
 - `npx playwright test digging`
