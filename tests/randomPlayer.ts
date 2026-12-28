@@ -10,21 +10,26 @@ const KINDS: readonly ItemKind[] = ['rock', 'rock', 'rock', 'stick', 'stick', 's
 /** Everything lies within this distance of the place where the player begins, metres. */
 const AROUND = 1.5
 const PACES = [0, 0, 2.1, 2.1, 4.3] as const
+/** Those who crouch are slower, and never run: share of these speeds. */
+const CREEPING = 0.3
 /** How often the next key that is pressed is the one that is held down already: it is let go. */
 const LETS_GO = 0.6
 
 /** Presses any key. Those for things on the ground are pressed more often. */
-const keysOf = ({ gear }: GearScene, random: Random): (() => void) => {
+const keysOf = ({ gear, player }: GearScene, random: Random): (() => void) => {
   let isHeld = false
   const slot = (): number => Math.floor(random() * 4)
   // Wood is dragged with the key held down, which has to be let go before it can be pressed again.
   const use = (): void => { if (gear.hands.state.mode === 'dragging') gear.useEnd(); else gear.use() }
   const hold = (): void => { gear.primaryStart(); isHeld = true }
   const letGo = (): void => { gear.primaryEnd(STILL); isHeld = false }
+  const putDown = (): void => gear.putDown()
   const keys = [
     use, use, use, use, use, hold, hold, hold, () => { hold(); letGo() },
-    () => { gear.stowHeld() }, () => gear.putDown(), () => gear.secondary(), () => gear.selectSlot(slot()), () => gear.selectSlot(slot()),
+    () => { gear.stowHeld() }, putDown, () => gear.secondary(), () => gear.selectSlot(slot()), () => gear.selectSlot(slot()),
     () => gear.dropFrom(slot()), () => gear.cancel(),
+    // Whoever crouches does so to lay things down.
+    ...(player.crouches ? [putDown, putDown, putDown, putDown] : []),
   ]
   return () => (isHeld && random() < LETS_GO ? letGo : pick(random, keys))()
 }
@@ -37,11 +42,12 @@ const scatter = (scene: GearScene, random: Random): void => {
   scene.player.yaw = between(random, 0, 6)
 }
 
-/** Somebody who walks around among things and trees, looks at one or another and presses any key at any time. */
-export const playAtRandom = (seed: number, seconds: number, seen: (scene: GearScene, moment: Moment, time: number) => void): void => {
+/** Somebody who walks around among things and trees, looks at one or another and presses any key at any time. Those who crouch creep. */
+export const playAtRandom = (seed: number, seconds: number, seen: (scene: GearScene, moment: Moment, time: number) => void, crouches = false): void => {
   const random = createRandom(seed)
   const scene = gearScene()
   const { player, world } = scene
+  player.crouches = crouches
   const home = { ...player }
   scatter(scene, random)
   const pressKey = keysOf(scene, random)
@@ -50,7 +56,7 @@ export const playAtRandom = (seed: number, seconds: number, seen: (scene: GearSc
   const decide = (): void => {
     const away = Math.hypot(player.x - home.x, player.z - home.z) > 2.5
     way = away ? Math.atan2(player.x - home.x, player.z - home.z) : between(random, 0, 6.28)
-    speed = pick(random, PACES)
+    speed = pick(random, PACES) * (crouches ? CREEPING : 1)
     player.looksAt = pick(random, [...world.items.values()]).body.translation()
   }
   const move = (): void => {

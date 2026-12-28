@@ -59,7 +59,7 @@ describe('what the player can do', () => {
     sim.gear.use()
     wait(1.5)
     expect(situationOf(sim, view.yaw).held).toBe('rock')
-    expect(belongingsOf(sim)).toMatchObject({ held: 'rock' })
+    expect(belongingsOf(sim)).toMatchObject({ held: { id, kind: 'rock' } })
     expect(sim.gear.hands.item?.id).toBe(id)
     sim.gear.stowHeld()
     wait(1)

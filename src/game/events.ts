@@ -2,6 +2,7 @@ import { Queue } from '../core/queue'
 import type { FootDeed, IceEvent, LeavesEvent } from './footwork'
 import type { GearEvent } from './gear'
 import type { CallEvent } from './systems/animals'
+import type { BrushEvent } from './systems/brushing'
 import type { ImpactEvent } from './systems/collisions'
 import type { DiscoveryEvent } from './systems/discoveries'
 import type { StepEvent } from './systems/footsteps'
@@ -14,6 +15,7 @@ import type { ShakeDeed, ShakeEvent } from './systems/woods'
  * something mostly do it in different places. What an event consists of stands in the file that it comes from.
  */
 export type GameEvent =
+  | BrushEvent
   | CallEvent
   | DiscoveryEvent
   | FlushEvent

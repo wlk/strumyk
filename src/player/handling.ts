@@ -6,6 +6,7 @@ import type { Grips } from './grips'
 import { turnFist } from './handle'
 import type { HandPose } from './handPose'
 import type { Hands, View } from './hands'
+import { reachToLay, stillLifted, type Laying } from './layingDown'
 import { holdDuring, liftedDuring, type Launch } from './launch'
 import { pressingDuring, type Climb } from './ontoTrunk'
 import { liftedAt, reachAt, type PickUp } from './pickUp'
@@ -74,12 +75,20 @@ const throwing = (launch: Launch, view: View, drawn: Drawn): Both => {
   return withElbows(both(onThing(launch.grasp(lifted), at), { what: launch.item, at, id: launch.item.id }, null), view, holdDuring(launch), lifted)
 }
 
+/** Down to the ground with it, the way it was lifted. */
+const layingDown = (laying: Laying, view: View, hold: Hold | null, drawn: Drawn, ago: number): Both => {
+  const { item, grasp } = laying
+  const [at, lifted] = [drawn(item), stillLifted(laying, ago)]
+  return withElbows(both(onThing(grasp(lifted), at), { what: item, at, id: item.id }, reachToLay(laying, ago)), view, hold, lifted)
+}
+
 /** What both hands do at the moment, `ago` seconds before the last step. */
 export const handlingOf = (hands: Hands, view: View, drawn: Drawn, ago: number, climb: Climb | null = null): Handling => {
-  const { taken, dragging, launch, hold, stowing, shaking } = hands.work
+  const { taken, dragging, launch, laying, hold, stowing, shaking } = hands.work
   const twist = hands.twistAt()
-  // Whatever was taken in the meantime has to wait until the hand has thrown the last thing.
+  // Whatever was taken in the meantime has to wait until the hand has thrown the last thing, or laid it down.
   const main = launch ? throwing(launch, view, drawn)
+    : laying ? layingDown(laying, view, hold, drawn, ago)
     : taken ? withElbows(taking(taken, view, twist, drawn, ago), view, hold, liftedAt(taken, ago))
       : dragging && hands.item ? pulling(hands.item, dragging, view, twist, drawn, ago) : NOTHING
   // A hand that brings something into the backpack finishes that first.

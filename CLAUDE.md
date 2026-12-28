@@ -235,7 +235,7 @@ player can touch.
 | Key or action | `player/input.ts`, `COMMANDS` in `game/shell/commands.ts`, `player/padControls.ts`, the lists in `ui/controls.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, `ui/padPictures.ts`, all README tables |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only`, `touch-only` and `pad-only`; the key in `ui/padTexts.ts` |
 | Way to begin a walk | `StartId` with its texts and place in `ui/startChoices.ts`, `Game.beginnings`, `tests/startChoices.test.ts`, `e2e/start.spec.ts`, README |
-| Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |
+| Kind of thing to pick up | `ItemKind` and all its tables, among them `POSES` for its picture in the bar, hints, a test for floating or sinking |
 | Something new that the player can change | `SavedWalk` with `readWalk` and `writeWalk`, `game/systems/memory.ts`, `tests/savedWalk.test.ts` |
 | Face | `FACES` in `player/face.ts` and `PEOPLE` in `tools/build_heads.py`, in the same order, then `npm run heads` |
 | Something to wear | `Clothing` and `clothingFor` in `player/clothing.ts`, `CLOTH`, its shape in `PATTERNS` (`render/patterns.ts`, which also runs in a worker: no three.js, no page), its place in `OWN` or `OTHERS` (`render/wardrobe.ts`), its cloth in `bodyMaterial.ts` (`clothShader.ts`, `skinShader.ts`), on the head in `head/faceMaterial.ts`; closed and outward in `tests/surfaceNets.test.ts` or `tests/headShape.test.ts`, over the trousers in `tests/clothes.test.ts` |

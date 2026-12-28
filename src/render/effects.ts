@@ -27,6 +27,12 @@ type Splash = EventOf<'splash'>
 const SPRAY = { fattest: 0.01, crumbs: 3, fine: 5, radius: [0.0011, 0.0026], pace: [0.45, 1.1], astray: 0.3, wait: 0.05, life: 2 } as const
 /** Seconds a drop may be late before it is given up. */
 const LATE = 0.5
+/**
+ * Drops that somebody brushes off a twig: up to `around` metres beside its end, where its leaves are, within so many seconds.
+ * They take a `share` of the speed of the walker along. They fall right in front of the eyes, so they are thinner than those
+ * of a shaken tree, which look like seeds from there.
+ */
+const BRUSHED = { around: 0.16, within: 0.35, share: 0.22, astray: 0.35, radius: [0.0008, 0.0018], life: 5 } as const
 /** The hollow closes: a second ring, weaker than the first. */
 const JET_RING = { after: 0.1, strength: 0.55 } as const
 /** Rings from drops that fall back into the water: the strength grows with the radius, and of the smallest and of snow only some are seen. */
@@ -46,6 +52,7 @@ export class Effects {
 
   /** What can be seen of which event. One line each. */
   private readonly shown: Handlers<readonly [env: EnvironmentState]> = {
+    brush: (event) => this.sprinkled(event),
     ice: ({ position, strength, opened }) => this.splinters(position, strength * (opened ? 1 : 0.5)),
     shake: (event, env) => this.shake(event.treeId, event, env),
     soil: ({ position, action }) => (action === 'dig' ? this.clods(position, 26, 1.5) : this.clods(position, 34, 0.7)),
@@ -88,6 +95,22 @@ export class Effects {
         kind, ...p, size: size * scale, floor: this.floor(p.x, p.z), delay: random() ** 2 * 1.5, life: kind === 'powder' ? between(random, 1.5, 3.5) : 14,
         vx: between(random, -0.5, 0.5) * spread, vy: between(random, -0.6, 0.1), vz: between(random, -0.5, 0.5) * spread,
       })
+    }
+  }
+
+  /** Somebody moves through wet twigs. */
+  private sprinkled({ sprinkles, motion }: EventOf<'brush'>): void {
+    const { random } = this
+    const [aside, astray] = [(): number => between(random, -BRUSHED.around, BRUSHED.around), (): number => between(random, -BRUSHED.astray, BRUSHED.astray)]
+    for (const { position, drops } of sprinkles) {
+      const count = Math.floor(drops * this.amount + random())
+      for (let n = 0; n < count; n++) {
+        const [x, y, z] = [position.x + aside(), position.y + aside() * 0.5, position.z + aside()]
+        this.particles.spawn({
+          kind: 'drop', x, y, z, vx: motion.x * BRUSHED.share + astray(), vy: between(random, -0.4, 0.2), vz: motion.z * BRUSHED.share + astray(),
+          size: between(random, ...BRUSHED.radius), floor: this.floor(x, z), delay: random() ** 2 * BRUSHED.within, life: BRUSHED.life,
+        })
+      }
     }
   }
 

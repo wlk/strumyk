@@ -65,13 +65,13 @@ export class GamePage {
     })
   }
 
-  /** Put an item on open ground in front of the player and look at it. */
-  async presentItem(kind: 'rock' | 'stick' | 'branch' | 'bark' | 'fungus' | 'moss'): Promise<number> {
+  /** Put an item on open ground in front of the player and look at it. `nth`: how many of its kind are lighter. */
+  async presentItem(kind: 'rock' | 'stick' | 'branch' | 'bark' | 'fungus' | 'moss', nth = 2): Promise<number> {
     await this.openGround()
-    return this.page.evaluate((wanted) => {
+    return this.page.evaluate(([wanted, n]) => {
       const game = window.__strumyk!
       const { feet } = game.state()
-      const item = game.items().filter((i) => i.kind === wanted).sort((a, b) => a.mass - b.mass)[2]!
+      const item = game.items().filter((i) => i.kind === wanted).sort((a, b) => a.mass - b.mass)[n]!
       // Round things roll on a little, and beyond about 1.35 m nothing is offered.
       game.moveItem(item.id, feet.x + 1.1, feet.y + 0.6, feet.z)
       game.advance(1.5)
@@ -79,7 +79,7 @@ export class GamePage {
       game.lookAt(now.x, now.y, now.z)
       game.advance(0.05)
       return item.id
-    }, kind)
+    }, [kind, nth] as const)
   }
 
   item(id: number) { return this.page.evaluate((n) => window.__strumyk!.items().find((i) => i.id === n)!, id) }
