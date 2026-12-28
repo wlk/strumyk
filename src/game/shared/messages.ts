@@ -50,8 +50,9 @@ export const MOST = { things: 300, cells: 2000, parts: 400, id: MOST_ID, count: 
 /** Letters of messages that travel in one frame: the relay takes 64,000. */
 export const FRAME_ROOM = 48_000
 const SURFACES = ['wood', 'ground', 'stone'] as const
-const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone'] as const
+const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice'] as const
 const ACTIONS = ['dig', 'heap'] as const
+const ICE_LOADS = ['blow', 'weight'] as const
 /** No thing that splashes is smaller than this, metres. */
 const SMALLEST = 0.01
 /** And none goes into the water faster than this, m/s: the water it throws up flies as far as the thing was fast. */
@@ -61,7 +62,7 @@ export const encodeThing = ({ id, position, rotation, velocity, spin, resting, f
   [id, bit(resting) + 2 * bit(fixed), ...spot(position), ...turn(rotation), ...three(velocity), ...three(spin)]
 
 const encodeDeed = (deed: Deed): readonly unknown[] => {
-  if (deed.type === 'ice') return ['ice', mm(deed.x), mm(deed.z), mm(deed.radius), mm(deed.force)]
+  if (deed.type === 'ice') return ['ice', mm(deed.x), mm(deed.z), mm(deed.radius), mm(deed.force), ICE_LOADS.indexOf(deed.load)]
   if (deed.type === 'shake') return ['shake', deed.treeId, mm(deed.strength), mm(deed.x), mm(deed.z)]
   const { footfall: { x, z, yaw, side }, print: { snow, earth, leaves } } = deed
   return ['mark', mm(x), mm(z), fine(yaw), SIDES.indexOf(side), mm(snow), mm(earth), mm(leaves)]
@@ -101,7 +102,7 @@ export const parseThing = (values: unknown): ThingState | null => {
 
 const parseDeed = (row: Row): Deed => {
   const type = row.named(['ice', 'shake', 'mark'] as const)
-  if (type === 'ice') return { type, x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.halfZ, WORLD.halfZ), radius: row.number(0, 3), force: row.number(0, 50) }
+  if (type === 'ice') return { type, x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.halfZ, WORLD.halfZ), radius: row.number(0, 3), force: row.number(0, 50), load: row.oneOf(ICE_LOADS) }
   if (type === 'shake') return { type, treeId: row.whole(0, MOST.id), strength: row.number(0, 1), x: row.number(-1, 1), z: row.number(-1, 1) }
   const footfall = { x: row.number(WORLD.farMinX, WORLD.farMaxX), z: row.number(-WORLD.farHalfZ, WORLD.farHalfZ), yaw: row.number(-1e4, 1e4), side: row.oneOf(SIDES) }
   return { type, footfall, print: { snow: row.number(0, 1), earth: row.number(0, 1), leaves: row.number(0, 1) } }

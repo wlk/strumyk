@@ -55,6 +55,11 @@ const MAX_SLOPE = (52 * Math.PI) / 180
 const TURNED_ASIDE = { share: 0.25, rate: 20 } as const
 /** Below this speed without a key pressed the player stands, m/s. */
 const STANDING = 0.12
+/**
+ * Somebody whom no look at the ground has moved by more than this, metres, for so many steps, looks only at every sixth from then on: each
+ * goes through all triangles around the body. Digging, or a stone that is taken away, is still noticed within a tenth of a second.
+ */
+const RESTS = { within: 0.0005, after: 60, every: 6 } as const
 const FOOT = 0.15
 /** Covering less than this share of the wanted way means that something is in the way. */
 const BLOCKED = 0.35
@@ -76,6 +81,8 @@ const STEEPEST = 0.6
 const SKIN = 0.02
 /** Ground this far below the feet still holds them: the body goes down a slope and does not hop, metres. */
 const SNAP = 0.35
+/** Feet that are no deeper below the ice than this step up onto it, metres. From deeper water nobody gets up: there the legs push the ice apart. */
+export const ONTO_ICE = 0.3
 /** The legs of a walker are never both straight, and a runner lands on bent knees: the eyes are lower by this, metres, from this speed on, m/s. */
 const STEPPING = { walking: 0.04, from: 1.5, running: 0.03 } as const
 /** Height of the eyes of somebody who does not crouch, metres above the feet, by the speed in m/s. */
@@ -94,6 +101,13 @@ export interface Surroundings {
   readonly most?: number
 }
 
+/**
+ * The height of ice that carries a walker at a place, or null where there is none or it would not hold.
+ * `onIt`: for somebody who stands on it already, and stays there on less than it takes to step onto it.
+ */
+export type Carrying = (x: number, z: number, onIt: boolean) => number | null
+const NO_ICE: Carrying = () => null
+
 /** Level movement of the body in one step, m/s. Freely: that is about where the player wanted to go. */
 interface Movement { readonly by: Vec3; readonly freely: boolean }
 const NOT_MOVED: Movement = { by: STRAIGHT, freely: true }
@@ -110,6 +124,8 @@ export class Player {
   private position: Vec3
   private previous: Vec3
   private grounded = true
+  /** For how many steps the player has stood on one spot. */
+  private stood = 0
   private limited = false
   /** Metres walked, drives steps and head movement. */
   private walked = 0
@@ -129,10 +145,16 @@ export class Player {
   /** How far the head goes ahead and down over a trunk, now and one step ago. */
   private lean: readonly [now: Vec3, before: Vec3] = [STRAIGHT, STRAIGHT]
   private footing: RayHit | null = null
+  /** The feet are on ice, which no collider knows: the water below it is not solid. */
+  private onIce = false
   /** Where the feet last stood firmly. */
   private hold: Vec3
 
-  constructor(private readonly world: PhysicsWorld, x: number, z: number, private readonly groundAt: (x: number, z: number) => number = terrainHeight) {
+  /** A walk begins on the ground. `iceAt` is asked from the first step on: the ice may be made later than the walker. */
+  constructor(
+    private readonly world: PhysicsWorld, x: number, z: number, private readonly groundAt: (x: number, z: number) => number = terrainHeight,
+    private readonly iceAt: Carrying = NO_ICE,
+  ) {
     this.position = vec3(x, groundAt(x, z) + this.center + 0.06, z)
     this.previous = this.position
     this.hold = this.feet
@@ -159,6 +181,7 @@ export class Player {
   /** What is under the feet, or null in the air. */
   get standsOn(): Owner['type'] | null { return this.grounded ? this.footing?.owner.type ?? null : null }
   get standsOnWood(): boolean { return this.grounded && this.footing?.owner.type === 'wood' }
+  get standsOnIce(): boolean { return this.grounded && this.onIce }
   get isClimbing(): boolean { return this.climb !== null }
   /** The climb that is going on, between the last two physics steps. */
   climbAt(alpha = 1): Climb | null { return this.climb && { ...this.climb, time: Math.max(0, this.climb.time - (1 - alpha) * STEP) } }
@@ -193,18 +216,20 @@ export class Player {
   /** Go on at a foothold of an earlier walk: on the ground, a trunk or a floor of the tower. */
   resume(foothold: Vec3, crouching: boolean): void { this.put(foothold, crouching ? CROUCHED : UPRIGHT) }
 
-  /** The feet come down on the ground or, if that is higher, at the given height. */
+  /** The feet come down on the ground, on ice that carries or, if that is higher, at the given height. */
   private put({ x, y, z }: Vec3, body: Body): void {
     const spot = limitToCorridor(x, z)
     this.changeBody(body)
     this.eyesBefore = this.isCrouching ? EYES.crouched : EYES.upright
     this.eyes = { at: this.eyesBefore, speed: 0 }
-    this.position = vec3(spot.x, Math.max(y, this.groundAt(spot.x, spot.z)) + this.center + 0.06, spot.z)
+    this.onIce = false
+    this.position = vec3(spot.x, Math.max(y, this.groundAt(spot.x, spot.z), this.iceAt(spot.x, spot.z, false) ?? -Infinity) + this.center + 0.06, spot.z)
     this.previous = this.position
     this.hold = this.feet
     this.stop()
     this.climb = this.footing = null
     this.blocked = 0
+    this.stood = 0
     this.lean = [STRAIGHT, STRAIGHT]
     this.hover = [0, 0]
     this.knees = UNBENT
@@ -217,6 +242,7 @@ export class Player {
     const lift = body.half - this.body.half
     const raised = ({ x, y, z }: Vec3): Vec3 => vec3(x, y + lift, z)
     this.body = body
+    this.stood = 0
     this.position = raised(this.position)
     this.previous = raised(this.previous)
     this.collider.setHalfHeight(body.half)
@@ -252,6 +278,7 @@ export class Player {
   }
 
   private continueClimb(climb: Climb, dt: number): void {
+    this.onIce = false
     const next = { ...climb, time: climb.time + dt }
     const feet = placeDuring(next)
     const spot = limitToCorridor(feet.x, feet.z)
@@ -271,8 +298,9 @@ export class Player {
   private stepAt(x: number, z: number): number {
     const { y } = this.feetAt(1)
     const hit = this.world.castRay(vec3(x, y + STEP_HEIGHT, z), DOWN, 2 * STEP_HEIGHT, FILTER.walk)
+    const ice = this.onIce ? this.iceAt(x, z, true) : null
     // Rays can slip through between two triangles of the ground. One that begins inside a wall ends at once, which is too high for a step.
-    const height = Math.max(this.groundAt(x, z) - y, hit ? STEP_HEIGHT - hit.distance : -Infinity)
+    const height = Math.max(this.groundAt(x, z) - y, hit ? STEP_HEIGHT - hit.distance : -Infinity, ice === null ? -Infinity : ice - y)
     return Math.abs(height) < STEP_HEIGHT ? height : 0
   }
 
@@ -292,7 +320,8 @@ export class Player {
 
   /** What is below the middle of the body, and how far below: on a round trunk not as far as on a slope of the same steepness. */
   private lookDown(dt: number): void {
-    this.footing = this.world.castRay(vec3(this.position.x, this.position.y - this.body.half, this.position.z), DOWN, RADIUS + 0.2, FILTER.walk)
+    // Under ice that carries there is nothing the feet have to reach down to.
+    this.footing = this.onIce ? null : this.world.castRay(vec3(this.position.x, this.position.y - this.body.half, this.position.z), DOWN, RADIUS + 0.2, FILTER.walk)
     const gap = this.grounded && this.footing ? clamp(this.footing.distance - RADIUS - SKIN, 0, RADIUS / Math.max(STEEPEST, this.footing.normal.y) - RADIUS) : 0
     this.hover = [lerp(this.hover[0], gap, ease(SETTLING, dt)), this.hover[0]]
   }
@@ -319,6 +348,21 @@ export class Player {
     const { x, z } = this.position
     const rise = (dx: number, dz: number): number => (this.groundAt(x + dx, z + dz) - this.groundAt(x - dx, z - dz)) / (2 * FOOT)
     return Math.hypot(rise(FOOT, 0), rise(0, FOOT)) < Math.tan(MAX_SLOPE)
+  }
+
+  /**
+   * The height of the ice that carries the body at a place, if its feet come down on it there: from above, from beside it,
+   * or out of water that is shallow enough to step up from. `y` is where the middle of the body would be without it.
+   */
+  private iceUnder(x: number, z: number, y: number): number | null {
+    // Whoever jumps up out of a hole is not caught by the ice on the way up.
+    if (this.velocity.y > 0) return null
+    const top = this.iceAt(x, z, this.onIce)
+    if (top === null) return null
+    const [before, after] = [this.position.y - this.center, y - this.center]
+    // Feet on the bed step up, and feet on ice where it lies higher. Whoever is in the air has to come from above: a jump in a deep hole ends in the hole.
+    const below = this.grounded || this.onIce ? ONTO_ICE : SKIN
+    return before >= top - below && after <= top + SKIN ? top : null
   }
 
   private stop(): void {
@@ -386,16 +430,21 @@ export class Player {
     const vy = jumping ? JUMP : this.grounded ? (isIndoors(this.position.x, this.position.z) ? PRESS.tower : PRESS.forest) : this.velocity.y + GRAVITY * dt
     this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
 
-    const move = this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
-    this.grounded = this.controller.computedGrounded() && !jumping
-
-    const firm = this.grounded && this.standsFirm(intent)
+    const rests = this.stood > RESTS.after && this.stood % RESTS.every !== 0 && this.standsFirm(intent)
+    const move = rests ? STRAIGHT : this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
+    if (!rests) this.grounded = this.controller.computedGrounded() && !jumping
+    const firm = rests || this.standsFirm(intent)
+    this.stood = firm && Math.abs(move.y) < RESTS.within ? this.stood + 1 : 0
     if (firm) this.velocity = vec3(0, this.velocity.y, 0)
     const next = limitToCorridor(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
     this.limited = next.limited
-    this.previous = this.position
     // Never below the ground, whatever the solver says.
-    this.position = vec3(next.x, Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - 0.12), next.z)
+    const sunk = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - 0.12)
+    const ice = jumping ? null : this.iceUnder(next.x, next.z, sunk)
+    this.onIce = ice !== null
+    if (this.onIce) this.grounded = true
+    this.previous = this.position
+    this.position = vec3(next.x, ice === null ? sunk : ice + this.center + SKIN, next.z)
     this.collider.setTranslation(this.position)
     const travelled = Math.hypot(this.position.x - this.previous.x, this.position.z - this.previous.z)
     // Walls stop the speed as well, so steps do not play while pushing against a tree.

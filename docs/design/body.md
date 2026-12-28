@@ -1,0 +1,191 @@
+# The body
+
+Everything follows from what the player does at the moment, so a new action needs a place for the hands and not a new animation.
+
+## Rules
+
+- The player's body has no animation files.
+  `PlayerBody` only draws what `Figure` works out.
+- `eyesAt` is the only place that knows where the eyes are.
+  Camera and aim both use it, and both go down with a body that bends.
+- The body is a closed surface made from distance shapes when the game loads, so all its measures live in `skeleton.ts`.
+  Large folds are part of the shape.
+  Creases, seams and grain are drawn in `bodyMaterial.ts`, and how much light reaches a gap is worked out once from the same shapes.
+- The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky, which is all there is in fog and rain.
+- **Feet first.**
+  `Gait` puts the feet on the ground and keeps them there, `Hands` says where things are, and `Figure` bends the limbs between them.
+  The hips come from the feet, the arms from the shoulders.
+- **Walking** has the angles that studies of walking and running give for hip, knee and ankle: the heel lands first, the foot rolls over the toes, the hips turn, drop and sway a little, the arms swing against the legs.
+  Steps get longer *and* quicker with the speed.
+  People who walk backwards land on their toes.
+- **The body follows the way that it really goes**, not the wish of the player.
+  A wall, a trunk or the edge of the forest turns them aside: `Player.motion` is what came out of that.
+  Feet, lean, the bob of the head and the speed of what is thrown all use it.
+  Only the legs that shove a log along push where the player wants to go (`Player.push`), also when it has stopped them.
+- **Nobody crosses the legs to walk to the side.**
+  The hips turn all the way toward the way that is walked, the chest half as far, and the head looks over the shoulder; back and to the side they walk backwards.
+  Straight to the side both are as far from the view: there the shorter turn of the hips wins, so whoever goes right and left in turns walks back the way they came instead of turning round.
+  That choice is made once, with the steps of the simulation (`facing.ts`, `Steps`), and travels with the stride: the body in the picture, the feet that leave marks and the eyes of the others must not each choose for themselves, at their own picture rate.
+  The hips do not turn across feet that stand (`uncrossed.ts`): they wait for the step that sets the feet right, but no longer than a step takes, and never when they only follow a view that has turned.
+  Whoever sets off to one side does so with the foot of that side.
+  Whoever kicks, climbs or bends down for something faces it.
+  A sharp turn at full speed still costs one step across, as it does for people, and whoever crouches cannot turn the hips all the way.
+  Hands that are free stay before the eyes: only the shoulders go along.
+- **Steps are counted in one place** (`steps.ts`), for the game and for the tests: feet, footfalls and bob belong together.
+  Walking turns into running within about one step, and whoever slows down makes the step shorter instead of ending it in slow motion.
+- **A jump on the way is one long step.**
+  The foot whose turn it is reaches ahead and lands first, the other one trails behind with the heel up and makes the next step.
+  On the spot both come down together, the toes before the heels.
+  A foot leaves the ground when its leg is stretched, and comes down with the body, never ahead of it.
+  The arms go up and out, far enough to be seen.
+- **The eyes are in the head of this body.**
+  They are a little lower while the legs are apart, and sink on steep ground, where one leg has to be bent.
+  Only smooth curves get through to them, never a single step.
+- **The eyes look first, then the head follows** (`headPose.ts`), and the neck bends for a part of it.
+  Up and down the lids go with the eyes.
+  Somebody who looks at nothing in particular glances aside now and then, by a few degrees, and blinks every few seconds: a face without that is a mask.
+  All of it comes from a seed, not from the player, who only turns the camera.
+- **A head is made like the rest of the body** (`headShape.ts`, `eyeShape.ts`).
+  Lips, brows and lashes are painted (`faceMaterial.ts`): they are thinner than the net of the shape.
+  The hat hides the line of the hair, and the scarf the bend of the neck.
+  The head throws the shadow of a simpler and smaller one, or the nose would lie in its own shadow.
+- **The knees level out the ground** (`knees.ts`).
+  A head is heavy and goes on the way it goes.
+  Over a branch, a step or a ledge it rises and sinks softly, and less than the feet do, because the hips stay between what is below both of them.
+  The slope is felt half a step ahead and behind, not where the capsule of the player touches something: the round side of a branch is no slope.
+  Whoever is stopped by something feels no slope, and the shaking of the capsule in front of a ledge that is a bit too high stays in the knees.
+  When a jump ends the head falls on for a moment, until the knees have caught it.
+- **A knee is a hinge** (`legPose.ts`).
+  It points ahead of a leg that stands, below a foot that comes up behind and above one that is lifted onto something.
+  A leg folds until the calf meets the thigh and no further: the foot passes below the hip, or the hips rise.
+  With the heel right below the hip a knee could point anywhere, so it takes a moment to swing to the other side.
+- **A boot needs a place for its whole sole** (`foothold.ts`).
+  It lies on a slope as far as an ankle bends, stands on one tread of a stair and not on its edge, and stops in front of a tree, a trunk or a steep bank.
+  What lies between two such places is stepped over: the foot goes up before it and comes down behind it (`stepOver.ts`).
+  Feet see the real steps of a stair, not the smooth slope that carries the capsule of the player (`FILTER.boots`).
+- **Feet are as fast as feet.**
+  Where one lands follows the walk, but only while the foot can still get there in time: or somebody who changes their mind would come down halfway between two steps of a stair.
+  It never flies back.
+  On the ground it stays where it is, and turns around its ball when the hips turn away by more than 55 degrees.
+- **Climbing onto a trunk** (`ontoTrunk.ts`) puts one foot up, then the body over that foot, and the other foot follows.
+  A foot that comes from behind swings past below the hip first.
+  In front of the wood it goes up until its toes are above the middle of the trunk, and only then ahead.
+  From 0.7 m on the hands press on the bark first.
+  The head goes ahead over the trunk, and the camera with it.
+- **Crouching** (`trunk.ts`) bends knees and back.
+  The feet stand further behind, below the weight of the bent body, and the knees go outward instead of into the ground.
+- **A kick is a whip** (`kickPose.ts`).
+  The thigh goes ahead and slows down before the boot lands, so the shin comes last and is the fastest.
+  On ice the knee goes up and the boot stamps down in a straight line.
+  Through leaves it sweeps close to the ground and swings up behind them.
+  The back leans away, the other arm swings ahead, and the whole body goes along to what is further away.
+- **A kick at a loose thing is a push** (`kickedThing.ts`), as in a film of somebody who kicks a piece of wood through leaves.
+  The toe cap meets the surface of the thing and stays on it for a tenth of a second.
+  The thing gets half of the push at once and the rest meanwhile, and the toes lift its near edge, so it rolls over instead of sliding.
+  What it gets follows from its mass, from where it is hit and from the mass of a leg.
+- **The leg goes on as far as the thing lets it** (`goesOn`, `kickTimes`).
+  With a thing of up to about 8 kg it swings through until it is nearly straight and well up in the air, waits there for a moment and comes back in a third of a second.
+  A heavy stone or a trunk stops it, and it is back sooner.
+  A long log that is hit near its end gives way like a lighter one.
+- **Whoever kicks stands on one leg.**
+  Somebody who walks makes one last quick step, pushes off with the foot that is behind the body then, and swings it through.
+  Until it is back they get no further than the other leg reaches, whatever keys are pressed.
+  Steps are only heard when a foot comes down.
+- **Gloves are sewn leather, not painted hands** (`gloveShape` in `bodyShape.ts`, `GLOVES` in `bodyMaterial.ts`).
+  Fingers are wider than what is in them, a little square and blunt.
+  Around a joint the leather is tight on the back and folded inside.
+  Seams have thread, the leather ends in a hem, and a knitted cuff goes on into the sleeve.
+  Patterns that are finer than a pixel fade.
+- **Hands touch what they hold.**
+  `touch.ts` lays the palm on the real surface of a stone, of bark or of a shaft and closes each finger until it is there.
+  Shapes of the fingers are worked out when they are needed for the first time and kept.
+  A grip belongs to the thing: hands follow the thing as it is drawn, never the other way round.
+  The palm that carries a stone is below it.
+- **Hands take a thing the way they will carry it.**
+  Then no wrist has to do what people cannot do (`wrist.ts`): the thing turns a little in front of the body, or the elbow gives way.
+- **The body goes where the hands need it.**
+  `stoop.ts` tells how far the shoulders have to move for what the hands reach, and the camera goes with them.
+  For something light people bend the back, for a load the knees.
+- **The weight stays above the feet**, that of the body and that of the load.
+  One foot goes forward (`lunge.ts`), the hips go back (`trunk.ts`), and the shoulders lean away from a heavy stone.
+- **A throw is a way of the hand.**
+  `launch.ts` gives the place of the thing for every moment from the shoulder to the point where the hand opens, and there it has just the speed of the throw.
+  So nothing jumps, and the thing turns the way the hand turned it.
+  Whoever asks for a throw while they still lift the thing draws it back on the way up, and the swing goes on from there with the speed that it has.
+  The arm cannot stop at once either (`followThrough.ts`).
+  That is only true for hands that moved: nobody throws a trunk from which they push themselves up.
+- **What is put down goes a little toward the crosshair**, instead of falling at the feet.
+  The hands open where they are, and the thing gets a small speed toward the point that the player looks at (`setDownFrom` in `launch.ts`), the same point that a throw flies to.
+  A stone for both hands gets less.
+  No arm swings for it: it is no more than a turn of the wrist gives.
+- **Dragged wood is moved by forces**, and the hands are drawn on it.
+  They take it where it is balanced, if that is close: light wood at the height of the elbows, heavy wood with straight arms.
+  Wood that points at the player goes past the hip.
+- **Nothing jumps, whatever is broken off.**
+  Players let go, turn round and press the next key at any moment.
+  The body goes on from where it is, with the speed that it has, and what is left of the old movement fades away: `Unbroken` does that for the bending, `HandMotion` for the hands.
+  Goals that run away, such as a stone that falls into a hole, are followed no faster than people move.
+- **The body first, then the things.**
+  A step of `Hands` moves every task on, bends the body for all of them together, and then puts whatever is held where the hands of *this* body are.
+  So two tasks at once cannot pull an arm off.
+- **A hand that would have to turn around on what it holds** lets go and takes hold again, as people do, and goes along with the thing meanwhile.
+  There is always one direction in which that happens, whatever the formula for the grip.
+- **Two hands are not three.**
+  What needs both hands waits for the left one, which may still be packing something, and the left one waits for a stroke of the shovel.
+  Where the player looked when they pressed the key counts, not where they look when the hands are free at last.
+  A stone of up to 15 kg rests on one arm for the moment that the other hand needs.
+  A heavier one keeps both: it has to be put down or packed before anything else is taken, and a tree is only leaned on.
+- **Hands close only on what they reach.**
+  What a trunk or a bank keeps out of reach is not offered, and a thing that stays out of reach is given up after a second.
+  Nothing is in the backpack that no hand has had.
+- **Speeds are per second, never per picture.**
+  The simulation makes 60 steps, the screen shows 30 to 240 pictures.
+  What `Figure` remembers from one picture to the next changes at a rate per second, so the body looks the same on all of them.
+- Whatever changes the world waits for the hand: a stone can be thrown once it has been lifted, drops fall when the hands reach the trunk, soil comes out when the blade is in the ground.
+- Somebody who has stood for a second is looked at every sixth step only (`RESTS` in `player/player.ts`).
+  Every key ends that at once.
+
+The angles of hip, knee, ankle, shoulder and elbow, the times of a throw, the order of thigh and shin in a kick and the way hands open before they grasp come from published studies.
+How long a boot stays on a thing, how high the leg goes behind it and how long that takes were read from the pictures of a film.
+The limits of wrist, forearm, knee and ankle, the shares of the body weight, the time until a boot lands and the mass behind it, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry the head and how quickly somebody changes from walking to running are estimates.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| Climbing onto a trunk jerks the view or ends inside a tree | A climb needs free room on top; the eye follows smoothly; a test crosses every trunk both ways |
+| Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
+| Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
+| An arm is torn off by a thing out of reach | Limbs stretch toward it and stop at their full length |
+| A hand hovers above a stone, or its fingers go through it | Fingers close until they touch the surface that is drawn; tests measure the gap for every shape |
+| A hand is turned further than its bones allow | Grips are chosen for the arm that will carry the thing; tests compare wrists and forearms with human limits, whatever is held and however it lies |
+| The body stands in a way that nobody could keep up | Tests weigh the body together with its load in every action: the weight has to stay between heels and toes |
+| Hips and camera jerk with every step | The hips follow smooth curves between the steps and never the feet alone; a test limits how fast they change |
+| A thing jumps when the hand opens | It is let go with exactly the speed that it had in the hand; a test compares the last step in the hand with the first one in the air |
+| Boots sink into slopes, or go through trunks, trees and the edges of steps | Every step looks for a foothold with room for the whole sole and at the ground in between; tests walk against, over and onto all of it, starting with either foot |
+| Someone who walks gets stuck at a thin trunk | The round end of the capsule rests on it: after 0.15 s without getting on it is climbed like a thicker one |
+| Wood goes through the legs, or a boot steps into it | Its near end is turned past the hip, and whoever grabs it steps beside it; tests try it in every direction |
+| Wood that is too heavy tears the arms off | It holds the player back instead, and is pulled before it is lifted |
+| Moves that take time make the game feel slow | Keys work at once: what is pressed too early is done as soon as the hand is ready, and walking away gives a pick-up up |
+| Head, body or hands jump when somebody does two things at once, or breaks one off | A test plays at random, much wilder than people do, and limits how fast everything moves; the worst cases of longer runs have tests of their own |
+| Boots rush around among trunks and in quick turns | A second test at random walks, runs, jumps, turns and climbs there, and measures every boot, knee and hip |
+| Boots snap into place on fast screens | Tests draw the same walk at 30, 60, 144 and 240 pictures per second |
+| Legs cross with every step to the side, and go through each other | The hips turn all the way toward the way, forward or backward, and not across feet that stand; tests walk in all eight directions, change the way from every part of a step, and measure ankles and knees seen from the hips |
+| Feet that never get out of the way hold the hips back for a whole walk, or the body in the picture walks forward while its footprints walk backward | Feet hold the hips back for one step at most; forward or backward is decided by the step counter and sent with the pose; a test walks the same keys at 30, 60 and 144 pictures a second |
+| A kick on the move drags the other foot along | It is put down ahead of the body first, and the body waits for the leg; a test kicks in every part of a step |
+| A boot that looks right from the side is a stump for its owner, who sees a kick from above with the foot in line with the shaft | The foot is low and widest at the ball, wider than the ankle, on a sole that shows around it, and mud leaves the rubber on top of it free. Its ends stay where steps, footholds and kicks count on them (`BOOT_SIZE`); a test measures the net |
+| Legs walk into the wall while the body slides along it | Everything that moves with the body gets the way that was really covered; tests compare the two along walls and at the edge of the forest |
+| The view jolts when a runner is stopped, jumps or starts to walk | Size and kind of the bob change like on a spring, whatever the steps do; a test limits how fast, from every part of a step |
+| A landing stops the body within a sixtieth of a second, and hips, legs and view jerk | The eyes keep the speed of the fall and are caught like on a spring, also where rising ground meets a runner; tests limit how fast eyes, hips, feet and knees move there |
+| The view jerks over every branch, step and ledge, most of all when a jump ends on the round side of a trunk | The knees follow the ground half a step ahead and behind, and never the normal of what the capsule touches; tests walk, run and jump over, onto and off such things, push against ledges, and limit how suddenly the eyes change their speed |
+| Feet stumble along a wall, where the controller stands still for a single step now and then | What the legs get is smoothed as soon as something turns the body aside; a test measures the steps |
+| Knees and feet flip to the other side when a heel comes close to the hip | Legs fold only as far as people can. Where a foot goes past the hip all the same, foot and knee change sides at a limited speed; a test lifts a foot right past it |
+| The body mirrors as a headless figure | It is hidden while the reflections are drawn |
+| The controller of the engine lets the capsule tremble by a tenth of a millimetre, and where a walk ends depends on it | Accepted. Tests of single steps begin less than a second after somebody has stopped: standing longer changes the trembling, and with it their last centimetres |
+
+## Tests
+
+- `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
+- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
+- `npx playwright test body walking`

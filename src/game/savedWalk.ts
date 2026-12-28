@@ -23,6 +23,9 @@ export interface Carried {
   readonly hand: { readonly id: number; readonly slot: number | null } | null
 }
 
+/** Everything in the backpack and in the hand. */
+export const carriedIds = ({ pack, hand }: Carried): readonly number[] => [...pack.slots.flatMap((slot) => slot ?? []), ...(hand ? [hand.id] : [])]
+
 /**
  * Everything the player changed. The rest of the forest grows the same on every load. Snow, tracks, broken ice and wet
  * trees are left out: they come and go by themselves.
@@ -122,7 +125,7 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const kindOf = (id: unknown): ItemKind | undefined => (id === layout.items.length ? 'shovel' : isIndex(id, count) ? layout.items[id]!.kind : undefined)
   const carried = parseCarried(saved, kindOf)
   const things = listOf(saved.things, 'things').map((row) => parseThing(row, count))
-  const ids = [...things.map(({ id }) => id), ...carried.pack.slots.flatMap((slot) => slot ?? []), ...(carried.hand ? [carried.hand.id] : [])]
+  const ids = [...things.map(({ id }) => id), ...carriedIds(carried)]
   must(new Set(ids).size === ids.length, 'a thing is in two places')
   must(isIndex(saved.shovelSpot, layout.shovelSpots.length), 'shovel')
   const cells = Math.round((WORLD.maxX - WORLD.minX) / WORLD.cell)

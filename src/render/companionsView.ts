@@ -27,7 +27,7 @@ export class CompanionsView {
   get boots(): ReadonlyMap<number, Booted> { return this.walkers }
 
   /** `drawn` tells where a thing appears in this picture. */
-  update({ companions, physics }: Pick<Simulation, 'companions' | 'physics'>, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
+  update({ companions, physics, footwork }: Pick<Simulation, 'companions' | 'physics'> & Partial<Pick<Simulation, 'footwork'>>, drawn: Drawn, alpha: number, dt: number, shadow: boolean): void {
     const here = companions.all
     if (companions.expected) this.rehearse()
     if (here.length === 0 && this.walkers.size === 0) return
@@ -35,7 +35,7 @@ export class CompanionsView {
     for (const companion of here) {
       const walker = this.walkers.get(companion.id)!
       const { figure, body } = walker
-      const pose = figure.update(postureOf(companion, physics, drawn, alpha), dt)
+      const pose = figure.update(postureOf(companion, physics, drawn, alpha, footwork && ((feet) => footwork.footingAround(feet))), dt)
       body.wear(companions.lookOf(companion.id))
       body.update(pose, shadow)
       walker.soles = solesOf(pose)

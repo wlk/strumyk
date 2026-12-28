@@ -37,7 +37,7 @@ describe('what players tell each other', () => {
       { type: 'pose', pose, ago: 0 }, { type: 'pose', pose: busy, ago: 1 },
       { type: 'things', things: [thing, { ...thing, id: 8, resting: true, fixed: true }] },
       { type: 'ground', count: 3, edits: { cells: Uint32Array.of(5, 70_000, 3_000_000), deltas: Float32Array.of(-0.125, 0.25, 0.5) } },
-      { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } },
+      { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3, load: 'weight' } },
       { type: 'deed', count: 5, deed: { type: 'shake', treeId: 17, strength: 0.5, x: 1, z: 0 } },
       { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left' }, print: { snow: 0.5, earth: 0.25, leaves: 0 } } },
       { type: 'told', event: { type: 'impact', surface: 'stone', position: { x: 1, y: 2, z: 3 }, strength: 4 } },
@@ -131,7 +131,7 @@ describe('what players tell each other', () => {
     const nonsense = [
       '', 'x', '{}', 'null', '[]', '["?"]', '["p"]', '["p",1,2]', '{"type":"pose"}', '["o","steal",7,0]', '["o","hold",-1,0]', '["o","hold",1.5,0]', '["o","hold","7",0]',
       '["a",9.5]', '["a",-1]', '["a",null]', '["s",0,0,"x"]', '["s",5,401,"x"]', '["s",0,1,7]', '["w","monsoon","clear",0.5,0.5,1]', '["w","winter","snow",99,0.5,1]',
-      '["g",1,"!!!","AAAA"]', '["g",1,"AAAAAA==","AAAA"]', '["g",-1,"AAAAAA==","AAAAAA=="]', '["d",1,"ice",1e99,0,1,1]', '["d",1,"shake",3,2,0,0]', '["e","impact",9,0,0,0,1]',
+      '["g",1,"!!!","AAAA"]', '["g",1,"AAAAAA==","AAAA"]', '["g",-1,"AAAAAA==","AAAAAA=="]', '["d",1,"ice",1e99,0,1,1,0]', '["d",1,"ice",60000,2000,500,3000,2]', '["d",1,"ice",60000,2000,500,3000]', '["d",1,"shake",3,2,0,0]', '["e","impact",9,0,0,0,1]',
       '["i",[7,0,1,2,3]]', '["i",7]', '["i",[7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]', '["e","step",0,0,null,0,0]',
     ]
     for (const text of nonsense) expect(parse(text), text).toBeNull()
@@ -166,7 +166,7 @@ describe('what players tell each other', () => {
   })
 
   it('travels together in one frame, as long as it fits', () => {
-    const messages: readonly Message[] = [{ type: 'pose', pose, ago: 0 }, { type: 'things', things: [thing] }, { type: 'deed', count: 1, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3 } }]
+    const messages: readonly Message[] = [{ type: 'pose', pose, ago: 0 }, { type: 'things', things: [thing] }, { type: 'deed', count: 1, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3, load: 'blow' } }]
     const frames = together(messages.map(encode))
     expect(frames).toHaveLength(1)
     expect(parseAll(frames[0]!)).toEqual(messages)

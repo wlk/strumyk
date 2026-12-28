@@ -49,6 +49,9 @@ export const SECONDS = kickTimes(1).seconds
 /** The stone, or other thing, whose mass is closest to this one, kilograms. */
 export const stoneOf = (mass: number, wanted: Item['kind'] = 'rock'): Item => [...sim.physics.items.values()].filter(({ kind }) => kind === wanted).reduce((best, now) => (Math.abs(now.mass - mass) < Math.abs(best.mass - mass) ? now : best))
 
+/** The log of this shape that is closest to its usual size. */
+export const logOf = (variant: number): Item => [...sim.physics.items.values()].filter((item) => item.kind === 'log' && item.variant === variant).reduce((best, now) => (Math.abs(now.scale - 1) < Math.abs(best.scale - 1) ? now : best))
+
 /** One picture after a step. `lying`: where the thing was before the kick could move it in this step. */
 interface Motion { readonly speed: Vec3; readonly turning: Vec3 }
 export interface Moment { readonly motion: Motion | null; readonly time: number; readonly feet: Vec3; readonly swing: Swing | null; readonly pose: FigurePose; readonly lying: { readonly at: Vec3; readonly rotation: ReturnType<Item['body']['rotation']> } | null; readonly events: readonly GameEvent[]; readonly pace: number }
