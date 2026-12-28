@@ -3,7 +3,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement } from '../world/layout'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
-import { layerIndex } from './textures'
+import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 import { isInSight, type Sight } from './sight'
 import { GLSL_SPILLED } from './wetMap'
 
@@ -35,41 +35,52 @@ export const rockGeometry = (shape: RockShape, detail: number): THREE.BufferGeom
   return geometry
 }
 
+/** Metres of stone that one picture covers. */
+const STONE_TILE = 0.5
+/** Stones of the ravine: grey-green slate, dark speckled ones, and buff sandstone. Tints for the picture, from the photos of locations 1 and 9. */
+const STONE_TINTS = { slate: [0.92, 0.94, 0.88], dark: [0.56, 0.52, 0.47], buff: [1.32, 1.02, 0.7] } as const
+const tint = (name: keyof typeof STONE_TINTS): string => `vec3(${STONE_TINTS[name].map((v) => v.toFixed(2)).join()})`
+
 export const createRockMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'rock', {
     // aShake = direction of the snowy side in the world (zero for fixed boulders), snow load
-    vertexHead: 'attribute vec4 aLook, aShake; varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad;',
+    vertexHead: 'attribute vec4 aLook, aShake; varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad; flat varying mat3 vTurn;',
     vertexLocal: /* glsl */ `
-      vLocal = position; vLocalN = normal; vLook = aLook; vLoad = aShake.w;
+      float size = length(instanceMatrix[1].xyz);
+      vLocal = position * size; vLocalN = normal; vLook = aLook; vLoad = aShake.w; vTurn = mat3(modelMatrix) * mat3(instanceMatrix) / size;
       vSky = dot(aShake.xyz, aShake.xyz) > 0.01 ? aShake.xyz : vec3(0.0, 1.0, 0.0);`,
     fragmentHead: /* glsl */ `
-      varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad;
-      uniform float uWet, uSnow; uniform sampler2DArray uAlbedo, uRelief;
+      varying vec3 vLocal, vLocalN, vSky; varying vec4 vLook; varying float vLoad; flat varying mat3 vTurn;
+      uniform float uWet, uSnow;
+      ${glslLayers({ ROCK: 'rock', MOSS: 'moss' })}
+      ${GLSL_SKIN}
+      ${GLSL_COVER}
       ${GLSL_NOISE}
       ${GLSL_SPILLED}`,
     surface: /* glsl */ `
-      vec3 w = pow(abs(normalize(vLocalN)), vec3(4.0)); w /= w.x + w.y + w.z;
-      vec3 q = vLocal * 2.6 + vLook.z;
-      vec3 color = texture(uAlbedo, vec3(q.yz, ROCK)).rgb * w.x + texture(uAlbedo, vec3(q.xz, ROCK)).rgb * w.y + texture(uAlbedo, vec3(q.xy, ROCK)).rgb * w.z;
-      vec3 relief = texture(uRelief, vec3(q.yz, ROCK)).rgb * w.x + texture(uRelief, vec3(q.xz, ROCK)).rgb * w.y + texture(uRelief, vec3(q.xy, ROCK)).rgb * w.z;
-      color *= mix(vec3(1.0), mix(vec3(1.12, 0.98, 0.8), vec3(0.8, 0.88, 0.9), fract(vLook.z * 3.7)), 0.8) * 0.85;
+      vec3 upright = normalize(vLocalN);
+      // Whole pictures are left out: far from zero the numbers are too coarse to choose the right level of detail.
+      vec3 q = vLocal / ${STONE_TILE.toFixed(2)} + fract(vLook.z * vec3(1.0, 1.7, 2.9));
+      Cover stone = coverAt(q, upright, ROCK);
+      float pick = fract(vLook.z * 3.7);
+      vec3 color = stone.color * (pick < 0.5 ? ${tint('slate')} : pick < 0.82 ? ${tint('dark')} : ${tint('buff')}) * (0.8 + 0.4 * fract(vLook.z * 11.3));
       float wet = max(uWet, vLook.y);
       // Splashes show on fixed boulders, where they face the sky. A rock in the hand is not the ground below it.
       float spill = vLoad < 0.0 ? spilledAt(vWorldPos.xz) : 0.0;
       if (spill > 0.0) wet = max(wet, soakedBy(spill, vWorldPos.xz) * smoothstep(0.1, 0.6, gNormal.y));
       color *= mix(1.0, 0.58, wet);
-      float moss = smoothstep(0.55, 0.75, normalize(vLocalN).y * 0.5 + 0.35 * vnoise(vLocal.xz * 14.0 + vLook.z * 9.0) + vLook.w * 0.35);
-      color = mix(color, texture(uAlbedo, vec3(q.xz * 0.8, MOSS)).rgb * vec3(0.8, 0.95, 0.6), moss * 0.85);
-      sNormal = normalize(gNormal + (relief.x - 0.5) * vec3(0.9, 0.0, 0.0) + (relief.y - 0.5) * vec3(0.0, 0.3, 0.9));
-      sRough = mix(0.92, 0.32 + 0.3 * relief.z, wet * (1.0 - moss));
+      float moss = smoothstep(0.55, 0.75, upright.y * 0.5 + 0.35 * vnoise(vLocal.xz * 7.0 + vLook.z * 9.0) + vLook.w * 0.35 + (stone.height - 0.5) * 0.2);
+      color = mix(color, texture(uAlbedo, vec3(q.xz * 0.9, MOSS)).rgb * vec3(0.8, 0.8, 0.74), moss * 0.85);
+      sNormal = normalize(gNormal + vTurn * stone.lean * (1.0 - 0.6 * moss));
+      sRough = mix(0.92, 0.32 + 0.3 * (1.0 - stone.height), wet * (1.0 - moss));
       float load = vLoad < 0.0 ? uSnow : vLoad; // fixed boulders follow the ground cover
       // On things that move the pattern sticks to the thing.
       vec2 grain = vLoad < 0.0 ? vWorldPos.xz * 20.0 : vLocal.xz * 20.0 + vLook.z;
       float snow = smoothstep(0.35, 0.65, dot(gNormal, normalize(vSky)) + (vnoise(grain) - 0.5) * 0.4) * smoothstep(0.1, 0.5, load);
-      sAlbedo = mix(color, vec3(0.83, 0.86, 0.91), snow);
+      float cavity = 0.62 + 0.5 * stone.height;
+      sAlbedo = mix(color * mix(cavity, 1.0, moss), vec3(0.83, 0.86, 0.91), snow);
       sRough = mix(sRough, 0.85, snow);
-      sOcclusion = 0.6 + 0.4 * smoothstep(-0.8, 0.4, gNormal.y);`
-      .replaceAll('ROCK', `${layerIndex('rock')}.0`).replaceAll('MOSS', `${layerIndex('moss')}.0`),
+      sOcclusion = 0.6 + 0.4 * smoothstep(-0.8, 0.4, gNormal.y);`,
   })
 
 interface Level { readonly mesh: THREE.InstancedMesh; readonly look: THREE.InstancedBufferAttribute; readonly until: number }

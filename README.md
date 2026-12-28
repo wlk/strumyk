@@ -596,7 +596,8 @@ variable `ROOMS_ADDRESS` both steps are left out, and the game is published with
 
 ## Textures
 
-The textures were cut from the photos and made seamless. To make them again, for example after adding photos, you need
+The textures were cut from the photos and made seamless: for every surface one picture of its colours and one of its
+heights (`moss.avif` and `moss_h.avif`). To make them again, for example after adding photos, you need
 [uv](https://docs.astral.sh/uv/) and the photos in `resources/`, in one folder for each place (`location_1` and so on):
 
 ```sh
@@ -606,9 +607,10 @@ uv run tools/build_textures.py moss leaves    # only these
 
 If the photos lie elsewhere, for example beside a git worktree, put their folder into `STRUMYK_PHOTOS`.
 
-`tools/build_textures.py` names the photo and the region for each texture, `tools/leaf_cutouts.py` the outline of each
-leaf. The results contain no photo metadata;
-`tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored by git.
+`tools/ground_textures.py`, `tools/grass_textures.py`, `tools/bark_textures.py`, `tools/stone_textures.py` and
+`tools/wood_textures.py` name the photos and the regions for each texture, `tools/leaf_cutouts.py` the outline of each leaf. The
+results contain no photo metadata; `tools/check_metadata.sh` looks at every picture in git to make sure. `resources/` is ignored
+by git.
 
 ## Heads
 

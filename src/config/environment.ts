@@ -58,12 +58,12 @@ interface SeasonLook extends Pick<EnvironmentState,
 const SEASON_LOOKS: Record<Season, SeasonLook> = {
   spring: {
     foliage: 0.42, understorey: 0.75, foliageColorA: [0.115, 0.2, 0.035], foliageColorB: [0.21, 0.29, 0.07],
-    litterTint: [0.62, 0.58, 0.54], fallenLeaves: 0.6, leafFall: 0.004, herbs: 0.9, flowers: 1, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.024,
+    litterTint: [0.76, 0.69, 0.6], fallenLeaves: 0.6, leafFall: 0.004, herbs: 0.9, flowers: 1, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.024,
     sun: [1, 0.93, 0.82], warmth: [0.98, 1.02, 0.98],
   },
   summer: {
     foliage: 1, understorey: 1, foliageColorA: [0.035, 0.085, 0.018], foliageColorB: [0.085, 0.15, 0.03],
-    litterTint: [0.5, 0.46, 0.42], fallenLeaves: 0.42, leafFall: 0.003, herbs: 1, flowers: 0.08, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.013,
+    litterTint: [0.66, 0.58, 0.48], fallenLeaves: 0.42, leafFall: 0.003, herbs: 1, flowers: 0.08, snow: 0, ice: 0, snowIce: 0, baseInflow: 0.013,
     sun: [1, 0.95, 0.86], warmth: [0.97, 1.02, 0.96],
   },
   autumn: {

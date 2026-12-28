@@ -107,7 +107,7 @@ const lumpGeometry = (shape: RockShape, wrap: (s: number, t: number, at: Vec3) =
 
 /** Up to here, as a share of the way from the top to the bottom, one sees the upper side of a bracket. */
 const RIM = 0.56
-/** Where the pores begin in the texture `fungus`: BRACKET_TOP in tools/build_textures.py. */
+/** Where the pores begin in the texture `fungus`: BRACKET_TOP in tools/wood_textures.py. */
 const PORES = 0.7
 
 export const fungusGeometry = (shape: RockShape): THREE.BufferGeometry =>

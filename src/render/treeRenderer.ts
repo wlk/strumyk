@@ -6,18 +6,12 @@ import type { TreeIndex } from '../world/woods'
 import { countBelow } from '../core/math'
 import { SPECIES } from '../world/treeSkeleton'
 import { TREE_SHAPES, treeRotation } from '../world/treeShapes'
+import { barkOf } from './barks'
 import { createDropletMaterial, createFoliageDepthMaterial, createFoliageMaterial, dropletGeometry, foliageGeometry } from './foliage'
-import { layerIndex } from './textures'
 import { ribbonsOf, tubesOf, type Detail } from './treeTubes'
 import { buildTubes } from './tubes'
 import { createTwigMaterial, createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 
-/** Trees of one species differ: some oaks carry lichen, and it covers old mossy ones too. */
-const BARK_LAYERS = {
-  furrowed: [layerIndex('bark_furrowed'), layerIndex('bark_lichen')],
-  mossy: [layerIndex('bark_mossy'), layerIndex('bark_mossy'), layerIndex('bark_lichen')],
-  smooth: [layerIndex('bark_smooth')],
-}
 const BARK_MOSS = { furrowed: 0.3, mossy: 0.55, smooth: 0.22 }
 const NEAR_SIDES = [18, 7, 4, 3] as const
 const FAR_SIDES = [9, 4, 3, 2] as const
@@ -160,11 +154,10 @@ export class TreeRenderer {
       const crowd = distance < this.nearDistance ? archetype.near : distance < SKETCH_DISTANCE ? archetype.far : archetype.sketch
       const droplets = distance < DROPLET_RANGE ? archetype.droplets : null
       const moss = BARK_MOSS[species.bark] + ((id * 0.37) % 0.3)
-      const layers = BARK_LAYERS[species.bark]
       const place = (into: Crowd): number => {
         const at = sizeOf(into)
         this.matrices[id]!.toArray(into.matrix.array, at * 16)
-        into.look.setXYZW(at, layers[id % layers.length]!, 0, species.height * tree.scale, species.understorey ? 2 + ((id * 0.61) % 1) : moss)
+        into.look.setXYZW(at, barkOf(species, id), 0, species.height * tree.scale, species.understorey ? 2 + ((id * 0.61) % 1) : moss)
         resize(into, at + 1)
         return at
       }

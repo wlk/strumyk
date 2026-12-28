@@ -5,10 +5,10 @@ type Wooden = Exclude<ItemKind, 'rock' | 'shovel'>
 
 /** What the surface of a thing can look like. Which one it is follows from its number, so it never changes. */
 const SKINS: Readonly<Record<Wooden, readonly Layer[]>> = {
-  stick: ['deadwood', 'bark_smooth', 'bark_furrowed', 'wood_weathered', 'bark_lichen'],
-  branch: ['bark_smooth', 'deadwood', 'bark_lichen', 'bark_furrowed', 'bark_flaked'],
-  log: ['bark_furrowed', 'deadwood', 'bark_flaked', 'bark_smooth', 'wood_weathered', 'bark_lichen', 'bark_mossy'],
-  bark: ['bark_furrowed', 'bark_lichen', 'bark_flaked', 'bark_mossy'],
+  stick: ['deadwood', 'bark_smooth', 'bark_furrowed', 'wood_weathered', 'bark_lichen', 'bark_hornbeam', 'bark_birch'],
+  branch: ['bark_smooth', 'deadwood', 'bark_lichen', 'bark_furrowed', 'bark_flaked', 'bark_hornbeam', 'bark_plated', 'bark_birch'],
+  log: ['bark_furrowed', 'deadwood', 'bark_flaked', 'bark_smooth', 'wood_weathered', 'bark_lichen', 'bark_mossy', 'bark_plated', 'bark_hornbeam', 'bark_birch'],
+  bark: ['bark_furrowed', 'bark_lichen', 'bark_flaked', 'bark_mossy', 'bark_birch', 'bark_plated'],
   fungus: ['fungus'],
   moss: ['moss_cushion'],
 }

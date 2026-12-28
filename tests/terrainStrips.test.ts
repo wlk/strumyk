@@ -3,6 +3,7 @@ import { gridStops, LEVELS } from '../src/world/gridLevels'
 import { WORLD } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { COARSE_STEP, makeStrip, STRIP_STEPS, terrainGrid, type StripPoints } from '../src/world/terrainStrips'
+import { speciesIndex } from '../src/world/treeSkeleton'
 import { TreeIndex } from '../src/world/woods'
 
 const finish = (work: Generator<void, StripPoints>): { points: StripPoints; pauses: number } => {
@@ -50,6 +51,37 @@ describe('strips of the ground', () => {
     }
     expect(jumpOfNormal).toBeGreaterThan(0.2)
     expect(jumpOfLevel).toBeLessThan(jumpOfNormal * 0.7)
+  })
+
+  it('know the upper edge of a cut and its foot', () => {
+    const { cover, position, normal, rows, columns, even } = finish(makeStrip(terrainGrid(0.1), nobody, 57, false)).points
+    const level: number[] = []
+    let [highest, lowest] = [0, 1]
+    for (let r = 0; r < rows; r += 5) for (let k = even[0] + 5; k < even[1] - 5; k++) {
+      const v = r * columns + k
+      const rise = (a: number, b: number): number => position[(v + a) * 3 + 1]! - position[(v + b) * 3 + 1]!
+      const cut = cover[v * 4 + 3]! / 255
+      if (normal[v * 3 + 1]! > 0.999 && Math.max(...[-5, 5].map((side) => Math.abs(rise(0, side)))) < 0.02) level.push(cut)
+      // Level on one side, and much lower or higher on the other one.
+      if (Math.min(rise(0, 5), rise(0, -5)) > -0.05 && Math.max(rise(0, 5), rise(0, -5)) > 0.45) highest = Math.max(highest, cut)
+      if (Math.max(rise(0, 5), rise(0, -5)) < 0.05 && Math.min(rise(0, 5), rise(0, -5)) < -0.45) lowest = Math.min(lowest, cut)
+    }
+    expect(highest).toBeGreaterThan(0.7)
+    expect(lowest).toBeLessThan(0.3)
+    expect(level.length).toBeGreaterThan(20)
+    for (const cut of level) expect(Math.abs(cut - 0.5)).toBeLessThan(0.15)
+  })
+
+  it('lie in the leaves of the trees that stand on them', () => {
+    const x = grid.from + (n + 0.5) * grid.length
+    const alone = (species: string) => new TreeIndex([{ id: 0, species: speciesIndex(species), shape: 0, x, y: 0, z: 9, yaw: 0, scale: 1, leanX: 0, leanZ: 0 }])
+    const k = grid.across.findIndex((z) => Math.abs(z - 9) < 0.01)
+    const [oak, hornbeam] = ['oak', 'hornbeam'].map((species) => {
+      const { mask, columns } = finish(makeStrip(grid, alone(species), n, false)).points
+      return mask[((STRIP_STEPS / 2) * columns + k) * 4 + 3]!
+    }) as [number, number]
+    expect(oak).toBeGreaterThan(190)
+    expect(hornbeam).toBeLessThan(90)
   })
 
   it('coarse ones use the very points that fine ones use at a distance', () => {
