@@ -6,6 +6,7 @@ import type { ImpactEvent } from './systems/collisions'
 import type { DiscoveryEvent } from './systems/discoveries'
 import type { StepEvent } from './systems/footsteps'
 import type { FlushEvent } from './systems/flock'
+import type { PlopEvent } from './systems/frogs'
 import type { SplashEvent } from './systems/splashes'
 import type { ShakeDeed, ShakeEvent } from './systems/woods'
 
@@ -21,6 +22,7 @@ export type GameEvent =
   | IceEvent
   | ImpactEvent
   | LeavesEvent
+  | PlopEvent
   | ShakeEvent
   | SplashEvent
   | StepEvent

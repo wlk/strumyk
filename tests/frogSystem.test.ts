@@ -1,0 +1,87 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { concernsOthers } from '../src/game/events'
+import type { GameEvent } from '../src/game/simulation'
+import { Frogs } from '../src/game/systems/frogs'
+import { extentOf } from '../src/world/places'
+import { halfWidth, zAt } from '../src/world/stream'
+import { gap } from './frogPond'
+import { ofType, startSession, type Session } from './session'
+
+const POND_X = (() => { const [from, to] = extentOf('pond'); return (from + to) / 2 })()
+
+describe('frogs in the forest', () => {
+  let spring: Session
+  beforeAll(async () => {
+    spring = await startSession({ season: 'spring', weather: 'overcast' })
+    spring.sim.settleEnvironment()
+    spring.sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
+    spring.run(25)
+  }, 60_000)
+
+  it('sit at the pond, on dry ground beside still water', () => {
+    const { sim } = spring
+    const { frogs } = sim.get(Frogs).life
+    expect(frogs.length).toBeGreaterThan(2)
+    for (const { x, y, z } of frogs.filter(({ doing }) => doing === 'sits')) {
+      expect(y).toBeCloseTo(sim.ground.heightAt(x, z), 2)
+      expect(sim.water.sim.depthAt(x, z)).toBeLessThan(0.02)
+    }
+  })
+
+  it('leap away from the player with a plop that is only heard here, and change nothing in the forest', () => {
+    const { sim, run } = spring
+    const frog = sim.get(Frogs).life.frogs.find(({ doing }) => doing === 'sits')!
+    const { x, z } = frog
+    const murky = sim.silt.at(x, z)
+    const events: GameEvent[] = []
+    // Beside it all at once: that is nearer than any frog lets somebody come.
+    sim.teleport(x, z + (z > zAt(x, 0) ? 0.5 : -0.5))
+    events.push(...run(2.5))
+    expect(sim.get(Frogs).life.frogs.find(({ id }) => id === frog.id)?.doing).not.toBe('sits')
+    const plops = ofType(events, 'plop')
+    expect(plops.length).toBeGreaterThan(0)
+    const [plop] = plops
+    expect(gap(plop!.position, { x, z })).toBeLessThan(2)
+    expect(plop!.drops.length).toBeGreaterThan(2)
+    expect(plop!.drops.length).toBeLessThan(30)
+    expect(events.filter(concernsOthers).filter(({ type }) => type === 'splash')).toEqual([])
+    expect(concernsOthers(plop!)).toBe(false)
+    expect(sim.silt.at(x, z)).toBeCloseTo(murky, 5)
+  })
+
+  it('let a stone in the water scare them', () => {
+    const { sim } = spring
+    sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
+    spring.run(60)
+    const { life } = sim.get(Frogs)
+    const frog = life.frogs.find(({ doing }) => doing === 'sits' || doing === 'floats')!
+    const stone = [...sim.physics.nearby].filter(({ kind }) => kind === 'rock').toSorted((a, b) => b.mass - a.mass)[0]!
+    const level = sim.water.sim.surfaceAt(POND_X, zAt(POND_X, 0))!
+    // Straight above water near it.
+    const inward = { x: frog.x + (POND_X - frog.x) * 0.1, z: frog.z + (zAt(frog.x, 0) - frog.z) * 0.4 }
+    stone.body.setTranslation({ x: inward.x, y: level + 1.5, z: inward.z }, true)
+    const events = spring.run(2)
+    expect(ofType(events, 'splash').length).toBeGreaterThan(0)
+    expect(['sits', 'floats']).not.toContain(life.frogs.find(({ id }) => id === frog.id)?.doing)
+  })
+
+  it('call from the pond while the player stands far away', () => {
+    const { sim, run } = spring
+    sim.teleport(POND_X - 35, zAt(POND_X - 35, 3))
+    run(5)
+    const calls = ofType(run(60), 'call').filter(({ voice }) => voice === 'moorFrog')
+    expect(calls.length).toBeGreaterThan(5)
+    expect(calls.every(({ position }) => Math.abs(position.x - POND_X) < 45 && Number.isFinite(position.y))).toBe(true)
+  })
+
+  it('are gone in late autumn', () => {
+    const { sim, run } = spring
+    sim.configure({ ...DEFAULT_SETTINGS, season: 'lateAutumn', weather: 'fog' })
+    sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
+    const events = run(30)
+    expect(sim.get(Frogs).life.frogs).toEqual([])
+    expect(sim.get(Frogs).spawn.clumps).toEqual([])
+    expect(ofType(events, 'call').filter(({ voice }) => voice === 'moorFrog' || voice === 'waterFrog')).toEqual([])
+  })
+})
