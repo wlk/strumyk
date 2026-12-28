@@ -89,3 +89,11 @@ export const easedPole = (arm: Arm, { position, rotation }: BonePose): Vec3 => {
   const bent = before !== undefined && after !== undefined ? before + after - 2 * costs[best]! : 0
   return swung((best + (bent > 1e-9 ? clamp((before! - after!) / (2 * bent), -0.5, 0.5) : 0)) * step - SWIVEL.in)
 }
+
+/** What people can do at all, radians. */
+const UTMOST = { turn: 1.75, flex: 1.25, back: 1.3, little: 0.75, thumb: 0.5 } as const
+/** How close this comes to what a wrist can do, with the elbow where it is best: 1 is the most. */
+export const strainOn = (arm: Arm, hand: BonePose): number => {
+  const { turn, flex, aside } = wristOf(arm.side, straightHand({ ...arm, pole: easedPole(arm, hand) }, hand.position), hand.rotation)
+  return Math.max(Math.abs(turn) / UTMOST.turn, flex / UTMOST.flex, -flex / UTMOST.back, aside / UTMOST.little, -aside / UTMOST.thumb)
+}
