@@ -10,7 +10,7 @@ import { isHard } from '../world/kinds'
 import type { Sight } from '../world/sights'
 import type { Carried } from './savedWalk'
 
-export type Notice = StowProblem | Sight | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | 'bothHands' | 'jammed' | 'wontMove' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 export type GearEvent =
   | { readonly type: 'notice'; readonly notice: Notice }
   | { readonly type: 'soil'; readonly action: 'dig' | 'heap'; readonly position: Vec3; readonly volume: number }

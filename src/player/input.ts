@@ -10,6 +10,7 @@ export type Action =
   | 'cancel'
   | 'drop'
   | 'kick'
+  | 'kickEnd'
   | 'menu'
   | 'nextSeason'
   | 'nextWeather'
@@ -45,6 +46,7 @@ const PRESS: Readonly<Record<string, Action>> = {
 const LET_GO: Readonly<Record<string, Action>> = {
   KeyE: 'useEnd',
   KeyF: 'primaryEnd',
+  KeyX: 'kickEnd',
 }
 /** These also work while a panel is open. */
 const PANEL_KEYS: Readonly<Record<string, Action>> = {
