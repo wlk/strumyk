@@ -1,4 +1,4 @@
-import { expect, test } from './game'
+import { expect, test, TEST_PAGE } from './game'
 
 const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
 const WEATHERS = ['clear', 'overcast', 'fog', 'rain', 'snow'] as const
@@ -27,7 +27,7 @@ for (const season of SEASONS) {
 }
 
 test('settings survive a reload', async ({ game }) => {
-  await game.page.goto('/?test=1')
+  await game.page.goto(TEST_PAGE)
   await game.started()
   await game.menu()
   await game.page.getByTestId('season-winter').click()
@@ -60,7 +60,7 @@ test('music and sound effects are switched off and on separately', async ({ game
     return { music: music > 0.05, effects: effects > 0.05 }
   }
   const [music, effects] = [page.getByTestId('musicOn'), page.getByTestId('effectsOn')]
-  await page.goto('/?test=1')
+  await page.goto(TEST_PAGE)
   await game.started()
   await game.menu()
   // Development versions, such as this one, are silent until somebody ticks a box.

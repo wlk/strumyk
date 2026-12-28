@@ -58,6 +58,9 @@ overgrown with ivy.
 - Ivy, ferns and grass of the ruins belong to `world/ruins` too (`ivy.ts`, `growth.ts`): they know the walls, their broken
   edges and their doors, and stay out of the way of people and of the view from the top.
 - The jackdaws on the tower are a function of the time since they were startled (`sim/jackdaws.ts`). The picture only reads it.
+- Nobody falls from the tower. That is a rule of the body and not a wall (`player/brink.ts`): in the tower it does not go
+  where nothing carries a foot within a metre below the last foothold, so it follows the floors, stairs and walls as they
+  are built, and things still fly over every edge. The fallen tree is left out: there one balances.
 - Animals are background: they move, flee and are heard, but nothing in the forest changes because of them, and they have
   random numbers of their own. Who comes when is one table in `config/fauna.ts`. `sim/fauna` plans a whole visit at once
   (`plans.ts`, `walking.ts`, `flying.ts`, `climbing.ts`) as a list of legs, and `route.ts` moves the animal along them. A
@@ -70,6 +73,13 @@ overgrown with ivy.
 - `sim/fauna/individual.ts` gives every animal its own build, coat, posture and pace. The picture only applies them.
 - Bodies are described by rings and joints (`render/animals/shells.ts`) and built once while the game loads. Fur is the
   same body drawn in several layers; how many is part of the picture quality.
+- Four-legged animals are carried by their feet, not by a played cycle (`render/animals/stride.ts`, `gait.ts`, `limb.ts`).
+  The stride keeps every foot where it stands on the ground while the body moves on, and lifts it when its turn comes: one
+  after the other in a walk, two across the body in a trot, hind feet then front feet in a leap. How long a stride is
+  follows from speed and leg length by one law for all of them (Alexander 1984), with one number per kind. Then hips and
+  shoulders are held above the feet, and every leg is bent until its foot is there. It reads only how far the body moved
+  since the last picture (`trail.ts`), so it belongs to the picture and nothing of it is simulated, saved or sent. Visits are rare by
+  the table in `config/fauna.ts`: all kinds together about one every two minutes.
 - Mushrooms are scenery: they hold no water back, nobody picks them, and nothing about them is saved or sent. `world/mushrooms`
   lists every place where one can come up, with a rank. The season only says how many of each kind are up
   (`EnvironmentState.mushrooms`, table in `config/mushrooms.ts`), so they grow and shrink while the season changes, and everybody
@@ -114,6 +124,14 @@ overgrown with ivy.
   whole year at once as animations of opacity and size, which it plays without the page (`ui/loading.ts`).
 - `opening.ts` is the small start of the page: it shows the loading screen, and only then asks for the game with its
   physics engine, several megabytes. It must not import anything that brings in three.js, Rapier or `game/`.
+- **The start screen** asks how to begin once the forest stands, over the forest itself: pictures are drawn and time
+  passes, but the walk has not begun (`Game.started`), so no key walks and nothing of the walk is shown. It knows a list
+  of choices and nothing of what they do (`ui/startChoices.ts`, `Game.beginnings`). One click has to be enough: a
+  choice that needs more, like the address of a room, opens what is there for it already. Nothing is asked where the
+  answer is known: a room in the address, `?walk=`, one choice alone, or a walk that was chosen in the settings a
+  moment ago (`game/chosenWalk.ts`: the page loads again for it).
+- Walking together can be chosen after the forest is built because it opens a room around that forest. Entering the
+  room of somebody else cannot: their forest replaces the own one, so it stays with the address of the page (`knockAt`).
 - The body throws two shadows: the shadow map while the sun shines, and `skyShade.ts` for the light of the whole sky,
   which is all there is in fog and rain.
 - A saved walk holds only what differs from the forest that grows anyway: dug ground and raised water as runs of whole numbers,
@@ -210,7 +228,7 @@ Everything follows from what the player does at the moment, so a new action need
   quicker with the speed. People who walk backwards land on their toes.
 - **The body follows the way that it really goes**, not the wish of the player. A wall, a trunk or the edge of the forest turns
   them aside: `Player.motion` is what came out of that. Feet, lean, the bob of the head and the speed of what is thrown all use it.
-  Only the legs that shove a stone along push where the player wants to go (`Player.push`), also when it has stopped them.
+  Only the legs that shove a log along push where the player wants to go (`Player.push`), also when it has stopped them.
 - **Nobody crosses the legs to walk to the side.** The hips turn all the way toward the way that is walked, the chest half as far, and
   the head looks over the shoulder; back and to the side they walk backwards. Straight to the side both are as far from the view: there
   the shorter turn of the hips wins, so whoever goes right and left in turns walks back the way they came instead of turning round.
@@ -286,6 +304,9 @@ Everything follows from what the player does at the moment, so a new action need
   Whoever asks for a throw while they still lift the thing draws it back on the way up, and the swing goes on from there with the
   speed that it has. The arm cannot stop at once either (`followThrough.ts`). That is only true for hands that moved: nobody throws
   a trunk from which they push themselves up.
+- **What is put down goes a little toward the crosshair**, instead of falling at the feet. The hands open where they are, and the
+  thing gets a small speed toward the point that the player looks at (`setDownFrom` in `launch.ts`), the same point that a throw
+  flies to. A stone for both hands gets less. No arm swings for it: it is no more than a turn of the wrist gives.
 - **Dragged wood is moved by forces**, and the hands are drawn on it. They take it where it is balanced, if that is close: light
   wood at the height of the elbows, heavy wood with straight arms. Wood that points at the player goes past the hip.
 - **Nothing jumps, whatever is broken off.** Players let go, turn round and press the next key at any moment. The body goes on
@@ -328,6 +349,7 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | The only shovel floats away | It returns to its place |
 | Pieces of the world appear late or make the picture stutter | Pieces are made beyond the visible range, 2.5 ms per picture at most; a test runs along the stream and checks the ground ahead |
 | Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
+| Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a hand's width and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick still moves them. Tests walk, sneak and run into every shape and size |
 | Long stream costs too much time | Water beyond 48 m runs at a quarter of the pace; far trees are sketches. Price: while the flow changes, water crossing that border is not balanced exactly. Near the player the stream behaves the same, which is tested |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |
 | Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
@@ -374,6 +396,10 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | Knees and feet flip to the other side when a heel comes close to the hip | Legs fold only as far as people can. Where a foot goes past the hip all the same, foot and knee change sides at a limited speed; a test lifts a foot right past it |
 | The body mirrors as a headless figure | It is hidden while the reflections are drawn |
 | Character controller does not climb steps of 20 cm | The player walks on a smooth slope along each flight, things lie on the real steps |
+| Somebody walks or jumps off the tower and lands on their feet six metres below, as if nothing had happened | In the tower the body stops at every edge with more than a metre below it, and goes on along it; tests press on over every edge walking, running, jumping and crouching, and measure the deepest fall |
+| The edge holds for a moment and then lets go: right at it the same place carries in one step and not in the next | What already hangs over an edge may go back, but whether it does is asked a little wider than whether a step leads over it |
+| Somebody comes to the rim from outside, up the stairs or off the fallen tree, stops in those few centimetres and never gets away: no slow step is long enough to reach hold | A boot without hold may go wherever hold lies near ahead, and nowhere else; a test starts every few millimetres around the rim and walks back, also crouching |
+| A gap between two planks counts as an edge and bars the way | A boot finds hold 15 cm around: narrower gaps are stepped over. Stubs of beams and the sapling in the hole carry nobody |
 | Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
 | From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
 | Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
@@ -395,6 +421,9 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 | Upright phones show a narrow slit of the forest | The vertical angle of view grows until 50 degrees fit across, up to a limit |
 | The deer at the beginning stands behind a trunk or down in the bed of the stream, and nobody notices it | All places around the middle of the view are compared: free sight, near, dry, not far below the eyes, also along the way it takes. The narrow view of an upright phone counts |
 | Animals walk through trunks, rocks or the tower | Ways are searched step by step in `Habitat`, tests follow whole visits |
+| Animals slide over the ground like toys on wheels, and their legs swing like sticks | Feet are planted in the world and legs are bent to reach them; a test measures every sole of every kind in every gait |
+| A new gait starts in the middle of a step, and legs jump | Ways of going are mixed over a moment, a foot in the air finishes its step, and who stops puts its feet in order one at a time |
+| Animals everywhere make the forest a zoo | One visit every two minutes or so for all kinds together; a test adds the table up for every season |
 | A new body makes the picture stutter | All bodies are built and the shader is compiled before the walk begins |
 | Fur costs too much | Layers only within 11 m; from further away and in shadows only the skin is drawn |
 | Mushrooms stand in trunks, under boulders, in the water or below the leaves | Every place is checked against all that lies or stands there; stems reach into the ground, and the caps are lifted with the depth of the leaves |
@@ -444,14 +473,14 @@ jump, how softly the knees carry the head and how quickly somebody changes from 
 
 - Unit: settings, environment, terrain, water solver, rasteriser, tree load, layout, ruins, ivy, jackdaws, daylight, music, sound samples, ice,
   broken ice, boot marks, splashes drop by drop, wet marks and how they dry, silt in the water, falling and fallen leaves, backpack,
-  digging, landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals, songs,
+  digging, landmarks, saved walks, map, shape of the body, animals and their ways, insects, bodies of animals and how they put their feet, songs,
   mushrooms (where they grow, their season, their shapes).
 - The body, headless as well: angles of the legs while walking and running, feet that stay where they are, a head that glides over
   branches and steps, hands in the picture, grips on every shape, wrists within human limits, weight above the feet, boots on slopes
   and stairs and against trees and trunks, jumping, climbing, crouching, kicking, picking up, throwing, dragging, shaking, digging,
   several numbers of pictures per second, and random players for everything at once.
 - Integration (headless Rapier): the way from the source to the lake, trunk bounce, floating, dams in the real stream, climbing out, dragging, shovel,
-  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree.
+  crossing trunks, a rock that splashes into the real stream, walks that go on after a reload, pushing with the legs, blows, kicks, tracks on different ground, steps, kicks and things in fallen leaves, discoveries, walking up the tower and over the fallen tree, the edges of the tower.
 - End to end (Playwright with real input): moving, picking up, throwing, dragging, shaking, backpack, digging, dams, breaking ice,
   tracks in snow, fallen leaves, ruins, map, animals, mushrooms, saved walks, settings, all looks, body in the picture, shadows of the body, two browsers in one room.
 - Rooms (headless, two or more whole simulations over a relay without sockets): arriving late, carrying, throwing, two hands on

@@ -6,12 +6,20 @@ const minutes = (season: (typeof SEASONS)[number], kind: (typeof ANIMALS)[number
   (visitsIn({ season, weather }).get(kind) ?? Infinity) / 60
 
 describe('animals through the year', () => {
-  it('a squirrel comes every one to two minutes, a roe deer sometimes, wild boar hardly ever', () => {
+  it('somebody comes by every two minutes or so, not all the time', () => {
     for (const season of SEASONS) {
-      expect(minutes(season, 'squirrel')).toBeGreaterThanOrEqual(1)
-      expect(minutes(season, 'squirrel')).toBeLessThanOrEqual(2)
-      expect(minutes(season, 'roeDeer')).toBeGreaterThan(minutes(season, 'squirrel') * 2)
-      expect(minutes(season, 'wildBoar')).toBeGreaterThan(minutes(season, 'roeDeer') * 2)
+      const perMinute = [...visitsIn({ season, weather: 'clear' }).values()].reduce((sum, seconds) => sum + 60 / seconds, 0)
+      expect(1 / perMinute, season).toBeGreaterThan(1.5)
+      expect(1 / perMinute, season).toBeLessThan(3)
+    }
+  })
+
+  it('a squirrel comes a few times an hour, a roe deer less often, wild boar hardly ever', () => {
+    for (const season of SEASONS) {
+      expect(minutes(season, 'squirrel')).toBeGreaterThanOrEqual(8)
+      expect(minutes(season, 'squirrel')).toBeLessThanOrEqual(16)
+      expect(minutes(season, 'roeDeer')).toBeGreaterThan(minutes(season, 'squirrel') * 1.4)
+      expect(minutes(season, 'wildBoar')).toBeGreaterThan(minutes(season, 'roeDeer') * 3)
     }
   })
 
@@ -19,9 +27,9 @@ describe('animals through the year', () => {
     const about = SEASONS.map((season) => [...visitsIn({ season, weather: 'clear' }).keys()].join())
     expect(new Set(about).size).toBe(SEASONS.length)
     expect(minutes('winter', 'hedgehog')).toBe(Infinity)
-    expect(minutes('winter', 'bullfinches')).toBeLessThan(5)
+    expect(minutes('winter', 'bullfinches')).toBeLessThan(minutes('lateAutumn', 'bullfinches'))
     expect(minutes('summer', 'bullfinches')).toBe(Infinity)
-    expect(minutes('spring', 'cranes')).toBeLessThan(15)
+    expect(minutes('spring', 'cranes')).toBeLessThan(Infinity)
     expect(minutes('winter', 'cranes')).toBe(Infinity)
   })
 

@@ -40,8 +40,9 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5180>. The forest takes a few seconds to load, then you can walk at once with the keyboard.
-Click into the picture to look around with the mouse; `Esc` releases it and opens the settings.
+Open <http://localhost:5180>. The forest takes a few seconds to load, then the game asks
+[how you want to walk](#beginning-a-walk). Choose *Walk alone* and walk with the keyboard. The same click lets you look
+around with the mouse; `Esc` releases it and opens the settings.
 
 The photos in `resources/` are **not** needed to run the game. They are only used to make the textures, and the
 finished textures are already in `public/textures/`.
@@ -54,6 +55,23 @@ npm run preview   # serves dist/ on http://localhost:5181
 ```
 
 `dist/` is a plain static site. It works in any folder of a web server; opening `index.html` as a file does not work.
+
+## Beginning a walk
+
+When the forest has grown, you stand in it and the game asks how you want to walk. One click or tap chooses and begins:
+
+- **Walk alone.** Your [saved walk](#saved-walks) goes on, or a new one begins. Others can still come later: open a
+  room in the settings at any time.
+- **Walk together.** A [room](#walking-together) is opened around your forest, and the settings open with its address,
+  to copy or to scan. **Continue** begins the walk; the others can come while you already walk. If the rooms cannot be
+  reached, the settings say so, and you walk alone.
+
+With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the other. A controller moves and
+presses as in the settings. The forest does not wait meanwhile: the stream runs and leaves fall.
+
+Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone` and
+`?walk=together` in the address choose in your place, and a game that was built without rooms has only one way to begin.
+Whoever goes on with another [saved walk](#saved-walks), or begins a new one in the settings, walks alone in it at once.
 
 ## Controls
 
@@ -213,6 +231,9 @@ settings; places are still found and have their signs when it comes back.
 stands what is left of a tower, deep in ivy. Its door is open. Two flights of stairs lead to the top, where the roof and
 most of the floor are gone. A tree fell against the back of it: whoever keeps the balance can walk in that way too. Have a
 good look around from the top: one sees the stream and the pond over the mist. The jackdaws up there do not expect visitors.
+Nobody falls from the tower: where a floor ends, at the open side of the stairs and on the low walls at the top your feet
+stop at the edge, also in a run or a jump. A step down of less than a metre is still a step. Only the fallen tree is as
+it was: whoever loses the balance on it lands in the leaves. What you throw or kick flies over every edge.
 
 **Cross the stream on fallen trunks.** Walk against a trunk to step onto it, or press `Space` for a high one: you put your
 hands on the bark, one foot up and the other one after it. On top you keep your balance along the trunk and your feet stay
@@ -235,7 +256,9 @@ lie still.
 take hold of it and lift it, which takes about a second, a little longer for a heavy rock. That one needs both hands.
 Until then you only walk slowly, and if you walk away you leave it there. Rocks and sticks can be thrown: while you hold
 the key the arm is drawn back, and when you let go it swings forward and the hand opens. The longer you hold the key,
-the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree.
+the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree. What you put down
+does not fall at your feet: it goes a little toward the spot in the middle of the picture, about half a metre, a heavy
+rock less.
 
 **Look what lies around.** There are flat stones for a wall and round ones that roll, forked sticks and long straight
 ones, and firewood that somebody sawed and forgot. Beside fallen trunks and below old trees lie slabs of bark, tinder
@@ -257,6 +280,9 @@ and rolls over, a heavy rock stops your boot and hardly moves, a tree shakes, ic
 the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
 step and go slowly until the other foot is back on the ground.
 
+Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
+aside, and you step over or onto the others. To move a rock, kick it or pick it up.
+
 **Break the ice.** Kick the frozen stream from the bank. The first kick cracks it and opens a small hole, the next ones
 make it bigger. Thick, snow-covered ice needs more kicks. Your own steps in the stream, a jump, a thrown rock and the
 shovel break it as well. Light things drift where the ice is gone, and in the frost the hole slowly closes again.
@@ -269,7 +295,8 @@ shovel break it as well. Light things drift where the ice is gone, and in the fr
   and springs back within a minute.
 - Rocks, trunks and the bed under water keep nothing.
 
-**Shake trees.** Stand close enough to put your hands on a trunk and press `E`. A wet tree drops water, a snowy one
+**Shake trees.** Stand close enough to put your hands on a trunk and press `E`. You need not aim exactly: look roughly
+toward the tree, and the closest trunk to the middle of the picture is the one. A wet tree drops water, a snowy one
 drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
 with both hands full you lean against the trunk.
 
@@ -305,7 +332,10 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
   goes on feeding and wanders off; walk up to it, and it is gone.
-- A squirrel comes by every one or two minutes. Roe deer are less common, and wild boar hardly ever show up.
+- Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
+  times an hour, roe deer less often, and wild boar hardly ever.
+- They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,
+  and a deer in flight gathers and stretches its body with every leap.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
   bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.
@@ -361,8 +391,8 @@ Everything that deletes asks once more. Good to know:
 
 ## Walking together
 
-You start alone. In the settings, under *Walk together*, **Open a room** turns the forest you are in, as it is, into a
-room for up to four. It gets a name of three words, such as `fast-spring-duck`. Send its address to the others
+**Walk together** on the [start screen](#beginning-a-walk) turns the forest you are in, as it is, into a room for up
+to four. So does **Open a room** in the settings, under *Walk together*, at any time during a walk. It gets a name of three words, such as `fast-spring-duck`. Send its address to the others
 (*Copy the address*), or let them scan it from your screen (*Show a code to scan*). Whoever opens the address walks in
 the same forest: the same rocks in the same places, the same holes and dams, the same season, and one shovel for all.
 
@@ -449,6 +479,7 @@ The same works for the hosted version, for example
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
+| `walk` | `alone` `together`, begins that way without the question, see [Beginning a walk](#beginning-a-walk) | asked |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
 ## Tests
@@ -611,7 +642,7 @@ src/
   net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
   audio/        generated music and forest sounds
-  ui/           settings, list of saved walks, hints, backpack, map, controls for touch screens
+  ui/           start screen, settings, list of saved walks, hints, backpack, map, controls for touch screens
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 server/         the relay for rooms: a Cloudflare Worker with one Durable Object per room, a package of its own

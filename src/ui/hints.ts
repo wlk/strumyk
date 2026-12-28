@@ -33,8 +33,8 @@ const PICK_UP: Readonly<Record<ItemKind, string>> = {
 
 const around = ({ held, target, climbable, icy, bothHands }: Situation): string => {
   if (climbable) return '[Space] Climb onto the trunk'
-  if (target === null) return icy ? `[${held === null ? 'F' : 'X'}] Break the ice` : ''
-  if (target === 'tree') return '[E] Shake the tree'
+  // Nobody has to look exactly at a tree. So one is often within reach of somebody who means the ice.
+  if (target === null || target === 'tree') return [target && '[E] Shake the tree', icy && `[${held === null ? 'F' : 'X'}] Break the ice`].filter(Boolean).join('   ')
   if (held === null) return PICK_UP[target]
   if (target === 'branch' || target === 'log') return `To drag the ${target}, put the ${held} down first`
   return bothHands ? `To pack the ${target}, put the ${held} down first` : `[E] Put the ${target} into the backpack`

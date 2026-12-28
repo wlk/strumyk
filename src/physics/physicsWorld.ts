@@ -49,6 +49,11 @@ const BOUNCE: Record<ItemKind, number> = { rock: 0.32, stick: 0.38, branch: 0.12
 const ROLLING: Record<ItemKind, number> = { rock: 0.6, stick: 0.9, branch: 0.9, log: 2.4, shovel: 0.9, bark: 1.2, fungus: 2.4, moss: 2.4 }
 /** Things thicker than this, measured from the middle, are stepped onto and not just kicked away, metres. */
 const STEP_ON: Record<ItemKind, number> = { rock: 0.1, stick: Infinity, branch: Infinity, log: 0.08, shovel: Infinity, bark: Infinity, fungus: Infinity, moss: Infinity }
+/**
+ * Things thicker than this carry a boot, though the body does not climb them, metres. A stone of any size does: most are too heavy for
+ * a leg to push aside, flat ones as well, and the boots would go right through those.
+ */
+const UNDERFOOT: Record<ItemKind, number> = { rock: 0, stick: Infinity, branch: Infinity, log: Infinity, shovel: Infinity, bark: Infinity, fungus: Infinity, moss: Infinity }
 const TRUNK_BOUNCE = 0.52
 /** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
 const BENDING = 0.04
@@ -84,6 +89,8 @@ export interface Impact {
 }
 
 export interface Segment { readonly a: Vec3; readonly b: Vec3; readonly radius: number }
+/** A piece of the trunk of a tree. */
+export interface Trunk { readonly id: number; readonly segment: Segment }
 export interface RayHit {
   readonly distance: number; readonly point: Vec3; readonly owner: Owner
   /** Away from the surface. Zero for a ray that begins inside of something. */
@@ -299,9 +306,7 @@ export class PhysicsWorld {
       RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setRotation(rotation)
         .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(ROLLING[spec.kind]).setSleeping(asleep),
     )
-    // The player steps onto these; smaller things are shoved aside.
-    const heavy = halfThickness(shape) * spec.scale > STEP_ON[spec.kind]
-    const collision = heavy ? groups(STEPPABLE, STATIC | EVERYBODY) : groups(ITEM, STATIC | ITEM | STEPPABLE)
+    const collision = collisionOf(spec.kind, halfThickness(shape) * spec.scale)
     const colliders = colliderDescs(shape, spec.scale).map((desc) =>
       this.rapier.createCollider(
         desc.setDensity(DENSITY[spec.kind]).setFriction(FRICTION[spec.kind]).setRestitution(BOUNCE[spec.kind])
@@ -375,6 +380,17 @@ export class PhysicsWorld {
     }
   }
 
+  /** Trunks in a box around a point, and some just outside of it. `half`: from the middle of the box to its sides, metres. */
+  trunksAround(center: Vec3, half: Vec3): readonly Trunk[] {
+    const found: Trunk[] = []
+    this.rapier.collidersWithAabbIntersectingAabb(center, half, ({ handle }) => {
+      const [owner, segment] = [this.ownerOf(handle), this.capsules.get(handle)]
+      if (owner.type === 'tree' && segment) found.push({ id: owner.id, segment })
+      return true
+    })
+    return found
+  }
+
   setItemCollisions(item: Item, enabled: boolean): void {
     for (let i = 0; i < item.body.numColliders(); i++) item.body.collider(i).setCollisionGroups(enabled ? item.collision : FILTER.none)
   }
@@ -383,6 +399,12 @@ export class PhysicsWorld {
   toWorld(item: Item, local: Vec3): Vec3 {
     return add(item.body.translation(), rotate(item.body.rotation(), local))
   }
+}
+
+/** The player steps onto the thickest things, only the boots stand on lower ones, and the smallest are shoved aside. */
+const collisionOf = (kind: ItemKind, thickness: number): number => {
+  if (thickness > STEP_ON[kind]) return groups(STEPPABLE, STATIC | EVERYBODY)
+  return thickness > UNDERFOOT[kind] ? groups(STEPPABLE, STATIC | ITEM | STEPPABLE | BOOT) : groups(ITEM, STATIC | ITEM | STEPPABLE)
 }
 
 const halfThickness = (shape: ItemShape): number => (shape.kind === 'rock' ? shape.radii.y : Math.max(...shape.capsules.map(({ radius }) => radius)))

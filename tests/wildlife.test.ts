@@ -69,16 +69,17 @@ const visit = (kind: AnimalKind, season: Season, places: readonly number[] = [12
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 describe('visits', () => {
-  it('a squirrel comes about every one to two minutes, a roe deer now and then, boar hardly ever', () => {
-    const [minutes, first] = [90, new Map<string, Set<number>>()]
+  it('a squirrel comes a few times an hour, a roe deer now and then', () => {
+    const [minutes, first] = [180, new Map<string, Set<number>>()]
     const wildlife = forest('autumn')
     live(wildlife, minutes * 60, strolling, ({ animal, isNew }) => { if (isNew) first.set(animal.look, (first.get(animal.look) ?? new Set()).add(animal.id)) }, 1 / 20)
     const squirrels = first.get('squirrel')!.size
-    expect(squirrels).toBeGreaterThan(minutes / 2)
-    expect(squirrels).toBeLessThan(minutes)
+    expect(squirrels).toBeGreaterThan(minutes / 20)
+    expect(squirrels).toBeLessThan(minutes / 5)
     const deer = (first.get('roeBuck')?.size ?? 0) + (first.get('roeDoe')?.size ?? 0)
-    expect(deer).toBeGreaterThan(4)
-    expect(deer).toBeLessThan(squirrels)
+    expect(deer).toBeGreaterThan(2)
+    // Deer come in twos and threes, and still there are not more of them.
+    expect(deer).toBeLessThan(squirrels * 1.5)
     expect(first.get('crane')?.size ?? 0).toBeGreaterThan(0)
     expect(first.get('bullfinch')).toBeUndefined()
   })
@@ -86,7 +87,7 @@ describe('visits', () => {
   it('the same seed brings the same animals', () => {
     const looks = (): string => {
       const seen: string[] = []
-      live(forest('winter', 'clear', 4), 300, strolling, ({ animal, isNew }) => { if (isNew) seen.push(`${animal.look} ${animal.position.x.toFixed(2)}`) }, 1 / 20)
+      live(forest('winter', 'clear', 4), 1800, strolling, ({ animal, isNew }) => { if (isNew) seen.push(`${animal.look} ${animal.position.x.toFixed(2)}`) }, 1 / 20)
       return seen.join()
     }
     expect(looks()).toBe(looks())
@@ -96,7 +97,7 @@ describe('visits', () => {
   it('winter has bullfinches and squirrels in their grey coat, summer has neither', () => {
     const looks = (season: Season) => {
       const seen = new Set<string>()
-      live(forest(season), 1500, strolling, ({ animal }) => seen.add(animal.look), 1 / 20)
+      live(forest(season), 5400, strolling, ({ animal }) => seen.add(animal.look), 1 / 20)
       return seen
     }
     const [winter, summer] = [looks('winter'), looks('summer')]
