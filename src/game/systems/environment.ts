@@ -28,6 +28,8 @@ export class Environment implements System {
 
   get now(): EnvironmentState { return this.state }
   get target(): EnvironmentState { return this.goal }
+  /** The weather comes by itself, or has come like that, and nobody waits for it. */
+  get isDrifting(): boolean { return this.pace < 1 }
 
   /** Also called when only the volume has changed: a shower that is just coming up must not be there at once. */
   configure(settings: Settings): void {
@@ -48,7 +50,10 @@ export class Environment implements System {
   }
 
   /** Jump straight to the target weather, used when a session starts. */
-  settle(): void { this.state = this.goal }
+  settle(): void {
+    this.state = this.goal
+    this.pace = 1
+  }
   step(): void {
     const { state, goal, pace, answers } = this
     const next = approachEnvironment(state, goal, STEP * pace)

@@ -4,6 +4,14 @@ import { hearingOf } from './hearing'
 import { MusicPlayer, type Scene } from './music'
 import { regionAt, Whereabouts } from './regions'
 
+/** What the music has to know besides the place. */
+export interface Listening {
+  /** 0..1: how long the player has been sitting still. */
+  readonly stillness?: number
+  /** The weather of the settings is only coming up, and nobody has chosen it: the music may take its time as well. */
+  readonly isDrifting?: boolean
+}
+
 /** Starts on the first click (browsers demand that) and stays silent if audio is missing. */
 export class Audio {
   ambience: Ambience | null = null
@@ -11,8 +19,6 @@ export class Audio {
   private context: AudioContext | null = null
   private readonly whereabouts = new Whereabouts()
   private settings: Settings | null = null
-  /** Whether the weather of the settings came by itself. */
-  private byItself = false
   /** When somebody last said where the ears are, seconds of the audio clock. */
   private asked = 0
 
@@ -37,33 +43,24 @@ export class Audio {
     }
   }
 
-  /** `byItself`: nobody has chosen the new weather, so the music may take its time. */
-  apply(settings: Settings, byItself = false): void {
+  /** How loud, at once. Another season or weather is heard with the next picture. */
+  apply(settings: Settings): void {
     const { music, effects } = loudness(settings)
-    const { settings: before } = this
     this.settings = settings
-    // Whoever only turns the volume has not chosen the weather that is just coming up.
-    if (settings.season !== before?.season || settings.weather !== before.weather) this.byItself = byItself
     this.ambience?.setVolume(effects)
     this.music?.setVolume(music)
-    this.choose()
   }
 
-  /** Call for every picture. `ears` is where one listens: the music follows the land there. `stillness` 0..1: how long the player has been sitting still. */
-  update(ears: { readonly x: number; readonly z: number }, stillness = 0): void {
-    const { music, context } = this
+  /** Call for every picture. `ears` is where one listens: the music follows the land there. */
+  update(ears: { readonly x: number; readonly z: number }, { stillness = 0, isDrifting = false }: Listening = {}): void {
+    const { music, context, settings, whereabouts } = this
     if (!music || !context) return
-    this.whereabouts.update(ears, regionAt(ears.x, ears.z), context.currentTime - this.asked)
+    whereabouts.update(ears, regionAt(ears.x, ears.z), context.currentTime - this.asked)
     this.asked = context.currentTime
-    this.choose()
+    const { now: region } = whereabouts
+    if (settings && region) music.play({ season: settings.season, weather: settings.weather, region }, isDrifting)
     music.stepBack(hearingOf(stillness).music)
     music.update()
-  }
-
-  /** Before the first picture nobody knows where the walk begins, and there is no music yet. */
-  private choose(): void {
-    const { settings, whereabouts: { now: region } } = this
-    if (settings && region) this.music?.play({ season: settings.season, weather: settings.weather, region }, this.byItself)
   }
 
   /** What the music goes by, and how many pieces have begun. */

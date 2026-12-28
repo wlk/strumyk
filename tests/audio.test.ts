@@ -11,10 +11,10 @@ const setUp = () => {
   vi.stubGlobal('AudioContext', function () { return fake.context })
   const audio = new Audio()
   audio.start(MIST)
-  const run = (seconds: number): void => {
+  const run = (seconds: number, isDrifting = false): void => {
     for (let t = 0; t < seconds; t += 0.1) {
       fake.currentTime += 0.1
-      audio.update(FOREST)
+      audio.update(FOREST, { isDrifting })
     }
   }
   run(3)
@@ -25,18 +25,30 @@ describe('sound and the settings', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('a weather that somebody chooses is heard at once', () => {
-    const { audio } = setUp()
+    const { audio, run } = setUp()
     audio.apply({ ...MIST, weather: 'rain' })
+    run(0.1)
     expect(audio.piece?.weather).toBe('rain')
   })
 
   it('one that comes by itself waits for the end of the bar, also when the player turns the volume meanwhile', () => {
     const { audio, run } = setUp()
-    audio.apply({ ...MIST, weather: 'rain' }, true)
+    audio.apply({ ...MIST, weather: 'rain' })
+    run(0.1, true)
     expect(audio.piece?.weather).toBe('fog')
     audio.apply({ ...MIST, weather: 'rain', volume: 0.2 })
+    run(0.1, true)
     expect(audio.piece?.weather).toBe('fog')
-    run(30)
+    run(30, true)
+    expect(audio.piece?.weather).toBe('rain')
+  })
+
+  it('that one is heard at once as well when somebody chooses it before the bar is over', () => {
+    const { audio, run } = setUp()
+    audio.apply({ ...MIST, weather: 'rain' })
+    run(0.1, true)
+    expect(audio.piece?.weather).toBe('fog')
+    run(0.1)
     expect(audio.piece?.weather).toBe('rain')
   })
 })

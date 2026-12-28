@@ -38,6 +38,7 @@ import { listenerOf, soundscapeOf } from './shell/soundscape'
 import { TurnToSeat } from './shell/turnToSeat'
 import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
+import { Environment } from './systems/environment'
 import { Sitting } from './systems/sitting'
 import { Skies } from './systems/skies'
 import { Watching } from './systems/watching'
@@ -271,7 +272,7 @@ export class Game implements Commanded {
       climate: () => climateOf(this.settings), onEvent: (event) => this.overlay.notify(ROOM_EVENTS[event]),
       onClimate: (climate, turn) => {
         this.choices = followRoom(this.choices, climate, turn)
-        this.apply(turn === 'byItself')
+        this.apply()
         // No need to watch it change.
         if (turn === 'found') this.sim?.settleEnvironment()
       },
@@ -305,14 +306,14 @@ export class Game implements Commanded {
     if (this.settings.quality !== quality) void this.picture.rebuild()
   }
 
-  /** Everybody who goes by the settings hears of the new ones. `byItself`: only the weather has changed, and nobody asked for it. */
-  private apply(byItself = false): void {
+  /** Everybody who goes by the settings hears of the new ones. */
+  private apply(): void {
     const { settings } = this
     this.menu.sync(settings)
     this.overlay.showMap(settings.mapOn)
     this.sim?.configure(settings)
     this.input.sensitivity = settings.sensitivity
-    this.audio.apply(settings, byItself)
+    this.audio.apply(settings)
   }
 
   /** Walk on, without anything that needs a click first. */
@@ -442,7 +443,7 @@ export class Game implements Commanded {
     for (const event of events) {
       if (event.type === 'weather') {
         this.choices = followSky(this.choices, event)
-        this.apply(true)
+        this.apply()
       }
       this.overlay.handle(event, this.devices.now)
       if (ambience) soundOf(event, ambience, { listener: this.ears(sim, yaw), env: sim.environment })
@@ -470,6 +471,6 @@ export class Game implements Commanded {
     this.bag.update(belongings)
     const ears = this.ears(sim, yaw)
     this.audio.ambience?.update(soundscapeOf(sim, this.settings, ears))
-    this.audio.update(ears, sim.get(Sitting).stillness)
+    this.audio.update(ears, { stillness: sim.get(Sitting).stillness, isDrifting: sim.get(Environment).isDrifting })
   }
 }

@@ -53,6 +53,25 @@ describe('weather that changes by itself', () => {
     expect(wait(sim, 4 * MINUTE)?.weather).not.toBe('rain')
   })
 
+  it('is known to be on its way until somebody chooses it, or finds it like that', () => {
+    const { sim } = session
+    const environment = sim.get(Environment)
+    const calm: Settings = { ...changing, weather: 'overcast', intensity: 0.5, wind: 0.1 }
+    sim.configure(calm)
+    expect(environment.isDrifting).toBe(false)
+    const comes = (): void => {
+      sim.get(Skies).follow({ weather: 'rain', intensity: 0.9 })
+      sim.configure({ ...calm, weather: 'rain', intensity: 0.9, wind: 0.6 })
+      expect(environment.isDrifting).toBe(true)
+    }
+    comes()
+    sim.get(Skies).choose()
+    expect(environment.isDrifting).toBe(false)
+    comes()
+    sim.settleEnvironment()
+    expect(environment.isDrifting).toBe(false)
+  })
+
   it('wind and stream answer at once while a shower is on its way, and the shower stays what it was', () => {
     const { sim, run } = session
     sim.configure({ ...changing, weather: 'overcast', intensity: 0.5, wind: 0.1 })
