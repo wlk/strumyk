@@ -185,7 +185,10 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
       sim.step(full, pitch)
       const events = sim.takeEvents()
       heard.push(...events)
-      for (const event of events) if (event.type === 'weather') own = { ...own, weather: event.weather, intensity: event.intensity }
+      for (const event of events) if (event.type === 'weather') {
+        own = { ...own, weather: event.weather, intensity: event.intensity }
+        sim.configure(own)
+      }
       shared.update(full.yaw, pitch, events)
     },
   }

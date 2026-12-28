@@ -2,12 +2,11 @@ import { isSameWeather, type Settings, type Weather } from '../../config/setting
 import { longest, nextSpell } from '../../config/spells'
 import { createRandom, seedOf } from '../../core/random'
 import { STEP } from '../../physics/physicsWorld'
-import { Animals } from './animals'
 import { Clock } from './clock'
 import { Environment } from './environment'
 import type { Stage, System } from './stage'
 
-/** The weather begins to change by itself. */
+/** The weather begins to change by itself. Whoever hears of it gives the new settings to the whole simulation, like those that a player chooses. */
 export interface WeatherEvent { readonly type: 'weather'; readonly weather: Weather; readonly intensity: number }
 
 /** Whoever chose a weather, or begins a walk with it, keeps it for so long, seconds. */
@@ -58,6 +57,5 @@ export class Skies implements System {
     this.settings = { ...this.settings, weather, intensity }
     this.left = longest(weather)
     this.stage.get(Environment).drift(this.settings)
-    this.stage.get(Animals).configure(this.settings)
   }
 }
