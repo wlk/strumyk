@@ -99,6 +99,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | Others see an arm stop short in the middle of a throw | What goes fast in the hands is told with every step, and the step before the hand opens is told as well |
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
 | The host is in another tab, sending the address, while the guest arrives | Each player shows themselves to whoever comes in, without waiting for their own next step |
+| Every change of the game ends all rooms, because the relay is published with it | The relay is published only when its bundle has changed (`tools/publish_relay.sh`) |
 | The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |
 | A saved walk and the forest of a room are laid on top of each other | Who is in the room is asked before the forest is built; with others there it begins untouched |
