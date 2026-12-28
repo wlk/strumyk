@@ -26,5 +26,9 @@ export default defineConfig({
     { name: 'android-firefox', testMatch: ON_PHONES, use: { browserName: 'firefox', viewport: { width: 412, height: 839 }, deviceScaleFactor: 2.625, hasTouch: true } },
   ],
   // It starts a relay for walking together as well, see tools/devRelay.ts. That needs `npm install --prefix server` once.
-  webServer: { command: `npm run dev -- --port ${PORT}`, url: ADDRESS, reuseExistingServer: true, timeout: 60_000 },
+  webServer: {
+    command: `npm run dev -- --port ${PORT}`, url: ADDRESS, reuseExistingServer: true, timeout: 60_000,
+    // By default the server is killed at once, and the relay never removes its temporary folder.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
+  },
 })

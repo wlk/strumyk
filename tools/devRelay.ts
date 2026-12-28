@@ -47,6 +47,7 @@ const startRelay = async (port: number, inspector: number, onEnded: () => void):
     state = 'over'
     process.off('exit', stop)
     for (const signal of ENDS) process.off(signal, stopAndEnd)
+    process.off('SIGTERM', stop)
     forget()
   }
   const stop = (): void => {
@@ -65,6 +66,9 @@ const startRelay = async (port: number, inspector: number, onEnded: () => void):
   // Vite ends the process as soon as it is told to: nothing that takes time would still happen.
   process.once('exit', stop)
   for (const signal of ENDS) process.on(signal, stopAndEnd)
+  // Vite closes by itself after this one, but hears it only once. npm passes it on, so it often comes twice, and the second would end
+  // the process before anything is cleared away.
+  process.on('SIGTERM', stop)
   const isOver = (): boolean => state === 'over'
   for (const until = Date.now() + PATIENCE.start; !isOver() && Date.now() < until;) {
     if (await answers(`http://${HOST}:${port}/`)) {
