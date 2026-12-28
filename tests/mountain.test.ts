@@ -5,12 +5,18 @@ import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physic
 import { IDLE, Player } from '../src/player/player'
 import { MESH } from '../src/world/land/net'
 import { fromTop, MOUNTAIN } from '../src/world/land/mountain'
+import { BOULDER_RADIUS } from '../src/world/land/room'
 import { MOUNTAIN_PATH } from '../src/world/land/trail'
+import { createLayout } from '../src/world/layout'
 import { bedHeight } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
+import { SPECIES } from '../src/world/treeSkeleton'
 import { startSession, type Session } from './session'
 
 beforeAll(loadRapier)
+
+/** Half as wide as somebody who walks, metres. */
+const BODY = 0.32
 
 /** The mountain without trees and stones. */
 const bareMountain = (): PhysicsWorld => {
@@ -43,6 +49,16 @@ describe('the mountain', () => {
     expect(seconds).toBeGreaterThan(40)
     expect(seconds).toBeLessThan(120)
     expect(player.feet.y).toBeGreaterThan(terrainHeight(MOUNTAIN.x, MOUNTAIN.z) - 1.5)
+  })
+
+  it('has nothing on its path that would stop somebody', () => {
+    const { trees, boulders, wood } = createLayout(7)
+    const inTheWay = MOUNTAIN_PATH.flatMap(({ x, z }) => [
+      ...trees.filter((tree) => Math.hypot(tree.x - x, tree.z - z) < SPECIES[tree.species]!.radius * tree.scale + BODY).map(({ id }) => `tree ${id}`),
+      ...boulders.filter((stone) => Math.hypot(stone.x - x, stone.z - z) < stone.scale * BOULDER_RADIUS + BODY).map((stone) => `boulder at ${stone.x}, ${stone.z}`),
+      ...wood.filter(({ solid, nodes }) => solid && nodes.some((node) => Math.hypot(node.x - x, node.z - z) < node.r + BODY)).map(({ nodes }) => `wood at ${nodes[0]!.x}, ${nodes[0]!.z}`),
+    ])
+    expect([...new Set(inTheWay)]).toEqual([])
   })
 
   it('can be climbed straight up from every side, with a jump at the edge', () => {

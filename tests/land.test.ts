@@ -18,10 +18,12 @@ const finish = <T>(work: Generator<void, T>): T => {
 }
 
 describe('the land beside the valley', () => {
-  it('leaves the ground along the stream as it was', () => {
-    for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 3.7)) for (const distance of steps(-9, 9, 1.5)) {
+  it('leaves the ground along the stream as it was, up to the edge of the valley', () => {
+    for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 1.9)) for (const distance of steps(-WORLD.valley, WORLD.valley, 1.5)) {
       const z = zAt(x, distance)
-      expect(Math.abs(terrainHeight(x, z) - valleyGround(x, z)), `${x}, ${distance} m from the stream`).toBeLessThan(0.03)
+      expect(landShare(x, z), `${x}, ${distance} m from the stream`).toBeLessThan(1e-9)
+      // Beyond the grid of the water small bumps are lost between the knots of the net.
+      expect(Math.abs(terrainHeight(x, z) - valleyGround(x, z)), `${x}, ${distance} m from the stream`).toBeLessThan(0.08)
     }
   })
 

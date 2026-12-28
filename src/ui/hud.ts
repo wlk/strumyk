@@ -18,7 +18,7 @@ export class Hud {
   private readonly hand = el('p', { 'data-testid': 'hand-keys' })
   private readonly bar = el('span')
   private readonly power = el('div', { class: 'power', 'data-testid': 'power' }, this.bar)
-  private readonly limit = el('p', { class: 'limit', 'data-testid': 'limit' }, 'The brambles get too thick here. Stay near the stream.')
+  private readonly limit = el('p', { class: 'limit', 'data-testid': 'limit' }, 'The brambles are too thick here. Nobody gets through.')
   /** Lives outside the root: it must also show while the backpack is open. */
   readonly notice = el('p', { class: 'notice', role: 'status', 'data-testid': 'notice' })
   private readonly crosshair = el('i', { class: 'crosshair' })

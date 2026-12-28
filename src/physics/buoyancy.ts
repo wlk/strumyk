@@ -157,7 +157,11 @@ export const applyWater = (items: Iterable<Item>, water: WaterField, dt: number)
   for (const item of items) {
     const { body, floats } = item
     const position = body.translation()
-    if (Math.abs(position.z) > ASHORE || !body.isEnabled() || !body.isDynamic()) continue
+    if (!body.isEnabled() || !body.isDynamic()) continue
+    if (Math.abs(position.z) > ASHORE) {
+      leaveBerth(item)
+      continue
+    }
     const rotation = body.rotation()
     const points = pointsOf(item, position, rotation)
     let wetVolume = 0
