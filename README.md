@@ -204,8 +204,8 @@ newer Steam Controller, and the one of 2015 over Bluetooth, are not read directl
 
 ### On the way
 
-**Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
-12 metres of the water, more around the tower and where there is something to see. From upstream to downstream:
+**Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. On both sides the forest goes
+on for another 30 to 40 metres until thickets close it off. From upstream to downstream:
 
 1. the source, where the water comes out between rocks
 2. a narrow brook through wet ground with ferns
@@ -234,8 +234,19 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 - a hollow between mounds, with a beech of two stems (location 6)
 - a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
+**Leave the valley.** Beside the stream there are hills, gullies and glades, and some places worth the way. On the right bank,
+from upstream to downstream: a field of low humps, rock ledges, a hill in the meadow, an old sand pit, three mounds and a bluff above
+the lake. On the left bank: a dry gully, a hollow way, grey crags and the old bed of the river. Digging is only possible
+close to the stream.
+
+**Climb the mountain.** On the right bank, a little downstream of where you start, a wooded mountain rises 30 metres above the
+stream. A path begins behind the trunk that lies across the water there, and leads around the western side to the top in
+about a minute. Straight up it is steeper, and toward the stream the last edge takes a jump. Up there you see over the trees.
+Rocks and logs lie along that edge: kick them, or push the heavy ones, and they roll down through the forest, some as far as
+the stream.
+
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
-water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 25 places and shows
+water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 26 places and shows
 the name of each. The water runs below it as it does on a walk, and you hear the forest from where the camera is. Any
 key, a click, a tap or a button of a controller ends the flight, and you choose again how to begin. You stay where the
 walk begins meanwhile, and the flight finds nothing for you: the map only shows where you have been on foot. The flight

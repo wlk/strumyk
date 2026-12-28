@@ -168,7 +168,8 @@ describe('a play session', () => {
       run(0.7, { ...intent, forward: -1 }, pitch)
       expect(Math.hypot(sim.player.feet.x - from.x, sim.player.feet.z - from.z), `${late} s after the key`).toBeGreaterThan(0.3)
       sim.gear.putDown()
-      run(0.5, IDLE)
+      // Somebody who backed away goes closer again before the rock is laid down.
+      run(2, IDLE)
     }
   })
 

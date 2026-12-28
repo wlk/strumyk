@@ -3,14 +3,14 @@ import { distanceToWalls } from '../site'
 import { barrenAt } from '../spots/ground'
 import type { Occupies } from '../spots'
 import { valleyWidth } from '../stream'
-import { fromQuarry } from './forms'
+import { fromSandPit } from './forms'
 import { landShare } from './land'
 import { fromChute, fromTop, MOUNTAIN } from './mountain'
 import { rangeAt } from './range'
 import { fromPath } from './trail'
 
-/** Room for what lies there or rolls down: around the middle of the top, beside the middle of the gully and of the path, metres, and in the quarry, as a share of its size. */
-const ROOM = { top: MOUNTAIN.top + 0.4, chute: 3.1, path: 1.1, quarry: 1.12 } as const
+/** Room for what lies there or rolls down: around the middle of the top, beside the middle of the gully and of the path, metres, and in the sand pit, as a share of its size. */
+const ROOM = { top: MOUNTAIN.top + 0.4, chute: 3.1, path: 1.1, sandPit: 1.12 } as const
 /** The mountain with its foot, metres from its middle. */
 const SLOPES = 56
 
@@ -18,7 +18,7 @@ export const isOnMountain = (x: number, z: number): boolean => fromTop(x, z) < S
 
 /** Where nothing may stand on the land, so that one can walk, see and let things roll. */
 export const isOpen = (x: number, z: number, size: number): boolean =>
-  fromTop(x, z) < ROOM.top + size || fromChute(x, z) < ROOM.chute + size || fromPath(x, z) < ROOM.path + size || fromQuarry(x, z) < ROOM.quarry
+  fromTop(x, z) < ROOM.top + size || fromChute(x, z) < ROOM.chute + size || fromPath(x, z) < ROOM.path + size || fromSandPit(x, z) < ROOM.sandPit
 
 /** Whether a place belongs to the land beside the valley, where nothing was laid out along the stream. */
 export const isOnLand = (x: number, z: number): boolean => landShare(x, z) > 0

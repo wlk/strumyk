@@ -1,8 +1,9 @@
 import type { InsectKind } from '../config/fauna'
 import { clamp } from '../core/math'
 import { between, createRandom, pick, type Random } from '../core/random'
+import { limitToRange } from '../world/land/range'
 import { distanceToWalls, TOWER } from '../world/site'
-import { halfWidth, WORLD, zAt } from '../world/stream'
+import { halfWidth, streamDistance, zAt } from '../world/stream'
 
 /** Insects that are drawn one by one. Midges are only a cloud. */
 export type Flier = Exclude<InsectKind, 'midge'>
@@ -51,8 +52,6 @@ const HABITS: Readonly<Record<Flier, Habit>> = {
 const APPEAR = [4, 11] as const
 const HOP = [0.8, 4.5] as const
 const REACH = 14
-/** Metres to both sides of the stream. */
-const MEADOW = 9
 const ARRIVED = 0.12
 /** How fast they turn, change speed and come or go, per second. */
 const TURN = 5
@@ -99,6 +98,7 @@ export class Insects {
   }
 
   private appear(pose: InsectPose, centre: { readonly x: number; readonly z: number }): void {
+    if (HABITS[pose.kind].overWater && Math.abs(streamDistance(centre.x, centre.z)) > REACH) return
     const angle = this.random() * 6.28
     const away = between(this.random, ...APPEAR)
     this.aim(pose, centre.x + Math.cos(angle) * away, centre.z + Math.sin(angle) * away)
@@ -110,13 +110,12 @@ export class Insects {
     pose.rest = 0
   }
 
-  /** The next flower, not too far from the stream. */
+  /** The next flower, where the player can go as well, or the next place over the water. */
   private aim(pose: InsectPose, x: number, z: number): void {
     const { overWater, height } = HABITS[pose.kind]
-    pose.targetX = clamp(x, WORLD.playMinX, WORLD.playMaxX)
-    const edge = halfWidth(pose.targetX)
-    const [a, b] = [zAt(pose.targetX, -MEADOW), zAt(pose.targetX, MEADOW)]
-    pose.targetZ = overWater ? zAt(pose.targetX, (z > zAt(pose.targetX, 0) ? 1 : -1) * edge * between(this.random, 0.2, 1.2)) : clamp(z, a, b)
+    const inside = limitToRange(x, z)
+    pose.targetX = inside.x
+    pose.targetZ = overWater ? zAt(inside.x, (z > zAt(inside.x, 0) ? 1 : -1) * halfWidth(inside.x) * between(this.random, 0.2, 1.2)) : inside.z
     pose.targetY = this.levelAt(pose.targetX, pose.targetZ) + between(this.random, ...height)
   }
 

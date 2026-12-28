@@ -17,7 +17,7 @@ const CRAGS: readonly Crag[] = [
   { x: 60, z: 47, reach: [3.4, 2], count: 7, scale: [6, 14] },
   // The rock ledges.
   { x: -297, z: 24, reach: [15, 6], count: 17, scale: [4, 11] }, { x: 288, z: -29, reach: [14, 6], count: 15, scale: [4, 10] },
-  // At the foot of the wall of the quarry.
+  // At the foot of the wall of the sand pit.
   { x: 351, z: 35, reach: [7.5, 1.6], count: 9, scale: [3, 8] }, { x: 341.5, z: 28, reach: [1.4, 4], count: 5, scale: [3, 6] },
   // The grey crags.
   { x: 398, z: -31.5, reach: [6, 3], count: 14, scale: [6, 17] },

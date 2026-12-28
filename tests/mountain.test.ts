@@ -44,6 +44,22 @@ describe('the mountain', () => {
     expect(seconds).toBeLessThan(120)
     expect(player.feet.y).toBeGreaterThan(terrainHeight(MOUNTAIN.x, MOUNTAIN.z) - 1.5)
   })
+
+  it('can be climbed straight up from every side, with a jump at the edge', () => {
+    const world = bareMountain()
+    for (let n = 0; n < 16; n++) {
+      const turn = (n / 16) * Math.PI * 2
+      const player = new Player(world, MOUNTAIN.x + Math.cos(turn) * 16, MOUNTAIN.z + Math.sin(turn) * 16)
+      let seconds = 0
+      while (fromTop(player.feet.x, player.feet.z) > 5 && seconds < 25) {
+        const { x, z } = player.feet
+        player.step({ ...IDLE, forward: 1, jump: seconds % 1 < STEP, yaw: Math.atan2(x - MOUNTAIN.x, z - MOUNTAIN.z) }, STEP)
+        world.step()
+        seconds += STEP
+      }
+      expect(fromTop(player.feet.x, player.feet.z)).toBeLessThan(5.1)
+    }
+  })
 })
 
 describe('what lies on the top', () => {

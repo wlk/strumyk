@@ -16,13 +16,14 @@ import { buildTubes, type Tube } from './tubes'
 import { createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 import { BROKEN_FACE, dentsOf, SAWN_FACE, tubeOf } from './woodTubes'
 
-/** Fallen wood is drawn in stretches of this length, so that those out of sight can be skipped, metres. */
-const STRETCH = 16
+/** Fallen wood is drawn in pieces of this length along the stream and as wide beside it, so that those out of sight can be skipped, metres. */
+const STRETCH = { long: 16, wide: 32 } as const
+const stretchOf = ({ nodes: [first] }: FallenWood): string => `${Math.floor(first!.x / STRETCH.long)}/${Math.round(first!.z / STRETCH.wide)}`
 
 /** Fallen trunks, roots, stumps and brush, with the limbs that are left on them. Those give way to `fungi`. */
 export const createFallenWood = (wood: readonly FallenWood[], fungi: readonly Vec3[] = []): THREE.Group => {
   const [material, depth] = [createWoodMaterial(), createWoodDepthMaterial()]
-  const stretches = Map.groupBy(wood, ({ nodes }) => Math.floor(nodes[0]!.x / STRETCH))
+  const stretches = Map.groupBy(wood, stretchOf)
   return new THREE.Group().add(...stretches.values().map((pieces) => createStretch(pieces.flatMap((piece) => [piece, ...grownOn(piece, fungi)]), material, depth)))
 }
 

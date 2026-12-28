@@ -38,7 +38,8 @@ const flank = (t: number): number => {
 
 /** The way that everything takes which rolls off the top toward the stream: a gully without trees. */
 export const CHUTE: readonly Spot[] = [[37.4, 52.4], [38.2, 44], [40.4, 34], [40, 24], [41.4, 14], [41.6, 8]]
-const CUT = { deep: 0.95, half: 3.4 } as const
+/** It begins below the brow, or nobody would get over both of them: `from` and `full` are metres from the edge of the top. */
+const CUT = { deep: 0.95, half: 3.4, from: 1.8, full: 6 } as const
 
 /**
  * Toward the stream the top ends in a steep brow: what comes over it goes on by itself. `deep`: so much lower is the slope below it,
@@ -64,7 +65,7 @@ export const mountainHeight = (x: number, z: number): number => {
   const side = 1 - smoothstep(SHOULDER.wide * 0.5, SHOULDER.wide, Math.abs(turnBetween(turn, SHOULDER.turn)))
   const shoulder = side * SHOULDER.height * Math.exp(-(((t - SHOULDER.at) / SHOULDER.long) ** 2))
   const chute = fromChute(x, z)
-  const cut = chute < CUT.half ? CUT.deep * (1 - (chute / CUT.half) ** 2) ** 1.5 * smoothstep(MOUNTAIN.top - 0.2, MOUNTAIN.top + 3, away) : 0
+  const cut = chute < CUT.half ? CUT.deep * (1 - (chute / CUT.half) ** 2) ** 1.5 * smoothstep(MOUNTAIN.top + CUT.from, MOUNTAIN.top + CUT.full, away) : 0
   return MOUNTAIN.height * flank(t) + shoulder - cut - browAt(away, turn)
 }
 

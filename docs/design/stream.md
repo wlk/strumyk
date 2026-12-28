@@ -16,6 +16,7 @@ Along which places the stream runs, and how 1.1 km of it exist without costing m
 - Positions are computed relative to the camera on the graphics card.
   With absolute ones, 32-bit numbers are too coarse 600 m away from the origin and fine patterns flicker.
 - `terrainHeight(x, z)` is the single source of truth for the original ground.
+  Along the stream it is a smooth function, further away a net of triangles ([land](land.md)).
   `Ground` adds what the player dug out or heaped up, on the same 10 cm grid as the water.
   Water bed, colliders and the picture (as a texture that shifts the terrain) all follow `Ground.onChange`.
 

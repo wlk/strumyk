@@ -1,0 +1,46 @@
+# The land beside the valley
+
+Hills, gullies and a mountain on both sides of the stream, in `world/land`.
+
+## Rules
+
+- The valley is what was laid out along the stream, up to 12 m from it (`valleyWidth`).
+  Nothing in it was changed for the land: ground, trees, boulders and loose things are where they always were.
+  `valleyGround` is the ground without the land, for whatever has to be placed as before.
+- The land begins outside of the valley and is itself after 8 m more (`landShare`).
+  That is measured from the middle of the valley and not from the stream: in bends distances from the stream jump, and the slopes would be folded.
+- `untroddenHeight` adds up the land: the slopes of the valley, swells, single forms (`forms.ts`) and the mountain (`mountain.ts`).
+  `landHeight` cuts the path up the mountain into it (`trail.ts`).
+- A new form is a row in `KNOLLS`, `CUTS`, `LEDGES` or `PLAINS`, and a place on the map a row in `ON_LAND` (`world/landmarks.ts`).
+- Beyond 14 m from the axis of the world the ground is a net of triangles, half a metre wide (`net.ts`).
+  Feet, colliders and the finest tiles of the picture use the same triangles, so nothing floats or sinks in.
+- One can dig only within these 14 m, where the grid of the water is.
+  A grid that fine for the whole land would take ten times the memory.
+- The player gets about 40 m away from the axis of the world, which is 27 to 44 m from the winding stream, and all around the mountain (`range.ts`).
+  Trees stand up to 108 m, behind the mountain up to 138 m: from its top one looks over them.
+- What lies and grows there is made after everything else (`createLand`), so all older things keep their numbers.
+  New trees take over the numbers of those that had to go.
+- Loose things lie only where they stay by themselves.
+  The land has none of the small bumps that hold a stone in the valley, so the ground there has to be nearly level, also around the place.
+- The top of the mountain is level and ends in a steep brow toward the stream.
+  Rocks and logs lie behind the edge, the heavy ones closest to it, and nothing lies in front of a log.
+  Below the edge a gully without trees leads down to the stream (`CHUTE`).
+  It begins further down than the brow: both together were too steep to get up, also with a jump.
+- The picture of the land is made of tiles of 32 m with meshes from half a metre to four (`tiles.ts`, `render/landMesh.ts`).
+  Tiles hang down a little at their edges, and so do the strips along the stream: beside a tile with other meshes no crack opens.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| Things roll off the mountain as soon as somebody comes near | The top is level, with an edge that rises a little; a test waits and looks where they are |
+| What is kicked stops at the edge | The edge rises by 3 cm only, and the ground behind it falls away by more than a metre |
+| Stones on the slopes roll into the stream while nobody looks, and all of them cost time | `isCalm` looks at the ground up to 2.5 m around a place |
+| The path is too steep, or its bends are, or somebody who climbs straight up is stopped just below the top | Tests walk up the path at the usual speed, and straight up from every side with jumps |
+| Heights of the land cost more than those of the valley, and are asked for a million times | Forms are looked up by stretches of 16 m, and heights that are needed often are worked out once (`prepareLand`) |
+| Twice as many things near the player | The water only looks at those close to it |
+| All saved walks end, because the forest is another one | That happened once, with the land. Whatever is added later comes after what is there |
+
+## Tests
+
+- `npx vitest run land mountain layout landmarks rolling`: the valley is as it was, tiles fit, the way up, what rolls down.

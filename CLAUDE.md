@@ -79,7 +79,8 @@ game/game.ts         connects the simulation with render/, audio/ and ui/. One f
   Never put a frame's duration into the simulation.
 - **Events.** The simulation reports what happened as `GameEvent`s. The parts of the picture (`handle`), `audio/eventSounds.ts` and
   `game/shell/overlay.ts` turn them into particles, sound and messages. `render/` reads the simulation and never changes it.
-- **One ground.** `terrainHeight(x, z)` is the original ground, `Ground` adds what was dug or heaped up. Water,
+- **One ground.** `terrainHeight(x, z)` is the original ground, `Ground` adds what was dug or heaped up. Beside the valley it is a net of
+  half-metre triangles, see [land](docs/design/land.md). Water,
   colliders and picture all follow `Ground.onChange`. Never compute a ground height anywhere else.
 - **One place per thing.** `Gear` owns hands, backpack and shovel. A thing is in the world, in the hand or in the
   backpack, never in two of them. Soil is conserved.
@@ -88,7 +89,8 @@ game/game.ts         connects the simulation with render/, audio/ and ui/. One f
   bad save starts a new walk instead of failing. `forestMark` changes with the layout: every change of the forest ends all
   walks of the players, so say so in the pull request.
 - **Axes and units.** +x runs downstream, y is up, z is across; metres, seconds, kilograms, radians. Yaw 0 looks toward
-  −z. Place things by distance from the stream with `zAt(x, distance)` and `streamDistance(x, z)`, not with a raw z.
+  −z. Place things by distance from the stream with `zAt(x, distance)` and `streamDistance(x, z)`, not with a raw z. Only on the
+  land beside the valley, further than about 12 m from the stream, plain x and z are used.
 - **Camera and player are two things.** During the flight over the forest (`game/flyover`) the camera is far from the
   player, and `Watching` (`game/systems`) makes the forest alive where the camera is. Ask it which part that is, the
   `Pose` of a picture where the eyes are, and the `Listener` of a sound where the ears are, not the feet of the player.

@@ -4,6 +4,7 @@ A first-person walk through a small forest stream, rebuilt from photos of two sp
 Locations 3 to 11 are single places beside the stream ([places](design/places.md)).
 Invented places continue the walk in the same style in both directions, from the source between rocks to a lake, 1.1 km in all.
 On the floodplain stand the ruins of a tower, overgrown with ivy.
+On both sides the forest goes on beside the valley, with a mountain on the right bank ([land](design/land.md)).
 
 ## Topics
 
@@ -15,6 +16,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [structure](design/structure.md) | systems, parts of the picture, events, commands: where new code goes |
 | [stream](design/stream.md) | the list of places, making the world in pieces, the ground |
 | [places](design/places.md) | locations 3 to 11, built after photos |
+| [land](design/land.md) | hills, gullies and the mountain beside the valley |
 | [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, deep mud |
 | [water](design/water.md) | solver, dams, splashes, silt, wet marks |
 | [trees](design/trees.md) | how trees and bushes grow, fallen wood, twigs and leaves |

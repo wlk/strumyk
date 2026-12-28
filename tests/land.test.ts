@@ -41,7 +41,7 @@ describe('the land beside the valley', () => {
     }
   })
 
-  it('has no holes and no walls, except in the quarry', () => {
+  it('has no holes and no walls, except in the sand pit', () => {
     for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 2.3)) for (const z of steps(-42, 42, 0.5)) {
       if (Math.abs(streamDistance(x, z)) < WORLD.valley || (Math.abs(x - 351) < 20 && z > 0)) continue
       const slope = Math.abs(terrainHeight(x, z + 0.5) - terrainHeight(x, z)) / 0.5

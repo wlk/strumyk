@@ -11,14 +11,21 @@ interface Cut { readonly line: readonly Spot[]; readonly deep: number; readonly 
 /** A round part of the land in which the ground is different, with a soft border. */
 interface Region { readonly x: number; readonly z: number; readonly reach: number }
 
-/** Low humps, one beside the other, as the wind heaps up sand: how many of them lie around a place. */
-const HUMPS = { height: [0.7, 1.9], reach: [2.6, 5.4] } as const
+/**
+ * Low humps, one beside the other, as the wind heaps up sand. `reach` in metres; `height` as a share of that, which decides how steep they are;
+ * `apart`: how far their middles are from each other, as a share of both reaches: humps on top of each other became one pointed cone.
+ */
+const HUMPS = { reach: [2.8, 5.8], height: [0.2, 0.36], apart: 0.72, tries: 14 } as const
 const humps = (seed: number, x: number, z: number, wide: number, deep: number, count: number): readonly Knoll[] => {
   const random = createRandom(seed)
-  return Array.from({ length: count }, () => ({
-    x: x + between(random, -wide, wide), z: z + between(random, -deep, deep), height: between(random, ...HUMPS.height),
-    reach: [between(random, ...HUMPS.reach), between(random, ...HUMPS.reach) * 0.8] as const, yaw: random() * Math.PI,
-  }))
+  const all: Knoll[] = []
+  for (let tries = 0; tries < count * HUMPS.tries && all.length < count; tries++) {
+    const long = between(random, ...HUMPS.reach)
+    const [hx, hz] = [x + between(random, -wide, wide), z + between(random, -deep, deep)]
+    const hump: Knoll = { x: hx, z: hz, height: long * between(random, ...HUMPS.height), reach: [long, long * between(random, 0.65, 0.95)], yaw: random() * Math.PI }
+    if (all.every((other) => Math.hypot(other.x - hx, other.z - hz) > HUMPS.apart * (long + other.reach[0]))) all.push(hump)
+  }
+  return all
 }
 
 /** From upstream to downstream. -z is the left bank, +z the right one. */
@@ -58,10 +65,10 @@ export const LEDGES: readonly (Region & { readonly step: number })[] = [
 ]
 
 /**
- * People broke the stones of the mill and the tower out of the slope here. The floor is level, the wall stands behind it, and
- * a way so many metres wide to both sides leads out to the valley.
+ * People dug the sand and the clay for the walls of the mill out of the slope here. The floor is level, the wall stands behind it, and
+ * a way so many metres wide to both sides leads out to the valley. A `wall` that is less deep than two metres gets pleats from the net.
  */
-export const QUARRY = { x: 351, z: 27, reach: [12.5, 10], floor: 1.6, wall: 1.3, way: 4.2 } as const
+export const SAND_PIT = { x: 351, z: 27, reach: [12.5, 10], floor: 1.6, wall: 2.5, way: 4.2 } as const
 
 /** A knoll is gone at this many times its reach. */
 const FADED = 1.75
@@ -103,19 +110,19 @@ const stepped = (height: number, step: number, ragged: number): number => {
   return (whole + (part < FRONT ? smoothstep(0, FRONT, part) * 0.86 : 0.86 + (0.14 * (part - FRONT)) / (1 - FRONT)) - ragged) * step
 }
 
-/** 0 on the floor of the quarry, 1 at the foot of its wall, more behind it. Infinity elsewhere. */
-export const fromQuarry = (x: number, z: number): number =>
-  (Math.abs(x - QUARRY.x) > QUARRY.reach[0] * 1.5 || z < 0 ? Infinity : Math.hypot((x - QUARRY.x) / QUARRY.reach[0], (z - QUARRY.z) / QUARRY.reach[1]))
+/** 0 on the floor of the sand pit, 1 at the foot of its wall, more behind it. Infinity elsewhere. */
+export const fromSandPit = (x: number, z: number): number =>
+  (Math.abs(x - SAND_PIT.x) > SAND_PIT.reach[0] * 1.5 || z < 0 ? Infinity : Math.hypot((x - SAND_PIT.x) / SAND_PIT.reach[0], (z - SAND_PIT.z) / SAND_PIT.reach[1]))
 
-/** Height of the floor of the quarry above the bed of the stream, or the land where it is lower. */
-const quarried = (x: number, z: number, height: number, level: number): number => {
-  const [dx, dz] = [(x - QUARRY.x) / QUARRY.reach[0], (z - QUARRY.z) / QUARRY.reach[1]]
+/** Height of the floor of the sand pit above the bed of the stream, or the land where it is lower. */
+const pitted = (x: number, z: number, height: number, level: number): number => {
+  const [dx, dz] = [(x - SAND_PIT.x) / SAND_PIT.reach[0], (z - SAND_PIT.z) / SAND_PIT.reach[1]]
   if (z < 0 || Math.abs(dx) > 1.3 || dz > 1.3) return height
-  const way = dz < 0 ? Math.abs(x - QUARRY.x + 1.6 * noise2(z * 0.17, 3)) / QUARRY.way : Infinity
+  const way = dz < 0 ? Math.abs(x - SAND_PIT.x + 1.6 * noise2(z * 0.17, 3)) / SAND_PIT.way : Infinity
   const away = Math.min(Math.hypot(dx, dz), way) * (1 + 0.13 * noise2(x * 0.31, z * 0.31))
   if (away >= 1.2) return height
-  const floor = Math.min(height, level + QUARRY.floor + fbm2(x * 0.3, z * 0.3, 2) * 0.5)
-  return lerp(floor, height, smoothstep(1 - (QUARRY.wall * 0.5) / QUARRY.reach[1], 1 + (QUARRY.wall * 0.5) / QUARRY.reach[1], away))
+  const floor = Math.min(height, level + SAND_PIT.floor + fbm2(x * 0.3, z * 0.3, 2) * 0.5)
+  return lerp(floor, height, smoothstep(1 - (SAND_PIT.wall * 0.5) / SAND_PIT.reach[1], 1 + (SAND_PIT.wall * 0.5) / SAND_PIT.reach[1], away))
 }
 
 /** What can matter in a stretch of the land of this length, metres: heights are asked for a million times. */
@@ -149,5 +156,5 @@ export const formed = (x: number, z: number, height: number, level: number): num
     const share = shareOf(region, x, z)
     return share === 0 ? sum : lerp(sum, level + stepped(sum - level, region.step, noise2(x * 0.07, z * 0.07) * 0.5), clamp01(share * 1.4))
   }, raised)
-  return quarried(x, z, ledged, level)
+  return pitted(x, z, ledged, level)
 }
