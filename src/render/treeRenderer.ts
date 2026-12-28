@@ -29,7 +29,7 @@ const DROPLET_RANGE = 15
 /** No twig shows a drop when the wettest tree holds less than this share of what it can hold: see the material of the droplets. */
 const DRY = 0.045
 
-/** A tree that moves or gets wetter by less than this, metres and shares, looks the same: its numbers are not sent again. For all trees in every frame that took a tenth of the time of the picture. */
+/** A tree that moves or gets wetter by less than this, metres and shares, looks the same: its numbers are not sent again. Sending every crowd in every frame made about 35 transfers in the meadow, where nearly all trees rest. */
 const NOTICED = 0.002
 
 /** Send only the part of a buffer that is in use. */

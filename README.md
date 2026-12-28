@@ -581,6 +581,9 @@ npm run test:e2e        # plays the game in a real browser
 npm run test:built      # builds the game and starts it once in Chrome, Firefox and WebKit
 ```
 
+To run only some of the unit tests, name them: `npx vitest run bushes undergrowth` checks the bushes and the small
+plants below them. Which tests belong to a topic is at the end of its file in [docs/design](docs/PLAN.md).
+
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
 it if necessary. It also starts the relay for rooms on port 8787, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 

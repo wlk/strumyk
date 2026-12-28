@@ -57,6 +57,7 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 | Looking for touched twigs costs time in every step | The twigs within reach are looked for once per metre, and the high ones are left out before anything is turned |
 | Birds sit on twigs that cannot carry them | Twigs are kept apart from `branches`, where birds look for a perch |
 | More kinds mean more draw calls, and there were none to spare | The water has trees of its own (`mirrored`, in `MIRROR_LAYER`): one coarse mesh of wood and one of leaves for each kind, and bushes only close by. A bush draws its twigs with its wood and casts a shadow only close by. Drops are left out on dry days |
+| Every kind and level of detail is a crowd whose numbers go to the graphics card in every frame | Only crowds in which a tree has moved, or got wetter or whiter, are sent again (`NOTICED`). Trees rest most of the time |
 | Coarse trees in the water look thin when they are bare | They keep all their branches, as ribbons. Only the finest twigs are missing |
 | Low bushes in the distance cost as much as trees and nobody sees them | They end sooner the lower they are (`LOW`), and shrink on the last metres, so that none springs up |
 | Dark leaves mirror the sky, and a whole twig looks like grey paper | Every leaf of a bush turns its own way, and none faces away from the eye (`uTurn`) |
@@ -67,6 +68,7 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 - `npx vitest run wetTwigs brushing`: which twigs drop how much on whom, alone and in a room.
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
 - `npx vitest run bushes`: the outline of each kind, where it grows, room around it, and which leaves stay.
-- `npx vitest run treeRenderer`: which trees the picture draws, and which the water.
+- `npx vitest run treeRenderer`: which trees the picture draws, which the water, and that resting trees are not sent again.
+- `npx vitest run undergrowth`: the small plants below them, see [places](places.md).
 - Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.
 - Look at each bush in all five seasons: dogwood is red in the snow, hawthorn white in May, juniper always green.
