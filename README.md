@@ -99,7 +99,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
 | `X` | tap to kick, also with something in your hands; hold in front of a rock to push it |
-| `G` or right button | put down; with the shovel: heap up soil |
+| `G` or right button | put down, crouching: exactly where you look; with the shovel: heap up soil |
 | `Q` | put down, also the shovel |
 | `R` | put the thing in your hand into the backpack |
 | `1` to `8` | take from that backpack slot, press again to put it back |
@@ -126,7 +126,7 @@ counts: a key hides them, a touch brings them back.
 | **Dig**, **Heap up** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
 | **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go |
-| **Put down**, **Put away** | lay the thing in your hand down, or put it into the backpack |
+| **Put down**, **Put away** | lay the thing in your hand down (crouching: exactly where you look), or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
 
@@ -169,7 +169,7 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | `B` | `B` | crouch, again to stand up |
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: the same as `RB` |
-| `LT` | left trigger | put down; with the shovel: heap up soil |
+| `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil |
 | `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it |
 | `Y` | `Y` | put the thing in your hand into the backpack |
 | D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
@@ -286,7 +286,8 @@ Until then you only walk slowly, and if you walk away you leave it there. Rocks 
 the key the arm is drawn back, and when you let go it swings forward and the hand opens. The longer you hold the key,
 the harder the throw; heavy rocks fly less far. They bounce off trees, and a good hit shakes the tree. What you put down
 does not fall at your feet: it goes a little toward the spot in the middle of the picture, about half a metre, a heavy
-rock less.
+rock less. If you crouch, you lay it down exactly at that spot instead, on the ground or on top of other stones, as far as
+your arms reach. That is the way to build a dam or a wall.
 
 **Look what lies around.** There are flat stones for a wall and round ones that roll, forked sticks and long straight
 ones, and firewood that somebody sawed and forgot. Beside fallen trunks and below old trees lie slabs of bark, tinder
@@ -347,14 +348,19 @@ toward the tree, and the closest trunk to the middle of the picture is the one. 
 drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
 with both hands full you lean against the trunk.
 
+**Brush through wet twigs.** In rain and in mist the water hangs on leaves and twigs. Walk through the low branches of a
+young tree or a hazel and it comes down around you, most of it from twigs full of leaves. The ones you touched are empty
+then: rain fills them again in about a minute, mist takes a few. Duck, and you slip through below a hazel; the twigs of a
+young tree hang lower, but you touch fewer of them. Under a grey sky without rain there are only a few drops.
+
 **Drag branches and logs.** They are too long for one hand. Hold `E` and both hands take hold of one, where it is balanced
 if that is close to the place you look at. Keep the key down and walk: it comes along and slows you down, and it stays
 where you release the key. What is too heavy to be lifted holds you back: pull it by one end, or let go.
 
 **Collect.** While your hand is full, `E` lets the other one put the next thing into the backpack. It has 8 slots (each
 for 4 rocks, 8 sticks, 6 slabs of bark, 6 fungi or 4 cushions of moss) and holds 40 kg. A heavy backpack makes you
-slower. After a throw, the next one from the same slot is in your hand. A rock above 15 kg keeps both hands: pack it or
-put it down before you take something else.
+slower. After a throw, the next one from the same slot is in your hand. Each slot shows the very thing that comes out of
+it next. A rock above 15 kg keeps both hands: pack it or put it down before you take something else.
 
 ### Shovel and stream
 
@@ -614,9 +620,11 @@ The published game only has rooms if it was built with the address of a relay in
    `wss://strumyk-rooms.<name>.workers.dev`. The token belongs nowhere else: not in a file, not in the code.
 4. In `server/wrangler.jsonc` put the address of your pages into `ORIGINS`. Other pages are turned away.
 
-From then on every change of `main` also publishes the relay, and the game is built with its address. Without the
-variable `ROOMS_ADDRESS` both steps are left out, and the game is published without rooms. By hand it is
-`npx wrangler login` and `npm run deploy --prefix server`. Publishing the relay ends the rooms that are open.
+From then on every change of `main` builds the game with the address of the relay. The relay itself is published by
+`tools/publish_relay.sh`, and only when its code has changed, because that ends the rooms that are open: the page of the
+relay names the code that runs there, and the script compares. Without the variable `ROOMS_ADDRESS` both steps are left
+out, and the game is published without rooms. By hand it is `npx wrangler login` and then, with `ROOMS_ADDRESS` set, the
+same script.
 
 ## Textures
 

@@ -63,7 +63,7 @@ export interface PickUp {
 const NOT_BENT = vec3(0, 0, 0)
 const NOT_TURNED = quatFromYaw(0)
 export const poseOf = ({ body }: Item): BonePose => ({ position: body.translation(), rotation: body.rotation() })
-const bendFor = (world: PhysicsWorld, view: View, grasp: Grasp, at: BonePose): Vec3 => withRoom(world, view.eye, bendTo(view, onThing(grasp(0), at)))
+export const bendFor = (world: PhysicsWorld, view: View, grasp: Grasp, at: BonePose): Vec3 => withRoom(world, view.eye, bendTo(view, onThing(grasp(0), at)))
 
 /** Somewhere near the player, however they turn from now on. */
 const besidePlayer = (view: View, { position, rotation }: BonePose): Place => {
@@ -82,7 +82,7 @@ const inHands = (view: View, { position, rotation }: BonePose, along: number): P
 }
 
 /** For somebody who is bent that far. */
-const secondsToLift = ({ mass }: Item, bend: Vec3): number =>
+export const secondsToLift = ({ mass }: Item, bend: Vec3): number =>
   lerp(LIFTING.light, LIFTING.heavy, clamp01(mass / LIFTING.heavyFrom)) + LIFTING.perMetre * length(bend)
 /** How the hands take something that lies there. */
 const graspOnGround = (item: Item, hands: readonly Side[], turn: Quat, view: View): Grasp => {

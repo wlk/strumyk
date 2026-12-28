@@ -1,4 +1,4 @@
-import { add, clamp, length, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, clamp, length, pulled, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Moving, type Quat, type Vec3 } from '../src/core/math'
 import { Gear, type GearEvent } from '../src/game/gear'
 import { PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
@@ -9,13 +9,17 @@ import { SIDES, type BonePose, type FigurePose, type Side } from '../src/player/
 import { Ground } from '../src/world/ground'
 import type { ItemKind } from '../src/world/layout'
 import { zAt } from '../src/world/stream'
-import { EYES } from './handScene'
+import { EYES, LOW_EYES } from './handScene'
 import { addEditableGround } from './streamScene'
 import { walkerFrom } from './walkOn'
 
 const HOME = { x: 58, z: zAt(58, -5) }
 /** A quick hand on the mouse, radians per second. */
 const TURNING = 7
+/** For something this close to straight below the eyes nobody turns round, metres. The eyes move with every turn, so it would lie on the other side after each. */
+const BELOW = 0.2
+/** How fast the eyes of somebody go down who crouches, per second. */
+const GOING_DOWN = 15
 
 /** What is to be seen after a step, and what the player feels: how far the head is from where it is without bending. */
 export interface Moment { readonly pose: FigurePose; readonly handling: Handling; readonly bend: Vec3; readonly eye: Vec3 }
@@ -28,10 +32,11 @@ export const gearScene = () => {
   const gear = new Gear(world, ground, () => null, (event) => events.push(event))
   const figure = new Figure()
   // Whoever moves the player makes them walk. Toward `looksAt` the view turns by itself, as fast as people do that.
-  const player: { x: number; z: number; yaw: number; pitch: number; looksAt: Vec3 | null } = { x: HOME.x, z: HOME.z, yaw: 0, pitch: -0.7, looksAt: null }
+  const player: { x: number; z: number; yaw: number; pitch: number; looksAt: Vec3 | null; crouches: boolean } = { x: HOME.x, z: HOME.z, yaw: 0, pitch: -0.7, looksAt: null, crouches: false }
+  let eyes: Moving = { at: EYES, speed: 0 }
   const heightAt = (x: number, z: number): number => ground.heightAt(x, z)
   const feet = (): Vec3 => vec3(player.x, heightAt(player.x, player.z), player.z)
-  const level = (): Vec3 => add(feet(), vec3(0, EYES, 0))
+  const level = (): Vec3 => add(feet(), vec3(0, eyes.at, 0))
   const view = (): View => {
     const cos = Math.cos(player.pitch)
     return { eye: eyesAt(level(), player.yaw, player.pitch), direction: vec3(-Math.sin(player.yaw) * cos, Math.sin(player.pitch), -Math.cos(player.yaw) * cos) }
@@ -45,20 +50,22 @@ export const gearScene = () => {
   }
   const turnTo = (point: Vec3): void => {
     const { yaw, pitch } = player
+    const { eye } = view()
+    const most = Math.hypot(point.x - eye.x, point.z - eye.z) < BELOW ? 0 : TURNING * STEP
     lookAt(point)
-    const most = TURNING * STEP
     player.yaw = yaw + clamp(turnBetween(yaw, player.yaw), -most, most)
-    player.pitch = pitch + clamp(player.pitch - pitch, -most, most)
+    player.pitch = pitch + clamp(player.pitch - pitch, -TURNING * STEP, TURNING * STEP)
   }
   const step = (): Moment => {
     if (player.looksAt) turnTo(player.looksAt)
-    gear.step(view(), STEP)
+    eyes = pulled(eyes, player.crouches ? LOW_EYES : EYES, GOING_DOWN, STEP)
+    gear.step(view(), STEP, player.crouches)
     world.step()
     const { hands } = gear
     const [bend, now] = [hands.bendAt(), view()]
     const handling = handlingOf(hands, { eye: add(now.eye, bend), direction: now.direction }, poseOf, 0)
     const pose = figure.update({
-      ...walkOn(feet(), player.yaw), level: add(level(), bend), yaw: player.yaw, pitch: player.pitch, grounded: true, footing: heightAt, kick: null, free: 2,
+      ...walkOn(feet(), player.yaw), level: add(level(), bend), crouch: (EYES - eyes.at) / (EYES - LOW_EYES), yaw: player.yaw, pitch: player.pitch, grounded: true, footing: heightAt, kick: null, free: 2,
       lunge: hands.lunge, twist: hands.twistAt(), drawn: hands.drawn, stoop: hands.stoop, load: hands.load, ...handling,
     }, STEP)
     return { pose, handling, bend, eye: add(level(), bend) }

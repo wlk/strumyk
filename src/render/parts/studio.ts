@@ -72,6 +72,8 @@ export class Studio {
     readonly camera: THREE.PerspectiveCamera,
     /** Has the shaders of something built while pictures go on. Done when they are ready to draw with. */
     readonly compile: (group: THREE.Object3D) => Promise<unknown>,
+    /** For parts that make pictures of their own. */
+    readonly renderer: THREE.WebGLRenderer,
   ) {}
 
   /** The only part of its kind. */

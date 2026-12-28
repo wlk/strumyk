@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, normalize, quatFromUp, quatFromYaw, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, length, normalize, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { sleepsOnWater } from './buoyancy'
 import { hasLeft, placeOf, TREMBLING } from './place'
 import { Slumber } from './slumber'
@@ -23,6 +23,7 @@ export type Owner =
   | { readonly type: 'item'; readonly id: number }
 
 const REST = vec3(0, 0, 0)
+const NOT_TURNED = quatFromYaw(0)
 const GROUND: Owner = { type: 'ground' }
 
 const STATIC = 0x0001
@@ -116,6 +117,8 @@ export interface RayHit {
   /** The piece of trunk that was hit. */
   readonly segment: Segment | null
 }
+/** Where a thing that is moved first touches something: after this share of the way, at this point of a surface that looks along `normal`. */
+export interface Touch { readonly share: number; readonly point: Vec3; readonly normal: Vec3 }
 export interface Bounds { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
 
 export const loadRapier = async (): Promise<void> => { await RAPIER.init() }
@@ -447,6 +450,22 @@ export class PhysicsWorld {
     return hit && {
       distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), normal: hit.normal, owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
     }
+  }
+
+  /**
+   * How far a thing gets on its way before it touches something, if it does not turn. The share is 0 also where it does not fit in the
+   * beginning. Null if nothing is in the way.
+   */
+  firstTouch({ body }: Item, { position, rotation }: { readonly position: Vec3; readonly rotation: Quat }, way: Vec3): Touch | null {
+    let touch: Touch | null = null
+    for (let i = 0; i < body.numColliders(); i++) {
+      const collider = body.collider(i)
+      const at = add(position, rotate(rotation, collider.translationWrtParent() ?? REST))
+      const turn = quatMultiply(rotation, collider.rotationWrtParent() ?? NOT_TURNED)
+      const hit = this.rapier.castShape(at, turn, way, collider.shape, 0, touch?.share ?? 1, true, undefined, FILTER.world, undefined, body)
+      if (hit && hit.time_of_impact < (touch?.share ?? Infinity)) touch = { share: hit.time_of_impact, point: hit.witness1, normal: hit.normal1 }
+    }
+    return touch
   }
 
   /** Trunks in a box around a point, and some just outside of it. `half`: from the middle of the box to its sides, metres. */

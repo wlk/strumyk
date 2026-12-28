@@ -9,6 +9,8 @@ export interface Env {
   readonly KNOCKS: RateLimit
   /** Pages that may open rooms, separated by commas. `*` lets every page in, for development. */
   readonly ORIGINS: string
+  /** Names the code that runs here, so that `tools/publish_relay.sh` publishes it only when it has changed. */
+  readonly SOURCE?: string
 }
 
 const ROOM_PATH = /^\/rooms\/([a-z-]{1,40})$/
@@ -26,7 +28,7 @@ const isAllowed = (origin: string | null, allowed: string): boolean => {
 export default {
   async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url)
-    if (pathname === '/') return new Response('Strumyk: rooms for walking together.\n')
+    if (pathname === '/') return new Response(`Strumyk: rooms for walking together.\n${env.SOURCE ? `Source: ${env.SOURCE}\n` : ''}`)
     const name = ROOM_PATH.exec(pathname)?.[1]
     if (!isName(name)) return new Response('No such place.\n', { status: 404 })
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('Rooms are entered through a WebSocket.\n', { status: 426 })

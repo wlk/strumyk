@@ -12,6 +12,8 @@ import { walkerFrom } from './walkOn'
 
 /** Eyes of somebody who stands on ground of height 0. */
 export const EYES = 1.64
+/** And of somebody who crouches there. */
+export const LOW_EYES = 0.86
 const LEVEL: Quat = { x: 0, y: 0, z: 0, w: 1 }
 /** The part of a posture that says what somebody does who has nothing in their hands, and nothing in the way. */
 export const HANDS_FREE = {

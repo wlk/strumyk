@@ -79,6 +79,25 @@ describe('somebody who pushes', () => {
     expect(faces.every(Boolean)).toBe(true)
   })
 
+  it('first lays down what the hands are still busy with, and pushes then', () => {
+    const [held, stone] = [stoneOf(3), stoneOf(14)]
+    const go = (seconds: number, crouch = false): void => { for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw: YAW, crouch }, -0.9) }
+    holding(sim, held, () => {
+      layAhead(sim, stone)
+      go(1, true)
+      sim.gear.putDown()
+      expect(sim.hands.work.laying?.item).toBe(held)
+      go(0.3)
+      sim.get(Pushing).press('kick')
+      go(3)
+      expect(sim.hands.work.laying).toBeNull()
+      expect(held.body.isDynamic()).toBe(true)
+      expect(sim.hands.shoving?.item).toBe(stone)
+      sim.get(Pushing).release('kick')
+      go(0.8)
+    })
+  })
+
   it('neither kicks nor pushes when the keys are lost', () => {
     const stone = stoneOf(9)
     const pushing = sim.get(Pushing)
