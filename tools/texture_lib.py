@@ -216,12 +216,12 @@ class _Quarry:
 def quilt(pieces, size, block, overlap, seed=1, candidates=900, mirror=False, reuse_penalty=0.35):
     """Toroidal image quilting: a seamless size x size tile grown from pieces of photos.
 
-    mirror adds copies of small pieces, flipped from left to right.
+    mirror adds copies of small pieces, flipped from left to right. Whatever else a piece has beside its colours comes along.
     """
     rng = np.random.default_rng(seed)
     quarry = _Quarry(_mirrored(pieces) if mirror else pieces, block, candidates, reuse_penalty, rng)
     count = int(np.ceil(size / (block - overlap)))
-    out = np.zeros((size, size, 3), dtype=np.float32)
+    out = np.zeros((size, size, pieces[0].shape[2]), dtype=np.float32)
     filled = np.zeros((size, size), dtype=np.float32)
     for row in range(count):
         for column in range(count):
@@ -243,20 +243,40 @@ class Tile:
     height: np.ndarray
 
 
+def without_slow(height, slow, edges="wrap"):
+    """Heights without what rises and falls over more than so many pixels."""
+    return height - ndimage.gaussian_filter(height, slow, mode=edges)
+
+
+def with_slopes(color, height):
+    """A piece for `quilt` whose heights come along as slopes: heights of two pieces would meet in a step, slopes do not."""
+    down, across = np.gradient(height)
+    return np.dstack([color, across, down])
+
+
+def from_slopes(across, down):
+    """The heights of a finished tile that fit its slopes best."""
+    rows, columns = np.meshgrid(*(np.fft.fftfreq(size) * 2j * np.pi for size in across.shape), indexing="ij")
+    square = columns * columns + rows * rows
+    square[0, 0] = 1
+    return np.fft.ifft2((columns * np.fft.fft2(across) + rows * np.fft.fft2(down)) / square).real.astype(np.float32)
+
+
+def spread(height):
+    """Any heights as 0..1, with the middle one at a half. Cut off at a limit, the highest places would be flat."""
+    return 0.5 + 0.5 * np.tanh((height - np.median(height)) / max(np.percentile(np.abs(height), 95), 1e-4))
+
+
 def heights(albedo, fine=1.0, coarse=7.0, coarse_weight=0.6, slow=70.0, edges="wrap"):
     """Height from brightness: dark is a crevice. What is pale over a hand's breadth is not high, only pale.
 
     fine, coarse and slow are the sizes of grain, clods and of what is only pale, pixels. edges is what lies beyond the picture,
     as in scipy: "wrap" for a tile that goes on there, "nearest" for one that ends, or one of them for each axis.
     """
-    light = luminance(albedo)
-    light = light - ndimage.gaussian_filter(light, slow, mode=edges)
+    light = without_slow(luminance(albedo), slow, edges)
     small = ndimage.gaussian_filter(light, fine, mode=edges)
     large = ndimage.gaussian_filter(light, coarse, mode=edges)
-    height = small * (1 - coarse_weight) + large * coarse_weight
-    # Cut off at a limit, the highest places would be flat.
-    height = np.tanh((height - np.median(height)) / max(np.percentile(np.abs(height), 95), 1e-4))
-    return 0.5 + 0.5 * height
+    return spread(small * (1 - coarse_weight) + large * coarse_weight)
 
 
 def match_mean(img, target, amount=1.0):

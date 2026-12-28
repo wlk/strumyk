@@ -11,6 +11,7 @@
 Run:  uv run tools/build_textures.py                 all of them
       uv run tools/build_textures.py moss clay       only these
       STRUMYK_PHOTOS=<folder> uv run ...             photos that lie elsewhere, for example beside a git worktree
+      STRUMYK_SCANS=<folder> uv run ...              the same for the scans of earth, which are downloaded once (see scans.py)
 Out:  public/textures/<name>.avif      colours
       public/textures/<name>_h.avif    heights, grey; the game works out the slopes (src/render/reliefMaps.ts)
       public/textures/leaves.webp      leaf cut-outs with alpha (4 x 4 cells, see leaf_cutouts.py)

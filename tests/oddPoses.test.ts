@@ -43,7 +43,7 @@ const anyPose = (random: Random): WalkerPose => {
   return {
     feet, yaw: between(random, -3.1, 3.1), pitch: between(random, -1.6, 1.6), eyes: { ...somewhere(random, 2.5), y: between(random, 0, 2.4) }, motion: somewhere(random, 300), grounded: random() < 0.5,
     stride: { count: Math.floor(random() * 5), progress: random(), length: between(random, 0, 3) }, pace: pick(random, PACES),
-    body: { crouch: random(), twist: between(random, -1.5, 1.5), drawn: random(), stoop: random(), load: between(random, 0, 300) },
+    body: { crouch: random(), twist: between(random, -1.5, 1.5), drawn: random(), stoop: random(), load: between(random, 0, 300), onBlade: random() },
     lunge: maybe(random, () => ({ side: pick(random, ['left', 'right'] as const), by: somewhere(random, 1), both: somewhere(random, 1) })),
     climb: maybe(random, () => ({ from: feet, to, yaw: between(random, -3, 3), time: between(random, 0, 4), wood: maybe(random, () => ({ a: wood, b: vec3(wood.x + 2, wood.y, wood.z), radius: between(random, 0.02, 1) })) })),
     kick: maybe(random, () => ({
@@ -86,7 +86,7 @@ describe('players who say about themselves what nobody can do', () => {
     const world = new PhysicsWorld()
     world.addGround(() => 0, { minX: -12, maxX: 12, minZ: -12, maxZ: 12 }, 0.5)
     const stands: WalkerPose = {
-      ...anyPose(createRandom(1)), feet: vec3(0, 0, 0), eyes: vec3(0, 1.64, 0), pitch: 0, grounded: true, body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 },
+      ...anyPose(createRandom(1)), feet: vec3(0, 0, 0), eyes: vec3(0, 1.64, 0), pitch: 0, grounded: true, body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0, onBlade: 0 },
       lunge: null, climb: null, kick: null, hands: { left: null, right: null }, held: [],
     }
     for (const way of [vec3(300, 0, 0), vec3(0, 0, -300), vec3(0, 300, 0), vec3(0, -300, 0)]) {

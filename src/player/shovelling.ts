@@ -1,29 +1,35 @@
-import { add, clamp, cross, dot, length, lerp, lerp3, normalize, quatFromAxes, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { add, clamp, dot, length, lerp, lerp3, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
 import { SHOVEL } from '../world/itemShapes'
-import { BITES, downOf, phaseOf, spotAt, type Digging } from './digging'
+import { bentOf, bladeOf, downOf, phaseOf, spotAt, type Digging } from './digging'
 import type { Grasp, Taken } from './grasp'
 import { NO_GRIPS } from './grips'
 import type { HandPose } from './handPose'
 import { handOn, inLineWith, type Handle } from './handle'
 import type { View } from './hands'
-import { aheadOf } from './head'
-import { signOf, square, type BonePose, type Side } from './skeleton'
+import { aheadOf, rightOf } from './head'
+import { FOREARM, signOf, square, type BonePose, type Side } from './skeleton'
 import { shouldersOf, yawOf } from './stoop'
+import { LONG, shovelFrom, strokeWith, type SideUp, type Stand } from './strokePose'
+import { LANDS, type Blade } from './strokes'
 
 /**
  * The right hand stays on the bar at the end of the handle: there the forearm can go on in the direction of the handle, however
  * steep that is. The left hand slides on the handle, as far down as the arm reaches. Metres.
  */
-const HANDS = { right: SHOVEL.grip, highest: SHOVEL.grip + 0.28, lowest: SHOVEL.grip + 0.52, reach: 0.53 } as const
-/** From the right hand to the tip of the blade, metres. */
-const LONG = SHOVEL.tip - HANDS.right
+const HANDS = { right: SHOVEL.grip, highest: SHOVEL.grip + 0.28, closer: 0.08, lowest: SHOVEL.grip + 0.52, reach: 0.53 } as const
+/** The place of the left hand closest to the right one. `forearm`: from `alongOf`. Somebody who turns the blade over does that with the hands closer together. */
+const highestFor = (forearm: number): number => HANDS.highest - HANDS.closer * forearm
 /** The left hand carries: its palm faces the body and up. Seen from a body that looks ahead. */
 const CARRYING = vec3(0.6, 0.3, 0)
-/** Both elbows stay behind the hands, the left one with the palm up, the right one a little to the side. */
-const ELBOWS: Readonly<Record<Side, Vec3>> = { left: vec3(0.1, -0.2, 1), right: vec3(0.4, -0.8, 0.7) }
-/** The left shoulder is ahead of the right one, more so in a stroke. Radians. */
-const SHOULDERS = { carrying: -0.4, digging: -0.7 } as const
+/** Both elbows stay behind and below the hands, the right one a little to the side. The left one would be in front of the eyes if it was only behind. */
+const ELBOWS: Readonly<Record<Side, Vec3>> = { left: vec3(0.15, -0.75, 0.6), right: vec3(0.4, -0.8, 0.7) }
+/** With the blade beside the body the left elbow goes in front of the belly, so that the palm still faces up. `from`, `to`: sine of how far the handle is turned to the left. */
+const CROSSWISE = { from: 0.5, to: 1, elbow: vec3(-0.5, -0.6, 0.5) } as const
+/** Where any elbow has the forearm in the direction of the handle, it is where it usually is: that counts like this distance, metres. */
+const USUALLY = 0.06
+/** The left shoulder is ahead of the right one, more so in a stroke. When the blade goes back beside the body, the trunk turns along. Radians. */
+const SHOULDERS = { carrying: -0.4, digging: -0.7, beside: 0.5 } as const
 
 /**
  * How a shovel is carried, by the pitch of the view: height of the right hand and how far it is ahead, seen from the shoulders,
@@ -46,21 +52,6 @@ export const ROOM_ENOUGH = LONG + ABOVE
 /** Nobody lifts a shovel over something, or lowers it again behind that, faster than this, m/s. */
 const LIFTING = 4
 
-/** The shovel in a stroke, seen from the spot on the ground: tip of the blade beyond it and above it, how steep the handle stands, and how far the blade is turned over. Metres and radians. */
-interface Blade { readonly beyond: number; readonly up: number; readonly angle: number; readonly roll: number }
-const RAISED: Blade = { beyond: -0.1, up: 0.17, angle: 0.68, roll: 0.2 }
-const BITTEN: Blade = { beyond: 0, up: -0.12, angle: 0.85, roll: 0 }
-/** The handle goes down, and the soil breaks loose. */
-const LEVERED: Blade = { beyond: -0.02, up: -0.07, angle: 0.62, roll: 0 }
-const TURNED_OVER: Blade = { beyond: 0, up: 0.3, angle: 0.45, roll: 2 }
-/**
- * The right hand does not come closer to the body than this, metres, and is that far beside the line to the spot. Close to the
- * feet the handle has to stand steeper: `level` is the least that it still reaches along the ground, and of that at most the
- * share `aslant` goes to the side.
- */
-const HAND = { ahead: 0.25, beside: 0.14, level: 0.2, aslant: 0.7 } as const
-/** A spot closer to the point below the shoulders than this, metres, has no direction. */
-const BELOW = 0.05
 /** Over something high the blade is held up a little: sine of the angle. */
 const UPWARD = 0.2
 /**
@@ -68,24 +59,13 @@ const UPWARD = 0.2
  * back it goes on straight ahead. Metres and radians.
  */
 const REACH = { least: 0.35, most: 2.4, beside: 0.7, behind: { from: 1.6, to: 2.8 } } as const
-/** The body goes along with the blade only this much, so that the picture stays calm. */
-const ROCKING = 0.35
+/** The body goes down with the blade, into the thrust, but only this much of the way, so that the picture stays calm. */
+const ROCKING = 0.42
 
-/**
- * Half a turn around the handle makes hardly any difference for a shovel. So the side that was up when the hand closed around the
- * bar stays up, and nobody has to let go of it to turn it round: 1 for the hollow side of the blade, -1 for its back.
- */
-export type SideUp = 1 | -1
+/** Which side of the blade is up in the hands that took it. */
 export const sideUp = (grasp: Grasp): SideUp => {
   const { right } = grasp(0)
   return right && rotate(right.rotation, vec3(0, 0, -1)).z > 0 ? -1 : 1
-}
-
-/** Right hand at `end`, blade in the direction `way`. Without `roll` the blade lies flat. */
-const shovelFrom = (end: Vec3, way: Vec3, roll: number, up: SideUp): BonePose => {
-  const flat = square(vec3(0, up, 0), way)
-  const face = add(scale(flat, Math.cos(roll)), scale(cross(way, flat), Math.sin(roll)))
-  return { position: sub(end, scale(way, HANDS.right)), rotation: quatFromAxes(way, face, cross(way, face)) }
 }
 
 const carriedRow = (pitch: number): { readonly up: number; readonly ahead: number; readonly angle: number } => {
@@ -120,31 +100,6 @@ export const shovelCarried = (view: View, up: SideUp, room: number): BonePose =>
   return shovelFrom(end, add(scale(flat, Math.cos(steep)), vec3(0, -Math.sin(steep), 0)), HELD.roll, up)
 }
 
-const mixBlades = (a: Blade, b: Blade, t: number): Blade =>
-  ({ beyond: lerp(a.beyond, b.beyond, t), up: lerp(a.up, b.up, t), angle: lerp(a.angle, b.angle, t), roll: lerp(a.roll, b.roll, t) })
-/** Parts of a stroke: from here on the soil is loose. A blade with soil begins to turn over, and turns back. */
-const PHASES = { loose: 0.7, turning: 0.08, back: 0.58 } as const
-/** Down into the ground with force, then the soil is levered out and lifted. Or carried there, and the blade turned over. */
-const bladeAt = (action: Digging['action'], phase: number): Blade => {
-  const { loose, turning, back } = PHASES
-  if (action === 'heap') return mixBlades(RAISED, TURNED_OVER, smoothstep(turning, BITES, phase) * (1 - smoothstep(back, 1, phase)))
-  const thrust = phase / BITES
-  if (thrust < 1) return mixBlades(RAISED, BITTEN, thrust * thrust * (2 - thrust))
-  return phase < loose ? mixBlades(BITTEN, LEVERED, smoothstep(BITES, loose, phase)) : mixBlades(LEVERED, RAISED, smoothstep(loose, 1, phase))
-}
-
-const strokeWith = ({ beyond, up, angle, roll }: Blade, spot: Vec3, view: View, side: SideUp): BonePose => {
-  const from = shouldersOf(view).middle
-  const flat = vec3(spot.x - from.x, 0, spot.z - from.z)
-  const far = length(flat)
-  const ahead = far > BELOW ? scale(flat, 1 / far) : aheadOf(yawOf(view))
-  const level = Math.min(Math.cos(angle) * LONG, Math.max(HAND.level, far + beyond - HAND.ahead))
-  const across = Math.min(HAND.beside, level * HAND.aslant)
-  const right = vec3(-ahead.z, 0, ahead.x)
-  const tip = add(add(spot, scale(ahead, beyond)), vec3(0, up, 0))
-  const back = add(scale(ahead, -Math.sqrt(level * level - across * across)), add(scale(right, across), vec3(0, Math.sqrt(LONG * LONG - level * level), 0)))
-  return shovelFrom(add(tip, back), scale(back, -1 / LONG), roll, side)
-}
 /** The spot, or what is left of it for somebody who turns away or walks off in the middle of a stroke: shovel and hands come along. */
 const within = (spot: Vec3, view: View): Vec3 => {
   const [from, yaw] = [shouldersOf(view).middle, yawOf(view)]
@@ -156,8 +111,8 @@ const within = (spot: Vec3, view: View): Vec3 => {
 }
 /** Where the blade works at the moment. */
 export const spotNow = (digging: Digging, view: View): Vec3 => within(spotAt(digging), view)
-/** The shovel of somebody who digs. `view` is that of a player who does not bend. */
-const strokeAt = (digging: Digging, phase: number, view: View, up: SideUp = 1): BonePose => strokeWith(bladeAt(digging.action, phase), spotNow(digging, view), view, up)
+/** The shovel of somebody who digs. */
+const strokeAt = (digging: Digging, phase: number, stand: Stand, up: SideUp = 1): BonePose => strokeWith(bladeOf(digging, phase), spotNow(digging, stand.view), stand, up)
 
 const onHandle = (at: BonePose, x: number): Vec3 => add(at.position, rotate(at.rotation, vec3(x, 0, 0)))
 /** How far somebody has to go along `way` until an arm of this length gets from the shoulder to a place. */
@@ -166,51 +121,78 @@ const untilReached = (shoulder: Vec3, place: Vec3, way: Vec3): number => {
   const along = dot(wanted, way)
   return along - Math.sqrt(Math.max(0, HANDS.reach ** 2 - (dot(wanted, wanted) - along * along)))
 }
+/** How far the shoulders are turned to the left in a stroke, radians: the trunk turns along when the blade goes back beside the body. */
+const turnAt = ({ side }: Blade): number => lerp(SHOULDERS.digging, SHOULDERS.beside, side)
+const wayTo = (digging: Digging, view: View): Vec3 => normalize(sub(spotNow(digging, view), view.eye))
 /** How far the body has to go down so that both hands get to the handle: straight toward the spot, which stays under the crosshair. */
-export const bendForStroke = (digging: Digging, view: View): Vec3 => {
-  const shoulders = shouldersOf(view, SHOULDERS.digging)
-  const way = normalize(sub(spotNow(digging, view), view.eye))
-  const needed = (phase: number): number => {
-    const at = strokeAt(digging, phase, view)
-    return Math.max(0, untilReached(shoulders.right, onHandle(at, HANDS.right), way), untilReached(shoulders.left, onHandle(at, HANDS.highest), way))
-  }
-  return scale(way, lerp(needed(BITES), needed(phaseOf(digging)), ROCKING))
+const neededFor = (digging: Digging, phase: number, stand: Stand): number => {
+  const [at, way, blade] = [strokeAt(digging, phase, stand), wayTo(digging, stand.view), bladeOf(digging, phase)]
+  const shoulders = shouldersOf(stand.view, turnAt(blade))
+  return Math.max(0, untilReached(shoulders.right, onHandle(at, HANDS.right), way), untilReached(shoulders.left, onHandle(at, highestFor(blade.along)), way))
+}
+/** How far a body usually bends for a spot, as a share of how far that is below its shoulders: hardly at all for mud on a trunk. */
+const USUAL = 1 / 3
+/** Somebody who digs, and does not stand up in between. */
+const standOf = (digging: Digging, view: View, room: number): Stand & { readonly most: number } => {
+  const way = wayTo(digging, view)
+  const usual = USUAL * Math.max(0, shouldersOf(view).middle.y - spotNow(digging, view).y)
+  // How far down the body has to go depends on the handle, and how flat that lies on the body: the second guess is close enough.
+  const guess = (bent: number): number => neededFor(digging, LANDS[digging.action], { view, bent: scale(way, bent), room })
+  const most = bentOf(digging, guess(guess(usual)))
+  return { view, room, most, bent: scale(way, most * (1 - ROCKING)) }
+}
+/** How far somebody who digs is bent altogether, apart from what goes up and down with the blade, metres. */
+export const depthOf = (digging: Digging, view: View, room: number): number => standOf(digging, view, room).most
+/** `room`: from `roomBeside`. */
+export const bendForStroke = (digging: Digging, view: View, room: number): Vec3 => {
+  const stand = standOf(digging, view, room)
+  return scale(wayTo(digging, view), lerp(stand.most, neededFor(digging, phaseOf(digging), stand), ROCKING))
 }
 
 /** What is missing of the way that the body has to bend, for one that is bent like this. */
 const stillMissing = (wanted: Vec3, bend: Vec3): Vec3 => sub(wanted, scale(bend, Math.min(1, length(wanted) / Math.max(1e-6, length(bend)))))
-/** Where the shovel is. `view` is that of a player who does not bend, `bend` how far they are bent at the moment. */
-export const shovelAt = (view: View, bend: Vec3, digging: Digging | null, up: SideUp, room: number): BonePose => {
-  const carried = shovelCarried({ eye: add(view.eye, bend), direction: view.direction }, up, room)
+/** Where the shovel is. `view` is that of a player who does not bend, `bend` how far they are bent at the moment. `room`: below the shovel, and beside the body. */
+export const shovelAt = (view: View, bend: Vec3, digging: Digging | null, up: SideUp, room: { readonly below: number; readonly beside: number }): BonePose => {
+  const carried = shovelCarried({ eye: add(view.eye, bend), direction: view.direction }, up, room.below)
   if (!digging) return carried
+  const stroke = strokeAt(digging, phaseOf(digging), standOf(digging, view, room.beside), up)
   // The arms do not get longer while the shoulders are still on their way, or if something keeps them back: then the blade does not get to the spot.
-  const [t, stroke, missing] = [downOf(digging), strokeAt(digging, phaseOf(digging), view, up), stillMissing(bendForStroke(digging, view), bend)]
+  const [t, missing] = [downOf(digging), stillMissing(bendForStroke(digging, view, room.beside), bend)]
   return { position: lerp3(carried.position, sub(stroke.position, missing), t), rotation: quatMix(carried.rotation, stroke.rotation, t) }
 }
 
 /** How far the shoulders of somebody with a shovel are turned to the left, radians. */
-export const turnToShovel = (digging: Digging | null): number => lerp(SHOULDERS.carrying, SHOULDERS.digging, digging ? downOf(digging) : 0)
+export const turnToShovel = (digging: Digging | null): number => (digging ? lerp(SHOULDERS.carrying, turnAt(bladeOf(digging)), downOf(digging)) : SHOULDERS.carrying)
 
+/** Where the right elbow points when its forearm goes on along the handle, seen from a body that looks ahead. */
+const elbowBehind = (hand: Vec3, along: Vec3, shoulder: Vec3, yaw: number): Vec3 => {
+  const [way, elbow] = [normalize(sub(hand, shoulder)), sub(sub(hand, scale(along, FOREARM)), shoulder)]
+  return add(rotate(quatFromYaw(-yaw), sub(elbow, scale(way, dot(elbow, way)))), scale(ELBOWS.right, USUALLY))
+}
 /** The bar across the end of the handle: the thumb of the right hand is on the left. */
 export const barOf = (at: BonePose, up: SideUp): Handle => ({ place: onHandle(at, HANDS.right), toThumb: rotate(at.rotation, vec3(0, 0, -up)), radius: SHOVEL.bar.radius })
-/** Both hands on the shovel. */
-export const gripShovel = (at: BonePose, view: View, twist: number, up: SideUp): Readonly<Record<Side, HandPose>> => {
+/** 0..1: how much the right forearm goes on in the direction of the handle. */
+export const alongOf = (digging: Digging | null): number => (digging ? downOf(digging) * bladeOf(digging).along : 0)
+/** Both hands on the shovel. `forearm`: from `alongOf`. */
+export const gripShovel = (at: BonePose, view: View, twist: number, up: SideUp, forearm: number): Readonly<Record<Side, HandPose>> => {
   const [shoulders, yaw, along] = [shouldersOf(view, twist), yawOf(view), normalize(rotate(at.rotation, vec3(1, 0, 0)))]
   // The furthest point of the handle that the left arm reaches.
   const way = sub(shoulders.left, at.position)
   const beside = length(sub(way, scale(along, dot(way, along))))
   const furthest = dot(way, along) + Math.sqrt(Math.max(0, HANDS.reach ** 2 - beside ** 2))
-  const handle = { place: onHandle(at, clamp(furthest, HANDS.highest, HANDS.lowest)), toThumb: along, radius: SHOVEL.handle }
+  const handle = { place: onHandle(at, clamp(furthest, highestFor(forearm), HANDS.lowest)), toThumb: along, radius: SHOVEL.handle }
+  const crosswise = smoothstep(CROSSWISE.from, CROSSWISE.to, -dot(along, rightOf(yaw)))
+  const bar = barOf(at, up)
   return {
-    left: handOn(handle, { side: 'left', at: shoulders.left, yaw, elbow: ELBOWS.left }, rotate(quatFromYaw(yaw), CARRYING)),
-    right: handOn(barOf(at, up), { side: 'right', at: shoulders.right, yaw, elbow: ELBOWS.right }, vec3(0, 0, 0)),
+    left: handOn(handle, { side: 'left', at: shoulders.left, yaw, elbow: lerp3(ELBOWS.left, CROSSWISE.elbow, crosswise) }, rotate(quatFromYaw(yaw), CARRYING)),
+    right: handOn(bar, { side: 'right', at: shoulders.right, yaw, elbow: lerp3(ELBOWS.right, elbowBehind(bar.place, along, shoulders.right, yaw), forearm) }, vec3(0, 0, 0)),
   }
 }
 
 /** From now on the right hand stays on the bar as it is at the moment, for example on the way into the backpack. */
-export const keepShovel = (at: BonePose, view: View, twist: number, up: SideUp): Grasp => {
+export const keepShovel = (at: BonePose, view: View, twist: number, up: SideUp, forearm: number): Grasp => {
   const back = quatInverse(at.rotation)
-  const { position, rotation, fingers } = gripShovel(at, view, twist, up).right
+  const { position, rotation, fingers } = gripShovel(at, view, twist, up, forearm).right
   const right = { position: rotate(back, sub(position, at.position)), rotation: quatMultiply(back, rotation), fingers }
   return () => ({ left: null, right })
 }

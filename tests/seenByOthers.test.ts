@@ -282,4 +282,44 @@ describe('what other players see of a player', () => {
     sim.player.teleport(at.x + 6, at.z)
     expect([beside, isOffered()]).toEqual([false, true])
   })
+
+  it('they dig and heap, with the soil on the blade that is really there', () => {
+    const { sim, there, here } = scene
+    const shovel = [...sim.physics.items.values()].find(({ kind }) => kind === 'shovel')!
+    scene.goTo(shovel)
+    sim.gear.use()
+    scene.go(1.8)
+    expect(sim.gear.hasShovel).toBe(true)
+    scene.look(0.4, -0.85)
+    scene.go(0.5)
+    const companion = there.sim.companions.get(here.shared.player)!
+    const [mine, theirs]: [number[], number[]] = [[], []]
+    const watched = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += STEP) {
+        scene.step()
+        mine.push(sim.hands.soilOnBlade)
+        theirs.push(companion.now.body.onBlade)
+      }
+    }
+    const { mean } = scene.compare(() => {
+      sim.gear.primaryStart()
+      sim.gear.primaryEnd(STILL)
+      watched(2.2)
+      scene.look(-0.4, -1)
+      watched(0.2)
+      sim.gear.secondary()
+      watched(2.2)
+    })
+    // A shovel is quick, and it is told 15 times a second.
+    expect(mean).toBeLessThan(0.02)
+    expect(sim.gear.backpack.soil).toBeLessThan(0.02)
+    for (const on of [mine, theirs]) {
+      const loads = on.reduce((count, load, n) => count + (load > 0.5 && (on[n - 1] ?? 0) <= 0.5 ? 1 : 0), 0)
+      expect(loads).toBe(2)
+    }
+    const off = theirs.slice(BEHIND + 1).map((load, n) => Math.abs(load - mine[n]!))
+    expect(off.reduce((sum, value) => sum + value, 0) / off.length).toBeLessThan(0.05)
+    sim.gear.putDown()
+    scene.go(0.5)
+  })
 })

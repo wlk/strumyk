@@ -17,7 +17,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [stream](design/stream.md) | the list of places, making the world in pieces, the ground |
 | [places](design/places.md) | locations 3 to 11, built after photos |
 | [land](design/land.md) | hills, gullies and the mountain beside the valley |
-| [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, deep mud |
+| [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, what digging brings to light, deep mud |
 | [water](design/water.md) | solver, dams, splashes, silt, puddles, wet marks |
 | [weather](design/weather.md) | how it changes by itself, and what follows from it |
 | [trees](design/trees.md) | how trees and bushes grow, fallen wood, twigs and leaves |

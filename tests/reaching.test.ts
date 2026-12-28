@@ -117,7 +117,7 @@ describe('whatever is offered', () => {
   })
 
   const shaped = {
-    'in a hollow': ({ ground, placed }: GearScene): void => { const { x, z } = placed(1, 0); for (let n = 0; n < 4; n++) ground.dig(x, z) },
+    'in a hollow': ({ ground, placed }: GearScene): void => { const { x, z } = placed(1, 0); for (const aside of [-0.2, 0, 0.2]) ground.dig(x + aside, z) },
     'on a heap': ({ ground, placed }: GearScene): void => { const { x, z } = placed(1, 0); for (let n = 0; n < 4; n++) ground.heap(x, z, 0.01) },
   } as const
   const uneven = (['in a hollow', 'on a heap'] as const).flatMap((where) => (['bark', 'moss', 'stick'] as const).map((kind) => [kind, where] as const))

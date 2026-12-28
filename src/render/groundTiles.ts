@@ -19,6 +19,7 @@ export const GROUND_TILES = {
   SAND: { layer: 'sand', metres: 1.2 },
   SAND_LEAVES: { layer: 'sand_leaves', metres: 1.2 },
   SOIL: { layer: 'soil', metres: 0.8 },
+  SUBSOIL: { layer: 'subsoil', metres: 0.8 },
   TRODDEN: { layer: 'litter_trodden', metres: 1.55 },
   TURF: { layer: 'turf', metres: 1 },
 } as const satisfies Readonly<Record<string, { readonly layer: Layer; readonly metres: number }>>

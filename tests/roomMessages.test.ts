@@ -10,13 +10,13 @@ import type { FingerBends } from '../src/player/handPose'
 
 const pose: WalkerPose = {
   feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
-  stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
+  stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0, onBlade: 0 }, lunge: null, climb: null, kick: null,
   hands: { left: null, right: null }, held: [], soil: 0, dirt: { boots: 0.35, trousers: 0.35, soaked: 0 }, seat: null,
 }
 const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
 /** Everything at once, more than anybody can do. */
 const busy: WalkerPose = {
-  ...pose, grounded: false, stride: { ...pose.stride, backwards: true }, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5 },
+  ...pose, grounded: false, stride: { ...pose.stride, backwards: true }, pace: 'run', soil: 0.125, eyes: { x: 0.25, y: 0.875, z: -0.5 }, body: { crouch: 0.5, twist: -0.25, drawn: 0.75, stoop: 1, load: 12.5, onBlade: 0.625 },
   lunge: { side: 'right', by: { x: 0.25, y: 0, z: -0.5 }, both: { x: 0, y: 0, z: -0.125 } },
   climb: { from: { x: 12.5, y: 1.25, z: -3.5 }, to: { x: 13, y: 2, z: -3.5 }, yaw: -1.5, time: 0.25, wood: { a: { x: 13, y: 1.75, z: -6 }, b: { x: 13, y: 1.75, z: 1 }, radius: 0.25 } },
   kick: { side: 'left', onto: { x: 12, y: 1.25, z: -3.5 }, walking: true, time: 0.25, at: { x: 13, y: 1.5, z: -3.5 }, over: 0.25, from: 'along', goesOn: 0.5, share: 1 },
@@ -76,7 +76,7 @@ describe('what players tell each other', () => {
   it('no pose of a walker is taken for nonsense, however far they bend, climb or fall', () => {
     const wild: WalkerPose = {
       ...busy, feet: { x: -9999, y: -9999, z: 9999 }, pitch: 2, eyes: { x: 9, y: -9, z: -9 }, motion: { x: 0, y: -1e6, z: 0 }, stride: { count: 12_345_678, progress: 1.0000001, length: 99 }, soil: 9,
-      body: { crouch: 1.5, twist: 9, drawn: -0.5, stoop: 2, load: 1e6 }, lunge: { side: 'left', by: { x: 99, y: 0, z: 0 }, both: { x: 0, y: 0, z: -99 } },
+      body: { crouch: 1.5, twist: 9, drawn: -0.5, stoop: 2, load: 1e6, onBlade: 3 }, lunge: { side: 'left', by: { x: 99, y: 0, z: 0 }, both: { x: 0, y: 0, z: -99 } },
       kick: { ...busy.kick!, time: 99, over: -1, goesOn: 1.5, share: -0.1 }, climb: { ...busy.climb!, time: 99, wood: { ...busy.climb!.wood!, radius: 1e-9 } },
       hands: { left: { ...busy.hands.left!, grip: { ...busy.hands.left!.grip, position: { x: 99, y: 0, z: 0 }, elbow: { x: 0, y: 0, z: 0 } }, reach: { hand: 1.1, body: -0.1 } }, right: { ...busy.hands.right!, grip: { ...busy.hands.right!.grip, elbow: { x: 0.42, y: -1, z: 0.3 } } } },
       held: Array.from({ length: 40 }, () => busy.held[0]!),

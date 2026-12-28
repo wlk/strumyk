@@ -2,6 +2,7 @@ import { add, length, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
 import { BLOW_LANDS } from '../player/blow'
+import { FALLING_SECONDS } from '../player/digging'
 import { Hands, THROW, type AimTarget, type View } from '../player/hands'
 import { isPropable, propOf, type NoProp } from '../player/propping'
 import { reachedTrunk } from '../player/shaking'
@@ -32,8 +33,12 @@ export interface Strike { readonly type: 'strike'; readonly target: Owner; reado
 
 const DIG_REACH = 2.5
 /** Soil that leaves the bag with one stroke, cubic metres: about what one scoop brings in. */
-const LOAD = 0.017
+const LOAD = 0.03
 const LEAST = 0.0008
+/** No scoop brings in more than this many loads. */
+const FULLEST = 1.5
+/** A load lands in portions, so many seconds apart: a heap grows. Where less than `least` of the first one finds room, nothing stays. */
+const POURING = { portions: 4, every: 0.055, least: 0.05 } as const
 const REFILL_SECONDS = 0.35
 /** Letting go of the key this soon is a blow, later it is a throw. */
 const TAP_SECONDS = 0.2
@@ -41,8 +46,10 @@ const SWING_REACH = { rock: 1.8, stick: 2.35 } as const
 /** Speed of the hand in a blow, and the most that it can give to what it hits, m/s. */
 const BLOW = { speed: 7, most: 5 } as const
 
-/** `left`: seconds until the blade is in the ground, or above it. `mud`: the spot is on wood or stones, or on mud that sticks to them. */
+/** `left`: seconds until the blade is in the ground, or until soil from it lands. `mud`: the spot is on wood or stones, or on mud that sticks to them. */
 type Stroke = { readonly action: 'dig' | 'heap'; readonly spot: Vec3; readonly mud: MudSpot | null; readonly left: number }
+/** Soil that has left the blade, whatever the hands do now. `left`: seconds until the next portion lands. It counts as soil in the bag until then. */
+type Pour = Pick<Stroke, 'spot' | 'mud' | 'left'> & { readonly load: number; readonly landed: number }
 /** A stroke that was asked for too early, and the spot that the player looked at when they pressed the key. */
 type Order = { readonly action: Stroke['action']; readonly spot: Vec3 | null }
 
@@ -61,6 +68,7 @@ export class Gear {
   /** A blow is to follow as soon as the thing is in the hand and the arm is back from the last one. */
   private blowNext = false
   private stroke: Stroke | null = null
+  private pour: Pour | null = null
   /** Comes as soon as the running stroke ends, or as soon as both hands are on the shovel. */
   private next: Order | null = null
   private refill: { readonly slot: number; readonly at: number } | null = null
@@ -350,14 +358,18 @@ export class Gear {
     if (!spot) return
     const problem = (mud ? null : this.obstacle(spot.x, spot.z))
       ?? (action === 'heap' && !this.hasSoil ? 'noSoil' : null)
-      ?? (action === 'dig' && this.pack.soil > BACKPACK.maxSoil - LOAD * 1.3 ? 'soilFull' : null)
+      ?? (action === 'dig' && this.pack.soil > BACKPACK.maxSoil - LOAD * FULLEST ? 'soilFull' : null)
     if (problem) {
       this.emit({ type: 'notice', notice: problem })
       this.digging = false
       return
     }
     this.stroke = { action, spot, mud, left: this.hands.startStroke(action, spot) }
+    if (action === 'heap') this.hands.fillBlade(this.load / LOAD)
   }
+
+  /** What the next stroke takes out of the bag. */
+  private get load(): number { return Math.min(this.pack.soil, LOAD) }
 
   /** `isLow`: the player crouches. */
   step(view: View, dt: number, isLow = false): void {
@@ -375,10 +387,12 @@ export class Gear {
         this.land()
       }
     }
+    if (this.pour) this.pourOn(this.pour, dt)
     if (this.stroke) {
-      const left = this.stroke.left - dt
-      if (left <= 0) this.finishStroke(this.stroke)
-      this.stroke = left <= 0 ? null : { ...this.stroke, left }
+      const stroke = { ...this.stroke, left: this.stroke.left - dt }
+      const isDone = stroke.left <= (stroke.action === 'heap' ? FALLING_SECONDS : 0)
+      this.stroke = isDone ? null : stroke
+      if (isDone) this.finishStroke(stroke)
     } else if (this.hasShovel && this.hands.canDig && (this.next || this.digging)) this.beginStroke(this.next?.action ?? 'dig', this.next?.spot)
     this.feelShaking()
     const stood = this.hands.takeStood()
@@ -398,40 +412,31 @@ export class Gear {
     this.shaken = null
   }
 
-  private finishStroke({ action, spot, mud }: Stroke): void {
+  /** The blade is in the ground, or soil begins to slide off it. */
+  private finishStroke({ action, spot, mud, left }: Stroke): void {
     if (!this.hasShovel || length(sub(spot, this.view.eye)) > DIG_REACH + 1) return
-    if (mud) return this.plaster(action, mud)
-    const volume = action === 'dig' ? this.scoop(spot) : this.unload(spot)
-    if (volume < LEAST) {
-      this.emit({ type: 'notice', notice: action === 'dig' ? 'tooDeep' : 'tooHigh' })
-      this.digging = false
-    } else this.emit({ type: 'soil', action, position: spot, volume })
-  }
-
-  /** Mud goes onto wood or stones, or comes off them again. */
-  private plaster(action: Stroke['action'], spot: MudSpot): void {
-    if (action === 'dig') {
-      const volume = this.works.take(spot, LOAD)
-      this.pack = addSoil(this.pack, volume).pack
-      if (volume > 0) this.emit({ type: 'soil', action: 'scrape', position: spot.point, volume })
-      return
-    }
-    const { pack, volume } = takeSoil(this.pack, LOAD)
-    if (!this.works.put(spot, volume)) return this.emit({ type: 'notice', notice: 'tooHigh' })
-    this.pack = pack
-    this.emit({ type: 'soil', action: 'daub', position: spot.point, volume })
-  }
-
-  private scoop(spot: Vec3): number {
-    const volume = this.ground.dig(spot.x, spot.z)
+    if (action === 'heap') { this.pour = { spot, mud, left, load: this.load, landed: 0 }; return }
+    const volume = mud ? this.works.take(mud, LOAD) : this.ground.dig(spot.x, spot.z)
     this.pack = addSoil(this.pack, volume).pack
-    return volume
+    this.hands.fillBlade(volume / LOAD)
+    if (volume >= LEAST) this.emit({ type: 'soil', action: mud ? 'scrape' : 'dig', position: spot, volume })
+    else if (!mud) {
+      this.emit({ type: 'notice', notice: 'tooDeep' })
+      this.digging = false
+    }
   }
 
-  private unload(spot: Vec3): number {
-    const { pack, volume } = takeSoil(this.pack, LOAD)
-    const placed = this.ground.heap(spot.x, spot.z, volume)
+  /** Soil falls onto the ground, or onto wood and stones. */
+  private pourOn(pour: Pour, dt: number): void {
+    const { spot, mud, load, landed } = pour
+    const left = pour.left - dt
+    this.pour = { ...pour, left }
+    if (left > 0) return
+    const { pack, volume } = takeSoil(this.pack, load / POURING.portions)
+    const placed = mud ? (this.works.put(mud, volume) ? volume : 0) : this.ground.heap(spot.x, spot.z, volume)
     this.pack = addSoil(pack, volume - placed).pack
-    return placed
+    const stays = placed > volume * POURING.least
+    if (landed === 0) this.emit(stays ? { type: 'soil', action: mud ? 'daub' : 'heap', position: spot, volume: load } : { type: 'notice', notice: 'tooHigh' })
+    this.pour = stays && landed + 1 < POURING.portions ? { ...pour, left: left + POURING.every, landed: landed + 1 } : null
   }
 }
