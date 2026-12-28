@@ -1,7 +1,7 @@
 import { add, clamp, dot, length, lerp, lerp3, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
 import { SHOVEL } from '../world/itemShapes'
-import { bentOf, bladeOf, downOf, phaseOf, spotAt, type Digging } from './digging'
+import { beginStroke, bentOf, bladeOf, downOf, phaseOf, spotAt, type Digging } from './digging'
 import type { Grasp, Taken } from './grasp'
 import { NO_GRIPS } from './grips'
 import type { HandPose } from './handPose'
@@ -11,7 +11,7 @@ import { aheadOf, rightOf } from './head'
 import { FOREARM, signOf, square, type BonePose, type Side } from './skeleton'
 import { shouldersOf, yawOf } from './stoop'
 import { LONG, shovelFrom, strokeWith, type SideUp, type Stand } from './strokePose'
-import { LANDS, type Blade } from './strokes'
+import { LANDS, type Action, type Blade } from './strokes'
 
 /**
  * The right hand stays on the bar at the end of the handle: there the forearm can go on in the direction of the handle, however
@@ -130,23 +130,36 @@ const neededFor = (digging: Digging, phase: number, stand: Stand): number => {
   const shoulders = shouldersOf(stand.view, turnAt(blade))
   return Math.max(0, untilReached(shoulders.right, onHandle(at, HANDS.right), way), untilReached(shoulders.left, onHandle(at, highestFor(blade.along)), way))
 }
-/** How far a body usually bends for a spot, as a share of how far that is below its shoulders: hardly at all for mud on a trunk. */
-const USUAL = 1 / 3
 /** Somebody who digs, and does not stand up in between. */
-const standOf = (digging: Digging, view: View, room: number): Stand & { readonly most: number } => {
-  const way = wayTo(digging, view)
-  const usual = USUAL * Math.max(0, shouldersOf(view).middle.y - spotNow(digging, view).y)
-  // How far down the body has to go depends on the handle, and how flat that lies on the body: the second guess is close enough.
-  const guess = (bent: number): number => neededFor(digging, LANDS[digging.action], { view, bent: scale(way, bent), room })
-  const most = bentOf(digging, guess(guess(usual)))
-  return { view, room, most, bent: scale(way, most * (1 - ROCKING)) }
-}
-/** How far somebody who digs is bent altogether, apart from what goes up and down with the blade, metres. */
-export const depthOf = (digging: Digging, view: View, room: number): number => standOf(digging, view, room).most
+const standOf = (digging: Digging, view: View, room: number): Stand => ({ view, room, bent: scale(wayTo(digging, view), digging.depth * (1 - ROCKING)) })
+/** How far somebody has to bend for a stroke altogether, metres, whose shovel is held for a body that is bent by `depth`. */
+const depthFor = (digging: Digging, view: View, room: number, depth = digging.depth): number =>
+  bentOf(digging, neededFor(digging, LANDS[digging.action], { view, bent: scale(wayTo(digging, view), depth), room }))
 /** `room`: from `roomBeside`. */
-export const bendForStroke = (digging: Digging, view: View, room: number): Vec3 => {
-  const stand = standOf(digging, view, room)
-  return scale(wayTo(digging, view), lerp(stand.most, neededFor(digging, phaseOf(digging), stand), ROCKING))
+export const bendForStroke = (digging: Digging, view: View, room: number): Vec3 =>
+  scale(wayTo(digging, view), lerp(depthFor(digging, view, room), neededFor(digging, phaseOf(digging), standOf(digging, view, room)), ROCKING))
+
+/** Steps in which a first stroke looks for the depth that it needs, and the most that it tries, metres. */
+const SEARCH = { step: 0.1, most: 1.8 } as const
+/**
+ * A first stroke. Somebody who bends further holds the shovel steeper, and so has to bend further: close to the feet of somebody who
+ * crouches, and as far away as arms get, there are several answers. This is the smallest one, nearly.
+ */
+export const firstStroke = (action: Action, spot: Vec3, view: View, room: number): Digging => {
+  const stroke = beginStroke(null, action, spot, spot, 0)
+  let depth = 0
+  while (depth < SEARCH.most && depthFor(stroke, view, room, depth) > depth) depth += SEARCH.step
+  return beginStroke(null, action, spot, spot, length(bendForStroke({ ...stroke, depth }, view, room)), depth)
+}
+/** The depth goes this share of the way to what is needed with every step, but not faster than `most`, m/s. */
+const FOLLOWS = { share: 0.5, most: 3 } as const
+/**
+ * The depth of a stroke goes after the player who walks and turns, and after the spot. Looked for anew it would jump with body and
+ * shovel from one answer to another, as soon as there is none left close to the old one.
+ */
+export const followSpot = (digging: Digging, view: View, room: number, dt: number): Digging => {
+  const missing = depthFor(digging, view, room) - digging.depth
+  return { ...digging, depth: digging.depth + clamp(missing * FOLLOWS.share, -FOLLOWS.most * dt, FOLLOWS.most * dt) }
 }
 
 /** What is missing of the way that the body has to bend, for one that is bent like this. */

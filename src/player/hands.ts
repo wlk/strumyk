@@ -21,7 +21,7 @@ import { heldBack, turnToWood } from './pulling'
 import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Raising } from './raising'
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
 import { beginShoving, bentAgainst, endShoving, hangingFrom, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
-import { alongOf, bendForStroke, depthOf, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
+import { alongOf, bendForStroke, firstStroke, followSpot, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
 import { asFarAsPossible, bendTo, bothBends, withRoom, yawOf } from './stoop'
 import { roomBeside } from './strokePose'
@@ -309,10 +309,8 @@ export class Hands {
   startStroke(action: Digging['action'], spot: Vec3): number {
     const { digging, view } = this
     if (view && !digging) this.room = { ...this.room, beside: roomBeside(this.world, view) }
-    const far = view ? length(bendForStroke(beginStroke(null, action, spot, spot, 0), view, this.room.beside)) : 0
-    this.digging = digging && view
-      ? beginStroke(digging, action, spot, spotNow(digging, view), far, depthOf(digging, view, this.room.beside))
-      : beginStroke(null, action, spot, spot, far)
+    const first = view ? firstStroke(action, spot, view, this.room.beside) : beginStroke(null, action, spot, spot, 0)
+    this.digging = digging && view ? beginStroke(digging, action, spot, spotNow(digging, view), length(bendForStroke(first, view, this.room.beside))) : first
     return secondsToLand(this.digging)
   }
   /** This stroke has only so much soil to do with, 0..1 of a full blade. */
@@ -383,7 +381,8 @@ export class Hands {
     this.wound += clamp((windUp(Math.max(charge, this.pending ?? 0)) - this.wound) * ease(RATE.winding, dt), -WINDING * dt, WINDING * dt)
     this.after = { ...this.after, left: Math.max(0, this.after.left - dt) }
     const { item } = this
-    this.digging = this.digging && item?.kind === 'shovel' ? digOn(this.digging, dt) : null
+    const digging = this.digging && item?.kind === 'shovel' ? digOn(this.digging, dt) : null
+    this.digging = digging && followSpot(digging, view, this.room.beside, dt)
     if (this.launch) this.launch = { ...this.launch, time: this.launch.time + dt }
     this.layNext(view, dt)
     const isBent = this.isStroking || this.laying !== null || this.raising !== null

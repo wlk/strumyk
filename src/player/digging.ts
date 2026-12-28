@@ -24,6 +24,8 @@ export interface Digging {
   /** The blade when the stroke began, and how far the body was bent for the stroke before, metres: null if there was none. */
   readonly from: Blade
   readonly bent: number | null
+  /** How far a body is bent that holds the shovel like this, metres. It goes after what the stroke needs, see `followSpot`. */
+  readonly depth: number
   /** 0..1: how much soil this stroke has to do with, compared with a full blade. */
   readonly load: number
   /** Seconds since the last order to dig. */
@@ -54,15 +56,15 @@ export const soilOn = (digging: Digging): number => digging.load * soilAt(diggin
 
 /**
  * A stroke that follows on another one, or not. `before`: where the blade works at the moment. `far`: how far the head of an upright
- * player has to go down for this, metres, and `bent` how far it is down for the stroke before.
+ * player has to go down for this, metres, and `depth` how far that is for a first stroke.
  */
-export const beginStroke = (now: Digging | null, action: Action, spot: Vec3, before: Vec3, far: number, bent: number | null = null): Digging => {
+export const beginStroke = (now: Digging | null, action: Action, spot: Vec3, before: Vec3, far: number, depth = 0): Digging => {
   const down = now?.down ?? 0
   const bending = BENDING.least + BENDING.perMetre * far
   const moving = MOVING.least + MOVING.perMetre * length(sub(spot, before))
   const from = now ? bladeOf(now) : restOf(action)
   const wait = Math.max((1 - down) * bending - OVERLAP, moving - MOVING.anyway, waitFor(action, from, STROKE_SECONDS))
-  return { action, spot, before, from, bent, load: 1, gone: 0, wait, moving, bending, down }
+  return { action, spot, before, from, bent: now?.depth ?? null, depth: now?.depth ?? depth, load: 1, gone: 0, wait, moving, bending, down }
 }
 
 /** Some time later. Null when nothing is left to be seen of it. */
