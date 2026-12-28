@@ -339,6 +339,11 @@ toward the tree, and the closest trunk to the middle of the picture is the one. 
 drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
 with both hands full you lean against the trunk.
 
+**Brush through wet twigs.** In rain and in mist the water hangs on leaves and twigs. Walk through the low branches of a
+young tree or a hazel and it comes down around you, most of it from twigs full of leaves. The ones you touched are empty
+then: rain fills them again in about a minute, mist takes a few. Duck, and you slip through below a hazel; the twigs of a
+young tree hang lower, but you touch fewer of them. Under a grey sky without rain there are only a few drops.
+
 **Drag branches and logs.** They are too long for one hand. Hold `E` and both hands take hold of one, where it is balanced
 if that is close to the place you look at. Keep the key down and walk: it comes along and slows you down, and it stays
 where you release the key. What is too heavy to be lifted holds you back: pull it by one end, or let go.
