@@ -41,6 +41,39 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .minimap p.new { color: #ffc48c; font-weight: 600; }
 .crosshair.dig { width: 26px; height: 13px; margin: -6.5px -13px; background: none; border: 2px solid rgb(255 255 255 / 0.75); }
 
+/* What the buttons of a controller do, at the beginning of a walk. The lines in the drawing end at its edge, in a row with their labels: so both are equally high, and everything grows together. Above it is room for three lines of a message. */
+.pad-chart { position: fixed; left: 50%; top: max(50% - 8em, 14% + 76px); transform: translateX(-50%); display: grid; grid-template-columns: 15em 18em 15em; height: 15em; font-size: clamp(11px, min(1.75vw, 2.6vh), 32px); pointer-events: none; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); opacity: 0; visibility: hidden; transition: opacity 0.5s, visibility 0s 0.5s; }
+.pad-chart.on { opacity: 1; visibility: visible; transition: opacity 0.3s; }
+/* Dark enough for snow and mist, and without an edge: the forest goes on behind it. */
+.pad-chart::before { content: ''; position: absolute; inset: -1.5em -2em; border-radius: 5em; background: rgb(20 18 16 / 0.72); filter: blur(1.6em); }
+.pad-chart ul { position: relative; margin: 0; padding: 0; list-style: none; }
+.pad-chart li { position: absolute; left: 0.4em; display: flex; gap: 0.35em; align-items: baseline; transform: translateY(-50%); line-height: 1.3; white-space: nowrap; }
+.pad-chart ul:first-of-type li { left: auto; right: 0.4em; flex-direction: row-reverse; }
+.pad-chart svg { position: relative; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
+.pad-chart .body { fill: #39332c; }
+.pad-chart .part { fill: #191714; }
+.pad-chart .detail { stroke-width: 1.1; opacity: 0.55; }
+.pad-chart .behind { stroke-width: 1.4; stroke-dasharray: 3.5 3; opacity: 0.8; }
+.pad-chart .lines { stroke: var(--leaf); stroke-width: 1.4; }
+.pad-chart .lines circle { fill: var(--leaf); stroke: none; }
+.pad-chart text { fill: var(--ink); stroke: none; font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+/* Nearly the colours that these letters have on the controllers. */
+.pad-chart .A { fill: #a9cf83; }
+.pad-chart .B { fill: #ef9a83; }
+.pad-chart .X { fill: #9cc4ec; }
+.pad-chart .Y { fill: #ecca66; }
+/* Upright phones have no room beside the drawing: the labels stand below it, without lines. */
+@media (max-width: 560px) {
+  .pad-chart { grid-template-columns: 1fr 1fr; gap: 0 12px; width: calc(100vw - 24px); height: auto; font-size: 12.5px; }
+  .pad-chart svg { grid-area: 1 / 1 / 2 / 3; justify-self: center; width: min(100%, 18em); height: auto; margin: -2em 0 -0.5em; }
+  .pad-chart .lines { display: none; }
+  .pad-chart :is(li, ul:first-of-type li) { position: static; flex-direction: row; margin-bottom: 0.4em; transform: none; white-space: normal; }
+  .pad-chart kbd { flex: none; }
+}
+/* The rest of the help waits until the picture has gone. */
+.hud { transition: opacity 0.4s; }
+#ui:has(.pad-chart.on) .hud { opacity: 0; }
+
 .hotbar { position: relative; display: flex; align-items: center; gap: calc(var(--slot) * 0.1); padding: calc(var(--slot) * 0.1); border-radius: 14px; background: rgb(20 18 16 / 0.5); text-shadow: none; }
 .slot { position: relative; width: var(--slot); height: var(--slot); display: grid; place-items: center; border-radius: 9px; border: 1.5px solid rgb(236 232 225 / 0.45); background: rgb(20 18 16 / 0.5); }
 .slot.hand { margin-right: calc(var(--slot) * 0.18); border-radius: 50%; }

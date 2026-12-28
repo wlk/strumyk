@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Notice } from '../src/game/gear'
 import { hints, type Situation } from '../src/ui/hints'
-import { NOTICES, noticeFor, PAD_WELCOME, padWelcome, welcomeFor } from '../src/ui/messages'
+import { NOTICES, noticeFor, TOUCH_WELCOME, WELCOME, welcomeFor } from '../src/ui/messages'
 import { padHints, withButtons } from '../src/ui/padTexts'
+import { PAD_PICTURES } from '../src/ui/padPictures'
 
 const NOTHING: Situation = { held: null, dragging: false, target: null, climbable: false, canDig: false, hasSoil: false, icy: false, kickable: false, bothHands: false }
-/** What is written on a controller, or how people call it. */
-const ON_THE_PAD = new Set(['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'D-pad ↓', 'Left stick', 'Right stick or pad', 'Menu', 'View'])
+/** What the picture at the beginning calls them: whoever has seen it knows what the hints mean. */
+const ON_THE_PAD = new Set(Object.values(PAD_PICTURES).flatMap(({ left, right }) => [...left, ...right].map(({ name }) => name)))
 const named = (text: string): readonly string[] => [...text.matchAll(/\[([^\]]+)\]/g)].map(([, name]) => name!)
 
 describe('texts for a controller', () => {
@@ -18,7 +19,6 @@ describe('texts for a controller', () => {
       }
     }
     for (const notice of Object.keys(NOTICES) as Notice[]) for (const name of named(noticeFor(notice, 'pad'))) expect(ON_THE_PAD, notice).toContain(name)
-    for (const name of named(PAD_WELCOME)) expect(ON_THE_PAD).toContain(name)
   })
 
   it('say the same as those for the keyboard', () => {
@@ -30,9 +30,10 @@ describe('texts for a controller', () => {
     expect(withButtons('no key at all')).toBe('no key at all')
   })
 
-  it('greet with the buttons, and say why there is no sound yet', () => {
-    expect(welcomeFor('new', 'pad')).toBe(PAD_WELCOME)
-    expect(padWelcome(false)).toBe(PAD_WELCOME)
-    expect(padWelcome(true)).toMatch(/sound/)
+  it('leave the greeting to the picture of the controller, but still say how the walk began', () => {
+    expect(welcomeFor('new', 'pad')).toBe('')
+    expect(welcomeFor('resumed', 'pad')).toMatch(/goes on where you left it\.$/)
+    expect(welcomeFor('new', 'keys')).toBe(WELCOME)
+    expect(welcomeFor('resumed', 'touch')).toMatch(new RegExp(`^Your walk goes on.*\\n${TOUCH_WELCOME}$`))
   })
 })

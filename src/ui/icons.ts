@@ -1,6 +1,5 @@
 import type { ItemKind } from '../world/layout'
-
-const SVG = 'http://www.w3.org/2000/svg'
+import { svg } from './dom'
 
 export interface Stroke { readonly d: string; readonly fill?: string; readonly stroke?: string; readonly width?: number }
 
@@ -40,20 +39,8 @@ const ICONS: Readonly<Record<ItemKind, readonly Stroke[]>> = {
   ],
 }
 
-export const drawing = (strokes: readonly Stroke[]): SVGSVGElement => {
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', '0 0 32 32')
-  svg.setAttribute('aria-hidden', 'true')
-  for (const { d, fill, stroke, width } of strokes) {
-    const path = document.createElementNS(SVG, 'path')
-    path.setAttribute('d', d)
-    path.setAttribute('fill', fill ?? 'none')
-    if (stroke) path.setAttribute('stroke', stroke)
-    if (width) path.setAttribute('stroke-width', String(width))
-    path.setAttribute('stroke-linecap', 'round')
-    svg.append(path)
-  }
-  return svg
-}
+export const drawing = (strokes: readonly Stroke[]): SVGSVGElement =>
+  svg('svg', { viewBox: '0 0 32 32', 'aria-hidden': 'true' }, ...strokes.map(({ d, fill = 'none', stroke, width }) =>
+    svg('path', { d, fill, 'stroke-linecap': 'round', ...(stroke && { stroke }), ...(width && { 'stroke-width': width }) })))
 
 export const icon = (kind: ItemKind): SVGSVGElement => drawing(ICONS[kind])

@@ -12,11 +12,11 @@ export const DEVICES = 'Plays on computers, phones and tablets, with keyboard an
 /** Shown when the walk begins. */
 export const WELCOME = '[W] [A] [S] [D] walk   [E] use   [Tab] settings and all keys\nClick to look around with the mouse'
 export const TOUCH_WELCOME = 'Left thumb: walk, pull further to run. Right thumb: look around. More buttons appear when there is something to do.'
-export const PAD_WELCOME = '[Left stick] walk   [Right stick or pad] look   [X] use   [Menu] settings and all buttons'
+/** The buttons of a controller are explained by its picture: `PadChart`. */
+const WELCOMES: Readonly<Record<Device, string>> = { keys: WELCOME, touch: TOUCH_WELCOME, pad: '' }
 
 /** Shown when a controller is used for the first time. Browsers do not count every controller as somebody who is there. */
-export const padWelcome = (silent: boolean): string => (silent ? `${PAD_WELCOME}\nClick or press a key once: the browser allows sound only after that.` : PAD_WELCOME)
-const WELCOMES: Readonly<Record<Device, string>> = { keys: WELCOME, touch: TOUCH_WELCOME, pad: PAD_WELCOME }
+export const NO_SOUND_YET = 'Click or press a key once: the browser allows sound only after that.'
 
 const MOST_CONTROLLERS = 'Xbox and similar controllers work at once: press any button.'
 /** `unsupported`: the browser cannot talk to a Steam Controller. `refused`: it wants a click first. */
@@ -49,10 +49,7 @@ const STARTS: Readonly<Record<WalkStart, string>> = {
   changedForest: 'The forest has changed since your last walk, so a new one begins.',
   unreadable: 'Your last walk could not be read, so a new one begins.',
 }
-export const welcomeFor = (start: WalkStart, device: Device): string => {
-  const keys = WELCOMES[device]
-  return STARTS[start] ? `${STARTS[start]}\n${keys}` : keys
-}
+export const welcomeFor = (start: WalkStart, device: Device): string => [STARTS[start], WELCOMES[device]].filter(Boolean).join('\n')
 
 export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
   failed: 'Your walk could not be saved: the browser has no room left for it. Delete a saved walk in the settings.',

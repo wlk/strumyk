@@ -181,6 +181,9 @@ player can touch.
   `ui/controllers.ts` is tested without a browser.
 - **Texts are written for the keyboard.** `ui/padTexts.ts` puts the names of the buttons in place of the keys. A new key in
   square brackets needs an entry there; `tests/padTexts.test.ts` finds a missing one.
+- **The picture of the buttons** at the beginning of a walk: drawings and words are data in `ui/padPictures.ts`, one for each
+  `PadKind`; `game/shell/introduction.ts` decides when it comes and goes. `tests/padPictures.test.ts` finds a button that is
+  missing there.
 - **Panels** are walked through by position (`ui/panelFocus.ts`): buttons, sliders, check boxes and links are found by
   themselves. Text fields are left out, so whatever needs typing also needs another way.
 - **Steam Controller** (2015): only through WebHID, so only in Chrome and its relatives. `player/steamController.ts` has
@@ -227,7 +230,7 @@ player can touch.
 | Change | Also update |
 | --- | --- |
 | Setting | `config/settings.ts` (type, default, range or switch, `parseSettings`), `ui/menu.ts`, `tests/settings.test.ts`, README table |
-| Key or action | `player/input.ts`, `COMMANDS` in `game/shell/commands.ts`, `player/padControls.ts`, the lists in `ui/controls.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, all README tables |
+| Key or action | `player/input.ts`, `COMMANDS` in `game/shell/commands.ts`, `player/padControls.ts`, the lists in `ui/controls.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, `ui/padPictures.ts`, all README tables |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only`, `touch-only` and `pad-only`; the key in `ui/padTexts.ts` |
 | Way to begin a walk | `StartId` with its texts and place in `ui/startChoices.ts`, `Game.beginnings`, `tests/startChoices.test.ts`, `e2e/start.spec.ts`, README |
 | Kind of thing to pick up | `ItemKind` and all its tables, hints, a test for floating or sinking |

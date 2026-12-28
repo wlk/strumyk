@@ -44,7 +44,6 @@ test.describe('an Xbox controller', () => {
     // Running on the spot: a button that moves nothing, or the eyes would leave the rock.
     await pad.press('lb')
     await expect(device).toHaveAttribute('data-device', 'pad')
-    await expect(page.getByTestId('notice')).toContainText('Right stick')
     await expect(page.getByTestId('prompt')).toHaveText('X Pick up the rock')
     await page.keyboard.press('KeyC')
     await expect(device).toHaveAttribute('data-device', 'keys')

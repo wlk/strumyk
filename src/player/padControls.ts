@@ -1,5 +1,5 @@
 import type { Action } from './input'
-import { eased, lookRate, mergePads, NO_PAD, padSteer, pullOf, type PadButton, type PadState, type Way } from './pad'
+import { eased, lookRate, MEANT, mergePads, NO_PAD, padSteer, pullOf, type PadButton, type PadState, type Way } from './pad'
 import { NO_STEERING, type Steering } from './touchStick'
 
 /** Where the buttons work: walking, in the settings or the backpack, or nowhere, while the game loads. */
@@ -33,8 +33,6 @@ const DIRECTIONS: readonly Direction[] = ['up', 'down', 'left', 'right']
 
 /** A trigger is pulled from here on, and let go below the other one: in between it stays what it was, however much the finger trembles. */
 const TRIGGER = { pulled: 0.4, released: 0.25 } as const
-/** A stick this far from the middle is held by somebody. Less may be a worn one on the table. */
-const MEANT = 0.5
 /** Radians that the view turns while a finger crosses half of a touch pad. */
 const SWIPE = 1.4
 /** Seconds until a direction that is held goes on by itself in a panel, and between its steps then. */

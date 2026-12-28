@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lookRate, mergePads, NO_PAD, padSteer, type PadState } from '../src/player/pad'
+import { InHand, lookRate, mergePads, NO_PAD, padSteer, type PadState } from '../src/player/pad'
 import { readStandard } from '../src/player/standardPad'
 import { NO_STEERING } from '../src/player/touchStick'
 
@@ -70,5 +70,40 @@ describe('several controllers', () => {
       pressed: new Set(['a', 'x']), move: { x: 0, y: -1 }, look: { x: 0.4, y: 0 }, swipe: { x: 0.2, y: 0 }, triggers: { lt: 0.3, rt: 0.9 },
     })
     expect(mergePads([])).toEqual(NO_PAD)
+  })
+
+  it('are told apart by which one is in the hands', () => {
+    const [resting, held] = [NO_PAD, pad({ pressed: new Set(['a']) })]
+    const hand = new InHand()
+    /** What is in the hands when these have been there for so many seconds. */
+    const after = (seconds: number, steam: readonly PadState[], standard: readonly PadState[]) => {
+      for (let t = 0; t < seconds; t += 0.05) hand.see(steam, standard, 0.05)
+      return hand.kind
+    }
+    expect(after(0.1, [], [])).toBeNull()
+    expect(after(0.1, [], [resting])).toBe('standard')
+    // Switched on, but still on the table.
+    expect(after(3, [resting], [resting])).toBe('standard')
+    for (const state of [held, pad({ move: { x: 0, y: -1 } }), pad({ look: { x: 1, y: 0 } }), pad({ swipe: { x: 0.1, y: 0 } }), pad({ triggers: { lt: 1, rt: 0 } })]) {
+      expect(after(0.1, [state], [resting])).toBe('steam')
+      expect(after(3, [resting], [resting])).toBe('steam')
+      // A worn stick is nobody's hand.
+      expect(after(0.1, [resting], [pad({ move: { x: 0.1, y: 0.1 } })])).toBe('steam')
+      expect(after(0.1, [resting], [held])).toBe('standard')
+    }
+    expect(after(0.1, [resting], [])).toBe('steam')
+    expect(after(0.1, [], [])).toBeNull()
+  })
+
+  it('are not mixed up when Steam shows its own a second time', () => {
+    const [resting, held] = [NO_PAD, pad({ pressed: new Set(['a']) })]
+    const hand = new InHand()
+    hand.see([resting], [resting], 0.05)
+    expect(hand.kind).toBe('steam')
+    hand.see([held], [held], 0.05)
+    expect(hand.kind).toBe('steam')
+    // The second one lets go a little later than the real one.
+    for (let n = 0; n < 5; n++) hand.see([resting], [held], 0.05)
+    expect(hand.kind).toBe('steam')
   })
 })
