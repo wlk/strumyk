@@ -37,7 +37,7 @@ beforeEach(() => {
       return k >= STREAM ? -0.3 - x * 0.004 : 1 - x * 0.004 + Math.min(...shapes.map((shape) => shape(i, k)))
     },
   })
-  pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, gathers: ({ area }) => area > 0.05 })
+  pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, gathers: ({ area }) => area > 0.05, isDug: () => false })
 })
 
 describe('rain in hollows', () => {
@@ -104,7 +104,7 @@ describe('rain in hollows', () => {
   })
 
   it('no rain gathers where the ground takes it, and what somebody spilled there seeps away', () => {
-    pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, gathers: () => false })
+    pools = new RainPools(water, { isOutlet: (_, k) => k >= STREAM, gathers: () => false, isDug: () => false })
     run(1, 0.1)
     expect(depthOf(NEAR)).toBe(0)
     for (const c of [60 * NZ + 20, 61 * NZ + 20, 60 * NZ + 21]) water.addWater(c, 0.1)

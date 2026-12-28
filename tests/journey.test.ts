@@ -41,7 +41,12 @@ describe('the way from the source to the lake', () => {
   it('begins between rocks: dry above, a running stream below', () => {
     sim.teleport(SOURCE_X + 8, zAt(SOURCE_X + 8, 2))
     run(4)
-    for (let x = WORLD.minX + 1; x < SOURCE_X - 1; x += 0.5) for (let d = -4; d <= 4; d += 0.5) expect(water().depthAt(x, zAt(x, d))).toBeLessThan(0.002)
+    // Rain may stand in a hollow there, but nothing runs.
+    for (let x = WORLD.minX + 1; x < SOURCE_X - 1; x += 0.5) for (let d = -4; d <= 4; d += 0.5) {
+      const z = zAt(x, d)
+      const { x: along, z: across } = water().velocityAt(x, z)
+      if (water().depthAt(x, z) > 0.002) expect(Math.hypot(along, across)).toBeLessThan(0.01)
+    }
     expect(flowAt(SOURCE_X + 3)).toBeGreaterThan(5)
     expect(flowAt(SOURCE_X + 12)).toBeGreaterThan(5)
     const close = sim.layout.boulders.filter(({ x, z }) => Math.hypot(x - SOURCE_X, z - zAt(SOURCE_X, 0)) < 2.5)

@@ -45,7 +45,7 @@ describe('the surface of the water', () => {
     const ground = new Ground({ minX: 0, maxX: 20 })
     const { nx, nz, cell, minX, minZ } = ground
     const sim = new WaterSim({ nx, nz, cell, minX, minZ, bed: (x, z) => 1 - 0.2 * Math.max(0, 1 - (x - 10) ** 2 - (z + 6) ** 2) })
-    const pools = new RainPools(sim, { isOutlet: (_, k) => k > nz - 5, gathers: () => true })
+    const pools = new RainPools(sim, { isOutlet: (_, k) => k > nz - 5, gathers: () => true, isDug: () => false })
     const surface = new WaterSurface(sim, ground, new IceSheet(sim), new Silt(sim), pools, 64)
     const quads = (): readonly string[] => {
       const { index, drawRange } = surface.mesh.geometry

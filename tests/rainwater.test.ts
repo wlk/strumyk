@@ -13,6 +13,8 @@ import { TOWER } from '../src/world/site'
 /** A natural hollow beside the stream, 9 cm deep, and a level place without any. */
 const HOLLOW = { x: -0.8, z: -6.1 } as const
 const LEVEL = { x: 14, z: -6.5 } as const
+/** No puddle is near this one, not even in winter. */
+const DRY = { x: 4, z: -7 } as const
 const RAIN: Partial<Settings> = { season: 'summer', weather: 'rain', intensity: 1 }
 const CLEAR: Partial<Settings> = { season: 'summer', weather: 'clear', intensity: 1 }
 
@@ -67,6 +69,23 @@ describe('rain on the ground', () => {
     expect(deepest(sim, HOLLOW)).toBe(0)
     expect(deepest(sim, LEVEL)).toBeLessThan(0.03)
   })
+})
+
+describe('in hard frost', () => {
+  it('a puddle is ice that stays as it is, and nothing runs into a fresh hole', async () => {
+    const session = await startSession({ season: 'winter', weather: 'clear' })
+    const { sim } = session
+    const before = deepest(sim, HOLLOW)
+    expect(before).toBeGreaterThan(0.015)
+    sim.player.teleport(DRY.x + 1.6, DRY.z)
+    dig(sim, DRY)
+    weather(session, { season: 'winter', weather: 'clear' }, 90)
+    expect(deepest(sim, DRY)).toBe(0)
+    expect(deepest(sim, HOLLOW)).toBeCloseTo(before, 3)
+    // With the thaw it fills like any other.
+    weather(session, { season: 'lateAutumn', weather: 'rain', intensity: 1 }, 60)
+    expect(deepest(sim, DRY)).toBeGreaterThan(0.05)
+  }, 60_000)
 })
 
 describe('puddles of an earlier walk', () => {

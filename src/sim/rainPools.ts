@@ -24,11 +24,14 @@ export interface PoolPlaces {
   readonly isOutlet: (i: number, k: number) => boolean
   /** Whether rain stays in a hollow. In all others the ground takes it at once, and what the stream or a splash left there after a while. */
   readonly gathers: (hollow: Hollow) => boolean
+  /** Whether somebody dug it. In frost nothing runs into such a hole any more, while the puddles of the autumn lie there as ice. */
+  readonly isDug: (hollow: Hollow) => boolean
 }
 
 interface Pool {
   readonly hollow: Hollow
   readonly gathers: boolean
+  readonly isDug: boolean
   /** Whether there was any water in it at the last look. */
   readonly isWet: boolean
   /** The level that its water has reached, or null while it is on its way. */
@@ -54,20 +57,20 @@ export class RainPools {
     this.finder = new HollowFinder({ nx, nz, cell, bed, isOutlet: places.isOutlet })
   }
 
-  /** One step. `gathered`: metres of rain that stand on the ground. */
-  update(dt: number, x: number, gathered: number): void {
+  /** One step. `gathered`: metres of rain that stand on the ground. `frost`: at 1 all of it is hard, and no water moves in the ground. */
+  update(dt: number, x: number, gathered: number, frost = 0): void {
     const arrives = !(Math.abs(x - this.x) < JUMP)
     this.x = x
     if (arrives) {
       while (this.search());
-      this.level(Infinity, gathered)
+      this.level(Infinity, gathered, frost)
       this.settle()
       return
     }
     this.search()
     this.waited += dt
     if (this.waited < EVERY) return
-    this.level(this.waited, gathered)
+    this.level(this.waited, gathered, frost)
     this.settle()
     this.waited = 0
   }
@@ -113,7 +116,7 @@ export class RainPools {
     const { n, work } = this.job
     const { done, value } = work.next()
     if (!done) return true
-    this.stretches.set(n, value.map((hollow) => ({ hollow, gathers: this.places.gathers(hollow), isWet: this.isWet(hollow), settledAt: null })))
+    this.stretches.set(n, value.map((hollow) => ({ hollow, gathers: this.places.gathers(hollow), isDug: this.places.isDug(hollow), isWet: this.isWet(hollow), settledAt: null })))
     this.stale.delete(n)
     this.job = null
     return true
@@ -143,12 +146,12 @@ export class RainPools {
   }
 
   /** The water in every hollow comes closer to where the rain would have it. */
-  private level(seconds: number, gathered: number): void {
+  private level(seconds: number, gathered: number, frost: number): void {
     for (const [n, pools] of this.stretches) {
       const distance = this.distance(n)
       if (distance > NEAR.reach) continue
-      const time = distance > NEAR.sight ? Infinity : seconds
-      const next = pools.map((pool) => this.levelled(pool, time, gathered))
+      const time = distance > NEAR.sight || seconds === Infinity ? Infinity : seconds * (1 - frost)
+      const next = pools.map((pool) => this.levelled(pool, time, pool.isDug && frost === 1 ? 0 : gathered))
       if (next.some((pool, m) => pool !== pools[m])) this.stretches.set(n, next)
     }
   }
