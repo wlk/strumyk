@@ -75,6 +75,18 @@ describe('frogs in the forest', () => {
     expect(['sits', 'floats']).not.toContain(life.frogs.find(({ id }) => id === frog.id)?.doing)
   })
 
+  it('do not wait until somebody digs under them', () => {
+    const { sim, run } = spring
+    sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
+    run(60)
+    const { life } = sim.get(Frogs)
+    const { id, x, y, z } = life.frogs.find(({ doing }) => doing === 'sits')!
+    // Another player does it: nobody walks here.
+    sim.hear({ type: 'soil', action: 'dig', position: { x: x + 0.4, y, z }, volume: 0.004 })
+    run(1)
+    expect(life.frogs.find((frog) => frog.id === id)?.doing ?? 'gone').not.toBe('sits')
+  })
+
   it('are gone in late autumn', () => {
     const { sim, run } = spring
     sim.configure({ ...DEFAULT_SETTINGS, season: 'lateAutumn', weather: 'fog' })

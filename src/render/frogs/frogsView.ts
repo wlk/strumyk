@@ -50,6 +50,8 @@ interface Shown {
   /** Metres from the ground of the simulation to what it sits on in the picture, and how much of that is taken over by now. */
   gap: number
   lifted: number
+  /** How high the leaves lie that it sits on, metres. */
+  nest: number
   /** Height where it was seen sitting last, and which leaves were there then. */
   satAt: number
   arrivals: number
@@ -76,7 +78,7 @@ export class FrogsView {
     const geometry = ownGeometry(this.bodies.get(look)!, self)
     const figure = new FrogFigure(geometry, this.skin)
     this.group.add(figure.mesh)
-    return { figure, geometry, turn: this.wanted.clone(), time: self.seed * 60, doing, strokes: 0, isCalling: false, gap: 0, lifted: 0, satAt: NaN, arrivals: -1 }
+    return { figure, geometry, turn: this.wanted.clone(), time: self.seed * 60, doing, strokes: 0, isCalling: false, gap: 0, lifted: 0, nest: 0, satAt: NaN, arrivals: -1 }
   }
 
   private remove({ figure, geometry }: Shown): void {
@@ -104,13 +106,14 @@ export class FrogsView {
   private draw(frog: Frog, alpha: number, dt: number, eye: THREE.Vector3): void {
     this.direct(frog)
     let shown = this.shown.get(frog.id)
+    const isNew = shown === undefined
     if (!shown) {
       shown = this.create(frog.look, frog.self, frog.doing)
       this.shown.set(frog.id, shown)
       moveFrog(shown.figure, frog, shown.time, Infinity)
     }
     const { figure: { mesh }, turn } = shown
-    this.touchDown(shown, frog, dt)
+    this.touchDown(shown, frog, isNew ? Infinity : dt)
     turn.slerp(this.wanted, ease(TURN, dt))
     mesh.quaternion.copy(turn)
     const { x, y, z, before } = frog
@@ -134,11 +137,14 @@ export class FrogsView {
     const sits = doing === 'sits'
     if (sits && (shown.satAt !== y || shown.arrivals !== bank.arrivals)) {
       const floor = drawnHeightAt(bank, x, z)
-      shown.gap = floor + bank.flatten(x, floor, z) - y
+      const nest = bank.flatten(x, floor, z)
+      // The leaves below it are pressed flat already when more of them come into reach, and do not count as a heap any more.
+      shown.nest = shown.satAt === y ? Math.max(shown.nest, nest) : nest
+      shown.gap = floor + shown.nest - y
       shown.satAt = y
       shown.arrivals = bank.arrivals
     }
-    shown.lifted += ((sits ? shown.gap : 0) - shown.lifted) * (shown.time === 0 ? 1 : ease(TOUCH_DOWN, dt))
+    shown.lifted += ((sits ? shown.gap : 0) - shown.lifted) * ease(TOUCH_DOWN, dt)
   }
 
   /** What the water shows of it. */

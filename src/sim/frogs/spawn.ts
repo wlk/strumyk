@@ -21,6 +21,8 @@ const CHANCE = 0.5
 const TRIES = 5
 /** Water of this depth warms up in the sun and does not dry up at once, metres. The first number is what it takes at least. */
 const DEPTH = { least: 0.065, wanted: [0.08, 0.17], most: 0.32 } as const
+/** Water that is let into its bed takes some seconds until it flows. A place is looked for again as often as this, and only then it counts for good. */
+const SETTLES = 40
 /** Such a place is at most this far from the edge of the water, metres. */
 const SHORE = 1.6
 /** Faster water would carry it away, m/s. Behind a stone in the brook it is slow as well: so many cells further on it has to be, too. */
@@ -31,10 +33,12 @@ const CLUMPS = { most: 4, apart: [0.1, 0.42], radius: [0.05, 0.095], overlap: 0.
 const WET = 0.01
 
 const NONE: readonly Clump[] = []
+/** The numbers of a stretch are always the same, so only other water can bring other places. */
+const isSame = (a: readonly Clump[], b: readonly Clump[]): boolean => a.length === b.length && a.every(({ x, z }, n) => x === b[n]!.x && z === b[n]!.z)
 
 /** Clumps of spawn in shallow still water. They are looked for as somebody comes along, because water is where the player lets it be. */
 export class Spawn {
-  private readonly stretches = new Map<number, readonly Clump[]>()
+  private readonly stretches = new Map<number, { readonly clumps: readonly Clump[]; readonly looks: number }>()
   private found = NONE
   private isTime = false
   private readonly flow = [0, 0]
@@ -46,20 +50,22 @@ export class Spawn {
 
   configure(life: FrogLife | null): void { this.isTime = life?.spawn ?? false }
 
-  /** Looks through the water around somebody, each stretch once. */
+  /** Looks through the water around somebody. Call it a few times a second. */
   lookAround(x: number): void {
     if (!this.isTime) return
     const middle = Math.floor(x / STRETCH)
+    let isNew = false
     for (let n = middle - AROUND; n <= middle + AROUND; n++) {
-      if (this.stretches.has(n) || !this.isReady(n)) continue
+      const { clumps: before, looks } = this.stretches.get(n) ?? { clumps: NONE, looks: 0 }
+      if (looks >= SETTLES || !this.isOpen(n)) continue
       const clumps = this.search(n)
-      this.stretches.set(n, clumps)
-      if (clumps.length > 0) this.found = [...this.found, ...clumps]
+      this.stretches.set(n, { clumps, looks: looks + 1 })
+      isNew ||= !isSame(clumps, before)
     }
+    if (isNew) this.found = [...this.stretches.values()].flatMap(({ clumps }) => clumps)
   }
 
-  /** The water there has found its level. */
-  private isReady(n: number): boolean {
+  private isOpen(n: number): boolean {
     const [first, last] = [this.water.columnAt(n * STRETCH), this.water.columnAt((n + 1) * STRETCH)]
     return first >= 0 && last < this.water.nx && this.water.isOpen(first) && this.water.isOpen(last)
   }
