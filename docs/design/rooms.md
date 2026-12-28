@@ -48,8 +48,9 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 - **Nobody stops the picture by coming in.**
   Faces, shapes and shaders of the others take several tenths of a second.
   They are made as soon as the player enters a room (`rehearsal.ts`): the faces are loaded, the shapes made, the shaders built while pictures go on, and then each material is drawn once, with a body for nobody that is a single point.
-  Whoever opens a room is walking already and gets one step of that in every picture.
-  Whoever comes to others gets it in as few pictures as possible: behind the loading screen, which waits for it (`isReady`), nobody sees how long a picture takes.
+  Whoever walks already gets one step of that in every picture.
+  Behind the loading screen nobody sees how long a picture takes (`Frame.unseen`), so there it is done in as few of them as possible.
+  The loading screen waits for it (`isReady`), but not for ever (`warmUp.ts`): then the walk begins, and the rest follows in small steps.
   Nobody is shown before it is done.
   Whoever walks alone needs none of it and loads no faces.
 - **They are seen a tenth of a second in the past**, so that there is always a later pose to move toward.

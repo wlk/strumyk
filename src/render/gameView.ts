@@ -149,13 +149,13 @@ export class GameView {
 
   handle(events: readonly GameEvent[]): void { for (const event of events) for (const part of this.parts) part.handle?.(event) }
 
-  render(pose: Pose, alpha: number, dt: number): void {
+  render(pose: Pose, alpha: number, dt: number, unseen = false): void {
     const { renderer, scene, camera } = this
     this.frame++
     if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     renderer.info.reset()
     shared.uTime.value += dt
-    const frame = this.look(pose, alpha, dt)
+    const frame = this.look(pose, alpha, dt, unseen)
     const { env } = frame
     shareEnvironment(env)
     this.sky.apply(env, dt, skyDistance(this.sim.environment, this.sim.targetEnvironment) > SETTLED)
@@ -180,14 +180,14 @@ export class GameView {
   }
 
   /** Turn the camera there. */
-  private look(pose: Pose, alpha: number, dt: number): Frame {
+  private look(pose: Pose, alpha: number, dt: number, unseen: boolean): Frame {
     const { eye, pitch, yaw, roll } = pose
     this.camera.position.copy(eye)
     this.camera.rotation.set(pitch, yaw, roll)
     this.camera.updateMatrixWorld()
     const env = this.seenFrom(eye)
     this.mist = env.fogDensity
-    return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN }
+    return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN, unseen }
   }
 
   /** The mist lies low: from high up one looks over a part of it. */

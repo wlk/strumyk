@@ -15,6 +15,6 @@ export class OthersPart implements ViewPart {
 
   get isReady(): boolean { return this.walkers.isReady }
 
-  update({ alpha, dt, sunny }: Frame): void { this.walkers.update(this.studio.sim, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny) }
+  update({ alpha, dt, sunny, unseen }: Frame): void { this.walkers.update(this.studio.sim, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny, unseen) }
   dispose(): void { this.walkers.dispose() }
 }

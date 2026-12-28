@@ -183,7 +183,8 @@ const room = ({ load = () => Promise.resolve(skins), compile }: { load?: () => P
   const physics = new PhysicsWorld()
   physics.addGround(() => 0, { minX: -6, maxX: 6, minZ: -6, maxZ: 6 }, 0.5)
   const [companions, view] = [new Companions(physics), new CompanionsView(load, compile)]
-  const draw = (pictures = 1, environment = weather('overcast')): void => { for (let n = 0; n < pictures; n++) view.update({ companions, physics, environment }, poseOf, 1, STEP, true) }
+  const picture = (unseen: boolean, environment = weather('overcast')): void => view.update({ companions, physics, environment }, poseOf, 1, STEP, true, unseen)
+  const draw = (pictures = 1, environment?: EnvironmentState): void => { for (let n = 0; n < pictures; n++) picture(false, environment) }
   /** Draws until everything has been made that the others are drawn with. */
   const settle = async (): Promise<void> => {
     draw(2)
@@ -193,7 +194,7 @@ const room = ({ load = () => Promise.resolve(skins), compile }: { load?: () => P
   }
   const bodies = (): readonly THREE.Object3D[] => view.group.children.filter(({ visible }) => visible)
   const drawn = (): readonly THREE.SkinnedMesh[] => bodies().flatMap(meshesOf).filter(({ visible }) => visible)
-  return { companions, view, draw, settle, bodies, drawn }
+  return { companions, view, picture, draw, settle, bodies, drawn }
 }
 
 describe('the others in the picture', () => {
@@ -271,38 +272,67 @@ describe('getting ready for others', () => {
     view.dispose()
   })
 
-  it('takes a few pictures for whoever comes to others, and small steps for whoever walks already: they would see the picture stop', async () => {
-    const picturesAfter = async (alone: number): Promise<number> => {
-      const { companions, view, draw } = room()
-      draw(alone)
+  it('takes a few pictures behind the loading screen, and small steps for whoever walks already: they would see the picture stop', async () => {
+    const picturesWhile = async (unseen: boolean): Promise<number> => {
+      const { companions, view, picture } = room()
       companions.expected = true
-      draw()
+      picture(unseen)
       await later()
       let pictures = 1
-      for (; !view.isReady && pictures < PATIENT; pictures++) draw()
+      for (; !view.isReady && pictures < PATIENT; pictures++) picture(unseen)
       view.dispose()
       return pictures
     }
-    expect(await picturesAfter(0)).toBeLessThan(6)
-    expect(await picturesAfter(1)).toBeGreaterThan(15)
+    expect(await picturesWhile(true)).toBeLessThan(6)
+    expect(await picturesWhile(false)).toBeGreaterThan(15)
   })
 
-  it('draws every material once, wherever the player looks, but as nothing: every corner is in the same place', async () => {
-    const { companions, view, draw, drawn } = room()
-    draw()
+  it('goes on in small steps when the walk had to begin before the faces came', async () => {
+    let arrive = (): void => undefined
+    const { companions, view, picture, draw, drawn } = room({ load: () => new Promise((resolve) => { arrive = () => resolve(skins) }) })
     companions.expected = true
-    draw(2)
+    for (let n = 0; n < 5; n++) picture(true)
+    arrive()
+    await later()
+    let pictures = 0
+    for (; !view.isReady && pictures < PATIENT; pictures++) {
+      draw()
+      expect(drawn().length).toBeLessThanOrEqual(1)
+    }
+    expect(pictures).toBeGreaterThan(15)
+    view.dispose()
+  })
+
+  it('leaves the walk alone when something breaks while it is made', async () => {
+    const { companions, view, picture, draw, drawn } = room({ compile: () => { throw new Error('out of memory') } })
+    companions.receive(4, pose, 0)
+    draw()
+    await later()
+    // It is reported once. The pictures after it are drawn as ever, only without the others.
+    expect(() => draw(PATIENT)).toThrow('out of memory')
+    draw(3)
+    picture(true)
+    expect(view.isReady).toBe(false)
+    expect(drawn()).toEqual([])
+    view.dispose()
+    expect(view.group.children).toEqual([])
+  })
+
+  it.each([{ where: 'in the walk', unseen: false }, { where: 'behind the loading screen', unseen: true }])('draws every material once $where, wherever the player looks, but as nothing: every corner is in the same place', async ({ unseen }) => {
+    const { companions, view, picture, draw, drawn } = room()
+    companions.expected = true
+    picture(unseen)
     await later()
     const seen = new Set<THREE.Material>()
     for (let n = 0; n < PATIENT && !view.isReady; n++) {
-      // One at a time: each may stop the picture for a moment.
-      expect(drawn().length).toBeLessThanOrEqual(1)
+      // One at a time where the picture is seen: each may stop it for a moment.
+      if (!unseen) expect(drawn().length).toBeLessThanOrEqual(1)
       for (const mesh of drawn()) {
         seen.add(mesh.material as THREE.Material)
         expect(mesh.frustumCulled).toBe(false)
         expect(new THREE.Box3().setFromPoints([...cornersOf([mesh], 40)]).getSize(new THREE.Vector3()).length()).toBeLessThan(1e-6)
       }
-      draw()
+      picture(unseen)
     }
     expect(drawn()).toEqual([])
     companions.receive(4, pose, 0)
