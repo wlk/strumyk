@@ -52,7 +52,7 @@ export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
 
 /**
  * vnoise: smooth noise 0..1 with one cell per unit. fbm: four layers of it; it picks its level of detail
- * from the neighbouring pixels, so call it outside of branches that differ between pixels.
+ * from the neighbouring pixels, so call it outside of branches that differ between pixels, or give it the slopes of p.
  * Both read a prepared tile, which is several times faster than computing the noise for every pixel.
  * Materials that do not go through patchMaterial need `noiseUniforms` as well.
  */
@@ -62,6 +62,7 @@ float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); re
 vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise, (i+f+0.5)*${(1 / NOISE_CELLS).toFixed(8)}, 0.0).r; }
 float fbm(vec2 p){ return texture2D(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}).r; }
+float fbm(vec2 p, vec2 dx, vec2 dy){ return textureGrad(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}, dx*${(1 / FBM_CELLS).toFixed(8)}, dy*${(1 / FBM_CELLS).toFixed(8)}).r; }
 `
 
 /** dugAt(p): metres of soil taken (-) or added (+) at world position p. */

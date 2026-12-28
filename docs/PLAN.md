@@ -15,6 +15,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [structure](design/structure.md) | systems, parts of the picture, events, commands: where new code goes |
 | [stream](design/stream.md) | the list of places, making the world in pieces, the ground |
 | [places](design/places.md) | locations 3 to 11, built after photos |
+| [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, deep mud |
 | [water](design/water.md) | solver, dams, splashes, silt, wet marks |
 | [trees](design/trees.md) | how trees and bushes grow, fallen wood, twigs and leaves |
 | [things](design/things.md) | loose things, physics, coming to rest |

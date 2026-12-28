@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { layerIndex } from './textures'
 import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
+import { GLSL_SKIN, glslLayers } from './surfaceShader'
 import { GLSL_SPILLED } from './wetMap'
 
 /**
@@ -81,8 +81,8 @@ const SURFACE = /* glsl */ `
   // Boards in the ruins: snow lies on them where the roof is gone.
   float load = vLoad < 0.0 ? uSnow * snowReaches(vWorldPos) : vLoad;
   float far = length(vViewPosition);
-  vec3 tex = texture(uAlbedo, vec3(vBarkUv, layer)).rgb;
-  vec3 relief = texture(uRelief, vec3(vBarkUv, layer)).rgb;
+  Skin bark = skinAt(vBarkUv, layer);
+  vec3 tex = bark.color, relief = vec3(bark.lean * 0.5 + 0.5, bark.height);
   vec3 spot = vSpot.xyz;
   float skyward = dot(gNormal, normalize(vSky));
   float broad = fbm(spot.xz * 0.9 + spot.y * 0.7);
@@ -135,10 +135,10 @@ const SURFACE = /* glsl */ `
 `
 
 const FRAGMENT_HEAD = /* glsl */ `
-#define MOSS ${layerIndex('moss')}.0
+${glslLayers({ MOSS: 'moss' })}
 varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise, vFace;
 uniform float uWet, uSnow;
-uniform sampler2DArray uAlbedo, uRelief;
+${GLSL_SKIN}
 ${GLSL_NOISE}
 ${GLSL_SPILLED}
 `

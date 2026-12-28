@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bankHeight, centerZ, halfWidth, limitToCorridor, streamDistance, WORLD } from '../src/world/stream'
-import { terrainHeight, terrainMasks } from '../src/world/terrain'
+import { bankHeight, centerZ, halfWidth, islandHeight, ISLANDS, limitToCorridor, SOURCE_X, streamDistance, WORLD, zAt } from '../src/world/stream'
+import { PATH } from '../src/world/spots/path'
+import { TOWER } from '../src/world/site'
+import { terrainHeight, terrainMasks, type TerrainMasks } from '../src/world/terrain'
 
 describe('stream and terrain', () => {
   it('is finite and repeatable everywhere', () => {
@@ -39,6 +41,60 @@ describe('stream and terrain', () => {
   it('paints sand in the bed and litter on the forest floor', () => {
     expect(terrainMasks(20, centerZ(20)).sand).toBeGreaterThan(0.7)
     expect(terrainMasks(20, centerZ(20) - 5).sand).toBeLessThan(0.1)
+  })
+
+  describe('has different kinds of ground', () => {
+    /** The mean over a stretch, at a distance from the edge of the water. */
+    const mean = (key: keyof TerrainMasks, from: number, to: number, fromWater: number): number => {
+      const xs = Array.from({ length: 60 }, (_, n) => from + ((to - from) * n) / 60)
+      return xs.reduce((sum, x) => sum + terrainMasks(x, zAt(x, halfWidth(x) + fromWater))[key], 0) / xs.length
+    }
+
+    it('silt and rotting leaves where the water is slow, clean sand where it runs', () => {
+      expect(mean('mud', 60, 100, -0.8)).toBeGreaterThan(0.45)
+      expect(mean('mud', 5, 40, -0.6)).toBeLessThan(0.25)
+    })
+
+    it('mud here and there along the edge of slow water, and none in the forest', () => {
+      expect(mean('mud', 60, 100, 0.25)).toBeGreaterThan(0.25)
+      expect(mean('mud', 60, 100, 6)).toBeLessThan(0.05)
+      // It is no strip of one width.
+      const wide = Array.from({ length: 120 }, (_, n) => 440 + n).filter((x) => terrainMasks(x, zAt(x, halfWidth(x) + 0.5)).mud > 0.35).length / 120
+      expect(wide).toBeGreaterThan(0.15)
+      expect(wide).toBeLessThan(0.7)
+      expect(mean('soil', 60, 100, 0.35)).toBeGreaterThan(0.3)
+    })
+
+    it('no mud where there is no water: in the gully above the source and on top of an island', () => {
+      const gully = Array.from({ length: 20 }, (_, n) => SOURCE_X - 2 - n * 0.5)
+      for (const x of gully) for (const aside of [-0.8, 0, 0.8]) expect(terrainMasks(x, zAt(x, aside)).mud).toBe(0)
+      const dry = ISLANDS.filter(({ x, distance }) => islandHeight(x, distance) > 0.3)
+      expect(dry.length).toBeGreaterThan(0)
+      for (const { x, distance } of dry) expect(terrainMasks(x, zAt(x, distance)).mud).toBe(0)
+    })
+
+    it('trodden leaves on the paths, but not on the floor of the tower', () => {
+      const [x, z] = [PATH[40]!.x, PATH[40]!.z]
+      expect(terrainMasks(x, z).trodden).toBeGreaterThan(0.6)
+      expect(terrainMasks(x, z + 3).trodden).toBeLessThan(0.1)
+      expect(terrainMasks(TOWER.x, TOWER.z)).toMatchObject({ trodden: 0 })
+      expect(terrainMasks(TOWER.x, TOWER.z).soil).toBeGreaterThan(0.5)
+    })
+
+    it('grass in the meadow and nowhere else', () => {
+      expect(mean('turf', 195, 250, 4)).toBeGreaterThan(0.5)
+      expect(mean('turf', 5, 110, 4)).toBe(0)
+      expect(mean('turf', -420, -350, 4)).toBe(0)
+    })
+
+    it('whose shares are all between none and all', () => {
+      for (let x = -470; x < 660; x += 7.3) for (let z = -20; z < 20; z += 1.7) {
+        for (const value of Object.values(terrainMasks(x, z))) {
+          expect(value).toBeGreaterThanOrEqual(0)
+          expect(value).toBeLessThanOrEqual(1)
+        }
+      }
+    })
   })
 
   it('holds the player in the corridor, also at its corners', () => {

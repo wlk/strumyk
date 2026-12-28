@@ -1,4 +1,5 @@
 import { gridStops, LEVELS } from './gridLevels'
+import { litterBelow } from './litterKinds'
 import { WORLD } from './stream'
 import { terrainHeight, terrainMasks } from './terrain'
 import { SPECIES } from './treeSkeleton'
@@ -51,6 +52,11 @@ export interface StripPoints {
   readonly normal: Float32Array
   /** Sand, soil, moss, kind of litter, 0..255. */
   readonly mask: Uint8Array
+  /**
+   * Mud, trodden leaves, grass, and where in a cut a point lies, 0..255: near 255 at its upper edge, near 0 at its foot, and in
+   * the middle on level ground and on even slopes.
+   */
+  readonly cover: Uint8Array
   /** Darker ground at the foot of trees and in cuts. */
   readonly shade: Float32Array
   /** How level the ground is around, up to 1: like the height of the normal, but without the steps of the grid. */
@@ -72,14 +78,18 @@ function* measure(grid: TerrainGrid, n: number, step: number): Generator<void, P
   return { xs, zs, heights, margin }
 }
 
-/** How much light the shape of the ground around takes away or adds. */
-const hollowShade = ({ zs, heights, margin }: Patch, r: number, k: number): number => {
+/** How far a point lies above the ground around it, metres; below zero in hollows. */
+const riseAt = ({ zs, heights, margin }: Patch, r: number, k: number): number => {
   const nz = zs.length
-  if (k < margin || k >= nz - margin || zs[k + margin]! - zs[k - margin]! > 3) return 1
+  if (k < margin || k >= nz - margin || zs[k + margin]! - zs[k - margin]! > 3) return 0
   const c = r * nz + k
-  const around = (heights[c - margin]! + heights[c + margin]! + heights[c - margin * nz]! + heights[c + margin * nz]!) / 4
-  return Math.max(0.45, Math.min(1.06, 1 - (around - heights[c]!) * 1.5))
+  return heights[c]! - (heights[c - margin]! + heights[c + margin]! + heights[c - margin * nz]! + heights[c + margin * nz]!) / 4
 }
+/** How much light the shape of the ground around takes away or adds. */
+const hollowShade = (rise: number): number => Math.max(0.45, Math.min(1.06, 1 + rise * 1.5))
+/** A point that rises so many metres above its surroundings is the very edge of a cut. */
+const EDGE = 0.22
+const placeInCut = (rise: number): number => Math.max(0, Math.min(1, 0.5 + rise / EDGE / 2))
 
 /** Slope between points some way apart, so that a steep bank has a smooth outline. */
 const levelAround = ({ xs, zs, heights, margin }: Patch, row: number, k: number): number => {
@@ -112,7 +122,10 @@ const darkenFeet = (points: StripPoints, { xs, zs, margin }: Patch, trees: TreeI
   }
 }
 
-const writeRow = (points: StripPoints, { xs, zs, heights, margin }: Patch, r: number): void => {
+type LitterAt = ReturnType<typeof litterBelow>
+
+const writeRow = (points: StripPoints, patch: Patch, litterAt: LitterAt, r: number): void => {
+  const { xs, zs, heights, margin } = patch
   const nz = zs.length
   const row = r + margin
   for (let k = 0; k < nz; k++) {
@@ -125,7 +138,11 @@ const writeRow = (points: StripPoints, { xs, zs, heights, margin }: Patch, r: nu
     points.position.set([xs[row]!, heights[c]!, zs[k]!], v * 3)
     points.normal.set([-sx / l, 1 / l, -sz / l], v * 3)
     const m = terrainMasks(xs[row]!, zs[k]!, 1 / l)
-    points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, m.litter * 255], v * 4)
+    const rise = riseAt(patch, row, k)
+    points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, litterAt(xs[row]!, zs[k]!, m.litter) * 255], v * 4)
+    points.cover.set([m.mud * 255, m.trodden * 255, m.turf * 255, placeInCut(rise) * 255], v * 4)
+    points.shade[v] = hollowShade(rise)
+    points.level[v] = levelAround(patch, row, k)
   }
 }
 
@@ -138,14 +155,11 @@ export function* makeStrip(grid: TerrainGrid, trees: TreeIndex, n: number, coars
   const first = grid.even[0]
   const points: StripPoints = {
     rows, columns, even: coarse ? [first, columns - 1 - first] : grid.even,
-    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), shade: new Float32Array(count), level: new Float32Array(count),
+    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), cover: new Uint8Array(count * 4), shade: new Float32Array(count), level: new Float32Array(count),
   }
+  const litterAt = litterBelow(trees, patch.xs[patch.margin]!, patch.xs[patch.margin + rows - 1]!)
   for (let r = 0; r < rows; r++) {
-    writeRow(points, patch, r)
-    for (let k = 0; k < columns; k++) {
-      points.shade[r * columns + k] = hollowShade(patch, r + patch.margin, k)
-      points.level[r * columns + k] = levelAround(patch, r + patch.margin, k)
-    }
+    writeRow(points, patch, litterAt, r)
     yield
   }
   darkenFeet(points, patch, trees)

@@ -57,8 +57,10 @@ export const createLeafMaterial = (texture: THREE.Texture, reach: number, { key,
       vec4 tex = texture2D(uLeaves, vLeafUv);
       sAlpha = clamp((tex.a - 0.5) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0);
       if (sAlpha < 0.1) discard;
-      vec3 tone = mix(vec3(0.78, 0.66, 0.6), vec3(1.12, 0.98, 0.82), vLeaf.x) * vLeaf.z;
+      vec3 tone = mix(vec3(0.72, 0.66, 0.64), vec3(1.06, 0.97, 0.86), vLeaf.x) * vLeaf.z;
       vec3 color = tex.rgb * tone * uLitterTint * (0.62 + 0.5 * vLeaf.y);
+      // The atlas shows them fresh. Here most have lain for a while, like those in the pictures below them.
+      color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, mix(0.72, 0.95, vLeaf.x));
       // A leaf in a splash of water is as wet as the ground around it.
       float spill = spilledAt(vWorldPos.xz), spilled = 0.0;
       if (spill > 0.0) spilled = soakedBy(spill, vWorldPos.xz);

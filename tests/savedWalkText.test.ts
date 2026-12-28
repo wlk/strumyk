@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { forestMark, readWalk, writeWalk, type SavedWalk } from '../src/game/savedWalk'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { createLayout } from '../src/world/layout'
+import { halfWidth, zAt } from '../src/world/stream'
 import { apart, layout, start, VIEW } from './savedWalks'
 
 describe('the text of a saved walk', () => {
@@ -35,6 +36,18 @@ describe('the text of a saved walk', () => {
     ]
     for (const change of bad) expect(readWalk(JSON.stringify({ ...raw, ...change }), layout), JSON.stringify(change).slice(0, 80)).toBeNull()
     for (const nothing of [null, '', '[]', '{']) expect(readWalk(nothing, layout)).toBeNull()
+  })
+
+  it('wakes what lay on a bank that deep mud has worn down since, and nothing else', () => {
+    const at = (fromWater: number) => ({ x: 82.4, y: 0, z: zAt(82.4, -(halfWidth(82.4) + fromWater)) })
+    // On the mud, in the bed beside it, where the ground is what it was, and far from the water.
+    const things = [0.9, -0.4, 3.6].map((fromWater, n) => ({ ...walk.things[n]!, position: at(fromWater), awake: false }))
+    const now = writeWalk({ ...walk, things })
+    const { ground: _, ...before } = JSON.parse(now) as Record<string, unknown>
+    const awake = (saved: string) => readWalk(saved, layout)!.things.map((thing) => thing.awake)
+    expect(awake(JSON.stringify(before))).toEqual([true, false, false])
+    // A dam of stones on the mud stays as it is.
+    expect(awake(now)).toEqual([false, false, false])
   })
 
   it('knows its forest', () => {

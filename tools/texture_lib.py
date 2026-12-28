@@ -1,10 +1,17 @@
-"""Image helpers used by build_textures.py: rectifying, de-lighting, quilting, relief."""
+"""Image helpers for the scripts that make textures: rectifying, de-lighting, quilting, heights."""
+from dataclasses import dataclass
+
 import numpy as np
 from PIL import Image, ImageOps
 from scipy import ndimage
 
 
 def load(path):
+    """The numbers in the photo, 0..1. They stand for the wider colours of Display P3, and are used as if they were sRGB.
+
+    That makes everything a sixth paler, which the average colours in the recipes make good: measured in the game, leaves are as
+    strong in colour as in the photos. Translated here, moss would lose its blue, and matching the average would turn it purple.
+    """
     image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     return np.asarray(image, dtype=np.float32) / 255.0
 
@@ -23,6 +30,42 @@ def sample(img, xs, ys):
         [ndimage.map_coordinates(img[..., c], [ys, xs], order=1, mode="nearest") for c in range(3)],
         axis=-1,
     )
+
+
+# Pixels of the photos that one unit at a distance of one unit fills: a lens like 26 mm on 35 mm film, 5712 pixels wide.
+FOCAL = 4125.0
+
+
+def above(img, pitch, box, scale):
+    """Ground as it looks from straight above, from a photo that looks down at a slant.
+
+    pitch is how far down the camera looked, degrees; leaves come out as long as they are wide if it is right.
+    box is the part of the photo, scale the number of pixels for one height of the camera above the ground.
+    """
+    x, y, w, h = box
+    middle_x, middle_y = img.shape[1] / 2, img.shape[0] / 2
+    down, ahead = np.sin(np.radians(pitch)), np.cos(np.radians(pitch))
+
+    def distance(row):
+        slant = (row - middle_y) / FOCAL
+        return (ahead - slant * down) / (down + slant * ahead)
+
+    near, far = distance(y + h), distance(y)
+    # As wide as the photo shows at its lower edge. Farther away it shows more, which is left out.
+    edges = [(column - middle_x) / FOCAL * (down + near * ahead) for column in (x, x + w)]
+    columns, rows = int((edges[1] - edges[0]) * scale), int((far - near) * scale)
+    across, along = np.meshgrid(edges[0] + np.arange(columns) / scale, far - np.arange(rows) / scale)
+    depth = down + along * ahead
+    # Several pixels of the photo become one: without a blur the tile would glitter.
+    blur = 0.35 * FOCAL / (down + (near + far) / 2 * ahead) / scale
+    soft = np.dstack([ndimage.gaussian_filter(img[..., c], blur) for c in range(3)])
+    return sample(soft, middle_x + FOCAL * across / depth, middle_y + FOCAL * (ahead - along * down) / depth)
+
+
+def part(img, x, y, w, h):
+    """A piece of a picture, in shares of its size."""
+    height, width = img.shape[:2]
+    return img[int(y * height) : int((y + h) * height), int(x * width) : int((x + w) * width)]
 
 
 def unwrap_trunk(img, edges, out_w, out_h, half_angle=62.0):
@@ -54,9 +97,9 @@ def delight(img, sigma, strength=0.85):
     return np.clip(img * gain[..., None], 0, 1)
 
 
-def even_out(img, sigma, strength=0.85):
-    """Like `delight`, but for each colour by itself: shade is bluer than sun."""
-    slow = np.dstack([ndimage.gaussian_filter(img[..., c], sigma, mode="reflect") for c in range(3)])
+def even_out(img, sigma, strength=0.85, edges="reflect"):
+    """Like `delight`, but for each colour by itself: shade is bluer than sun. edges is "wrap" for a finished tile."""
+    slow = np.dstack([ndimage.gaussian_filter(img[..., c], sigma, mode=edges) for c in range(3)])
     return np.clip(img * (img.reshape(-1, 3).mean(0) / np.maximum(slow, 1e-3)) ** strength, 0, 1)
 
 
@@ -68,6 +111,13 @@ def tame_highlights(img, start=0.62, amount=0.55):
     return np.clip(img * (target / np.maximum(lum, 1e-3))[..., None], 0, 1)
 
 
+def without_sky(img):
+    """Wet things mirror the sky and look blue. What lies there is brown: keep blue below green and green below red."""
+    red, green, blue = img[..., 0], img[..., 1], img[..., 2]
+    green = np.minimum(green, red * 0.97)
+    return np.dstack([red, green, np.minimum(blue, green * 0.92)])
+
+
 def level(sources):
     """Pieces of the same thing from several photos: give all of them one average colour and one contrast."""
     means = np.array([piece.reshape(-1, 3).mean(0) for piece in sources])
@@ -76,12 +126,6 @@ def level(sources):
         np.clip((piece - mean) * (contrasts.mean() / max(contrast, 1e-3)) + means.mean(0), 0, 1)
         for piece, mean, contrast in zip(sources, means, contrasts)
     ]
-
-
-def stack(sources):
-    """Several pieces as one source for `quilt`, cut to the size of the smallest."""
-    height, width = min(p.shape[0] for p in sources), min(p.shape[1] for p in sources)
-    return np.concatenate([p[:height, :width] for p in sources], axis=0), height
 
 
 def tiling_noise(size, falloff, seed, stretch=1.0):
@@ -120,79 +164,99 @@ def _seam_mask(err, flip):
     return mask[:, ::-1] if flip else mask
 
 
-def quilt(src, size, block, overlap, seed=1, candidates=900, mirror=False, reuse_penalty=0.35):
-    """Toroidal image quilting: a seamless size x size tile grown from a photo patch, or from a list of them.
+def _mirrored(pieces):
+    """Flipped copies as pieces of their own: a block across a mirror line would look like a kaleidoscope."""
+    return pieces + [piece[:, ::-1] for piece in pieces]
 
-    mirror adds flipped copies of a small source, with "u" only from left to right: grain that runs at a slant
-    would meet its own mirror image. reuse_penalty makes an area that was
-    already used less likely to be picked again, which hides repetition.
+
+def _blend_mask(err, have, overlap):
+    """1 where the new block wins: cut along the line where old and new differ least, on every side that is taken."""
+    block, middle = err.shape[0], err.shape[0] // 2
+    mask = np.ones((block, block), dtype=np.float32)
+    if have[middle, : overlap // 2].mean() > 0.5:
+        mask[:, :overlap] = np.minimum(mask[:, :overlap], _seam_mask(err[:, :overlap], False))
+    if have[middle, -overlap // 2 :].mean() > 0.5:
+        mask[:, -overlap:] = np.minimum(mask[:, -overlap:], _seam_mask(err[:, -overlap:], True))
+    if have[: overlap // 2, middle].mean() > 0.5:
+        mask[:overlap] = np.minimum(mask[:overlap], _seam_mask(err[:overlap].T, False).T)
+    if have[-overlap // 2 :, middle].mean() > 0.5:
+        mask[-overlap:] = np.minimum(mask[-overlap:], _seam_mask(err[-overlap:].T, True).T)
+    return np.where(have > 0, ndimage.gaussian_filter(mask, 1.6), 1.0)[..., None]
+
+
+class _Quarry:
+    """Blocks to choose from. An area that was already used is less likely to be picked again, which hides repetition."""
+
+    def __init__(self, pieces, block, candidates, reuse_penalty, rng):
+        too_small = [piece.shape[:2] for piece in pieces if min(piece.shape[:2]) <= block]
+        if too_small:
+            raise ValueError(f"pieces of {too_small} are too small for a block of {block}")
+        self.pieces, self.block, self.candidates, self.reuse_penalty, self.rng = pieces, block, candidates, reuse_penalty, rng
+        self.used = [np.zeros(piece.shape[:2], dtype=np.float32) for piece in pieces]
+        # Large pieces offer more different blocks than small ones.
+        room = np.array([(piece.shape[0] - block) * (piece.shape[1] - block) for piece in pieces], dtype=np.float64) ** 0.7
+        self.shares = room / room.sum()
+
+    def best(self, here, have, stride=4):
+        """The block that fits best to what is there already."""
+        block, rng = self.block, self.rng
+        which = rng.choice(len(self.pieces), self.candidates, p=self.shares)
+        places = [(n, rng.integers(0, self.pieces[n].shape[0] - block), rng.integers(0, self.pieces[n].shape[1] - block)) for n in which]
+        small, weight = here[::stride, ::stride], have[::stride, ::stride, None]
+        costs = np.array([
+            np.sum(((self.pieces[n][y : y + block : stride, x : x + block : stride] - small) ** 2) * weight) for n, y, x in places
+        ])
+        reuse = np.array([self.used[n][y : y + block : 16, x : x + block : 16].mean() for n, y, x in places])
+        costs = costs + reuse * self.reuse_penalty * max(float(np.median(costs)), 1.0)
+        n, y, x = places[rng.choice(np.argsort(costs)[:3])]
+        self.used[n][y : y + block, x : x + block] += 1.0
+        return self.pieces[n][y : y + block, x : x + block]
+
+
+def quilt(pieces, size, block, overlap, seed=1, candidates=900, mirror=False, reuse_penalty=0.35):
+    """Toroidal image quilting: a seamless size x size tile grown from pieces of photos.
+
+    mirror adds copies of small pieces, flipped from left to right.
     """
     rng = np.random.default_rng(seed)
-    src, cell_h = stack(src) if isinstance(src, list) else (src, src.shape[0])
-    cell_w = src.shape[1]
-    if mirror:
-        src = np.concatenate([src, src[:, ::-1]], axis=1)
-    if mirror is True:
-        src = np.concatenate([src, src[::-1]], axis=0)
-    used = np.zeros(src.shape[:2], dtype=np.float32)
-    step = block - overlap
-    count = int(np.ceil(size / step))
-    step_exact = size / count
+    quarry = _Quarry(_mirrored(pieces) if mirror else pieces, block, candidates, reuse_penalty, rng)
+    count = int(np.ceil(size / (block - overlap)))
     out = np.zeros((size, size, 3), dtype=np.float32)
     filled = np.zeros((size, size), dtype=np.float32)
-    h, w = src.shape[:2]
-    if cell_h <= block or cell_w <= block:
-        raise ValueError(f"source {cell_w}x{cell_h} is too small for block {block}")
-    stride = 4
-    for gy in range(count):
-        for gx in range(count):
-            rows = (np.arange(block) + int(round(gy * step_exact))) % size
-            cols = (np.arange(block) + int(round(gx * step_exact))) % size
-            here = out[np.ix_(rows, cols)]
-            have = filled[np.ix_(rows, cols)]
-            # stay inside one flipped copy: a block across the mirror line looks like a kaleidoscope
-            oy = rng.integers(0, cell_h - block, candidates) + cell_h * rng.integers(0, h // cell_h, candidates)
-            ox = rng.integers(0, cell_w - block, candidates) + cell_w * rng.integers(0, w // cell_w, candidates)
-            small, weight = here[::stride, ::stride], have[::stride, ::stride, None]
-            costs = np.array([
-                np.sum(((src[y : y + block : stride, x : x + block : stride] - small) ** 2) * weight)
-                for y, x in zip(oy, ox)
-            ])
-            reuse = np.array([used[y : y + block : 16, x : x + block : 16].mean() for y, x in zip(oy, ox)])
-            costs = costs + reuse * reuse_penalty * max(float(np.median(costs)), 1.0)
-            best = rng.choice(np.argsort(costs)[:3])
-            used[oy[best] : oy[best] + block, ox[best] : ox[best] + block] += 1.0
-            patch = src[oy[best] : oy[best] + block, ox[best] : ox[best] + block]
-            err = np.sum((patch - here) ** 2, axis=-1)
-            mask = np.ones((block, block), dtype=np.float32)
-            mid = block // 2
-            if have[mid, : overlap // 2].mean() > 0.5:
-                mask[:, :overlap] = np.minimum(mask[:, :overlap], _seam_mask(err[:, :overlap], False))
-            if have[mid, -overlap // 2 :].mean() > 0.5:
-                mask[:, -overlap:] = np.minimum(mask[:, -overlap:], _seam_mask(err[:, -overlap:], True))
-            if have[: overlap // 2, mid].mean() > 0.5:
-                mask[:overlap] = np.minimum(mask[:overlap], _seam_mask(err[:overlap].T, False).T)
-            if have[-overlap // 2 :, mid].mean() > 0.5:
-                mask[-overlap:] = np.minimum(mask[-overlap:], _seam_mask(err[-overlap:].T, True).T)
-            soft = ndimage.gaussian_filter(mask, 1.6)
-            soft = np.where(have > 0, soft, 1.0)[..., None]
+    for row in range(count):
+        for column in range(count):
+            rows = (np.arange(block) + int(round(row * size / count))) % size
+            cols = (np.arange(block) + int(round(column * size / count))) % size
+            here, have = out[np.ix_(rows, cols)], filled[np.ix_(rows, cols)]
+            patch = quarry.best(here, have)
+            soft = _blend_mask(np.sum((patch - here) ** 2, axis=-1), have, overlap)
             out[np.ix_(rows, cols)] = here * (1 - soft) + patch * soft
             filled[np.ix_(rows, cols)] = 1.0
     return out
 
 
-def relief(albedo, strength, fine=1.0, coarse=7.0, coarse_weight=0.6):
-    """Height from brightness (dark = crevice) plus a tangent-space normal, both tiling."""
-    lum = luminance(albedo)
-    small = ndimage.gaussian_filter(lum, fine, mode="wrap")
-    large = ndimage.gaussian_filter(lum, coarse, mode="wrap")
+@dataclass(frozen=True)
+class Tile:
+    """One surface: its colours, and how high each pixel lies, 0..1."""
+
+    color: np.ndarray
+    height: np.ndarray
+
+
+def heights(albedo, fine=1.0, coarse=7.0, coarse_weight=0.6, slow=70.0, edges="wrap"):
+    """Height from brightness: dark is a crevice. What is pale over a hand's breadth is not high, only pale.
+
+    fine, coarse and slow are the sizes of grain, clods and of what is only pale, pixels. edges is what lies beyond the picture,
+    as in scipy: "wrap" for a tile that goes on there, "nearest" for one that ends, or one of them for each axis.
+    """
+    light = luminance(albedo)
+    light = light - ndimage.gaussian_filter(light, slow, mode=edges)
+    small = ndimage.gaussian_filter(light, fine, mode=edges)
+    large = ndimage.gaussian_filter(light, coarse, mode=edges)
     height = small * (1 - coarse_weight) + large * coarse_weight
-    lo, hi = np.percentile(height, [1, 99])
-    height = np.clip((height - lo) / max(hi - lo, 1e-4), 0, 1)
-    dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * strength
-    dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * strength
-    nz = 1.0 / np.sqrt(dx * dx + dy * dy + 1.0)
-    return height, np.stack([-dx * nz * 0.5 + 0.5, dy * nz * 0.5 + 0.5], axis=-1)
+    # Cut off at a limit, the highest places would be flat.
+    height = np.tanh((height - np.median(height)) / max(np.percentile(np.abs(height), 95), 1e-4))
+    return 0.5 + 0.5 * height
 
 
 def match_mean(img, target, amount=1.0):
@@ -201,6 +265,7 @@ def match_mean(img, target, amount=1.0):
     return np.clip(img * (1 + (gain - 1) * amount), 0, 1)
 
 
-def save(img, path, quality=90):
+def save(img, path, quality):
+    """One channel becomes a grey picture. A fresh image: no metadata of the photo gets into it."""
     data = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8))
-    data.save(path, quality=quality, method=6)  # a fresh image: no EXIF from the photo
+    data.save(path, quality=quality, speed=2, subsampling="4:0:0" if img.ndim == 2 else "4:2:0")

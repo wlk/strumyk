@@ -6,6 +6,7 @@ import { DIG, SAVED_SOIL } from '../world/ground'
 import type { ItemKind, Layout } from '../world/layout'
 import { SIGHTS, type Sight } from '../world/sights'
 import { WORLD } from '../world/stream'
+import { wornDownAt } from '../world/terrain'
 
 /** A thing that lies somewhere in the forest. */
 export interface LyingThing {
@@ -50,6 +51,13 @@ type Row = readonly [id: number, x: number, y: number, z: number, qx: number, qy
 
 /** Positions are saved to a tenth of a millimetre. */
 const PRECISION = 1e4
+/**
+ * The shape of the ground on which a walk was saved. It goes up when the ground gets lower or higher somewhere, and says nothing
+ * about what the player dug: 1 has deep mud on some banks, walks from before say nothing.
+ */
+const GROUND_SHAPE = 1
+/** Nobody sees a gap below a thing that is smaller than this, metres. */
+const GAP = 0.005
 /** Water is never higher above the ordinary stream than this, metres. */
 const HIGHEST_WATER = 5
 /** Straight up or down is as far as a head turns, radians. */
@@ -61,7 +69,7 @@ const toRow = ({ id, position: p, rotation: q, awake }: LyingThing): Row =>
   [id, rounded(p.x), rounded(p.y), rounded(p.z), rounded(q.x), rounded(q.y), rounded(q.z), rounded(q.w), awake ? 1 : 0]
 
 /** Short enough for the few megabytes that browsers give to a page. */
-export const writeWalk = (walk: SavedWalk): string => JSON.stringify({ ...walk, things: walk.things.map(toRow) })
+export const writeWalk = (walk: SavedWalk): string => JSON.stringify({ ...walk, ground: GROUND_SHAPE, things: walk.things.map(toRow) })
 
 type Raw = Readonly<Record<string, unknown>>
 const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -79,13 +87,14 @@ const numberOf = (value: unknown, what: string): number => {
 }
 const listOf = (value: unknown, what: string): readonly unknown[] => must(Array.isArray(value) && (value as readonly unknown[]), what)
 
-const parseThing = (raw: unknown, count: number): LyingThing => {
+/** `wakes` says where the ground was higher when the walk was saved. What slept there would hang in the air, so it wakes up and falls. */
+const parseThing = (raw: unknown, count: number, wakes: (x: number, z: number) => boolean): LyingThing => {
   const row = listOf(raw, 'thing')
   must(row.length === 9 && row.every(isNumber), 'thing')
   const [id, x, y, z, qx, qy, qz, qw, awake] = row as readonly number[]
   const size = Math.hypot(qx!, qy!, qz!, qw!)
   must(isIndex(id, count) && x! >= WORLD.minX && x! <= WORLD.maxX && size > 0.5, 'thing')
-  return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake: awake === 1 }
+  return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake: awake === 1 || wakes(x!, z!) }
 }
 
 const parsePlayer = (raw: unknown): SavedWalk['player'] => {
@@ -124,7 +133,8 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const count = layout.items.length + 1
   const kindOf = (id: unknown): ItemKind | undefined => (id === layout.items.length ? 'shovel' : isIndex(id, count) ? layout.items[id]!.kind : undefined)
   const carried = parseCarried(saved, kindOf)
-  const things = listOf(saved.things, 'things').map((row) => parseThing(row, count))
+  const wasHigher = (x: number, z: number): boolean => saved.ground !== GROUND_SHAPE && wornDownAt(x, z) > GAP
+  const things = listOf(saved.things, 'things').map((row) => parseThing(row, count, wasHigher))
   const ids = [...things.map(({ id }) => id), ...carriedIds(carried)]
   must(new Set(ids).size === ids.length, 'a thing is in two places')
   must(isIndex(saved.shovelSpot, layout.shovelSpots.length), 'shovel')
