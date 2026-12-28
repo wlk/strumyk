@@ -47,9 +47,9 @@ const BUMPED = 0.9
 /** The speed follows the wish of the player, per second. */
 export const RESPONSE = 9
 /**
- * Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb, for somebody who walks. Whoever is slower, in mud,
- * with a load or on tiptoe, is pressed down less: on a slope they would slide back as fast as they get on, and stand there for ever. The least
- * is for the stairs of the tower as well.
+ * Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb. Whoever wades is slower and pressed down less by
+ * as much: where the shore rises they would slide back as fast as they get on, and stand there for ever. On the stairs of the tower more than
+ * the least would stop somebody who sneaks.
  */
 const PRESS = { forest: -0.6, least: -0.1 } as const
 const MAX_SLOPE = (52 * Math.PI) / 180
@@ -395,10 +395,9 @@ export class Player {
     return [ux * along * BALANCE.pace - uz * back, uz * along * BALANCE.pace + ux * back]
   }
 
-  /** How fast the body is pressed to the ground when its owner wants to walk that fast, m/s. */
-  private pressDown(wanted: number): number {
-    if (isIndoors(this.position.x, this.position.z)) return PRESS.least
-    return wanted > STANDING ? Math.min(PRESS.least, PRESS.forest * Math.min(1, wanted / SPEED.walk)) : PRESS.forest
+  /** How fast the body is pressed to the ground, m/s. */
+  private get press(): number {
+    return isIndoors(this.position.x, this.position.z) ? PRESS.least : Math.min(PRESS.least, PRESS.forest * this.wading)
   }
 
   /** The controller lets the capsule creep downhill; feet on ordinary ground do not. */
@@ -490,7 +489,7 @@ export class Player {
     const k = ease(this.grounded ? RESPONSE * wadingStart(wading) : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching
-    const vy = jumping ? JUMP : this.grounded ? this.pressDown(Math.hypot(wantX, wantZ)) : this.velocity.y + GRAVITY * dt
+    const vy = jumping ? JUMP : this.grounded ? this.press : this.velocity.y + GRAVITY * dt
     this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
 
     const rests = this.stood > RESTS.after && this.stood % RESTS.every !== 0 && this.standsFirm(intent)

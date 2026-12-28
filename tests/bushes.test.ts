@@ -4,6 +4,9 @@ import { DEFAULT_SETTINGS, updateSettings, type Season } from '../src/config/set
 import { length, sub } from '../src/core/math'
 import { LeafFall } from '../src/sim/leafFall/leafFall'
 import { BUSHES, type BushName } from '../src/world/bushes'
+import { landShare } from '../src/world/land/land'
+import { MOUNTAIN } from '../src/world/land/mountain'
+import { isOnMountain, isOpen } from '../src/world/land/room'
 import { createLayout, type TreePlacement } from '../src/world/layout'
 import { leavesLeft } from '../src/world/leavesLeft'
 import { START } from '../src/world/places'
@@ -157,6 +160,16 @@ describe('where bushes grow', () => {
       expect(distanceToWalls(x, z)).toBeGreaterThan(5)
       expect(terrainNormal(x, z)[1], `on a wall at ${x}, ${z}`).toBeGreaterThan(0.7)
     }
+  })
+
+  it('is on the hills too, and all over the mountain, but not where one climbs, looks and lets things roll', () => {
+    const onHills = bushes.filter(({ x, z }) => landShare(x, z) > 0 && !isOnMountain(x, z))
+    expect(onHills.length).toBeGreaterThan(150)
+    const onMountain = bushes.filter(({ x, z }) => isOnMountain(x, z))
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+      expect(onMountain.filter(({ x, z }) => (x - MOUNTAIN.x) * dx > 0 && (z - MOUNTAIN.z) * dz > 0).length, `toward ${dx}, ${dz}`).toBeGreaterThan(6)
+    }
+    expect(bushes.filter(({ x, z }) => isOpen(x, z, 0))).toEqual([])
   })
 
   it('leaves the views of the first photos as they are', () => {

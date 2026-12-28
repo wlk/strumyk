@@ -1,6 +1,7 @@
 import { smoothstep } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { BOULDER_SIZE } from './aside'
+import { MOUNTAIN } from './land/mountain'
 import type { BoulderPlacement, ItemSpawn, TreePlacement } from './layout'
 import { mireAt } from './mires'
 import { nicheAt, type Niche } from './niche'
@@ -42,9 +43,19 @@ export const BUSHES: Readonly<Record<BushName, BushPlan>> = {
 }
 const NAMES = Object.keys(BUSHES) as readonly BushName[]
 
-/** At most one group grows in each square of this side, and so far from the stream, metres. */
+/** At most one group grows in each square of this side, metres. */
 const CELL = 11
-const REACH = 44
+/** Where they grow: from here to there along the world, and as far from the stream, + is the right bank. All metres. */
+const FIELDS: readonly { readonly from: number; readonly to: number; readonly near: number; readonly far: number }[] = [
+  { from: WORLD.farMinX + 8, to: WORLD.farMaxX - 8, near: -44, far: 44 },
+  // The mountain, where it goes on beyond that.
+  { from: MOUNTAIN.x - 58, to: MOUNTAIN.x + 58, near: 44, far: 110 },
+]
+/** One corner of every square. Its place in this list gives a square its random numbers: add new fields at the end. */
+const SQUARES = FIELDS.flatMap(({ from, to, near, far }) => {
+  const [columns, rows] = [Math.floor((to - from) / CELL), Math.round((far - near) / CELL)]
+  return Array.from({ length: columns * rows }, (_, n) => ({ x: from + Math.floor(n / rows) * CELL, distance: near + (n % rows) * CELL }))
+})
 /** How many of the places that suit a bush have one, and how much of that is left in the meadow, which is mown. */
 const DENSE = { forest: 0.55, meadow: 0.35 } as const
 /** Places looked at for a group, and for each of its plants. */
@@ -132,18 +143,16 @@ const growGroup = (name: BushName, x0: number, distance: number, isFree: Occupie
  */
 export const plantBushes = (before: Before, seed: number): readonly TreePlacement[] => {
   const isFree = roomBetween(before)
-  const [columns, rows] = [Math.floor((WORLD.farMaxX - WORLD.farMinX - 2 * 8) / CELL), Math.round((2 * REACH) / CELL)]
-  const planted = Array.from({ length: columns * rows }, (_, cell) => {
-    const random = createRandom(seed * 7919 + cell * 104729)
-    const [x0, d0] = [WORLD.farMinX + 8 + Math.floor(cell / rows) * CELL, (cell % rows) * CELL - REACH]
+  const planted = SQUARES.flatMap((corner, square) => {
+    const random = createRandom(seed * 7919 + square * 104729)
     const roll = random()
     for (let tries = 0; tries < TRIES; tries++) {
-      const [x, distance] = [x0 + random() * CELL, d0 + random() * CELL]
+      const [x, distance] = [corner.x + random() * CELL, corner.distance + random() * CELL]
       const name = settle(nicheAt(x, distance), x, roll)
       if (!name || !isFree(x, zAt(x, distance), footOf(name, 1))) continue
       return growGroup(name, x, distance, isFree, random)
     }
     return []
-  }).flat()
+  })
   return planted.map((bush, n) => ({ id: before.trees.length + n, ...bush }))
 }

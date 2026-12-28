@@ -52,7 +52,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 
 | Risk | Answer |
 | --- | --- |
-| Somebody who wades stands still for ever where the shore begins to rise | The body is pressed to the ground less the slower it goes (`PRESS` in `player.ts`), or it would slide back as fast as it gets on; `tests/wading.test.ts` walks out at the places where this happened |
+| Somebody who wades stands still for ever where the shore begins to rise | The body is pressed to the ground less, by as much as the water slows it down (`PRESS` in `player.ts`), or it would slide back as fast as it gets on; `tests/wading.test.ts` walks out at the places where this happened |
 | Water solver blows up at depth | Substeps from the deepest cell, smoothed fluxes, Froude cap |
 | Drying cells create water | Outflow of each cell is limited to what it holds; mass balance is tested |
 | Dam never fills or never overflows | Blockage per 5 cm layer, small leaks, gaps clog over time |
