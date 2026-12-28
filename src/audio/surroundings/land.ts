@@ -13,8 +13,9 @@ export interface Land {
   readonly stillWater: number
   /** All the falls that can be heard, 1 right beside one of a metre. */
   readonly falls: number
-  /** Direction to the stream or the pond, radians from +x to +z. */
+  /** Direction to the stream and to that pond or lake, radians from +x to +z. */
   readonly waterSide: number
+  readonly pondSide: number
 }
 
 /** Water that hardly moves. */
@@ -32,15 +33,26 @@ const MASONRY = 0.5
 /** Reeds and sedges of the fen, compared to a meadow. */
 const REEDS = 0.45
 
+/** Asked for every picture: no lists are made here. */
 export const landAt = (x: number, z: number): Land => {
   const across = streamDistance(x, z)
   const fromWater = Math.max(0, Math.abs(across) - halfWidth(x))
+  const waterSide = across > 0 ? -Math.PI / 2 : Math.PI / 2
+  let [stillWater, along] = [Infinity, 0]
+  for (const [from, to] of PONDS) {
+    const way = x < from ? from - x : x > to ? to - x : 0
+    const metres = Math.hypot(way, fromWater)
+    if (metres < stillWater) [stillWater, along] = [metres, way]
+  }
+  let falls = 0
+  for (const fall of DROPS) falls += fall.drop / (1 + ((fall.x - x) ** 2 + fromWater ** 2) / FALL_CARRIES ** 2)
   return {
     trees: treeDensity(x),
     grass: Math.max(meadowWeight(x), REEDS * fenWeight(x)),
     walls: isIndoors(x, z) ? MASONRY : gorgeWeight(x) * (1 - smoothstep(...WALLS, Math.abs(across))),
-    stillWater: Math.min(...PONDS.map(([from, to]) => Math.hypot(Math.max(0, from - x, x - to), fromWater))),
-    falls: DROPS.reduce((sum, fall) => sum + fall.drop / (1 + ((fall.x - x) ** 2 + fromWater ** 2) / FALL_CARRIES ** 2), 0),
-    waterSide: across > 0 ? -Math.PI / 2 : Math.PI / 2,
+    stillWater,
+    falls,
+    waterSide,
+    pondSide: stillWater > 0 ? Math.atan2(across > 0 ? -fromWater : fromWater, along) : waterSide,
   }
 }

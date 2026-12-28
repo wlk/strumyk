@@ -12,8 +12,8 @@ export interface Happening {
   readonly distance: readonly [nearest: number, farthest: number]
   /** How loud it is close by. */
   readonly loudness: number
-  /** Comes from where the water is, not from anywhere. */
-  readonly fromWater?: boolean
+  /** Comes from where that water is, not from anywhere. */
+  readonly from?: 'pond' | 'stream'
   /** Flies past, from one side to the other. */
   readonly passes?: boolean
 }
@@ -29,10 +29,10 @@ export const HAPPENINGS = {
   /** A trunk that leans on another one. */
   creak: { sound: 'creak', perMinute: ({ land, gust }) => 2.4 * land.trees * smoothstep(0.35, 1.1, gust), distance: [6, 26], loudness: 0.1 },
   drip: { sound: 'drip', perMinute: (around) => 16 * around.land.trees * dripping(around), distance: [1.5, 9], loudness: 0.05 },
-  gurgle: { sound: 'gurgle', perMinute: ({ near, lively }) => 14 * near * lively, distance: [1.5, 5], loudness: 0.05, fromWater: true },
-  iceSong: { sound: 'iceSong', perMinute: (around) => 1.6 * smoothstep(0.2, 0.6, around.env.ice) * beside(around, 8, 45), distance: [15, 60], loudness: 0.16, fromWater: true },
+  gurgle: { sound: 'gurgle', perMinute: ({ near, lively }) => 14 * near * lively, distance: [1.5, 5], loudness: 0.05, from: 'stream' },
+  iceSong: { sound: 'iceSong', perMinute: (around) => 1.6 * smoothstep(0.2, 0.6, around.env.ice) * beside(around, 8, 45), distance: [15, 60], loudness: 0.16, from: 'pond' },
   /** Ice grows along the banks first, and then nothing laps there any more. */
-  lap: { sound: 'lap', perMinute: (around) => 26 * (0.45 + 0.9 * around.gust) * beside(around, 1.5, 12) * (1 - smoothstep(0.1, 0.5, around.env.ice)), distance: [1.5, 9], loudness: 0.05, fromWater: true },
+  lap: { sound: 'lap', perMinute: (around) => 26 * (0.45 + 0.9 * around.gust) * beside(around, 1.5, 12) * (1 - smoothstep(0.1, 0.5, around.env.ice)), distance: [1.5, 9], loudness: 0.05, from: 'pond' },
   /** A dry leaf finds its way through the twigs. */
   leafLands: { sound: 'leafLands', perMinute: ({ env, land }) => 8 * land.trees * env.leafFall * (1 - 0.6 * env.wetness) * (1 - env.snowCover) ** 2, distance: [1, 6], loudness: 0.03 },
   /** Acorns and beech nuts. */
@@ -75,8 +75,8 @@ export class Happenings {
   private pause(): number { return LEAST_PAUSE + (1 - LEAST_PAUSE) * -Math.log(1 - this.random()) }
 
   private happen(name: HappeningName, { land }: Around): Happened {
-    const { distance, fromWater }: Happening = HAPPENINGS[name]
-    const angle = fromWater ? land.waterSide + between(this.random, -SHORE, SHORE) : this.random() * 2 * Math.PI
+    const { distance, from }: Happening = HAPPENINGS[name]
+    const angle = from ? (from === 'pond' ? land.pondSide : land.waterSide) + between(this.random, -SHORE, SHORE) : this.random() * 2 * Math.PI
     return { name, distance: between(this.random, ...distance), angle }
   }
 }

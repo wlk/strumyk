@@ -59,6 +59,16 @@ describe('the land around the ears', () => {
     expect(landAt(x, zAt(x, 9)).waterSide).toBeCloseTo(-Math.PI / 2, 1)
     expect(landAt(x, zAt(x, -9)).waterSide).toBeCloseTo(Math.PI / 2, 1)
   })
+
+  it('knows in which direction the nearest pond is, also when it lies far up or down the stream', () => {
+    const [from, to] = extentOf('pond')
+    const side = (x: number, distance: number): number => landAt(x, zAt(x, distance)).pondSide
+    expect(side((from + to) / 2, 25)).toBeCloseTo(-Math.PI / 2, 1)
+    expect(Math.abs(side(from - 30, 4))).toBeLessThan(0.3)
+    expect(Math.abs(side(to + 30, -4))).toBeGreaterThan(Math.PI - 0.3)
+    // The stream itself is beside them all the same.
+    expect(landAt(from - 30, zAt(from - 30, 4)).waterSide).toBeCloseTo(-Math.PI / 2, 1)
+  })
 })
 
 describe('what goes on all the time', () => {
