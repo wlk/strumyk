@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { Simulation, type GameEvent } from '../src/game/simulation'
+import { gazeOf } from '../src/game/ownPosture'
+import { Simulation, viewDirection, type GameEvent } from '../src/game/simulation'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { MAX_SLOTS } from '../src/sim/blockage'
@@ -169,6 +170,28 @@ describe('a play session', () => {
       sim.gear.putDown()
       run(0.5, IDLE)
     }
+  })
+
+  it('somebody who crouches lays a rock where they look, and somebody who stands lets it go', () => {
+    const { id, body } = [...sim.physics.items.values()].filter((i) => i.kind === 'rock').sort((a, b) => a.mass - b.mass)[2]!
+    const x = Array.from({ length: 60 }, (_, i) => 52 + i * 0.5).find((at) => layout.trees.every((t) => Math.hypot(t.x - at, t.z - zAt(at, -4)) > 2.5))!
+    const lies = (crouch: boolean): { readonly atOnce: boolean; readonly off: number } => {
+      sim.teleport(x, zAt(x, -4))
+      const intent = { ...IDLE, crouch, yaw: -Math.PI / 2 }
+      run(1, intent, -0.9)
+      expect(sim.gear.hands.take(id)).toBe('held')
+      run(1.5, intent, -0.9)
+      const spot = sim.physics.castRay(gazeOf(sim, intent.yaw, -0.9).eye, viewDirection(intent.yaw, -0.9), 5)!.point
+      sim.gear.putDown()
+      const atOnce = body.isDynamic()
+      run(3, intent, -0.9)
+      expect(body.isDynamic()).toBe(true)
+      return { atOnce, off: Math.hypot(body.translation().x - spot.x, body.translation().z - spot.z) }
+    }
+    expect(lies(false).atOnce).toBe(true)
+    const low = lies(true)
+    expect(low.atOnce).toBe(false)
+    expect(low.off).toBeLessThan(0.05)
   })
 
   it('a rock in the forest stays where it lies when somebody walks into it', () => {

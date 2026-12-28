@@ -19,7 +19,7 @@ export class Handiwork implements System {
       ({ eye, direction }, reach) => branchOnRay(trees.between(eye.x - CROWN, eye.x + CROWN), eye, direction, reach))
   }
 
-  step(): void { this.gear.step(this.stage.get(Gaze).view, STEP) }
+  step(): void { this.gear.step(this.stage.get(Gaze).view, STEP, this.stage.player.isCrouching) }
 
   private hear(event: GearEvent): void {
     if (event.type !== 'shakeTree') return this.stage.events.add(event)

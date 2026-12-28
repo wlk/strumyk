@@ -29,7 +29,7 @@ const MOST_SPIN = 14
 /** Between a thing that is let go and a trunk, metres. */
 const CLEAR = 0.04
 /** Things lie on what faces up more than this: the y of its normal. */
-const FACING_UP = 0.5
+export const FACING_UP = 0.5
 
 const NOT_TURNED = quatFromYaw(0)
 /** A thing seen from the eyes of the player who holds it and looks ahead, and how fast it moves there, m/s. */
@@ -61,7 +61,8 @@ export interface Launch {
 /** How far the hands go back for a throw of this strength: the first part of the way is the quickest. */
 export const windUp = (charge: number): number => 1 - (1 - clamp01(charge)) ** 2
 
-const sizeOf = ({ shape, scale: size }: Item): number => {
+/** From the middle of a stone to its side, or a little more than the thickness of a stick, metres. */
+export const sizeOf = ({ shape, scale: size }: Item): number => {
   const lump = lumpOf(shape)
   return lump ? Math.max(lump.radii.x, lump.radii.z) * size : 0.06
 }

@@ -118,6 +118,25 @@ test.describe('things on the ground', () => {
     expect(Math.hypot(put.x - held.x, put.z - held.z)).toBeLessThan(1)
   })
 
+  test('whoever crouches lays a rock exactly where they look', async ({ game }) => {
+    const id = await game.presentItem('rock')
+    await game.page.keyboard.press('KeyE')
+    await game.advance(2)
+    // Together with G this is a shortcut of the browser, which must not get it.
+    await game.page.keyboard.down('ControlLeft')
+    await expect.poll(async () => (await game.state()).crouching).toBe(true)
+    await game.page.evaluate(() => { window.__strumyk!.look(-Math.PI / 2, -0.9); window.__strumyk!.advance(1) })
+    await game.page.keyboard.press('KeyG')
+    expect((await game.state()).hands.mode).toBe('empty')
+    await game.advance(2)
+    await game.page.keyboard.up('ControlLeft')
+    const [{ feet }, put] = [await game.state(), await game.item(id)]
+    // The eyes of somebody who crouches look down at a spot about 70 cm ahead with this pitch.
+    expect(put.x - feet.x).toBeGreaterThan(0.5)
+    expect(put.x - feet.x).toBeLessThan(0.95)
+    expect(Math.abs(put.z - feet.z)).toBeLessThan(0.06)
+  })
+
   test('a broken branch is dragged as long as the key is held', async ({ game }) => {
     const id = await game.presentItem('branch')
     await expect(game.page.getByTestId('prompt')).toContainText('Hold to drag the branch')
