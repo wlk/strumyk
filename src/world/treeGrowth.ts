@@ -34,6 +34,8 @@ type Level = 1 | 2 | 3
 const TOP = { more: 3, share: 0.8, parts: 10, spread: 0.82, first: 1.5 } as const
 /** Radius at the ends, metres. */
 const TIP = { limb: 0.004, twig: 0.0016 } as const
+/** Side branches are no thinner than this, unless the wood they grow on is, metres. */
+const THIN = 0.003
 /** A branch is thicker where it leaves the wood it grows on. */
 const COLLAR = 1.3
 /** Fine twigs on every last branch: so many, so long, metres, and their radius. */
@@ -85,6 +87,31 @@ const growStem = (species: Species, index: number, random: Random): readonly Bra
       z: start.z + out.z * (lean * height * t + arch) + Math.sin(wave * 3) * drift + Math.cos(wave * 3) * across,
       r: species.snapped ? radius * lerp(1, species.snapped, t) : Math.max(0.006, radius * (1 - t * 0.93) ** 0.8),
     }
+  })
+  return species.fork < 1 ? nodes.slice(0, Math.round(species.fork * TRUNK_PARTS) + 1) : nodes
+}
+
+/** How a bent stem hangs over: slowly at the foot, where it is thick, and more and more toward the thin end. Its end is this thick, as a share of the foot. */
+const BENT = { from: 1.4, tip: 0.3 } as const
+
+/** A stem that bends over under its own weight. It becomes as high as the plant should be, however far its end hangs down. */
+const growArch = (species: Species, hangs: number, index: number, random: Random): readonly BranchNode[] => {
+  const around = ((index + between(random, -0.35, 0.35)) / species.stems) * Math.PI * 2
+  const [lean, arch, wave] = [species.spread * between(random, 0.4, 1.5), hangs * between(random, 0.85, 1.12), random() * 6.28]
+  const [height, radius] = [species.height * between(random, 0.72, 1.05), species.radius * between(random, 0.75, 1.15)]
+  // First with a length of one: how high that is shows how long it has to be.
+  const way: (readonly [out: number, up: number])[] = [[0, 0]]
+  for (let i = 1; i <= TRUNK_PARTS; i++) {
+    const [out, up] = way.at(-1)!
+    const angle = lean + arch * ((i - 0.5) / TRUNK_PARTS) ** BENT.from
+    way.push([out + Math.sin(angle) / TRUNK_PARTS, up + Math.cos(angle) / TRUNK_PARTS])
+  }
+  const long = height / Math.max(...way.map(([, up]) => up))
+  const [start, c, s] = [species.footprint * Math.sqrt(random()), Math.cos(around), Math.sin(around)]
+  const nodes = way.map(([out, up], i): BranchNode => {
+    const t = i / TRUNK_PARTS
+    const aside = species.bend * long * 0.3 * t * Math.sin(t * 3.5 + wave)
+    return { x: c * (start + out * long) - s * aside, y: up * long, z: s * (start + out * long) + c * aside, r: radius * lerp(1, BENT.tip, t) }
   })
   return species.fork < 1 ? nodes.slice(0, Math.round(species.fork * TRUNK_PARTS) + 1) : nodes
 }
@@ -167,7 +194,7 @@ const addLimb = (growing: Growing, limb: Limb, species: Habit, random: Random): 
     // Buds that look down get little light.
     const lit = lerp(0.55, 1, smoothstep(-0.7, 0.1, way.y))
     addLimb(growing, {
-      start: vec3(node.x, node.y, node.z), dir: way, length: bud.length * lit, r: Math.max(0.003, Math.min(limb.r * Math.sqrt(bud.area), node.r) * (level === 2 ? 0.72 : 0.9)), level: (level + 1) as Level, phase: phase + random() * 1.5,
+      start: vec3(node.x, node.y, node.z), dir: way, length: bud.length * lit, r: Math.max(Math.min(THIN, limb.r), Math.min(limb.r * Math.sqrt(bud.area), node.r) * (level === 2 ? 0.72 : 0.9)), level: (level + 1) as Level, phase: phase + random() * 1.5,
     }, species, random)
   })
 }
@@ -263,7 +290,8 @@ const growRoots = (stems: readonly (readonly BranchNode[])[], species: Species, 
 
 /** Grow a tree from trunk to twigs. Pure data: the renderer and the colliders both read it. */
 export const growTree = (species: Species, random: Random): TreeSkeleton => {
-  const stems = Array.from({ length: species.stems }, (_, i) => growStem(species, i, random))
+  const { arch } = species
+  const stems = Array.from({ length: species.stems }, (_, i) => (arch === undefined ? growStem(species, i, random) : growArch(species, arch, i, random)))
   const growing: Growing = { branches: stems.map((nodes) => ({ nodes, level: 0, phase: random() * 6.28, flex: LEVELS[0].flex })), twigs: [], tips: [] }
   for (const stem of stems) {
     addStubs(growing, stem, species, random)

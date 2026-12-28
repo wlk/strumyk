@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cross, dot, sub, vec3, type Vec3 } from '../src/core/math'
 import { layerIndex } from '../src/render/textures'
-import { buildTubes, faceOf, RIBBON } from '../src/render/tubes'
+import { buildTubes, faceOf, RIBBON, type Tube } from '../src/render/tubes'
 
 const LAYER = layerIndex('cut_wood')
 const nodes = [{ x: -1, y: 0, z: 0, r: 0.1 }, { x: 0, y: 0, z: 0.02, r: 0.1 }, { x: 1, y: 0, z: 0, r: 0.08 }]
@@ -113,5 +113,24 @@ describe('the thinnest trunks in the distance', () => {
     const pole = Array.from({ length: 6 }, (_, i) => ({ x: 0, y: i * 1.2, z: 0, r: 0.05 - i * 0.005 }))
     const normal = buildTubes([{ nodes: pole, sides: 2, flare: { much: 0.5, ridges: [] } }]).getAttribute('normal')
     for (let v = 0; v < normal.count; v++) expect(Math.hypot(normal.getX(v), normal.getY(v), normal.getZ(v))).toBeCloseTo(RIBBON, 4)
+  })
+})
+
+describe('berries', () => {
+  const heights = (tube: Tube): readonly number[] => {
+    const twig = buildTubes([tube]).getAttribute('aTwig')
+    return Array.from({ length: twig.count }, (_, n) => twig.getW(n))
+  }
+  const berry: Tube = { nodes: [0, 1, 2].map((n) => ({ x: 0.3, y: 1.2 - n * 0.005, z: 0, r: 0.004 })), sides: 2, isFruit: true }
+
+  it('are told from wood by a height below the foot', () => {
+    for (const height of heights(berry)) expect(height).toBeLessThan(0)
+  })
+
+  it('are never taken for wood that lies far down the stream', () => {
+    // A stump, which is thicker than long: its texture goes by the place in the world.
+    const stump: Tube = { nodes: [{ x: 420, y: 3, z: 8, r: 0.3 }, { x: 420, y: 3.35, z: 8, r: 0.26 }], sides: 12, rough: 0.09, ends: 1 }
+    for (const height of heights(stump)) expect(height).toBeGreaterThanOrEqual(0)
+    for (const height of heights({ ...berry, isFruit: false })) expect(height).toBeGreaterThanOrEqual(0)
   })
 })

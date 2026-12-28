@@ -9,6 +9,8 @@ import { wornAt } from '../world/spots/path'
 import { halfWidth, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { layOnGround } from './onGround'
+import { GLSL_BEECH, GLSL_IVY } from './leafPictures'
+import { TONE } from './plantShapes'
 import { GLSL_DUG, patchMaterial } from './shaderKit'
 
 /** Length of the strips of plants, metres. */
@@ -20,26 +22,77 @@ const TRODDEN = 0.5
 /** Further away than this fewer plants of the dense kinds will do. */
 const THIN_FROM = 26
 
-export const createPlantMaterial = (key: string, strength: THREE.IUniform<number>, until: number): THREE.MeshStandardMaterial =>
-  patchMaterial(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 }), `plant-${key}`, {
+/** So many of their dead leaves young beeches and oaks keep until spring. */
+const KEPT = 0.65
+/** Tells whether a tone is of this kind, with any fraction. */
+const isTone = (kind: keyof typeof TONE, tone: string): string => `(${tone} > ${(TONE[kind] - 0.05).toFixed(2)} && ${tone} < ${(TONE[kind] + 0.95).toFixed(2)})`
+
+const VERTEX_HEAD = /* glsl */ `
+attribute float aTone, aRank; varying float vTone; varying vec2 vLeafUv;
+uniform float uStrength, uUntil, uTime, uWind, uHerbs, uFlowers; uniform vec2 uLeafing;
+${GLSL_DUG}`
+
+/** They shrink away in the distance instead of ending at a line. */
+const VERTEX_LOCAL = /* glsl */ `
+  float there = ${isTone('leaf', 'aTone')} ? max(uLeafing.y, ${KEPT}) : ${isTone('bell', 'aTone')} ? uFlowers : ${isTone('berryLeaf', 'aTone')} ? smoothstep(0.0, 0.45, uHerbs) : 1.0;
+  transformed *= smoothstep(aRank, aRank + 0.12, uStrength) * step(abs(dugAt(instanceMatrix[3].xz)), 0.01) * step(fract(aTone * 7.31), there)
+    * (1.0 - smoothstep(uUntil * 0.75, uUntil, distance(instanceMatrix[3].xz, cameraPosition.xz)));`
+
+const SURFACE = /* glsl */ `
+  vec3 color = mix(vec3(0.055, 0.12, 0.022), vec3(0.17, 0.27, 0.05), clamp(vTone, 0.0, 1.0));
+  bool isPetal = false;
+  float gloss = 0.0, holds = 0.7;
+  if (vTone < 0.0) color = mix(vec3(0.34, 0.25, 0.13), vec3(0.09, 0.16, 0.035), uHerbs) * (0.7 - vTone * 0.5);
+  if (vTone > 1.5) {
+    float shade = fract(vTone);
+    if (${isTone('wood', 'vTone')}) color = vec3(0.105, 0.082, 0.07);
+    else if (${isTone('pale', 'vTone')}) color = mix(vec3(0.1, 0.16, 0.025), vec3(0.27, 0.31, 0.065), shade);
+    else if (${isTone('berryLeaf', 'vTone')}) color = mix(vec3(0.3, 0.05, 0.02), vec3(0.075, 0.15, 0.03), smoothstep(0.2, 0.75, uHerbs)) * (0.6 + 0.8 * shade);
+    #ifdef PICTURES
+    else if (${isTone('leaf', 'vTone')}) {
+      vec2 leaf = beechPicture(vLeafUv);
+      sAlpha = leaf.y;
+      // They hang, so little snow stays on them.
+      holds = 0.2;
+      // The last ones are dead and dry: copper, and not as bright as those that just turned on the tall trees.
+      color = mix(mix(vec3(0.17, 0.058, 0.02), vec3(0.36, 0.15, 0.05), shade), mix(uLeafA, uLeafB, shade), smoothstep(0.3, 0.7, uLeafing.y)) * leaf.x;
+    } else if (${isTone('ivy', 'vTone')}) {
+      vec4 leaf = ivyPicture(vec2(vLeafUv.x * 0.55, vLeafUv.y * 1.06 - 0.12), shade);
+      sAlpha = leaf.a;
+      color = leaf.rgb * 0.75;
+      gloss = 0.2;
+    }
+    #endif
+    else {
+      isPetal = true;
+      color = ${isTone('yellow', 'vTone')} ? vec3(0.85, 0.6, 0.03) : ${isTone('purple', 'vTone')} ? vec3(0.42, 0.16, 0.5) : vec3(0.86, 0.86, 0.84);
+    }
+  }
+  #ifdef PICTURES
+  if (sAlpha < 0.1) discard;
+  #endif
+  sAlbedo = isPetal ? color : mix(color, vec3(0.8, 0.84, 0.9), uSnow * holds * snowReaches(vWorldPos) * smoothstep(0.4, 0.9, abs(gNormal.y)));
+  sRough = mix(0.8 - gloss, 0.45, uWet);
+  sNormal = normalize(gNormal + vec3(0.0, 0.9, 0.0));
+  sGlow = sAlbedo * 0.05;`
+
+/**
+ * What the parts of a plant are is told by their tones, so all kinds share one program, and those with pictures on their leaves another one:
+ * a program that throws pixels away is slower.
+ */
+export const createPlantMaterial = (strength: THREE.IUniform<number>, until: number, hasPictures = false): THREE.MeshStandardMaterial => {
+  const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
+  material.alphaToCoverage = hasPictures
+  return patchMaterial(material, hasPictures ? 'plant-pictures' : 'plant', {
     uniforms: { uStrength: strength, uUntil: { value: until } },
-    vertexHead: `attribute float aTone, aRank; varying float vTone; uniform float uStrength, uUntil, uTime, uWind;\n${GLSL_DUG}`,
-    // They shrink away in the distance instead of ending at a line.
-    vertexLocal: /* glsl */ `
-      transformed *= smoothstep(aRank, aRank + 0.12, uStrength) * step(abs(dugAt(instanceMatrix[3].xz)), 0.01)
-        * (1.0 - smoothstep(uUntil * 0.75, uUntil, distance(instanceMatrix[3].xz, cameraPosition.xz)));`,
+    vertexHead: VERTEX_HEAD, vertexLocal: VERTEX_LOCAL,
     vertexWorld: /* glsl */ `
       world.x += sin(uTime * 1.9 + world.x * 2.0 + world.z) * position.y * uWind * 0.35;
-      vTone = aTone;`,
-    fragmentHead: 'varying float vTone; uniform float uWet, uSnow, uHerbs;',
-    surface: /* glsl */ `
-      vec3 green = mix(vec3(0.055, 0.12, 0.022), vec3(0.17, 0.27, 0.05), clamp(vTone, 0.0, 1.0));
-      if (vTone < 0.0) green = mix(vec3(0.34, 0.25, 0.13), vec3(0.09, 0.16, 0.035), uHerbs) * (0.7 - vTone * 0.5);
-      sAlbedo = vTone > 1.5 ? (vTone > 3.5 ? vec3(0.42, 0.16, 0.5) : vTone > 2.5 ? vec3(0.85, 0.6, 0.03) : vec3(0.86, 0.86, 0.84)) : mix(green, vec3(0.8, 0.84, 0.9), uSnow * 0.7 * snowReaches(vWorldPos) * smoothstep(0.4, 0.9, abs(gNormal.y)));
-      sRough = mix(0.8, 0.45, uWet);
-      sNormal = normalize(gNormal + vec3(0.0, 0.9, 0.0));
-      sGlow = sAlbedo * 0.05;`,
+      vTone = aTone; vLeafUv = uv;`,
+    fragmentHead: `varying float vTone; varying vec2 vLeafUv; uniform float uWet, uSnow, uHerbs; uniform vec2 uLeafing; uniform vec3 uLeafA, uLeafB;\n${hasPictures ? `#define PICTURES\n${GLSL_BEECH}${GLSL_IVY}` : ''}`,
+    surface: SURFACE,
   })
+}
 
 /** How many plants of a kind are up, 0 to a little over 1. Every plant has a rank; those below this value grow. */
 export type Strength = (env: Pick<EnvironmentState, 'herbs' | 'flowers' | 'snowCover'>) => number
@@ -60,6 +113,8 @@ export interface Kind {
   readonly until: number
   /** Share of the plants that is left in the distance. */
   readonly thin?: number
+  /** Its leaves are sheets with pictures, see leafPictures.ts. */
+  readonly hasPictures?: boolean
   readonly accept: Accept
 }
 
@@ -92,7 +147,7 @@ export class Plants {
   private readonly material: THREE.Material
 
   constructor(private readonly kind: Kind) {
-    this.material = createPlantMaterial(kind.key, this.uniform, kind.until)
+    this.material = createPlantMaterial(this.uniform, kind.until, kind.hasPictures)
     this.geometry = kind.shape(createRandom(kind.seed))
     const from = WORLD.playMinX - MARGIN
     this.row = new Rolling<Strip>({

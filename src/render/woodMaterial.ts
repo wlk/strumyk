@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
+import { FRUIT } from './tubes'
 import { GLSL_SPILLED } from './wetMap'
 
 /**
@@ -8,7 +9,7 @@ import { GLSL_SPILLED } from './wetMap'
  *   aShake = sway x, sway z, jitter, snow load (below 0: as much as lies on the ground there)
  *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
  * Things that can be carried do not sway: their aShake starts with the direction of the snowy side.
- * aTwig = radius, flex (below 0: this corner shows another texture layer, see `faceOf`), phase, height above the foot
+ * aTwig = radius, flex (below 0: this corner shows another texture layer, see `faceOf`), phase, height above the foot (below 0: a berry)
  */
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 aTwig, aShake, aLook;
@@ -89,7 +90,10 @@ const SURFACE = /* glsl */ `
   vec3 color = tex * (0.75 + 0.55 * broad);
   // Thin twigs: dark, purple-brown and smooth, as in the photos.
   float thin = 1.0 - smoothstep(0.006, 0.03, vRadius);
-  color = mix(color, vec3(0.105, 0.082, 0.07) * (0.7 + tex.g), thin);
+  color = mix(color, uTwig * (0.7 + tex.g), thin);
+  // Trees and bushes are drawn in different sizes, but never at a tenth.
+  bool isFruit = vRise < ${(FRUIT * 0.1).toFixed(1)};
+  if (isFruit) color = uFruit.rgb * (0.75 + 0.5 * fract(vBarkUv.y * 7.3));
   // The fraction of the layer tells how much of the bark is gone.
   float pale = clamp((vLook.x - layer) * ${(1 / 0.4).toFixed(1)}, 0.0, 1.0) * (1.0 - face);
   color = mix(color, vec3(0.47, 0.41, 0.33) * (0.45 + 0.55 * relief.z + 0.35 * broad), pale * 0.9);
@@ -108,7 +112,7 @@ const SURFACE = /* glsl */ `
   float cavity = mix(1.0, 0.5 + 0.65 * relief.z, (1.0 - thin) * 0.8);
 
   // Moss: on the foot, on top of lying wood and on one side of trunks.
-  float foot = exp(-vRise * 1.4) * step(0.001, vLook.z);
+  float foot = exp(-max(vRise, 0.0) * 1.4) * step(0.001, vLook.z);
   float side = dot(gNormal, normalize(vec3(-0.5, 0.35, -0.7)));
   float mossy = vLook.w * (0.35 + 0.65 * smoothstep(-0.2, 0.7, vLook.z > 0.0 ? side : skyward)) + foot * 0.45 * (0.5 + vLook.w);
   // Old stumps are green on top, fresh cuts are not.
@@ -131,13 +135,13 @@ const SURFACE = /* glsl */ `
   sNormal = normalize(mix(sNormal, gNormal, snow * 0.8));
   sAlbedo = color * mix(1.0, cavity, 0.7 * (1.0 - snow));
   sOcclusion = mix(cavity, 1.0, snow) * (0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y));
-  sAlpha = vCover;
+  sAlpha = vCover * (isFruit ? uFruit.a : 1.0);
 `
 
 const FRAGMENT_HEAD = /* glsl */ `
 ${glslLayers({ MOSS: 'moss' })}
 varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise, vFace;
-uniform float uWet, uSnow;
+uniform float uWet, uSnow; uniform vec3 uTwig; uniform vec4 uFruit;
 ${GLSL_SKIN}
 ${GLSL_NOISE}
 ${GLSL_SPILLED}
@@ -146,7 +150,7 @@ ${GLSL_SPILLED}
 /** The finest twigs are a pixel wide and there are 100 000 of them: bark, moss and stains would cost much and show nothing. */
 const TWIG_SURFACE = /* glsl */ `
   float skyward = dot(gNormal, vec3(0.0, 1.0, 0.0));
-  vec3 color = vec3(0.105, 0.082, 0.07) * (0.95 + 0.25 * fract(vRise * 1.7 + vBarkUv.y)) * mix(vec3(1.0), vec3(0.76, 0.69, 0.63), uWet * 0.85);
+  vec3 color = uTwig * (0.95 + 0.25 * fract(vRise * 1.7 + vBarkUv.y)) * mix(vec3(1.0), vec3(0.76, 0.69, 0.63), uWet * 0.85);
   float snow = smoothstep(0.62 - vLoad * 0.55, 0.8 - vLoad * 0.45, skyward) * smoothstep(0.03, 0.25, vLoad);
   sAlbedo = mix(color, vec3(0.83, 0.86, 0.91), snow);
   sRough = 0.9;
@@ -154,14 +158,21 @@ const TWIG_SURFACE = /* glsl */ `
   sAlpha = vCover;
 `
 
-const patch = (thicken: boolean): Patch => ({
+/** What thin wood looks like: its colour, and that of berries on it with how ripe they are, 0..1. */
+export interface TwigLook { readonly uTwig: THREE.IUniform<THREE.Color>; readonly uFruit: THREE.IUniform<THREE.Vector4> }
+/** Purple-brown twigs without any berries. */
+const PLAIN: TwigLook = { uTwig: { value: new THREE.Color(0.105, 0.082, 0.07) }, uFruit: { value: new THREE.Vector4() } }
+
+const patch = (thicken: boolean, look = PLAIN): Patch => ({
+  uniforms: { ...look },
   vertexHead: VERTEX_HEAD + SWAY, vertexWorld: vertexWorld(thicken), fragmentHead: FRAGMENT_HEAD, surface: SURFACE,
 })
 
-export const createWoodMaterial = (ribbons = false): THREE.MeshStandardMaterial => {
+/** Kinds of trees with twigs of their own colour share the program with all others. */
+export const createWoodMaterial = (ribbons = false, look = PLAIN): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ metalness: 0, side: ribbons ? THREE.DoubleSide : THREE.FrontSide })
   material.alphaToCoverage = true
-  return patchMaterial(material, `wood-${ribbons}`, patch(true))
+  return patchMaterial(material, `wood-${ribbons}`, patch(true, look))
 }
 
 /** For ribbons only. They always turn their front to the eye. */

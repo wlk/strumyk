@@ -1,5 +1,6 @@
 import { createRandom } from '../core/random'
 import { BOULDER_SIZE, movedAside } from './aside'
+import { plantBushes } from './bushes'
 import { crossings, makeWood } from './deadwood'
 import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
@@ -7,6 +8,7 @@ import { scatterItems } from './looseItems'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
 import { distanceToWalls } from './site'
 import { createSpots, plantSpots, type Occupies, type Spots } from './spots'
+import { roomFor } from './spots/room'
 import { placeBoulders } from './stones'
 import { zAt } from './stream'
 import { SPECIES, type BranchNode } from './treeSkeleton'
@@ -110,11 +112,11 @@ export const createLayout = (seed = 7): Layout => {
   const { spots, wood: spotWood, isTaken } = createSpots()
   const boulders = strewn.filter(({ x, z, scale }) => distanceToWalls(x, z) > BOULDER_ROOM && !isTaken(x, z, scale * BOULDER_SIZE))
   const [left, fallen] = [makeRoom(trees, isTaken), makeWood(createRandom(seed + 2))]
-  const items = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
-  return {
-    trees: left, boulders, ruins, spots,
-    wood: [...fallen, ...wood, ...spotWood],
-    items: [...items, ...scatterFinds(fallen, left, items, isTaken, createRandom(seed + 4))],
-    shovelSpots: placeShovelSpots(trees, strewn),
-  }
+  const strewnItems = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
+  const items = [...strewnItems, ...scatterFinds(fallen, left, strewnItems, isTaken, createRandom(seed + 4))]
+  const shovelSpots = placeShovelSpots(trees, strewn)
+  const [isCrossing, isOnWood] = [crossings(), roomFor(fallen)]
+  // Bushes know of everything else, and nothing else of them.
+  const bushes = plantBushes({ trees: left, boulders, items, shovelSpots, isTaken: (x, z, size) => isTaken(x, z, size) || isOnWood(x, z, size) || isCrossing(x, z, size) }, seed + 5)
+  return { trees: [...left, ...bushes], boulders, ruins, spots, wood: [...fallen, ...wood, ...spotWood], items, shovelSpots }
 }

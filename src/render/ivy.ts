@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { IvyLeaf } from '../world/ruins'
 import { createRandom } from '../core/random'
+import { GLSL_IVY } from './leafPictures'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 /** Far away fewer leaves are drawn, and larger ones. */
@@ -30,27 +31,12 @@ vec3 ivyLeaf(vec2 p){
 }
 `
 
-/** The outline has five lobes. Pale veins run into them. */
 const SURFACE = /* glsl */ `
-  vec2 p = vIvyUv - vec2(0.0, 0.34);
-  float angle = atan(p.x, p.y), r = length(p);
-  float lobes = pow(abs(cos(angle * 2.86)), 1.4);
-  float edge = mix(0.25, 0.56, lobes * (0.55 + 0.45 * cos(angle))) * (0.86 + 0.14 * cos(angle));
-  float outline = (edge - r) / max(fwidth(edge - r), 0.004) + 0.5;
-  // Too small on the screen for an outline: a dot that is as dark as a leaf is wide.
-  float tiny = smoothstep(0.18, 0.5, fwidth(vIvyUv.y));
-  sAlpha = clamp(mix(outline, 0.75, tiny), 0.0, 1.0);
+  vec4 leaf = ivyPicture(vIvyUv, vSeed);
+  sAlpha = leaf.a;
   if (sAlpha < 0.1) discard;
-  float vein = (1.0 - smoothstep(0.0, 0.028 + fwidth(vIvyUv.x), abs(sin(angle * 2.86)) * r)) * step(0.15, lobes) * (1.0 - tiny);
-  float young = smoothstep(0.72, 1.0, fract(vSeed * 5.1));
-  vec3 color = mix(vec3(0.028, 0.066, 0.018), vec3(0.075, 0.145, 0.032), fract(vSeed * 3.3));
-  color = mix(color, vec3(0.16, 0.25, 0.055), young * 0.75);
-  // A few leaves are old and turn yellow or red.
-  color = mix(color, mix(vec3(0.24, 0.13, 0.03), vec3(0.16, 0.035, 0.025), fract(vSeed * 17.0)), step(0.955, fract(vSeed * 11.7)));
-  color = mix(color, color * 1.7 + 0.035, vein * 0.6);
-  color *= 0.8 + 0.5 * r;
   // Whole parts of an old plant are lighter or darker than others.
-  color *= 0.62 + 0.8 * vnoise(vec2(vWorldPos.x + vWorldPos.z, vWorldPos.y) * 1.7);
+  vec3 color = leaf.rgb * (0.62 + 0.8 * vnoise(vec2(vWorldPos.x + vWorldPos.z, vWorldPos.y) * 1.7));
   vec3 n = normalize(vIvyN);
   sAlbedo = mix(color * mix(1.0, 0.82, uWet), vec3(0.82, 0.86, 0.91), uSnow * snowReaches(vWorldPos) * smoothstep(0.42, 0.72, n.y + 0.3 * vnoise(vWorldPos.xz * 1.9 + vWorldPos.y * 2.3)) * 0.85);
   sRough = mix(0.52, 0.3, uWet);
@@ -66,7 +52,7 @@ const createIvyMaterial = (grow: THREE.IUniform<number>): THREE.MeshStandardMate
   return patchMaterial(material, 'ivy', {
     uniforms: { uGrow: grow }, vertexHead: VERTEX_HEAD,
     vertexLocal: 'transformed = ivyLeaf(position.xy); vIvyUv = position.xy; vSeed = aOut.w;',
-    fragmentHead: 'varying vec3 vIvyN; varying vec2 vIvyUv; varying float vSeed; uniform float uWet, uSnow, uSunPower; uniform vec3 uSun;\n' + GLSL_NOISE,
+    fragmentHead: 'varying vec3 vIvyN; varying vec2 vIvyUv; varying float vSeed; uniform float uWet, uSnow, uSunPower; uniform vec3 uSun;\n' + GLSL_NOISE + GLSL_IVY,
     surface: SURFACE,
   })
 }

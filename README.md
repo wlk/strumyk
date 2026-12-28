@@ -234,6 +234,12 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 - a hollow between mounds, with a beech of two stems (location 6)
 - a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
+**Look at what grows.** Every kind of bush and small plant has places that suit it: dogwood with its red twigs, sedge and
+horsetail by the water, brambles, hawthorn and nettles where light comes in, ivy and young beeches below the old trees, and
+juniper and bilberry on dry slopes. Lily of the valley flowers in spring. In late autumn little of all this is green, and the
+young beeches keep their copper leaves through the winter. You can walk through brambles and dogwood, and around the other
+bushes.
+
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
 water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 25 places and shows
 the name of each. The water runs below it as it does on a walk, and you hear the forest from where the camera is. Any

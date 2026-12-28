@@ -50,9 +50,11 @@ const LOOK = { curl: [-0.35, 0.75], size: [0.085, 0.135] } as const
 /** How hard the wind blows at this moment compared with the usual, 0..1: seldom much, and never suddenly. */
 export const gustAt = (seconds: number): number => smoothstep(GUST.from, GUST.to, 0.5 + 0.5 * noise2(seconds / GUST.every, 4.7))
 
-/** Share of its leaves that a tree still has, 0..1. The last ones of a crown are too few to be drawn on their twigs. */
-const leavesOn = (tree: TreePlacement, { foliage, understorey }: LeafFallWeather): number =>
-  SPECIES[tree.species]!.understorey ? understorey * YOUNG : Math.sqrt(foliage)
+/** Share of its leaves that a tree can still lose, 0..1. The last ones of a crown are too few to be drawn on their twigs. */
+const leavesOn = (tree: TreePlacement, weather: LeafFallWeather): number => {
+  const { understorey, evergreen = 0 } = SPECIES[tree.species]!
+  return (understorey ? weather.understorey * YOUNG : Math.sqrt(weather.foliage)) * (1 - evergreen)
+}
 const twigsOf = (tree: TreePlacement) => TREE_SHAPES[tree.species]![tree.shape]!.tips
 
 /** A tree around the player, and how much its leaves count. */

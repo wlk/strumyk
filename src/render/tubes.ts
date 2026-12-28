@@ -22,6 +22,8 @@ export interface Tube {
   readonly broken?: readonly [first: boolean, last: boolean]
   /** Lumps and dents, as a share of the radius. */
   readonly rough?: number
+  /** Not wood but a berry. The wood shader gives it a colour of its own, see `FRUIT`. */
+  readonly isFruit?: boolean
 }
 
 /** How a corner tells the wood shader that it shows another texture layer than the rest: in the place of its flex. */
@@ -32,6 +34,9 @@ export const faceOf = (layer: number): number => -1 - layer
  * normal they have the direction of the twig, this long, with a sign for the side: the shader does the rest.
  */
 export const RIBBON = 2
+
+/** How a corner tells the wood shader that it belongs to a berry: by a height that is below the foot, metres. Wood never has one. */
+export const FRUIT = -1
 
 /** Metres of bark covered by one texture tile. */
 const TILE = 0.85
@@ -211,7 +216,7 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         position.push(at.x, at.y, at.z)
         normal.push(facing.x, facing.y, facing.z)
         uv.push(...(across?.(at) ?? [(s / sides) * repeats, along / TILE]))
-        twig.push(r, lerp(f0, f1, t), phase, Math.max(0, rise))
+        twig.push(r, lerp(f0, f1, t), phase, tube.isFruit ? FRUIT : Math.max(0, rise))
         if (tube.look) look.push(...tube.look)
       }
       if (i === 0) return
