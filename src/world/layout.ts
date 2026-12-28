@@ -1,14 +1,17 @@
 import { createRandom } from '../core/random'
 import { BOULDER_SIZE, movedAside } from './aside'
+import { plantBushes } from './bushes'
 import { crossings, makeWood } from './deadwood'
 import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
 import { createLand } from './land'
+import { isOpen } from './land/room'
 import { scatterItems } from './looseItems'
 import type { RootWall } from './rootWall'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
 import { distanceToWalls } from './site'
 import { createSpots, plantSpots, type Occupies, type Spots } from './spots'
+import { roomFor } from './spots/room'
 import { placeBoulders } from './stones'
 import { zAt } from './stream'
 import { SPECIES, type BranchNode } from './treeSkeleton'
@@ -116,12 +119,12 @@ export const createLayout = (seed = 7): Layout => {
   const [left, fallen] = [makeRoom(trees, isTaken), makeWood(createRandom(seed + 2))]
   const strewnItems = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
   const items = [...strewnItems, ...scatterFinds(fallen, left, strewnItems, isTaken, createRandom(seed + 4))]
+  const shovelSpots = placeShovelSpots(trees, strewn)
   const land = createLand({ trees: left, boulders, items }, isTaken, seed)
-  return {
-    trees: land.trees, ruins, spots,
-    boulders: [...boulders, ...land.boulders],
-    wood: [...fallen, ...wood, ...spotWood, ...land.wood],
-    items: [...items, ...land.items],
-    shovelSpots: placeShovelSpots(trees, strewn),
-  }
+  const before = { trees: land.trees, boulders: [...boulders, ...land.boulders], items: [...items, ...land.items], shovelSpots }
+  const [isCrossing, isOnWood] = [crossings(), roomFor([...fallen, ...land.wood])]
+  // Bushes know of everything else, and nothing else of them.
+  const isFull: Occupies = (x, z, size) => isTaken(x, z, size) || isOpen(x, z, size) || isOnWood(x, z, size) || isCrossing(x, z, size)
+  const bushes = plantBushes({ ...before, isTaken: isFull }, seed + 5)
+  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, wood: [...fallen, ...wood, ...spotWood, ...land.wood] }
 }

@@ -15,7 +15,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | --- | --- |
 | [structure](design/structure.md) | systems, parts of the picture, events, commands: where new code goes |
 | [stream](design/stream.md) | the list of places, making the world in pieces, the ground |
-| [places](design/places.md) | locations 3 to 11, built after photos |
+| [places](design/places.md) | locations 3 to 11, built after photos, and what grows where |
 | [land](design/land.md) | hills, gullies and the mountain beside the valley |
 | [ground](design/ground.md) | earth, leaves, moss, bark and stone from the photos, what digging brings to light, deep mud |
 | [water](design/water.md) | solver, dams, splashes, silt, puddles, wet marks |

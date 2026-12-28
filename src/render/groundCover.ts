@@ -6,6 +6,7 @@ import { fenWeight, gorgeWeight, halfWidth, meadowWeight, pondWeight, ravineWeig
 import { LooseLeaves } from './looseLeaves'
 import { Plants, type Kind } from './plants'
 import { anemone, fern, grass, herb, meadowFlower, meadowGrass, reeds, rushes } from './plantShapes'
+import { undergrowth } from './undergrowth'
 
 /** Half width of the water from which on a place counts as a lake. */
 const LAKE = 5
@@ -30,6 +31,7 @@ const kindsOfPlants = (amount: number): readonly Kind[] => [
     key: `meadow-flower-${tone}`, shape: meadowFlower(tone), strength: ({ herbs, flowers }) => Math.max(flowers, herbs - 0.45), tries: 26 * amount, seed: 12 + n, scale: [0.7, 1.2], reach: 18, until: 60,
     accept: (x, d, r) => meadowWeight(x) > r() && fbm2(x * 0.24 + n * 31, d * 0.24 + 90, 2) + r() * 0.2 > 0.12,
   })),
+  ...undergrowth(amount),
 ]
 
 /** Everything small that covers the forest floor around the player. */

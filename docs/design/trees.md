@@ -1,8 +1,8 @@
 # Trees, bushes and dead wood
 
-How they grow is in `world/treeGrowth.ts`, the kinds in `world/treeSkeleton.ts`.
+How they grow is in `world/treeGrowth.ts`, the kinds in `world/treeSkeleton.ts`, and where the bushes stand in `world/bushes.ts`.
 What lies on the ground is in `world/deadwood.ts` and `world/spots/timber.ts`, and what is left on it in `world/woodDetail.ts`.
-The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.ts` and `render/sprays.ts`.
+The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tubes.ts`, `render/foliage.ts` and `render/sprays.ts`.
 
 ## Rules
 
@@ -31,6 +31,21 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
   Behind it, where the tree stood, is a small hollow that fills with leaves. `hollowDepth` is part of `terrainHeight`, so feet, things and picture agree.
 - The wall is a surface of its own (`world/rootWall.ts`, `render/earthWall.ts`), and most roots are only drawn (`world/plateRoots.ts`). Solid is what is inside the wall: thin capsules, close enough that nobody gets through. Their number belongs to saved walks, so they end a little inside the jagged edge, and a stone can fly through its outermost peaks.
 - People saw trees off low and storms break them higher: stumps are flat, snags and broken logs have splinters.
+- A new kind of tree goes to the end of `SPECIES`, because the seeds of the shapes count the places there.
+  It needs a row in `BARKS`, and one in `LEAVES_BELOW` if its leaves should cover the ground.
+
+### Bushes
+
+- Each kind has an outline that one knows from afar: elder is a fountain of coarse shoots, hawthorn a dense dome, dogwood a broom of thin rods, bramble a mound of canes that bend to the ground (`arch`), and juniper a column.
+- They grow in small groups, each kind in its own `Niche` (see [places](places.md)), and never where one looks along the stream as in the first photos.
+  A bit more variety is the aim, not a garden: whoever adds a kind to `BUSHES` takes some of the places of the others.
+- They are planted last and have random numbers of their own, one set for every square.
+  So trees, wood and loose things keep their places, and a change in one square leaves all others alone.
+- People walk through canes and rods, and around the rest: what is solid follows from the thickness, as with trees (`trunkPieces`).
+  A test looks for a free way along both banks.
+- Trees share the colours of the season. Bushes have their own (`render/bushLooks.ts`): fresh, full and turned leaves, twigs, and the berries of the hawthorn.
+- `leavesLeft` tells how many leaves a tree or bush still has. Ask it instead of the season.
+  An `evergreen` share never falls: all of the juniper, a third of the bramble.
 
 ## Risks
 
@@ -45,10 +60,20 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
 | Drops from touched twigs fall behind somebody who walks, who never sees them | A touched twig shakes those beside it on the same tree, up to about a metre around the body (`SHAKES`) |
 | Looking for touched twigs costs time in every step | The twigs within reach are looked for once per metre, and the high ones are left out before anything is turned |
 | Birds sit on twigs that cannot carry them | Twigs are kept apart from `branches`, where birds look for a perch |
+| More kinds mean more draw calls, and there were none to spare | The water has trees of its own (`mirrored`, in `MIRROR_LAYER`): one coarse mesh of wood and one of leaves for each kind, and bushes only close by. A bush draws its twigs with its wood and casts a shadow only close by. Drops are left out on dry days |
+| Every kind and level of detail is a crowd whose numbers go to the graphics card in every frame | Only crowds in which a tree has moved, or got wetter or whiter, are sent again (`NOTICED`). Trees rest most of the time |
+| Coarse trees in the water look thin when they are bare | They keep all their branches, as ribbons. Only the finest twigs are missing |
+| Low bushes in the distance cost as much as trees and nobody sees them | They end sooner the lower they are (`LOW`), and shrink on the last metres, so that none springs up |
+| Dark leaves mirror the sky, and a whole twig looks like grey paper | Every leaf of a bush turns its own way, and none faces away from the eye (`uTurn`) |
+| Berries need a material of their own | They are pieces of ribbon, told from wood by a height below the foot (`FRUIT`). A mark in the texture coordinates turned stumps black, whose bark is laid out by the place in the world |
 
 ## Tests
 
 - `npx vitest run wetTwigs brushing`: which twigs drop how much on whom, alone and in a room.
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
 - `npx vitest run uprooted uprootedWalk`: walls of earth that stick in the ground, hollows behind them, and somebody who walks around both.
+- `npx vitest run bushes`: the outline of each kind, where it grows, room around it, and which leaves stay.
+- `npx vitest run treeRenderer`: which trees the picture draws, which the water, and that resting trees are not sent again.
+- `npx vitest run undergrowth`: the small plants below them, see [places](places.md).
 - Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.
+- Look at each bush in all five seasons: dogwood is red in the snow, hawthorn white in May, juniper always green.

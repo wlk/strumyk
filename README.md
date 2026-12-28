@@ -249,6 +249,12 @@ about a minute. Straight up it is steeper, and toward the stream the last edge t
 Rocks and logs lie along that edge: kick them, or push the heavy ones, and they roll down through the forest, some as far as
 the stream.
 
+**Look at what grows.** Every kind of bush and small plant has places that suit it: dogwood with its red twigs, sedge and
+horsetail by the water, brambles, hawthorn and nettles where light comes in, ivy and young beeches below the old trees, and
+juniper and bilberry on dry slopes. Lily of the valley flowers in spring. In late autumn little of all this is green, and the
+young beeches keep their copper leaves through the winter. You can walk through brambles and dogwood, and around the other
+bushes.
+
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
 water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 26 places and shows
 the name of each, and a whole year passes: it begins in spring, goes through summer, autumn and snow, and ends in spring
@@ -642,6 +648,9 @@ npm run test:coverage   # with coverage, fails below 80 % of lines
 npm run test:e2e        # plays the game in a real browser
 npm run test:built      # builds the game and starts it once in Chrome, Firefox and WebKit
 ```
+
+To run only some of the unit tests, name them: `npx vitest run bushes undergrowth` checks the bushes and the small
+plants below them. Which tests belong to a topic is at the end of its file in [docs/design](docs/PLAN.md).
 
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
 it if necessary. The relay for rooms comes with it, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
