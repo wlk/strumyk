@@ -22,6 +22,8 @@ export interface Situation {
   /** One that belongs to the ground, or a wall: hands can lean against it. */
   readonly atBoulder: boolean
   readonly pushing: boolean
+  /** What is pushed would also come along with somebody who walks back. */
+  readonly canPull: boolean
   /** The thing in the hand takes both hands: none of them can pack something else. */
   readonly bothHands: boolean
   /** Something to sit on is within reach. */
@@ -72,6 +74,6 @@ export const hints = (now: Situation): Hints => {
   if (now.sitting) return NO_HINTS
   if (now.dragging) return { ...NO_HINTS, hand: [now.canStandUp && '[V] lean it on something', `Let go of [E] to leave the ${now.held ?? 'branch'} here`].filter(Boolean).join(GAP) }
   // Two keys can push, so it names none.
-  if (now.pushing) return { ...NO_HINTS, hand: 'Look where the rock should go, walk back to pull it, let go to stop' }
+  if (now.pushing) return { ...NO_HINTS, hand: ['Look where the rock should go', now.canPull && 'walk back to pull it', 'let go to stop'].filter(Boolean).join(', ') }
   return { around: orSit(around(now), now), hand: inHand(now) }
 }

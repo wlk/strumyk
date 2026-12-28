@@ -13,6 +13,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 - Water holds whoever wades (`player/wading.ts`): the share of the speed that is left follows from the depth, by one curve for gravel and one for soft beds (`softBed` in `world/mires.ts`).
   Soft are ponds, the lake, deep mud, and all ground outside the bed of the stream: a puddle or a flooded bank.
   There a walker keeps half of the speed up to the ankles and a quarter up to the knees, and gets going slowly.
+  Jumping does not help: in the air the boots keep the pace that they left the water with.
   Nobody is ever held for good.
 - `Silt` is the mud that a splash churns up.
   It lives in the cells of the water, drifts with the flow, spreads, sinks, and costs nothing while the water is clear.
@@ -51,6 +52,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 
 | Risk | Answer |
 | --- | --- |
+| Somebody who wades stands still for ever where the shore begins to rise | The body is pressed to the ground less the slower it goes (`PRESS` in `player.ts`), or it would slide back as fast as it gets on; `tests/wading.test.ts` walks out at the places where this happened |
 | Water solver blows up at depth | Substeps from the deepest cell, smoothed fluxes, Froude cap |
 | Drying cells create water | Outflow of each cell is limited to what it holds; mass balance is tested |
 | Dam never fills or never overflows | Blockage per 5 cm layer, small leaks, gaps clog over time |

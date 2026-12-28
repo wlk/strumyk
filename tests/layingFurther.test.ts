@@ -71,6 +71,25 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     expect(beside(stone.body.translation(), spot)).toBeLessThan(0.08)
   })
 
+  it('stands still while the other hand collects something on the way', () => {
+    const stone = stoneOf(3)
+    const { pitch } = crouchesWith(stone, 3)
+    sim.gear.putDown()
+    go(0.4, pitch)
+    expect(sim.hands.layPace).not.toBeNull()
+    const bark = [...sim.physics.items.values()].find(({ kind }) => kind === 'bark')!
+    const { x, y, z } = sim.player.feet
+    bark.body.setTranslation({ x: x - 0.55, y: y + 0.05, z: z + 0.12 }, true)
+    sim.hands.collect(bark)
+    const from = sim.player.feet
+    let collecting = 0
+    go(1.2, pitch, () => { if (sim.hands.isCollecting) { collecting += STEP; expect(sim.hands.layPace).toBeNull() } return {} })
+    expect(collecting).toBeGreaterThan(0.2)
+    expect(beside(sim.player.feet, from)).toBeLessThan(1)
+    go(6, pitch)
+    expect(sim.hands.item).toBeNull()
+  })
+
   it('keeps it in the hand if they rather walk away, or jump', () => {
     for (const wish of [{ forward: -1 }, { jump: true }]) {
       const stone = stoneOf(3)

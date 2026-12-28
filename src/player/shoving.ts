@@ -31,8 +31,11 @@ const HANGS_BACK = { above: 0.44, ahead: 0.62 } as const
 const FEET = { behind: 0.86, before: 0.78, rate: 4, fastest: 1, still: 0.05 } as const
 /** Hands that are further from the feet than this push less and less, up to where they do not reach any more, metres. */
 const STRETCHED = { from: 1, to: 1.25 } as const
-/** A rock that is pulled stops in front of the feet: closer to them than this it is pulled less and less, metres. */
-const AT_FEET = { from: 0.62, to: 0.5 } as const
+/**
+ * A rock in hands around it waits for the feet: it is taken along less and less when it is so far ahead of where it belongs, metres. Back
+ * that keeps it off the toes. To the side it does not slip out of the hands of somebody who is stopped, or who wades.
+ */
+const RUNS_AHEAD = { from: 0.16, to: 0.28 } as const
 /** With all the strength that somebody has they pull as if so much hung in front of them, kilograms: the hips go back for it. */
 const HANGS = 22
 /** Nobody pushes what is further from the feet than this or what they do not look at any more: metres, cosine of the angle. */
@@ -158,11 +161,16 @@ export const strained = ({ strain, leaning }: Effort, ahead: Vec3): Vec3 => {
   return vec3(ahead.x * along - ahead.z * aside, heave * -HEAVES.down + aside, ahead.z * along + ahead.x * aside)
 }
 
-/** How well the hands get along with a rock that is so far from the feet: 0..1. Whoever pulls it does not want it on their toes. */
-const reachFor = ({ manner }: Shoving, way: Vec3, ahead: Vec3, far: number): number => {
-  if (manner === 'behind') return 1 - smoothstep(STRETCHED.from, STRETCHED.to, far)
-  return dot(way, ahead) < 0 ? smoothstep(AT_FEET.to, AT_FEET.from, far) : 1
+/** How far the hands are from where the feet want them, metres: ahead of them, and for a rock that is pulled a little closer. */
+const apartFrom = (shoving: Shoving, view: View): Vec3 => {
+  const [ahead, middle, { x, z }] = [aheadOf(yawOf(view)), middleOf(handsOnRock(shoving)), levelEyes(view)]
+  const apart = shoving.manner === 'behind' ? FEET.behind : FEET.before
+  return vec3(middle.x - ahead.x * apart - x, 0, middle.z - ahead.z * apart - z)
 }
+/** How well the hands get along with a rock that is so far from the feet: 0..1. */
+const reachFor = (shoving: Shoving, way: Vec3, view: View): number => (shoving.manner === 'behind'
+  ? 1 - smoothstep(STRETCHED.from, STRETCHED.to, farFrom(view, handsOnRock(shoving)))
+  : 1 - smoothstep(RUNS_AHEAD.from, RUNS_AHEAD.to, dot(way, apartFrom(shoving, view))))
 /** Pushes the rock, or pulls it. Returns the force that it takes, as a share of the strength. */
 const push = (shoving: Shoving, view: View, ahead: Vec3, dt: number): number => {
   const { item, into, up, leaning, way } = shoving
@@ -172,7 +180,7 @@ const push = (shoving: Shoving, view: View, ahead: Vec3, dt: number): number => 
   }
   const lean = smoothstep(0, LEANING, leaning)
   if (!item || item.shape.kind !== 'rock' || !canMove(item.mass)) return lean
-  const reach = reachFor(shoving, way, ahead, farFrom(view, handsOnRock(shoving)))
+  const reach = reachFor(shoving, way, view)
   return pushOn(item, { way, ahead, into, up, strength: STRENGTH.most * lean * heaving(leaning), reach, half: item.shape.radii.y * item.scale }, dt) / STRENGTH.most
 }
 
@@ -228,10 +236,9 @@ const onlyForward = (pace: Vec3, ahead: Vec3): Vec3 => add(pace, scale(ahead, Ma
  * elsewhere. Whoever pulls goes wherever the rock goes.
  */
 export const paceBehind = (shoving: Shoving, view: View): Vec3 => {
-  const [ahead, middle, { x, z }] = [aheadOf(yawOf(view)), middleOf(handsOnRock(shoving)), levelEyes(view)]
+  const ahead = aheadOf(yawOf(view))
   const [isBehind, { x: vx, z: vz }] = [shoving.manner === 'behind', shoving.item && shoving.leaning > 0 ? shoving.item.body.linvel() : NOT_BENT]
-  const apart = isBehind ? FEET.behind : FEET.before
-  const missing = scale(vec3(middle.x - ahead.x * apart - x, 0, middle.z - ahead.z * apart - z), FEET.rate)
+  const missing = scale(apartFrom(shoving, view), FEET.rate)
   const pace = isBehind ? onlyForward(add(missing, scale(ahead, Math.max(0, vx * ahead.x + vz * ahead.z))), ahead) : add(missing, vec3(vx, 0, vz))
   const speed = length(pace)
   return speed < FEET.still ? NOT_BENT : scale(pace, Math.min(1, FEET.fastest / speed))

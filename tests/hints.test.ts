@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hints, type Situation } from '../src/ui/hints'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, bothHands: false, seat: false, sitting: false, ...patch })
+const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, canPull: false, bothHands: false, seat: false, sitting: false, ...patch })
 const PUT_DOWN = /\[(G|Q)\] put down/
 
 describe('hints', () => {
@@ -18,8 +18,12 @@ describe('hints', () => {
     expect(hints(situation({ target: 'rock', pushable: true, held: 'stick' })).around).toBe('[E] Put the rock into the backpack')
   })
 
+  it('speak of pulling only to somebody whose hands can do it: a boot only pushes, and a boulder stays where it is', () => {
+    expect(hints(situation({ target: 'rock', pushable: true, pushing: true, canPull: false, held: 'stick' }))).toEqual({ around: '', hand: 'Look where the rock should go, let go to stop' })
+  })
+
   it('while pushing, say how to steer and to stop, and nothing else', () => {
-    expect(hints(situation({ target: 'rock', pushable: true, pushing: true, held: 'stick' }))).toEqual({ around: '', hand: 'Look where the rock should go, walk back to pull it, let go to stop' })
+    expect(hints(situation({ target: 'rock', pushable: true, pushing: true, canPull: true }))).toEqual({ around: '', hand: 'Look where the rock should go, walk back to pull it, let go to stop' })
   })
 
   it('always say how to put down what is in the hand, whatever the player looks at', () => {

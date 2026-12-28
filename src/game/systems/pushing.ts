@@ -18,6 +18,8 @@ import { Treading } from './treading'
 
 /** Who lets go of the key sooner than this kicks, and who still holds it then pushes, seconds. */
 const HOLD_SECONDS = 0.2
+/** Until then it may still be a tap: nobody who walks past is held up by a kick. From then on the feet wait for the hands, seconds. */
+const TAP_SECONDS = 0.09
 /** Whoever steps back takes a loose rock along, if the hands are free for it, and lets go of anything else. */
 const BACKWARDS = -0.3
 /** After pushing or pulling for so long at something that does not move the player is told that it never will, seconds. */
@@ -84,12 +86,14 @@ export class Pushing implements System {
   /** What the player wants, as long as they do not push. Then the feet go along with the rock, and the eyes say where to. */
   steered(intent: MoveIntent): MoveIntent {
     // Whoever steps back with the key down means the rock: out of reach of the hands it could not come along.
-    if (this.held?.type === 'waits' && this.takesAlong(intent)) return { ...intent, forward: 0, right: 0 }
+    if (this.held?.type === 'waits' && this.held.time > TAP_SECONDS && this.takesAlong(intent)) return { ...intent, forward: 0, right: 0 }
     const pace = this.hands.shovePace ?? this.boot?.paceFor(intent.yaw)
     return pace ? ledBy(intent, pace, SPEED.walk, false) : intent
   }
   get effort(): Effort | null { return this.hands.shoving ?? this.boot }
   get isPushing(): boolean { return this.effort !== null }
+  /** Whether it would come along with somebody who walks back. */
+  get canPull(): boolean { return this.effort !== null && this.effort.item !== null && this.hands.state.mode === 'empty' }
 
   /** Whether there is a boulder or a wall to lean against. */
   get isAtBoulder(): boolean { return this.atBoulder }

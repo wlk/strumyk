@@ -31,6 +31,25 @@ const wayOf = (stone: Item, act: () => void): number => {
   return length(sub(stone.body.translation(), from))
 }
 
+describe('a tap of the key by somebody who walks backwards', () => {
+  it('kicks, and holds them up no more than any other kick', () => {
+    /** How far they get while the key is down for a moment, metres. */
+    const wayBack = (ahead: number): number => {
+      const { x, z } = layAhead(sim, stoneOf(9), ahead)
+      go(0.35, { forward: -1 })
+      const from = sim.player.feet
+      expect(Math.hypot(from.x - x, from.z - z)).toBeGreaterThan(0.2)
+      pushing.press('kick')
+      go(0.085, { forward: -1 })
+      const way = length(sub(sim.player.feet, from))
+      pushing.release('kick')
+      go(1.5)
+      return way
+    }
+    expect(wayBack(0.65)).toBeGreaterThan(wayBack(4) * 0.95)
+  })
+})
+
 describe('two keys that can push', () => {
   it('the second one changes nothing: neither pressed nor let go', () => {
     const stone = stoneOf(9)

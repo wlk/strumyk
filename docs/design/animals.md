@@ -16,8 +16,10 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 - Animals are wild (`sim/fauna/alarm.ts`): a deer notices somebody who walks up to it 25 m away, a hare 15 m, a blackbird 7 m.
   Who runs is noticed from further away, who sneaks late, and who stands still hardly at all, so patience is what brings animals close.
   Who passes by or walks away frightens them less than who comes straight up to them.
+  The camera of the flight frightens nobody: nobody stands there.
 - Deer, boar, fox and hare freeze and look at the player for up to a second before they run, unless they are surprised close by.
   Then they run away as far as the forest allows, and again if somebody goes after them.
+  Who finds no way out goes on watching and looks for one again a second later; it never forgets how far it had come on its way.
   Birds and squirrels are gone at once, and the hedgehog curls up.
 - `sim/fauna/individual.ts` gives every animal its own build, coat, posture and pace.
   The picture only applies them.

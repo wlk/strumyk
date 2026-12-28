@@ -202,6 +202,8 @@ export class Hands {
   /** The left hand is free to pack something, or can let go of what both hold. */
   get canCollect(): boolean { return (this.item?.mass ?? 0) <= ONE_ARM }
   /** A stroke of the shovel takes both hands: it waits until the left one has picked up what it was sent for, and the other way round. */
+  /** The left hand is on its way with something that goes into the backpack. */
+  get isCollecting(): boolean { return this.packing.isCollecting }
   get canDig(): boolean { return this.isReady && !this.isStroking && !this.packing.isCollecting }
   /** A throw waits until the thing is there. */
   get isThrowing(): boolean { return this.pending !== null }
@@ -578,8 +580,11 @@ export class Hands {
     this.layNext(view, 0)
     return item.id
   }
-  /** Where the feet have to go, m/s, before the hands can lay a thing where the player looked. Null if they need not go anywhere. */
-  get layPace(): Vec3 | null { return this.coming && this.view && paceCloser(this.coming, this.view) }
+  /**
+   * Where the feet have to go, m/s, before the hands can lay a thing where the player looked. Null if they need not go anywhere, and while the
+   * other hand collects something: nobody watches the way meanwhile.
+   */
+  get layPace(): Vec3 | null { return this.coming && this.view && !this.packing.isCollecting ? paceCloser(this.coming, this.view) : null }
   /** The player does not want to lay it down any more, unless that has begun already. */
   keepIt(): void { this.toLay = this.coming = null }
 

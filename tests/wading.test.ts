@@ -70,6 +70,29 @@ describe('somebody who walks through the lake', () => {
     expect(runs.speed).toBeGreaterThan(walks.speed * 1.3)
   })
 
+  it('gets through no faster by hopping: what holds the boots at the jump is felt until they come down again', () => {
+    const lies = zAt(LAKE, 0)
+    const crosses = (jump: boolean): number => {
+      sim.teleport(LAKE, lies)
+      for (let t = 0; t < 1; t += STEP) sim.step(IDLE, 0)
+      const { x, z } = sim.player.feet
+      for (let t = 0; t < 4; t += STEP) sim.step({ ...IDLE, forward: 1, yaw: Math.PI / 2, jump }, 0)
+      return Math.hypot(sim.player.feet.x - x, sim.player.feet.z - z)
+    }
+    expect(crosses(true)).toBeLessThan(crosses(false) * 1.15)
+  })
+
+  it('gets out again wherever the shore can be climbed with dry boots', () => {
+    // At these places somebody who was slowed down stood still for ever: they slid back as fast as they got on.
+    for (const [x, distance, yaw] of [[638, 2.8, Math.PI / 2], [630, 2.3, 0]] as const) {
+      sim.teleport(x, zAt(x, distance))
+      for (let t = 0; t < 1; t += STEP) sim.step(IDLE, 0)
+      const from = sim.player.feet
+      for (let t = 0; t < 7; t += STEP) sim.step({ ...IDLE, forward: 1, yaw }, 0)
+      expect(Math.hypot(sim.player.feet.x - from.x, sim.player.feet.z - from.z), `${x}`).toBeGreaterThan(1.8)
+    }
+  })
+
   it('gets going slowly, because the boots stick', () => {
     const { first, speed } = wades(LAKE, {})
     expect(first).toBeLessThan(speed * 0.75)

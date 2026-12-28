@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dot, length, sub, type Vec3 } from '../src/core/math'
+import { add, dot, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf, rightOf } from '../src/player/head'
@@ -73,6 +73,30 @@ describe('the way of the walker is the way of the rock', () => {
     const moments = pushed(sim, { stone: stoneOf(9), holds: 4, during: from(1, { right }) })
     expect(asideOf(moments) * right).toBeGreaterThan(0.4)
     expect(moments.at(-1)!.pressing).toBe(true)
+  })
+
+  it('and it waits for a walker who does not get on: nothing slips out of the hands', () => {
+    for (const right of [1, -1]) {
+      let post = false
+      const moments = pushed(sim, {
+        stone: stoneOf(9), holds: 6,
+        during: (time) => {
+          if (!post) {
+            // Two trunks right beside them, on the side where they want to go: they stand in the notch between them.
+            for (const ahead of [-0.22, 0.22]) {
+              const { x, y, z } = add(sim.player.feet, add(scale(rightOf(YAW), right * 0.5), scale(aheadOf(YAW), ahead)))
+              sim.physics.addCapsule(vec3(x, y - 1, z), vec3(x, y + 1, z), 0.24, { type: 'wood' })
+            }
+            post = true
+          }
+          return time > 1 ? { right } : {}
+        },
+      })
+      const [first, last] = [moments[0]!, moments.at(-1)!]
+      expect(flat(last.feet, first.feet), 'the walker is stopped').toBeLessThan(0.5)
+      expect(moments.filter(({ time }) => time > READY).every(({ pressing }) => pressing), 'the hands hold on').toBe(true)
+      expect(Math.max(...moments.map(({ feet, stone }) => flat(feet, stone)))).toBeLessThan(1.3)
+    }
   })
 
   it('without any key it is pushed, as ever, but once it was pulled the hands only hold it', () => {

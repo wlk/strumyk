@@ -35,7 +35,8 @@ describe('a walk that goes on after a reload', () => {
     const shovel = thing(before, before.shovelId)
     before.gear.hands.take(before.shovelId)
     before.gear.putDown()
-    shovel.body.setTranslation({ x: 78, y: before.ground.heightAt(78, zAt(78, 5)) + 0.3, z: zAt(78, 5) }, true)
+    // From so high that no end of it is in the ground: there it would stand, and fall over some seconds later.
+    shovel.body.setTranslation({ x: 78, y: before.ground.heightAt(78, zAt(78, 5)) + 0.8, z: zAt(78, 5) }, true)
     before.gear.resume({ pack: { slots: [null, ids.packed, null, null, null, null, null, null], soil: 0.05 }, hand: { id: ids.held, slot: 4 } })
     run(before, 8)
     walk = before.remember(VIEW)

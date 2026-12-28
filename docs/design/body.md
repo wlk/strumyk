@@ -142,8 +142,9 @@ Everything follows from what the player does at the moment, so a new action need
   Meanwhile nobody climbs onto what is in the way (`isLed`), as somebody would who walks on by themselves.
 - **The keys to walk say where a rock goes** (`leading.ts`): ahead it is pushed, back or to the side it is pulled along.
   Without any key it is pushed, because one key has to be enough, but after a pull the hands only hold it.
+  Between the two is a gap, so that a thumb that trembles there does not make the hands let go and take hold again.
   For a pull they go around both sides of the rock (`gripsAroundRock`), the hips go back as if a weight hung in front of the body, and the feet go wherever the rock goes.
-  It gets no closer to the feet than half a metre.
+  It gets no closer to the feet than half a metre, and it waits for feet that are stopped or wade: otherwise it would slip out of the hands.
   A pull needs two hands: a boot gives a small rock over to them, and whoever has something in the hands lets go of it.
 - Hands and boot push and pull with up to 400 newtons, enough for 48 kg.
   No loose rock of the forest weighs more, so all of them can be moved.

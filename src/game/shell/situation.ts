@@ -16,7 +16,7 @@ export const situationOf = (sim: Simulation, yaw: number): Situation => {
     climbable: player.climbable(yaw), canDig: !sitting.isSitting && (gear.digSpot() !== null || gear.mudSpot('dig') !== null), canDaub: gear.mudSpot('heap') !== null,
     canStandUp: gear.canStandUp, hasSoil: gear.hasSoil, icy: kick?.type === 'ice',
     kickable: kick ? kick.type === 'ice' || kick.owner.type === 'tree' || kick.owner.type === 'item' : footwork.leavesAhead() > 0,
-    pushable: pushing.looseAhead(kick, target) !== null, atBoulder: pushing.isAtBoulder, pushing: pushing.isPushing, bothHands: !gear.canCollect,
+    pushable: pushing.looseAhead(kick, target) !== null, atBoulder: pushing.isAtBoulder, pushing: pushing.isPushing, canPull: pushing.canPull, bothHands: !gear.canCollect,
     seat: sitting.canSit, sitting: sitting.isSitting,
   }
 }

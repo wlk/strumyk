@@ -111,6 +111,61 @@ describe('animals that see somebody come', () => {
     expect(seconds).toBeGreaterThan(10)
   })
 
+  /** A deer in the middle of its way, and somebody who can be sent after it. While `cornered` there is no way anywhere. */
+  const deerOnItsWay = () => {
+    const state = { cornered: false }
+    const maze = Object.create(habitat, { isFree: { value: (x: number, z: number, room: number) => !state.cornered && habitat.isFree(x, z, room) } }) as Habitat
+    const wildlife = new Wildlife(maze, createRandom(5))
+    const place = [24, 58, 66, 80, 100, 540].map((x): Place => ({ x, z: zAt(x, -3), yaw: -Math.PI / 2 }))
+      .find((at) => wildlife.summon('roeDeer', 'spring', wildlife.sceneAt({ ...at, range: 70 })))!
+    for (let t = 0; t < 60 && wildlife.animals[0]?.action !== 'graze'; t += STEP) wildlife.step(STEP, { ...place, range: 70 })
+    for (let t = 0; t < 60 && wildlife.animals[0]?.action !== 'walk'; t += STEP) wildlife.step(STEP, { ...place, range: 70 })
+    for (let t = 0; t < 1; t += STEP) wildlife.step(STEP, { ...place, range: 70 })
+    return { wildlife, place, state }
+  }
+
+  it('that find no way out watch whoever stands before them, and go on from there once they are gone', () => {
+    const { wildlife, place, state } = deerOnItsWay()
+    const [deer] = wildlife.animals
+    expect(deer?.action).toBe('walk')
+    state.cornered = true
+    let [longest, legs] = [0, 0]
+    const live = (seconds: number, at: (deer: Animal, t: number) => Place): void => {
+      for (let t = 0; t < seconds && wildlife.animals[0]; t += STEP) {
+        const [before] = wildlife.animals
+        wildlife.step(STEP, { ...at(before!, t), range: 70 })
+        const [now] = wildlife.animals
+        if (!now) return
+        longest = Math.max(longest, gap(now.position, before!.position))
+        legs = Math.max(legs, now.legs.length)
+      }
+    }
+    // Somebody walks to and fro in front of it for a while.
+    live(20, ({ position }, t) => ({ ...place, x: position.x + 9 + Math.sin(t) * 2, z: position.z }))
+    expect(wildlife.animals[0]!.action).toBe('watch')
+    expect(legs).toBeLessThanOrEqual(deer!.legs.length + 1)
+    state.cornered = false
+    live(25, () => ({ ...place, x: place.x - 90 }))
+    // Nobody jumps: a deer in flight covers 15 cm in a step.
+    expect(longest).toBeLessThan(0.25)
+  })
+
+  it('mind no camera that flies over them', () => {
+    const { wildlife } = deerOnItsWay()
+    const { position, id } = wildlife.animals[0]!
+    for (let t = 0; t < 6; t += STEP) {
+      wildlife.step(STEP, { x: position.x - 30 + t * 10, z: position.z, yaw: -Math.PI / 2, range: 70, isCamera: true })
+      expect(wildlife.animals.find((one) => one.id === id)?.action).not.toBe('run')
+    }
+    // The same way on foot.
+    let ran = false
+    for (let t = 0; t < 3; t += STEP) {
+      wildlife.step(STEP, { x: position.x - 25 + t * 4, z: position.z, yaw: -Math.PI / 2, range: 70 })
+      ran ||= wildlife.animals.find((one) => one.id === id)?.action === 'run'
+    }
+    expect(ran).toBe(true)
+  })
+
   it('run again from somebody who goes after them', () => {
     const wildlife = new Wildlife(habitat, createRandom(5))
     let at: Place | null = null

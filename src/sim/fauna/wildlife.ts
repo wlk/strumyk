@@ -10,7 +10,7 @@ import type { Habitat } from './habitat'
 import { individual } from './individual'
 import { opening } from './opening'
 import { PLANS, type Member } from './plans'
-import { advance, lookUp, restOfWay, setOut, stay, turnBack, type Animal, type Leg } from './route'
+import { advance, lookUp, restOfWay, setOut, stay, turnBack, watching, type Animal, type Leg } from './route'
 import { eagerness } from './trust'
 import { runAway, WALKERS, type Runner, type Scene } from './walking'
 import { canSee, distanceTo, type Standpoint, type Watcher } from './watcher'
@@ -24,6 +24,8 @@ interface Visitor {
   readonly isLeaving: boolean
   /** It looks at the player and runs away after so many seconds. Null for one that is not frightened. */
   readonly alert: number | null
+  /** It has found no way out. Seconds until it looks for one again, or goes on if nobody is there any more. */
+  readonly cornered: number
   /** Nobody has seen or heard it yet. */
   readonly isNew: boolean
   /** The trees it climbs. */
@@ -42,6 +44,8 @@ const FLIGHT_SPEED = 9
 const FLIGHTS: ReadonlySet<Animal['action']> = new Set(['run', 'fly', 'climb', 'sit'])
 /** The way it was on is only forgotten when it runs: until then it goes on looking, seconds. */
 const BEWARE = 0.5
+/** Looking for a way out takes a moment: who has found none waits so long before the next try, seconds. */
+const TRIES_AGAIN = 1.2
 const CURLED_UP = 7
 /** Left behind this far away, metres. */
 const LOST = 95
@@ -123,7 +127,7 @@ export class Wildlife {
 
   private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number, isCurious: boolean): Visitor {
     const self = individual(this.random, look)
-    return { kind, wait, isCurious, isLeaving: false, alert: null, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
+    return { kind, wait, isCurious, isLeaving: false, alert: null, cornered: 0, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
   }
 
   private watch(at: Standpoint, dt: number): Watcher {
@@ -157,7 +161,7 @@ export class Wildlife {
     if (visitor.wait > 0) return { ...visitor, wait: visitor.wait - dt }
     const { kind } = visitor
     const { watcher } = scene
-    const isMoving = Math.hypot(watcher.speedX, watcher.speedZ) > NOTICED
+    const isMoving = !watcher.isCamera && Math.hypot(watcher.speedX, watcher.speedZ) > NOTICED
     const animal = advance(isMoving ? lookUp(visitor.animal) : visitor.animal, dt)
     if (HIGH_IN_THE_SKY.has(kind)) return animal.legs.length > 0 ? { ...visitor, animal } : null
     const distance = distanceTo(watcher, animal.position)
@@ -171,6 +175,7 @@ export class Wildlife {
   private beware(visitor: Visitor, scene: Scene, distance: number, dt: number): Visitor {
     const { kind, animal, alert, isLeaving, isCurious } = visitor
     if (isLeaving && FLIGHTS.has(animal.action)) return visitor
+    if (visitor.cornered > 0) return { ...visitor, cornered: visitor.cornered - dt }
     const shy = { kind, isCurious, shyness: animal.self.shyness }
     const alarm = alarmAt(shy, scene.watcher, animal.position)
     if (alert !== null && alert > 0) return { ...visitor, alert: alert - dt }
@@ -178,7 +183,12 @@ export class Wildlife {
     const looks = alert === null && !isLeaving ? lookBeforeFlight(shy, distance, alarm) : null
     if (!looks) return this.startle({ ...visitor, alert: null }, scene)
     const seconds = between(this.random, ...looks)
-    return { ...visitor, alert: seconds, animal: { ...animal, legs: [stay('watch', seconds + BEWARE), ...animal.legs], progress: 0 } }
+    return { ...visitor, alert: seconds, animal: watching(animal, seconds + BEWARE) }
+  }
+
+  /** Nowhere to go: it looks at whoever is there. */
+  private corner(visitor: Visitor): Visitor {
+    return { ...visitor, cornered: TRIES_AGAIN, animal: watching(visitor.animal, TRIES_AGAIN + BEWARE) }
   }
 
   /** The season or the ice drives it away. */
@@ -198,7 +208,7 @@ export class Wildlife {
     if (kind === 'squirrel') return this.startleSquirrel(visitor, scene)
     const { flight } = WALKERS[kind as Runner]
     const leg = runAway(scene, WALKERS[kind as Runner], animal.position, flight)
-    return leg ? this.follow(visitor, [leg]) : visitor
+    return leg ? this.follow(visitor, [leg]) : this.corner(visitor)
   }
 
   private startleSquirrel(visitor: Visitor, scene: Scene): Visitor {
@@ -211,7 +221,7 @@ export class Wildlife {
     const escape = escapeUpTree(scene, animal.position)
     if (escape) return { ...this.follow(visitor, escape.legs), trunks: escape.trunks }
     const leg = runAway(scene, WALKERS.squirrel, animal.position, WALKERS.squirrel.flight)
-    return leg ? this.follow(visitor, [leg]) : visitor
+    return leg ? this.follow(visitor, [leg]) : this.corner(visitor)
   }
 
   private follow(visitor: Visitor, legs: readonly Leg[]): Visitor { return { ...visitor, isLeaving: true, animal: { ...visitor.animal, legs, progress: 0 } } }

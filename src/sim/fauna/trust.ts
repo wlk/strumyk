@@ -7,7 +7,7 @@ import type { Watcher } from './watcher'
  */
 const TRUST = {
   /** How close they plan to come, and how close they let somebody be, as shares of the usual distance. */
-  near: 0.55, alarm: 0.45,
+  near: 0.55, alarm: 0.3,
   /** So many times as many visits. */
   often: 2,
   /** So many places are considered, to find one that is near and can be seen from the seat. */

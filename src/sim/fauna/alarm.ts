@@ -29,6 +29,7 @@ interface Shy { readonly kind: AnimalKind; readonly isCurious: boolean; readonly
 
 /** Closer than this somebody who moves like that frightens it, metres. */
 export const alarmAt = ({ kind, isCurious, shyness }: Shy, watcher: Watcher, at: { readonly x: number; readonly z: number }): number => {
+  if (watcher.isCamera) return 0
   const { speedX, speedZ } = watcher
   const [speed, away] = [Math.hypot(speedX, speedZ), Math.max(1e-6, distanceTo(watcher, at))]
   const usual = (isCurious ? CURIOUS : (NOTICES[kind] ?? 0) * shyness) * boldness(watcher)

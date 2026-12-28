@@ -140,8 +140,9 @@ describe('sitting', () => {
   }, 120_000)
 
   it('ends when somebody takes the log away', () => {
-    const { sim, sitting, go, sit } = scene
-    const spot = seatsAround(sim, PLACES.logs, { suits: isLog, most: 1 })[0]!
+    const { sim, sitting, go, sit, standBefore } = scene
+    // On a slope somebody slips a little until they stand, and then the first one may be too high for them.
+    const spot = seatsAround(sim, PLACES.logs, { suits: isLog, most: 6 }).find((one) => { standBefore(one); return sitting.canSit })!
     const { item } = sit(spot)
     const log = sim.physics.items.get(item!)!
     go(1)

@@ -12,6 +12,8 @@ export interface Watcher {
   readonly range: number
   /** 0..1: how much the forest has forgotten that they are there, because they sit still. See `trust.ts`. */
   readonly stillness?: number
+  /** Nobody stands there: a camera flies over the forest, and frightens nobody. */
+  readonly isCamera?: boolean
 }
 /** Where the player stands and looks. */
 export type Standpoint = Omit<Watcher, 'speedX' | 'speedZ'>
