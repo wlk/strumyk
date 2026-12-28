@@ -36,7 +36,7 @@ const player = (place: Place = 'forest') => {
 describe('walking with a controller', () => {
   it('gives every button its action, once for each press', () => {
     const expected: readonly (readonly [PadButton, string])[] = [
-      ['a', 'jump'], ['rightGrip', 'jump'], ['b', 'crouch'], ['y', 'stow'], ['lt', 'secondary'], ['rb', 'kick'], ['up', 'prop'], ['down', 'drop'], ['left', 'previous'], ['right', 'next'], ['view', 'backpack'], ['menu', 'menu'],
+      ['a', 'jump'], ['rightGrip', 'jump'], ['b', 'crouch'], ['y', 'stow'], ['lt', 'secondary'], ['up', 'prop'], ['down', 'drop'], ['left', 'previous'], ['right', 'next'], ['view', 'backpack'], ['menu', 'menu'],
     ]
     for (const [button, action] of expected) {
       const one = player()
@@ -55,6 +55,9 @@ describe('walking with a controller', () => {
     one.hold(pad({ triggers: { lt: 0, rt: 1 } }), 0.3)
     one.hold(NO_PAD)
     expect(one.heard).toEqual(['primaryStart', 'primaryEnd'])
+    one.hold(down('rb'), 0.3)
+    one.hold(NO_PAD)
+    expect(one.heard).toEqual(['kick', 'kickEnd'])
   })
 
   it('takes a trigger that trembles halfway for one pull', () => {

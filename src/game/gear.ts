@@ -12,7 +12,7 @@ import type { Sight } from '../world/sights'
 import { NO_WORKS, type MudSpot, type Works } from './mudWork'
 import type { Carried } from './savedWalk'
 
-export type Notice = StowProblem | Sight | NoProp | 'bothHands' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
+export type Notice = StowProblem | Sight | NoProp | 'bothHands' | 'jammed' | 'wontMove' | 'roots' | 'masonry' | 'thicket' | 'tooDeep' | 'tooHigh' | 'noSoil' | 'soilFull' | 'foundShovel'
 /** What happens to soil: out of the ground and onto it, onto wood or stones and off them again, and what falls off by itself. */
 export type SoilAction = 'dig' | 'heap' | 'daub' | 'scrape' | 'crumble'
 export type GearEvent =

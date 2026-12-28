@@ -24,6 +24,7 @@ const SOUNDS: Required<Handlers<readonly [ambience: Ambience, ear: Ear]>> = {
   impact: ({ surface, strength, position }, ambience, ear) => ambience.knock(surface, strength, apart(position, ear)),
   leaves: ({ depth, position }, ambience, ear) => ambience.leaves(depth, apart(position, ear)),
   notice: silent,
+  scrape: ({ strength, position }, ambience, ear) => ambience.scrape(strength, apart(position, ear)),
   shake: ({ drops, snow }, ambience, { env }) => ambience.shake(drops, snow, env.understorey),
   soil: ({ action, position }, ambience, ear) => ambience.soil(action, apart(position, ear)),
   splash: ({ strength, size, position, drops }, ambience, ear) => ambience.splash(strength, size, apart(position, ear), drops),

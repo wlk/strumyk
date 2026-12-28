@@ -26,7 +26,7 @@ const PRESS: Readonly<Partial<Record<PadButton, Action>>> = {
   x: 'use', y: 'stow', rt: 'primaryStart', lt: 'secondary', rb: 'kick', up: 'prop', down: 'drop', view: 'backpack', menu: 'menu',
 }
 /** What ends when its button is let go. */
-const LET_GO: Readonly<Partial<Record<PadButton, Action>>> = { x: 'useEnd', rt: 'primaryEnd' }
+const LET_GO: Readonly<Partial<Record<PadButton, Action>>> = { x: 'useEnd', rt: 'primaryEnd', rb: 'kickEnd' }
 const JUMP: readonly PadButton[] = ['a', 'rightGrip']
 const RUN: readonly PadButton[] = ['lb', 'leftGrip']
 const DIRECTIONS: readonly Direction[] = ['up', 'down', 'left', 'right']

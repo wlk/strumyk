@@ -69,7 +69,7 @@ const inStages = (one: (stage: number) => Grips): Grasp => {
 }
 
 /** A palm on the stone in this direction from its middle, turned like the surface below it. */
-const palmTowards = (side: Side, out: Vec3, fingers: Vec3, surface: Surface): BonePose => {
+export const palmTowards = (side: Side, out: Vec3, fingers: Vec3, surface: Surface): BonePose => {
   // A point on the surface: the distance along a ray from the middle is exact.
   const point = scale(out, -surface(scale(out, 1e-3)) + 1e-3)
   const into = scale(outOf(surface, point), -1)
@@ -79,7 +79,7 @@ const palmTowards = (side: Side, out: Vec3, fingers: Vec3, surface: Surface): Bo
 /** Direction from the middle of a stone to a palm, and where the palm looks. */
 interface Place { readonly out: Vec3; readonly facing: Vec3 }
 /** Directions around the wished one. */
-const nearby = (out: Vec3): readonly { readonly out: Vec3; readonly off: number }[] => {
+export const nearby = (out: Vec3): readonly { readonly out: Vec3; readonly off: number }[] => {
   const a = square(vec3(0, 1, 0), out)
   const other = cross(out, a)
   return [{ out, off: 0 }, ...SEARCH.rings.flatMap((off) => Array.from({ length: SEARCH.around }, (_, i) => {
@@ -88,12 +88,21 @@ const nearby = (out: Vec3): readonly { readonly out: Vec3; readonly off: number 
   }))]
 }
 
+/** The ground below a stone that lies there: which way is down, and how far that is from its middle. Seen from the stone, metres. */
+export interface Floor { readonly down: Vec3; readonly at: number }
+export const floorBelow = (surface: Surface, down: Vec3): Floor => ({ down, at: -surface(scale(down, 1e-3)) })
+/** How deep a palm would be in the ground, metres. */
+export const buriedIn = ({ down, at }: Floor, side: Side, hand: BonePose): number => Math.max(0, ...palmPoints(side, hand).map((point) => dot(point, down) - at))
+/** What speaks against a palm `off` radians beside the wished place, metres: gaps below it, a thumb inside the stone, and one that looks elsewhere. */
+export const awkward = (side: Side, hand: BonePose, off: number, wanted: Vec3, surface: Surface): number =>
+  gapBelow(side, hand, surface) + off * SEARCH.perRadian + (1 + dot(facingOf(side, hand), wanted)) * SEARCH.turned + thumbInside(side, hand, surface)
+
 const graspStone = (shape: RockShape, item: Item, { lain, reach, hands, forearms }: Taken): Grasp => {
   const surface = rockSurface(shape, item.scale)
   const local = quatInverse(lain)
   const down = rotate(local, vec3(0, -1, 0))
   // The ground touches the lowest point of the stone.
-  const floor = -surface(scale(down, 1e-3))
+  const floor = floorBelow(surface, down)
   const { start, end } = hands.length > 1 ? STONE.two : STONE.one
   /** Below the stone and beside it, where the wrist does not have to bend much. */
   const below = (side: Side): Vec3 => {
@@ -109,10 +118,10 @@ const graspStone = (shape: RockShape, item: Item, { lain, reach, hands, forearms
     const rated = nearby(wanted).map(({ out, off }) => {
       const hand = palmTowards(side, out, rotate(local, fingers), surface)
       const facing = facingOf(side, hand)
-      const buried = before ? 0 : Math.max(0, ...palmPoints(side, hand).map((point) => dot(point, down) - floor))
+      const buried = before ? 0 : buriedIn(floor, side, hand)
       const edge = before ? (1 - dot(facing, before.facing)) * SEARCH.edge + between(side, before.out, out, fingers) * SEARCH.halfway : 0
       const falling = before ? Math.max(0, SEARCH.up + dot(facing, down)) * SEARCH.carrying : 0
-      return { out, facing, cost: gapBelow(side, hand, surface) + off * SEARCH.perRadian + (1 + dot(facing, wanted)) * SEARCH.turned + thumbInside(side, hand, surface) + buried + edge + falling }
+      return { out, facing, cost: awkward(side, hand, off, wanted, surface) + buried + edge + falling }
     })
     return rated.reduce((a, b) => (b.cost < a.cost ? b : a))
   }

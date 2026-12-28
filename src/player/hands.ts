@@ -18,6 +18,7 @@ import type { Prop } from './propping'
 import { heldBack, turnToWood } from './pulling'
 import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Raising } from './raising'
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
+import { beginShoving, bentAgainst, endShoving, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
 import { bendForStroke, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
 import { asFarAsPossible, bendTo, bothBends, withRoom, yawOf } from './stoop'
@@ -67,6 +68,12 @@ const LIGHT = { from: 2, to: 9 } as const
 const PULLING = { light: 0.85, heavy: 0.4, from: 20, to: 45 } as const
 /** Whoever digs bends back and knees. */
 const DIGGING = 0.5
+/** Whoever pushes a rock has the back nearly level and the legs behind it. */
+const PUSHING = 0.8
+/** Whoever pushes without a foot forward still faces the rock. */
+const FACES: Lunge = { side: 'left', by: ZERO, both: ZERO }
+/** And whoever pushes with a leg bends for that so fast, per second. */
+const BRACES = 12
 /** Whoever throws takes a step, too: for an arm that is drawn back this far, and its length, metres. */
 const THROWING = { from: 0.25, step: 0.3 } as const
 const [LEFT, RIGHT]: readonly (readonly Side[])[] = [['left'], ['right']]
@@ -93,6 +100,7 @@ export interface HandWork {
   readonly hold: Hold | null
   readonly stowing: Stowings
   readonly shaking: Shaking | null
+  readonly shove: Shoving | null
 }
 
 /** What the player's hands do: aim, take, carry, throw and drag. */
@@ -124,6 +132,10 @@ export class Hands {
   /** Seconds since a blow began. */
   private swing: number | null = null
   private shake: Shaking | null = null
+  private shove: Shoving | null = null
+  /** How far the body bends for a leg that pushes, and how far it will. */
+  private braced = ZERO
+  private bracing = ZERO
   /** 0..1: how far the arm is drawn back for a throw. */
   private wound = 0
   /** The last throw as long as the body still goes on with it: seconds left, strength 0..1, and with how much of the shoulders. */
@@ -154,7 +166,7 @@ export class Hands {
     const { taken, item, laying } = this
     const held = laying?.item ?? (taken && item)
     return {
-      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, laying, stowing: this.packing.work, shaking: this.shake,
+      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, laying, stowing: this.packing.work, shaking: this.shake, shove: this.shove,
       hold: held && held.kind !== 'shovel' ? this.holding(held) : null,
     }
   }
@@ -290,12 +302,31 @@ export class Hands {
   get isSwinging(): boolean { return this.swing !== null }
   /** Take hold of the trunk that was seen at this point, unless the hands are at one already. */
   startShake(point: Vec3): void {
-    if (!this.view || this.shake) return
+    if (!this.view || this.shake || this.shove) return
     const eye = add(this.view.eye, this.bends[0])
     const way = sub(point, eye)
     this.shake = beginShaking(point, this.world.castRay(eye, normalize(way), length(way) + 0.1, FILTER.solid)?.segment ?? null, this.view)
   }
   get shaking(): Shaking | null { return this.shake }
+
+  /** Whether there is a boulder or a wall in front of the hands. `feet`: the height that the player stands at. */
+  meetsBoulder(feet: number): boolean { return this.view !== null && isBoulderAhead(this.world, this.view, feet) }
+  /** Lean against a rock and push it, until `stopShove`. `feet`: the height that the player stands at. Returns whether hands are free for it. */
+  startShove(rock: Pushable, feet: number): boolean {
+    const { view } = this
+    if (!view || this.shake || this.current.mode !== 'empty') return false
+    this.shove = beginShoving(this.world, rock, view, feet)
+    return this.shove !== null
+  }
+  stopShove(): void {
+    if (this.shove) endShoving(this.shove)
+    this.shove = null
+  }
+  get shoving(): Shoving | null { return this.shove }
+  /** The body bends this far for what a leg does, metres. */
+  brace(bend: Vec3): void { this.bracing = bend }
+  /** How fast the feet go along with the rock, m/s. Null for somebody who does not push. */
+  get shovePace(): Vec3 | null { return this.shove && this.view && paceBehind(this.shove, this.view) }
 
   /** How far the upper body is bent toward what the hands do, between the last two steps. */
   bendAt(alpha = 1): Vec3 { return lerp3(this.bends[1], this.bends[0], alpha) }
@@ -332,7 +363,7 @@ export class Hands {
     if (this.launch) this.launch = { ...this.launch, time: this.launch.time + dt }
     this.layNext(view)
     const isBent = this.isStroking || this.laying !== null || this.raising !== null
-    const aside = bothBends(this.packing.step(view, dt, !isBent), bothBends(this.push(view, dt), this.standUp(view, dt)))
+    const aside = [this.push(view, dt), this.press(view, dt), this.standUp(view, dt)].reduce(bothBends, this.packing.step(view, dt, !isBent))
     const own = bothBends(this.digBend(view), item ? this.keep(item, view, dt) : ZERO)
     this.bend(view, aside, bothBends(own, this.lay(view, dt)), charge, dt)
     this.place(view, dt)
@@ -373,10 +404,10 @@ export class Hands {
 
   /** How far the body bends for everything that it does, from the first movement until it is almost upright again. */
   private reaching(view: View): Vec3 {
-    const { digging, dragged, laying, packing: { work: { left, right } } } = this
+    const { digging, dragged, shove, laying, packing: { work: { left, right } } } = this
     const pickUps = [this.taken, left, right].flatMap((pickUp) => (pickUp ? [goalOf(pickUp)] : []))
     const stroke = digging && (isStroking(digging) || downOf(digging) > ALMOST_UPRIGHT) ? [this.strokeBend(view)] : []
-    return [...pickUps, ...stroke, ...(dragged ? [dragged.goal] : []), ...(laying ? [laying.bend] : [])].reduce(bothBends, this.bends[0])
+    return [...pickUps, ...stroke, ...(dragged ? [dragged.goal] : []), ...(shove ? [shove.goal] : []), ...(laying ? [laying.bend] : [])].reduce(bothBends, this.bends[0])
   }
 
   /** People who use the right hand step forward with the left foot. */
@@ -384,6 +415,8 @@ export class Hands {
     const { item, dragged, launch, wound, after } = this
     const step = stepFor(this.reaching(view), dragged ? dragged.pulled : (item?.mass ?? 0))
     if (step) return dragged && item && item.shape.kind !== 'rock' ? stepBeside(step, view, item, item.shape, this.stepped?.side ?? 'left') : step
+    // Small steps to the side, behind a rock that hardly moves, would turn the hips away from it, and swing the bent body around with them.
+    if (this.shove) return FACES
     const throwing = Math.max(wound, launch ? windUp(launch.charge) : 0, after.left > 0 ? after.strength : 0)
     const by = scale(levelOf(view), THROWING.step)
     return throwing > THROWING.from ? { side: 'left', by, both: scale(by, 0.5) } : null
@@ -443,6 +476,7 @@ export class Hands {
     if (this.raising) return PULLING.light
     if (this.dragged) return lerp(PULLING.light, PULLING.heavy, smoothstep(PULLING.from, PULLING.to, this.item?.mass ?? 0))
     if (this.digging) return DIGGING * downOf(this.digging)
+    if (this.shove) return PUSHING
     const item = this.laying?.item ?? this.packing.work.left?.item ?? (this.taken ? this.item : null)
     return item ? 1 - smoothstep(LIGHT.from, LIGHT.to, item.mass) : 0
   }
@@ -507,6 +541,17 @@ export class Hands {
     this.shake = isShaken(shake) || isLetGo(shake, view) ? null : shake
     const leaned = add(withRoom(this.world, view.eye, bendTo(view, shake.grips)), scale(levelOf(view), pushOf(shake)))
     return this.shake ? scale(leaned, minimumJerk(reachedTrunk(shake))) : ZERO
+  }
+
+  /** Whoever pushes a rock bends down behind it. The hands let go of it when they get something else to do. */
+  private press(view: View, dt: number): Vec3 {
+    this.braced = lerp3(this.braced, this.bracing, ease(BRACES, dt))
+    const before = this.shove
+    if (!before) return this.braced
+    const isBusy = this.areBusy(SIDES)
+    const isNeeded = (isBusy && before.time > 0) || this.isStroking || this.current.mode !== 'empty'
+    this.shove = isNeeded ? null : shoveOn(this.world, before, view, isBusy, dt)
+    return this.shove ? bentAgainst(this.shove, view) : ZERO
   }
 
   /** Let go softly, or lay it down `exactly` where the player looks. Returns the item id, if there was one. */

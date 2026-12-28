@@ -104,6 +104,20 @@ Everything follows from what the player does at the moment, so a new action need
   Somebody who walks makes one last quick step, pushes off with the foot that is behind the body then, and swings it through.
   Until it is back they get no further than the other leg reaches, whatever keys are pressed.
   Steps are only heard when a foot comes down.
+- **A rock is pushed with the hands** (`shoving.ts`, `againstRock.ts`), because hands and arms are what the player sees of the body.
+  The palms lie on the upper edge behind, as far down as a wrist bends back, beside each other and never on each other.
+  The body goes down behind them until the arms are nearly straight, leans into it, and only then the force comes up.
+  How hard it is, 0..1, is the share of the strength that the rock takes: with it the body heaves about once a second, and from half of it on the arms tremble.
+  The feet follow the rock, not the keys, and the hips stay toward it: small steps to the side would swing the bent body around.
+- **Or with a boot** (`game/bootPush.ts`, `bootOnRock.ts`): rocks up to 6 kg, for which nobody bends down, and every rock while the hands hold something.
+  It is a kick that stops where the boot lands (`from: 'against'` of a `Swing`), so gait, balance and the messages to others are those of a kick.
+  The sole goes to the middle of the rock, toes up all the more the higher that is.
+  The leg pushes until it is nearly straight, the foot goes back, the walker steps up, and the next push begins.
+- **One key kicks and pushes** (`game/systems/pushing.ts`).
+  In front of a rock the leg swings back at once and waits there.
+  Whoever lets go within a fifth of a second kicks, no later than ever, and whoever does not puts the foot down again and pushes.
+  Everywhere else the kick waits for nothing.
+  Two keys can do this, and only the one that began a push ends it.
 - **Gloves are sewn leather, not painted hands** (`gloveShape` in `bodyShape.ts`, `GLOVES` in `bodyMaterial.ts`).
   Fingers are wider than what is in them, a little square and blunt.
   Around a joint the leather is tight on the back and folded inside.
@@ -214,6 +228,8 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 | Legs cross with every step to the side, and go through each other | The hips turn all the way toward the way, forward or backward, and not across feet that stand; tests walk in all eight directions, change the way from every part of a step, and measure ankles and knees seen from the hips |
 | Feet that never get out of the way hold the hips back for a whole walk, or the body in the picture walks forward while its footprints walk backward | Feet hold the hips back for one step at most; forward or backward is decided by the step counter and sent with the pose; a test walks the same keys at 30, 60 and 144 pictures a second |
 | A kick on the move drags the other foot along | It is put down ahead of the body first, and the body waits for the leg; a test kicks in every part of a step |
+| Every kick at a rock comes late, because the key could mean a push | The leg is drawn back while the game waits, which takes as long anyway; a test measures when a tap lands |
+| Hands on a rock that rolls would be torn around with it | The wrists hold it level, and when it has turned by more than 23 degrees all the same the hands take hold anew |
 | A boot that looks right from the side is a stump for its owner, who sees a kick from above with the foot in line with the shaft | The foot is low and widest at the ball, wider than the ankle, on a sole that shows around it, and mud leaves the rubber on top of it free. Its ends stay where steps, footholds and kicks count on them (`BOOT_SIZE`); a test measures the net |
 | Legs walk into the wall while the body slides along it | Everything that moves with the body gets the way that was really covered; tests compare the two along walls and at the edge of the forest |
 | The view jolts when a runner is stopped, jumps or starts to walk | Size and kind of the bob change like on a spring, whatever the steps do; a test limits how fast, from every part of a step |
@@ -227,7 +243,7 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 ## Tests
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
-- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking`

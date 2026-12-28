@@ -7,6 +7,7 @@ import type { ImpactEvent } from './systems/collisions'
 import type { DiscoveryEvent } from './systems/discoveries'
 import type { StepEvent } from './systems/footsteps'
 import type { FlushEvent } from './systems/flock'
+import type { ScrapeEvent } from './systems/pushing'
 import type { SplashEvent } from './systems/splashes'
 import type { ShakeDeed, ShakeEvent } from './systems/woods'
 
@@ -23,6 +24,7 @@ export type GameEvent =
   | IceEvent
   | ImpactEvent
   | LeavesEvent
+  | ScrapeEvent
   | ShakeEvent
   | SplashEvent
   | StepEvent
@@ -43,6 +45,7 @@ export type Deed =
 interface ToldEvents {
   readonly impact: ImpactEvent
   readonly leaves: Omit<LeavesEvent, 'depth'>
+  readonly scrape: ScrapeEvent
   readonly soil: EventOf<'soil'>
   readonly splash: Omit<SplashEvent, 'drops'>
   readonly step: Omit<StepEvent, 'leaves'>
@@ -55,6 +58,7 @@ export type Telling = EventOf<Told['type']>
 const TOLD: Readonly<Record<Telling['type'], true>> = {
   impact: true,
   leaves: true,
+  scrape: true,
   soil: true,
   splash: true,
   step: true,

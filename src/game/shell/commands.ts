@@ -1,6 +1,7 @@
 import { SEASONS, weathersOf, type Settings } from '../../config/settings'
 import type { Action } from '../../player/input'
 import type { Simulation } from '../simulation'
+import { Pushing } from '../systems/pushing'
 
 /** What keys and buttons can ask for. */
 export interface Commanded {
@@ -26,15 +27,21 @@ export const COMMANDS: Readonly<Record<Action, Command>> = {
   cancel: (game) => {
     game.releaseDevices()
     game.simulation?.gear.cancel()
+    game.simulation?.get(Pushing).cancel()
   },
   drop: doing(({ gear }) => gear.putDown()),
-  kick: doing(({ footwork }) => footwork.kick()),
+  // A tap kicks. Whoever holds it in front of a rock pushes.
+  kick: doing((sim) => sim.get(Pushing).press('kick')),
+  kickEnd: doing((sim) => sim.get(Pushing).release('kick')),
   menu: (game) => game.switchMenu(),
   nextSeason: (game) => game.change({ season: following(SEASONS, game.settings.season) }),
   nextWeather: (game) => game.change({ weather: following(weathersOf(game.settings.season), game.settings.weather) }),
-  primaryEnd: doing(({ gear, player }) => gear.primaryEnd(player.motion)),
+  primaryEnd: doing((sim) => {
+    sim.gear.primaryEnd(sim.player.motion)
+    sim.get(Pushing).release('primary')
+  }),
   // Empty hands have nothing to hit with, but there are still the boots.
-  primaryStart: doing(({ gear, footwork }) => { if (gear.isEmptyHanded) footwork.kick(); else gear.primaryStart() }),
+  primaryStart: doing((sim) => { if (sim.gear.isEmptyHanded) sim.get(Pushing).press('primary'); else sim.gear.primaryStart() }),
   prop: doing(({ gear }) => gear.standUp()),
   secondary: doing(({ gear }) => gear.secondary()),
   stow: doing(({ gear }) => gear.stowHeld()),
