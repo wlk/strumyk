@@ -124,6 +124,14 @@ Everything follows from what the player does at the moment, so a new action need
   The body goes down behind them until the arms are nearly straight, leans into it, and only then the force comes up.
   How hard it is, 0..1, is the share of the strength that the rock takes: with it the body heaves about once a second, and from half of it on the arms tremble.
   The feet follow the rock, not the keys, and the hips stay toward it: small steps to the side would swing the bent body around.
+  Meanwhile nobody climbs onto what is in the way (`isLed`), as somebody would who walks on by themselves.
+- **The keys to walk say where a rock goes** (`leading.ts`): ahead it is pushed, back or to the side it is pulled along.
+  Without any key it is pushed, because one key has to be enough, but after a pull the hands only hold it.
+  For a pull they go around both sides of the rock (`gripsAroundRock`), the hips go back as if a weight hung in front of the body, and the feet go wherever the rock goes.
+  It gets no closer to the feet than half a metre.
+  A pull needs two hands: a boot gives a small rock over to them, and whoever has something in the hands lets go of it.
+- Hands and boot push and pull with up to 400 newtons, enough for 48 kg.
+  No loose rock of the forest weighs more, so all of them can be moved.
 - **Or with a boot** (`game/bootPush.ts`, `bootOnRock.ts`): rocks up to 6 kg, for which nobody bends down, and every rock while the hands hold something.
   It is a kick that stops where the boot lands (`from: 'against'` of a `Swing`), so gait, balance and the messages to others are those of a kick.
   The sole goes to the middle of the rock, toes up all the more the higher that is.
@@ -163,7 +171,15 @@ Everything follows from what the player does at the moment, so a new action need
 - **Whoever crouches lays things down instead** (`layingDown.ts`), exactly where they look: that is how a dam or a wall is built stone by stone.
   It is a pick-up the other way round: the body goes down with the thing, and the hands open when it lies.
   The physics engine tells how far a thing can be let down there, so it lies on the ground or on other stones and never in them.
-  In front of a trunk it lies beside it, and what is too far away is laid as far toward it as the arms get.
+  In front of a trunk it lies beside it.
+  Right beside another stone, where it has no room, it goes to the closest place on the ground that has.
+- **What is further away than the arms get, the feet go to** (`comingCloser.ts`), up to 3.8 m.
+  Somebody who crouches mostly looks at places one and a half to three metres away: laid down at the end of the arms, things came down more than a metre short of the crosshair.
+  The place is the one that they looked at when they pressed the key, whatever they look at on the way.
+  Their own steps go before; whoever walks away or jumps keeps the thing.
+  From further away it is laid as far toward the place as the arms get, as before.
+- **A stone is laid on a side on which it can rest** (`atRest.ts`): it is turned the way it would roll until its middle is as low as it gets.
+  Laid down as it was held it rolled off as soon as the hands opened, up to a third of a metre.
   On the round side of a stone it would slip off, so it goes further up to where it is balanced.
   Round stones on round ones still roll off: nothing is glued.
   The hands do that before anything else that was asked for later, and after what the left one is picking up.
@@ -174,8 +190,8 @@ Everything follows from what the player does at the moment, so a new action need
 - **Wood that is taken by its end slopes** (`byItsEnd.ts`), as in reality.
   This end comes up, the other one stays on the ground, and the friction there turns the wood until it follows whoever pulls it.
   Nobody carries more than about 30 kg.
-  Of a heavier trunk people lift one end with legs and back, with up to 1100 newtons: a log of 70 kg comes up to the hips, and one of 150 kg can just be dragged.
-  From about 200 kg on the end stays down.
+  Of a heavier trunk people lift one end with legs and back, with up to 1350 newtons: a log of 70 kg comes up to the hips, and one of 150 kg can be dragged.
+  From about 250 kg on the end stays down.
   Wherever somebody aims at such a trunk, they take it up to 0.3 m closer to its end, but not further: they would have to lean far to the side.
 - **On the way it trails.**
   Only the hands move it, and its other end follows them over the ground.

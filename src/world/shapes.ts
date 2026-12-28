@@ -33,6 +33,11 @@ export const sphereDirections = (count: number): readonly Vec3[] =>
     return vec3(Math.cos(a) * r, y, Math.sin(a) * r)
   })
 
+/** A stone is as angular as this for whatever it touches. */
+const CORNERS = sphereDirections(48)
+export const hullCorners = ({ surface }: RockShape, size: number): readonly Vec3[] =>
+  CORNERS.map((d) => { const r = surface(d) * size; return vec3(d.x * r, d.y * r, d.z * r) })
+
 /** The surface together with the size that it turns out to have. */
 export const measured = (surface: RockShape['surface']): RockShape => {
   const points = sphereDirections(120).map((d) => ({ d, r: surface(d) }))

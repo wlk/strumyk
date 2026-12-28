@@ -10,6 +10,10 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   Only the fine spray around them belongs to the picture alone.
 - `WetMarks` keeps the water that landed on dry ground.
   All marks dry at one pace that follows the weather, so there is one reading of how much has dried and every mark knows the reading at which it is gone: nothing is updated mark by mark, and the map for the shaders (`render/wetMap.ts`) is only written when a drop lands.
+- Water holds whoever wades (`player/wading.ts`): the share of the speed that is left follows from the depth, by one curve for gravel and one for soft beds (`softBed` in `world/mires.ts`).
+  Soft are ponds, the lake, deep mud, and all ground outside the bed of the stream: a puddle or a flooded bank.
+  There a walker keeps half of the speed up to the ankles and a quarter up to the knees, and gets going slowly.
+  Nobody is ever held for good.
 - `Silt` is the mud that a splash churns up.
   It lives in the cells of the water, drifts with the flow, spreads, sinks, and costs nothing while the water is clear.
   Whatever makes a splash goes through `Splashes.splash`: drops, wet marks and silt come from there together.

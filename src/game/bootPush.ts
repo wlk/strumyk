@@ -96,7 +96,7 @@ export class BootPush implements Effort {
     const lean = smoothstep(0, PUSHES.rises, this.leaning)
     const isMoving = item !== null && canMove(item.mass)
     const force = item && grip && isMoving
-      ? pushOn(item, { ...grip, ahead, strength: STRENGTH.most * lean * heaving(this.leaning), reach: 1 - smoothstep(LEG.stretched, LEG.straight, far), half: halfOf(item) }, STEP) / STRENGTH.most
+      ? pushOn(item, { ...grip, way: ahead, ahead, strength: STRENGTH.most * lean * heaving(this.leaning), reach: 1 - smoothstep(LEG.stretched, LEG.straight, far), half: halfOf(item) }, STEP) / STRENGTH.most
       : lean
     this.strain = lerp(this.strain, clamp(force, 0, 1), ease(FEELS, STEP))
     const isStuck = !item || speedOf(item) < STUCK

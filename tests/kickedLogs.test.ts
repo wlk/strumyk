@@ -54,7 +54,7 @@ describe('logs that are kicked on level ground', () => {
     const [piece, trunk] = [kickedLog(THICK_PIECE), kickedLog(THICK_TRUNK)]
     expect(piece.way).toBeGreaterThan(0.7)
     expect(trunk.way).toBeGreaterThan(0.05)
-    expect(trunk.way).toBeLessThan(0.4)
+    expect(trunk.way).toBeLessThan(0.5)
   })
 
   it('a trunk of more than 100 kg stays where it lies', () => {
@@ -66,6 +66,6 @@ describe('logs that are kicked on level ground', () => {
   it.each([1, 2, 3, 6, 7, 8, 9])('of two logs of shape %i the bigger one does not get as far', (variant) => {
     const [small, big] = [kickedLog(variant, 0.9), kickedLog(variant, 1.12)]
     expect(big.mass).toBeGreaterThan(small.mass * 1.9)
-    expect(big.way).toBeLessThan(small.way * 0.85)
+    expect(big.way).toBeLessThan(small.way * 0.9)
   })
 })

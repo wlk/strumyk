@@ -1,12 +1,13 @@
 import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, minimumJerk, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
-import { gripsOnBoulder, gripsOnRock } from './againstRock'
+import { gripsAroundRock, gripsOnBoulder, gripsOnRock } from './againstRock'
 import { onThing } from './grasp'
 import type { Grips } from './grips'
 import type { View } from './hands'
 import { aheadOf } from './head'
+import { mannerFor, wayOfLead, type Lead, type Manner } from './leading'
 import { poseOf } from './pickUp'
-import { canMove, letGoOf, pushOn, STRENGTH } from './pushForce'
+import { canMove, holdStill, letGoOf, pushOn, STRENGTH } from './pushForce'
 import { SIDES, type BonePose } from './skeleton'
 import { FIXED } from './still'
 import { levelEyes, shouldersOf, withRoom, yawOf } from './stoop'
@@ -21,10 +22,19 @@ const FOLLOWING = 14
  * and so far from them. The body goes no further ahead of the feet, and hardly behind them. Metres.
  */
 const ARMS = { above: 0.34, long: 0.52, ahead: 0.72, back: 0.12 } as const
-/** The feet stay so far `behind` the hands, metres. They go as fast as the rock, and faster for every metre that is missing, 1/s, but no faster than this, m/s. */
-const FEET = { behind: 0.86, rate: 4, fastest: 1, still: 0.05 } as const
+/** Whoever pulls has the shoulders higher above the hands than that, and hangs back from them, metres. */
+const HANGS_BACK = { above: 0.44, ahead: 0.62 } as const
+/**
+ * The feet stay so far `behind` the hands that push, and so far `before` those that pull, metres. They go as fast as the rock, and faster for
+ * every metre that is missing, 1/s, but no faster than this, m/s.
+ */
+const FEET = { behind: 0.86, before: 0.78, rate: 4, fastest: 1, still: 0.05 } as const
 /** Hands that are further from the feet than this push less and less, up to where they do not reach any more, metres. */
 const STRETCHED = { from: 1, to: 1.25 } as const
+/** A rock that is pulled stops in front of the feet: closer to them than this it is pulled less and less, metres. */
+const AT_FEET = { from: 0.62, to: 0.5 } as const
+/** With all the strength that somebody has they pull as if so much hung in front of them, kilograms: the hips go back for it. */
+const HANGS = 22
 /** Nobody pushes what is further from the feet than this or what they do not look at any more: metres, cosine of the angle. */
 const LET_GO = { far: 1.75, facing: 0.35 } as const
 /** The hands take hold anew when the rock has turned this far below them, as the cosine: to the side, which bends the wrists, or over. */
@@ -55,9 +65,12 @@ export interface Effort {
   readonly stuck: number
 }
 
-/** Somebody who leans against a rock with both hands. */
+/** Somebody who has both hands on a rock, to push it or to pull it along. */
 export interface Shoving extends Effort {
-  /** Hands on the rock, direction of the push and upward: all of them seen from the rock, as it was when they took hold of it. */
+  readonly manner: Manner
+  /** Level direction in which they want to take it. Null for hands that only hold it. */
+  readonly way: Vec3 | null
+  /** Hands on the rock, direction from the body to it and upward: all of them seen from the rock, as it was when they took hold of it. */
   readonly grips: Grips
   readonly into: Vec3
   readonly up: Vec3
@@ -84,33 +97,38 @@ const middleOf = (grips: Grips): Vec3 => {
 }
 export const handsOnRock = ({ grips, item }: Shoving, at: BonePose = placeOf(item)): Grips => onThing(grips, at)
 
-const holdAt = (world: PhysicsWorld, item: Item | null, view: View, feet: number): Pick<Shoving, 'grips' | 'into' | 'up'> | null => {
+const holdAt = (world: PhysicsWorld, item: Item | null, view: View, feet: number, manner: Manner): Pick<Shoving, 'grips' | 'into' | 'up' | 'manner'> | null => {
   const [ahead, turn] = [directionOf(item, view), placeOf(item).rotation]
   const { x, z } = levelEyes(view)
-  const grips = item?.shape.kind === 'rock' ? gripsOnRock(item.shape, item.scale, turn, ahead) : gripsOnBoulder(world, vec3(x, feet, z), ahead)
+  const onRock = manner === 'around' ? gripsAroundRock : gripsOnRock
+  const grips = item?.shape.kind === 'rock' ? onRock(item.shape, item.scale, turn, ahead) : gripsOnBoulder(world, vec3(x, feet, z), ahead)
   const back = quatInverse(turn)
-  return grips && { grips, into: rotate(back, ahead), up: rotate(back, vec3(0, 1, 0)) }
+  return grips && { grips, manner, into: rotate(back, ahead), up: rotate(back, vec3(0, 1, 0)) }
 }
+/** Nobody pulls at what belongs to the ground. */
+const mannerOn = (item: Item | null, lead: Lead, before: Manner): Manner => (item ? mannerFor(lead, before) : 'behind')
+/** Where the rock is to go: ahead of hands that are behind it, and with the walker for hands around it. */
+const wayFor = (manner: Manner, lead: Lead, ahead: Vec3): Vec3 | null => (manner === 'behind' ? ahead : wayOfLead(lead, ahead))
 
 /** Whether a rock that belongs to the ground is in front of both hands. `feet`: the height that somebody stands at. */
-export const isBoulderAhead = (world: PhysicsWorld, view: View, feet: number): boolean => holdAt(world, null, view, feet) !== null
+export const isBoulderAhead = (world: PhysicsWorld, view: View, feet: number): boolean => holdAt(world, null, view, feet, 'behind') !== null
 
-/** `feet`: the height that somebody stands at. Null if hands cannot push there. */
-export const beginShoving = (world: PhysicsWorld, rock: Pushable, view: View, feet: number): Shoving | null => {
+/** `feet`: the height that somebody stands at, `lead`: where they want to go. Null if hands cannot do anything there. */
+export const beginShoving = (world: PhysicsWorld, rock: Pushable, view: View, feet: number, lead: Lead): Shoving | null => {
   const item = rock === 'boulder' ? null : rock
-  const hold = holdAt(world, item, view, feet)
-  return hold && { ...hold, item, time: 0, reaching: 0, again: false, leaning: 0, bend: NOT_BENT, goal: NOT_BENT, strain: 0, stuck: 0 }
+  const hold = holdAt(world, item, view, feet, mannerOn(item, lead, 'behind'))
+  return hold && { ...hold, item, way: null, time: 0, reaching: 0, again: false, leaning: 0, bend: NOT_BENT, goal: NOT_BENT, strain: 0, stuck: 0 }
 }
 
 /** Low behind the hands, with nearly straight arms that point ahead. Whoever is too close goes down in front of the rock. */
-const bendBehind = (view: View, grips: Grips): Vec3 => {
+const bendBehind = (view: View, grips: Grips, { above: highest, ahead: furthest }: { readonly above: number; readonly ahead: number }): Vec3 => {
   const shoulders = shouldersOf(view)
   const used = SIDES.filter((side) => grips[side])
   const from = scale(used.reduce((sum, side) => add(sum, shoulders[side]), NOT_BENT), 1 / Math.max(1, used.length))
   const way = sub(middleOf(grips), from)
-  const above = clamp(-way.y, 0, ARMS.above)
+  const above = clamp(-way.y, 0, highest)
   const far = Math.hypot(way.x, way.z)
-  const ahead = clamp(far - Math.sqrt(ARMS.long ** 2 - above ** 2), -ARMS.back, ARMS.ahead) / Math.max(1e-6, far)
+  const ahead = clamp(far - Math.sqrt(ARMS.long ** 2 - above ** 2), -ARMS.back, furthest) / Math.max(1e-6, far)
   return vec3(way.x * ahead, Math.min(0, way.y + above), way.z * ahead)
 }
 
@@ -140,51 +158,81 @@ export const strained = ({ strain, leaning }: Effort, ahead: Vec3): Vec3 => {
   return vec3(ahead.x * along - ahead.z * aside, heave * -HEAVES.down + aside, ahead.z * along + ahead.x * aside)
 }
 
-/** Pushes the rock. Returns the force that it takes, as a share of the strength. */
+/** How well the hands get along with a rock that is so far from the feet: 0..1. Whoever pulls it does not want it on their toes. */
+const reachFor = ({ manner }: Shoving, way: Vec3, ahead: Vec3, far: number): number => {
+  if (manner === 'behind') return 1 - smoothstep(STRETCHED.from, STRETCHED.to, far)
+  return dot(way, ahead) < 0 ? smoothstep(AT_FEET.to, AT_FEET.from, far) : 1
+}
+/** Pushes the rock, or pulls it. Returns the force that it takes, as a share of the strength. */
 const push = (shoving: Shoving, view: View, ahead: Vec3, dt: number): number => {
-  const { item, into, up, leaning } = shoving
+  const { item, into, up, leaning, way } = shoving
+  if (!way) {
+    if (item && canMove(item.mass)) holdStill(item, STRENGTH.most, dt)
+    return 0
+  }
   const lean = smoothstep(0, LEANING, leaning)
   if (!item || item.shape.kind !== 'rock' || !canMove(item.mass)) return lean
-  const reach = 1 - smoothstep(STRETCHED.from, STRETCHED.to, farFrom(view, handsOnRock(shoving)))
-  return pushOn(item, { ahead, into, up, strength: STRENGTH.most * lean * heaving(leaning), reach, half: item.shape.radii.y * item.scale }, dt) / STRENGTH.most
+  const reach = reachFor(shoving, way, ahead, farFrom(view, handsOnRock(shoving)))
+  return pushOn(item, { way, ahead, into, up, strength: STRENGTH.most * lean * heaving(leaning), reach, half: item.shape.radii.y * item.scale }, dt) / STRENGTH.most
 }
 
 const speedOf = (item: Item | null): number => { const v = item?.body.linvel(); return v ? Math.hypot(v.x, v.z) : 0 }
 /** Hands that were on the rock stop it. One that they could not move sleeps on. */
 export const endShoving = ({ item, leaning }: Shoving): void => { if (item && leaning > 0 && canMove(item.mass)) letGoOf(item) }
 
-/** One step further, `isWaiting` while the hands have to finish something else first. Null when the rock is out of reach, or behind the back. */
-export const shoveOn = (world: PhysicsWorld, before: Shoving, view: View, isWaiting: boolean, dt: number): Shoving | null => {
-  const { item } = before
-  const [ahead, grips] = [directionOf(item, view), handsOnRock(before)]
-  if ((item && !(item.body.isEnabled() && item.body.isDynamic())) || isOutOfReach(levelEyes(view), yawOf(view), item?.body.translation() ?? middleOf(grips), item ? ahead : before.into)) return null
-  if (item && reachedRock(before) === 1 && hasTurned(before, ahead)) {
-    const hold = holdAt(world, item, view, 0)
-    return hold && { ...before, ...hold, time: 0, reaching: REACH.again, again: true }
-  }
-  const goal = withRoom(world, view.eye, bendBehind(view, grips))
+/** Take hold of the rock anew: it has turned, or the walker wants to take it elsewhere. Then the hands stop it first. */
+const takeAnew = (world: PhysicsWorld, before: Shoving, view: View, manner: Manner): Shoving | null => {
+  const hold = holdAt(world, before.item, view, 0, manner)
+  const isSame = manner === before.manner
+  if (!isSame) endShoving(before)
+  return hold && { ...before, ...hold, time: 0, reaching: REACH.again, again: true, leaning: isSame ? before.leaning : 0, stuck: 0 }
+}
+
+export interface Shove {
+  readonly view: View
+  /** Where the walker wants to go. */
+  readonly lead: Lead
+  /** The hands have to finish something else first. */
+  readonly isWaiting: boolean
+}
+/** One step further. Null when the rock is out of reach, or behind the back. */
+export const shoveOn = (world: PhysicsWorld, last: Shoving, { view, lead, isWaiting }: Shove, dt: number): Shoving | null => {
+  const { item } = last
+  const [ahead, grips] = [directionOf(item, view), handsOnRock(last)]
+  if ((item && !(item.body.isEnabled() && item.body.isDynamic())) || isOutOfReach(levelEyes(view), yawOf(view), item?.body.translation() ?? middleOf(grips), item ? ahead : last.into)) return null
+  const manner = mannerOn(item, lead, last.manner)
+  if (item && reachedRock(last) === 1 && (manner !== last.manner || hasTurned(last, ahead))) return takeAnew(world, last, view, manner)
+  const before = { ...last, way: wayFor(last.manner, lead, ahead) }
+  const goal = withRoom(world, view.eye, bendBehind(view, grips, last.manner === 'around' ? HANGS_BACK : ARMS))
   const reaching = before.reaching || REACH.least + REACH.perMetre * length(goal)
   const time = before.time + (isWaiting ? 0 : dt)
   const isThere = time >= reaching
-  const leaning = before.leaning + (isThere ? dt : 0)
+  // Hands that only hold the rock begin to pull from nothing.
+  const leaning = before.way ? before.leaning + (isThere ? dt : 0) : 0
   const force = isThere ? push({ ...before, leaning }, view, ahead, dt) : 0
+  // One hand holds it while the other one takes hold anew.
+  if (item && before.again && !isThere && !before.way && canMove(item.mass)) holdStill(item, STRENGTH.most, dt)
   const strain = lerp(before.strain, force, ease(FEELS, dt))
-  const down = isThere || before.again ? lerp3(before.bend, goal, before.leaning > 0 ? ease(FOLLOWING, dt) : 1) : scale(goal, minimumJerk(time / reaching))
+  const down = isThere || before.again ? lerp3(before.bend, goal, before.leaning > 0 || before.again ? ease(FOLLOWING, dt) : 1) : scale(goal, minimumJerk(time / reaching))
   return { ...before, time, reaching, leaning, strain, goal, bend: down, stuck: leaning > LEANING && speedOf(item) < STUCK ? before.stuck + dt : 0 }
 }
 
+/** What pulls at the arms, as if it hung there, kilograms. */
+export const hangingFrom = ({ manner, strain }: Shoving): number => (manner === 'around' ? strain * HANGS : 0)
 /** How far the body is bent, with all that the strain does to it. */
 export const bentAgainst = (shoving: Shoving, view: View): Vec3 => add(shoving.bend, strained(shoving, directionOf(shoving.item, view)))
+/** With hands behind the rock nobody steps back for it. */
+const onlyForward = (pace: Vec3, ahead: Vec3): Vec3 => add(pace, scale(ahead, Math.max(0, -dot(pace, ahead))))
 /**
  * How fast the feet have to go to stay behind the rock, in the direction of the view, m/s. They walk around it if the player looks
- * elsewhere, but nobody steps back for it.
+ * elsewhere. Whoever pulls goes wherever the rock goes.
  */
 export const paceBehind = (shoving: Shoving, view: View): Vec3 => {
   const [ahead, middle, { x, z }] = [aheadOf(yawOf(view)), middleOf(handsOnRock(shoving)), levelEyes(view)]
-  const rock = shoving.item && shoving.leaning > 0 ? shoving.item.body.linvel() : NOT_BENT
-  const missing = vec3(middle.x - ahead.x * FEET.behind - x, 0, middle.z - ahead.z * FEET.behind - z)
-  const pace = add(scale(missing, FEET.rate), scale(ahead, Math.max(0, rock.x * ahead.x + rock.z * ahead.z)))
-  const forward = add(pace, scale(ahead, Math.max(0, -dot(pace, ahead))))
-  const speed = length(forward)
-  return speed < FEET.still ? NOT_BENT : scale(forward, Math.min(1, FEET.fastest / speed))
+  const [isBehind, { x: vx, z: vz }] = [shoving.manner === 'behind', shoving.item && shoving.leaning > 0 ? shoving.item.body.linvel() : NOT_BENT]
+  const apart = isBehind ? FEET.behind : FEET.before
+  const missing = scale(vec3(middle.x - ahead.x * apart - x, 0, middle.z - ahead.z * apart - z), FEET.rate)
+  const pace = isBehind ? onlyForward(add(missing, scale(ahead, Math.max(0, vx * ahead.x + vz * ahead.z))), ahead) : add(missing, vec3(vx, 0, vz))
+  const speed = length(pace)
+  return speed < FEET.still ? NOT_BENT : scale(pace, Math.min(1, FEET.fastest / speed))
 }

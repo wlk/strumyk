@@ -3,7 +3,8 @@ import { add, length, normalize, quatFromUp, quatFromYaw, quatMultiply, rotate, 
 import { sleepsOnWater } from './buoyancy'
 import { hasLeft, placeOf, TREMBLING } from './place'
 import { Slumber } from './slumber'
-import { ITEM_SHAPES, sphereDirections, type ItemShape } from '../world/itemShapes'
+import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
+import { hullCorners } from '../world/shapes'
 import type { Area, Ground } from '../world/ground'
 import type { Solid as BuiltSolid } from '../world/ruins'
 import type { BoulderPlacement, ItemKind } from '../world/layout'
@@ -139,10 +140,7 @@ const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => M
  */
 const colliderDescs = (shape: ItemShape, size: number, density: number): readonly RAPIER.ColliderDesc[] => {
   if (shape.kind === 'rock') {
-    const points = sphereDirections(48).flatMap((d) => {
-      const r = shape.surface(d) * size
-      return [d.x * r, d.y * r, d.z * r]
-    })
+    const points = hullCorners(shape, size).flatMap(({ x, y, z }) => [x, y, z])
     const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(points))
     return [(hull ?? RAPIER.ColliderDesc.ball(shape.radii.y * size)).setDensity(density)]
   }

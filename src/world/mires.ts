@@ -1,6 +1,6 @@
 import { lerp, smoothstep } from '../core/math'
 import { noise2 } from '../core/noise'
-import { bedHeight, halfWidth, streamDistance } from './stream'
+import { bedHeight, halfWidth, pondWeight, streamDistance } from './stream'
 
 /**
  * A stretch of bank where the mud is deep. Slow water drops what it carries on the inner side of a bend and along the shore of
@@ -57,6 +57,15 @@ const find = (x: number, z: number): Found | null => {
 
 /** How deep the mud is: 1 in the middle of such a place, 0 everywhere else. */
 export const mireAt = (x: number, z: number): number => find(x, z)?.deep ?? 0
+
+/** The gravel of the stream goes on for so far beyond its bed, metres. */
+const GRAVEL = 0.3
+/**
+ * How soft the ground is that lies under water: 0 for the gravel of the stream, 1 for the mud of a pond, for deep mud, and for soil
+ * that is flooded.
+ */
+export const softBed = (x: number, z: number): number =>
+  (Math.abs(streamDistance(x, z)) > halfWidth(x) + GRAVEL ? 1 : Math.max(pondWeight(x), mireAt(x, z)))
 
 /** The bank there has no edge: it is worn down to a flat of mud a little above the water. */
 export const flattened = (x: number, z: number, ground: number): number => {

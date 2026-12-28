@@ -7,7 +7,7 @@ import { IDLE } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
 import { beyondHuman } from './handScene'
 import { growForest, stoneOf, YAW } from './kickScene'
-import { holding, layAhead, pushed, type Pushed } from './pushScene'
+import { holding, hugeRock, layAhead, pushed, wayOf, type Pushed } from './pushScene'
 import { ofType } from './session'
 
 let sim: Simulation
@@ -26,10 +26,24 @@ const inFrontOfBoulder = (): number => {
   throw new Error('No boulder that is high enough')
 }
 
-describe('a rock that is too heavy', () => {
-  it('stays where it is, however long somebody strains against it, and the player is told so once', () => {
+describe('the strength of somebody who pushes', () => {
+  it('is enough for the heaviest rock that lies in the forest by itself', () => {
     const stone = stoneOf(99)
     expect(stone.mass).toBeGreaterThan(38)
+    const moments = pushed(sim, { stone, holds: 5 })
+    expect(wayOf(moments)).toBeGreaterThan(0.6)
+    expect(noticesOf(moments)).toEqual([])
+  })
+
+  it('takes a rock of 30 kg along by a good step in three seconds', () => {
+    expect(wayOf(pushed(sim, { stone: stoneOf(30), holds: 3 }))).toBeGreaterThan(0.65)
+  })
+})
+
+describe('a rock that is too heavy', () => {
+  it('stays where it is, however long somebody strains against it, and the player is told so once', () => {
+    const stone = hugeRock(sim)
+    expect(stone.mass).toBeGreaterThan(50)
     const moments = pushed(sim, { stone, holds: 5 })
     expect(length(sub(moments.at(-1)!.stone, moments[0]!.stone))).toBeLessThan(0.01)
     expect(moments.at(-1)!.pressing).toBe(true)
@@ -40,7 +54,7 @@ describe('a rock that is too heavy', () => {
   })
 
   it('sleeps on when the hands let go of it', () => {
-    const stone = stoneOf(99)
+    const stone = hugeRock(sim)
     layAhead(sim, stone)
     for (let t = 0; t < 3; t += STEP) sim.step({ ...IDLE, yaw: YAW }, -0.7)
     expect(stone.body.isSleeping()).toBe(true)

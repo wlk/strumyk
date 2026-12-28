@@ -17,7 +17,7 @@ export interface Situation {
   readonly icy: boolean
   /** Ice, a tree, a loose thing or fallen leaves that a boot can reach. */
   readonly kickable: boolean
-  /** A loose rock that hands can push ahead. */
+  /** A loose rock that hands can push ahead or pull along. */
   readonly pushable: boolean
   /** One that belongs to the ground, or a wall: hands can lean against it. */
   readonly atBoulder: boolean
@@ -44,7 +44,7 @@ const around = ({ held, target, climbable, icy, pushable, bothHands }: Situation
   if (climbable) return '[Space] Climb onto the trunk'
   // Nobody has to look exactly at a tree. So one is often within reach of somebody who means the ice.
   if (target === null || target === 'tree') return [target && '[E] Shake the tree', icy && `[${held === null ? 'F' : 'X'}] Break the ice`].filter(Boolean).join('   ')
-  if (held === null) return target === 'rock' && pushable ? `${PICK_UP.rock}   [X] Hold to push it` : PICK_UP[target]
+  if (held === null) return target === 'rock' && pushable ? `${PICK_UP.rock}   [X] Hold to push or pull it` : PICK_UP[target]
   if (target === 'branch' || target === 'log') return `To drag the ${target}, put the ${held} down first`
   return bothHands ? `To pack the ${target}, put the ${held} down first` : `[E] Put the ${target} into the backpack`
 }
@@ -61,5 +61,5 @@ const inHand = ({ held, canDig, canDaub, canStandUp, hasSoil }: Situation): stri
 export const hints = (now: Situation): Hints => {
   if (now.dragging) return { ...NO_HINTS, hand: [now.canStandUp && '[V] lean it on something', `Let go of [E] to leave the ${now.held ?? 'branch'} here`].filter(Boolean).join('   ') }
   // Two keys can push, so it names none.
-  return now.pushing ? { ...NO_HINTS, hand: 'Look where the rock should go, let go to stop' } : { around: around(now), hand: inHand(now) }
+  return now.pushing ? { ...NO_HINTS, hand: 'Look where the rock should go, walk back to pull it, let go to stop' } : { around: around(now), hand: inHand(now) }
 }

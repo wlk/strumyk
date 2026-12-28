@@ -25,7 +25,7 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
   They are chosen by hand, so that no tree, boulder or place from the photos stands in one.
 - The mud is flat and lies just above the usual level of the water.
   `flattened` only takes ground away and only there; everywhere else the shape of the ground is what it was.
-- Mud never holds the player.
+- Mud on the bank never holds the player.
   Only the boots that are drawn sink in (`Footwork.sinksAt`), the body walks on `terrainHeight` as anywhere else.
   Prints are deeper there and fill with water, and steps squelch.
   In the frost it is as hard as other ground, and so is soil that somebody heaped on it.

@@ -1,8 +1,11 @@
 import { normalize, vec3, type Vec3 } from '../../core/math'
 import { STEP } from '../../physics/physicsWorld'
 import { BACKPACK, weightOf } from '../../player/backpack'
+import type { Hands } from '../../player/hands'
+import { ledBy } from '../../player/ledFeet'
 import { Legs } from '../../player/legs'
 import { Player, SPEED, type MoveIntent } from '../../player/player'
+import { softBed } from '../../world/mires'
 import { START } from '../../world/places'
 import { zAt } from '../../world/stream'
 import { Handiwork } from './handiwork'
@@ -12,12 +15,26 @@ import { Treading } from './treading'
 
 /** How much a full backpack slows the player down. */
 const PACK_LOAD = 0.22
+/** A key or a stick that is moved further than this says where to walk, 0..1. */
+const OWN_WAY = 0.2
 /** The feet sink in a little before they count as dry. */
 const WET_FEET = 0.12
 
 /** Level direction in which somebody wants to walk. */
 const wayOf = ({ forward, right, yaw }: MoveIntent): Vec3 =>
   normalize(vec3(-Math.sin(yaw) * forward + Math.cos(yaw) * right, 0, -Math.cos(yaw) * forward - Math.sin(yaw) * right))
+
+/**
+ * Whoever wants to lay a thing further away than the hands get goes there first, low as they are, unless they walk by themselves. Whoever
+ * jumps has changed their mind.
+ */
+const comingCloser = (hands: Hands, wanted: MoveIntent): MoveIntent => {
+  if (hands.layPace && wanted.jump) hands.keepIt()
+  const pace = hands.layPace
+  if (!pace) return wanted
+  const walks = Math.hypot(wanted.forward, wanted.right) > OWN_WAY
+  return walks ? { ...wanted, crouch: true } : ledBy(wanted, pace, SPEED.quiet, true)
+}
 
 /** The body of the player goes as fast as water, load and a kicking leg allow, and pushes aside what lies in its way. */
 export class Walking implements System {
@@ -41,11 +58,12 @@ export class Walking implements System {
   step({ intent: wanted }: Moment): void {
     const { stage, player } = this
     const pushing = stage.get(Pushing)
-    const intent = pushing.steered(wanted)
     const [{ gear }, { footwork }] = [stage.get(Handiwork), stage.get(Treading)]
+    const intent = comingCloser(gear.hands, pushing.steered(wanted))
     this.depth = this.waterAround(player.feet)
     player.step(intent, STEP, {
-      waterDepth: this.depth, most: footwork.speedLimit(wayOf(intent)),
+      waterDepth: this.depth, soft: softBed(player.feet.x, player.feet.z), most: footwork.speedLimit(wayOf(intent)),
+      isLed: pushing.isPushing || gear.hands.layPace !== null,
       // The feet of somebody who pushes go exactly as fast as the rock.
       load: pushing.isPushing ? 1 : this.legLoad * gear.hands.slowdown(wayOf(intent), SPEED[player.pace]) * (1 - PACK_LOAD * weightOf(gear.backpack) / BACKPACK.maxWeight),
     })

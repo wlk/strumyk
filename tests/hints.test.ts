@@ -14,12 +14,12 @@ describe('hints', () => {
 
   it('say that a rock can be pushed too, if hands get at it', () => {
     expect(hints(situation({ target: 'rock' })).around).toBe('[E] Pick up the rock')
-    expect(hints(situation({ target: 'rock', pushable: true })).around).toBe('[E] Pick up the rock   [X] Hold to push it')
+    expect(hints(situation({ target: 'rock', pushable: true })).around).toBe('[E] Pick up the rock   [X] Hold to push or pull it')
     expect(hints(situation({ target: 'rock', pushable: true, held: 'stick' })).around).toBe('[E] Put the rock into the backpack')
   })
 
   it('while pushing, say how to steer and to stop, and nothing else', () => {
-    expect(hints(situation({ target: 'rock', pushable: true, pushing: true, held: 'stick' }))).toEqual({ around: '', hand: 'Look where the rock should go, let go to stop' })
+    expect(hints(situation({ target: 'rock', pushable: true, pushing: true, held: 'stick' }))).toEqual({ around: '', hand: 'Look where the rock should go, walk back to pull it, let go to stop' })
   })
 
   it('always say how to put down what is in the hand, whatever the player looks at', () => {

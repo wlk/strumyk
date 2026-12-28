@@ -10,6 +10,7 @@ import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
 import { HALF_STEP, levelledOut, UNBENT, type Flight, type Way } from './knees'
 import { leanDuring, placeDuring, startClimb, type Climb } from './ontoTrunk'
 import { runningAt } from './sway'
+import { wadingPace, wadingStart } from './wading'
 
 export interface MoveIntent {
   /** -1..1, forward is positive. */
@@ -93,12 +94,15 @@ const UPRIGHT_EYES: Moving = { at: EYES.upright, speed: 0 }
 const STRAIGHT = vec3(0, 0, 0)
 
 export interface Surroundings {
-  /** Water depth at the feet, metres. */
+  /** Water depth at the feet, metres, and how soft the ground is below it: 0 for gravel, 1 for mud. */
   readonly waterDepth: number
+  readonly soft?: number
   /** 0..1 speed factor from what the hands are doing. */
   readonly load: number
   /** No faster than this, m/s: somebody who stands on one leg. */
   readonly most?: number
+  /** The feet are led by what the hands do: then nobody climbs onto what is in the way. */
+  readonly isLed?: boolean
 }
 
 /**
@@ -418,13 +422,13 @@ export class Player {
     this.crouch(intent.crouch && around.waterDepth < DUCKING_DEPTH, dt)
     this.lastPace = intent.slow || this.isCrouching ? 'quiet' : intent.run ? 'run' : 'walk'
     const size = Math.max(1, Math.hypot(intent.forward, intent.right))
-    const wading = lerp(1, 0.45, clamp((around.waterDepth - 0.05) / 0.4, 0, 1))
+    const wading = wadingPace(around.waterDepth, around.soft ?? 0)
     const top = Math.min(around.most ?? Infinity, SPEED[this.pace] * wading * around.load)
     const [sin, cos] = [Math.sin(intent.yaw), Math.cos(intent.yaw)]
     const [wantX, wantZ] = this.balance(
       ((-sin * intent.forward + cos * intent.right) / size) * top, ((-cos * intent.forward - sin * intent.right) / size) * top,
     )
-    const k = ease(this.grounded ? RESPONSE : RESPONSE * 0.25, dt)
+    const k = ease(this.grounded ? RESPONSE * wadingStart(wading) : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching
     const vy = jumping ? JUMP : this.grounded ? (isIndoors(this.position.x, this.position.z) ? PRESS.tower : PRESS.forest) : this.velocity.y + GRAVITY * dt
@@ -459,6 +463,6 @@ export class Player {
     // A trunk in the way is climbed by walking on.
     const wanted = Math.hypot(wantX, wantZ)
     this.blocked = this.grounded && wanted > STANDING && travelled < wanted * dt * BLOCKED ? this.blocked + dt : 0
-    if (this.blocked > 0) this.beginClimb(Math.atan2(-wantX, -wantZ), intent.yaw, CLIMB.walking)
+    if (this.blocked > 0 && !around.isLed) this.beginClimb(Math.atan2(-wantX, -wantZ), intent.yaw, CLIMB.walking)
   }
 }

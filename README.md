@@ -98,7 +98,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Space` | jump, or climb onto a trunk in front of you |
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
-| `X` | tap to kick, also with something in your hands; hold in front of a rock to push it |
+| `X` | tap to kick, also with something in your hands; hold in front of a rock to push it, and walk back to pull it |
 | `G` or right button | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
 | `V` | stand the stick in your hand up in the soil, or lean the branch that you drag on what you look at |
 | `Q` | put down, also the shovel |
@@ -127,7 +127,7 @@ counts: a key hides them, a touch brings them back.
 | **Prop up** | stand the stick in your hand up, or lean the branch that you drag on what you look at: tap with the other hand |
 | **Dig**, **Heap up**, **Plaster** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
-| **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go |
+| **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go, walk back to pull it |
 | **Put down**, **Put away** | lay the thing in your hand down (crouching: exactly where you look), or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
@@ -172,7 +172,7 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: the same as `RB` |
 | `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
-| `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it |
+| `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it, and walk back to pull it |
 | `Y` | `Y` | put the thing in your hand into the backpack |
 | D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
 | D-pad `↑` | click the left pad | stand the stick in your hand up, or lean the branch that you drag on what you look at |
@@ -314,15 +314,17 @@ the boot lands about a third of a second later. One leg has to carry you meanwhi
 step and go slowly until the other foot is back on the ground.
 
 Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
-aside, and you step over or onto the others. To move a rock, push it, kick it or pick it up.
+aside, and you step over or onto the others. To move a rock, push or pull it, kick it or pick it up.
 
-**Push a rock.** Hold `X`, or **Kick / push** on a touch screen, in front of a rock: you bend down behind it, put your
+**Push and pull a rock.** Hold `X`, or **Kick / push** on a touch screen, in front of a rock: you bend down behind it, put your
 hands on it and lean into it. It grinds over the ground ahead of you, and you follow without pressing anything else. Look
-where it should go. It stops when you let go, step back or jump. A light rock goes at a slow walk, one of 30 kg
-only creeps, and the one in twenty that weighs more than 36 kg does not move, like boulders and walls: you strain against them in vain.
+where it should go. Walk back with the key still down and your hands go around the rock and pull it along; walk to the side
+and it comes with you that way. Stand still after that and you only hold it. It ends when you let go, jump or crouch. A light
+rock goes at a slow walk, one of 40 kg only creeps, and boulders and walls do not move: you strain against them in vain.
 
 A small rock is not worth bending down for, and hands that hold something keep it: then you push with a boot. You set the sole
 against the rock, stretch the leg, step up to it and do it again. A leg moves whatever two hands can move, only more slowly.
+It cannot pull: walk back with free hands and they take over from the boot, and with full ones you leave the rock behind.
 
 **Break the ice.** Kick the frozen stream, from the bank or while you stand on it. Thin ice opens with one kick. Thick
 ice only cracks at first and takes up to five kicks until a hole opens, and the next ones make it bigger. The ice is not
@@ -342,9 +344,14 @@ the ice apart.
 - Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
 - In a few places beside slow water the bank is deep mud. Your boots sink in a little, squelch, and leave prints that fill
   with water. It does not slow you down, and you cannot get stuck.
+- In the water it is different: see *Wade* below.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
 - Rocks, trunks and the bed under water keep nothing.
+
+**Wade.** The deeper the water, the slower you are. Over the gravel of the stream that is not much. In ponds, in the lake and
+wherever else water stands on soft ground the bed holds your boots: up to the ankles you go at half your speed, up to the knees at
+a quarter, you take longer to get going, and running hardly helps. You always get out again.
 
 **Shake trees.** Stand close enough to put your hands on a trunk and press `E`. You need not aim exactly: look roughly
 toward the tree, and the closest trunk to the middle of the picture is the one. A wet tree drops water, a snowy one
@@ -402,11 +409,12 @@ shovel.
 
 ### Animals and mushrooms
 
-**Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
-flee, fly off or, like the hedgehog, roll up. No two look quite the same.
+**Watch animals.** They live here and want nothing from you, but they are wild. A deer sees somebody who walks up to it from more
+than twenty metres away, looks up for a moment and runs; birds fly off, a squirrel goes up its tree, the hedgehog rolls up. Stand
+still and they stay, sneak and you get closer, run and they are gone before you are near. No two look quite the same.
 
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
-  goes on feeding and wanders off; walk up to it, and it is gone.
+  goes on feeding and wanders off; walk up to it, and it runs. Go after it, and it runs again.
 - Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
   times an hour, roe deer less often, and wild boar hardly ever.
 - They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,

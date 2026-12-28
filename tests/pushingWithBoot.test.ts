@@ -6,7 +6,7 @@ import { Pushing } from '../src/game/systems/pushing'
 import { STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { growForest, otherThan, stoneOf, YAW } from './kickScene'
-import { holding, layAhead, pushed, wayOf, type Pushed } from './pushScene'
+import { holding, hugeRock, layAhead, pushed, wayOf, type Pushed } from './pushScene'
 import { ofType } from './session'
 
 let sim: Simulation
@@ -67,7 +67,7 @@ describe('hands that hold something', () => {
   it('do not make anybody stronger: a leg moves as much as two hands, and no more', () => {
     holding(sim, stoneOf(3), () => {
       expect(wayOf(pushed(sim, { stone: stoneOf(28), holds: 5 }))).toBeGreaterThan(0.2)
-      const vain = pushed(sim, { stone: stoneOf(99), holds: 5 })
+      const vain = pushed(sim, { stone: hugeRock(sim), holds: 5 })
       expect(length(sub(vain.at(-1)!.stone, vain[0]!.stone))).toBeLessThan(0.01)
       expect(noticesOf(vain)).toEqual(['wontMove'])
       expect(vain.at(-1)!.sole?.isOn).toBe(true)
@@ -100,13 +100,20 @@ describe('the leg that pushes', () => {
     }
   })
 
-  it('comes down again when the walker steps back or jumps, and pushes no more until the key is pressed again', () => {
-    for (const wish of [{ forward: -1 }, { jump: true }]) {
-      const moments = pushed(sim, { stone: stoneOf(4), holds: 3, during: (time) => (time > 1.3 && time < 1.5 ? wish : {}) })
+  it('comes down again when the walker jumps, and pushes no more until the key is pressed again', () => {
+    const moments = pushed(sim, { stone: stoneOf(4), holds: 3, during: (time) => (time > 1.3 && time < 1.5 ? { jump: true } : {}) })
+    expect(moments.find(({ time }) => time > 1.25)!.pressing).toBe(true)
+    expect(moments.filter(({ time }) => time > 1.6).some(({ pressing, sole }) => pressing || sole)).toBe(false)
+    expect(moments.at(-1)!.kicking).toBe(false)
+  })
+
+  it('comes down when the walker steps back with full hands, and pushes no more either', () => {
+    holding(sim, stoneOf(3), () => {
+      const moments = pushed(sim, { stone: stoneOf(9), holds: 3, during: (time) => (time > 1.3 && time < 1.5 ? { forward: -1 } : {}) })
       expect(moments.find(({ time }) => time > 1.25)!.pressing).toBe(true)
       expect(moments.filter(({ time }) => time > 1.6).some(({ pressing, sole }) => pressing || sole)).toBe(false)
       expect(moments.at(-1)!.kicking).toBe(false)
-    }
+    })
   })
 
   it('goes with the walker who turns, and so does the rock', () => {

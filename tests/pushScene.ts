@@ -30,6 +30,9 @@ interface Scene {
   readonly during?: (time: number) => Partial<MoveIntent>
 }
 
+/** No thing of the forest has such a number. */
+const HUGE = { id: 987_654, kind: 'rock', variant: 0, scale: 1.8 } as const
+
 /** Lays a stone in front of somebody, on level ground, and lets it come to rest there. */
 export const layAhead = (sim: Simulation, stone: Item, ahead = 0.65, aside = 0): Vec3 => {
   const spot = openPlace()
@@ -67,6 +70,11 @@ export const pushed = (sim: Simulation, { stone, ahead, aside, holds, after = 0,
   }
   if (isDown) pushing.release('kick')
   return moments
+}
+/** A loose rock that is heavier than any that lies in the forest: nobody can move it. */
+export const hugeRock = (sim: Simulation): Item => {
+  const spot = openPlace()
+  return sim.physics.items.get(HUGE.id) ?? sim.physics.addItem(HUGE, { ...spot, y: spot.y + 1 }, quatFromYaw(0))
 }
 /** Somebody takes the thing into the hands, does something, and puts it down again. */
 export const holding = (sim: Simulation, item: Item, act: () => void): void => {

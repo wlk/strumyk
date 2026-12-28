@@ -9,7 +9,9 @@ import { beginDragging, dragOn, type Dragging } from './dragging'
 import type { Lunge } from './gait'
 import { graspOf } from './grasp'
 import { ONE_ARM, TWO_HANDED } from './grips'
+import { beginComing, comeCloser, paceCloser, type Coming } from './comingCloser'
 import { bendToLay, beginLaying, isLaid, laidAt, layOn, stillLifted, type Laying } from './layingDown'
+import { NO_LEAD, type Lead } from './leading'
 import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, setDownFrom, spinOf, windUp, type InHand, type Launch } from './launch'
 import { stepBeside, stepFor } from './lunge'
 import { Packing, type Stowings } from './packing'
@@ -18,7 +20,7 @@ import type { Prop } from './propping'
 import { heldBack, turnToWood } from './pulling'
 import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Raising } from './raising'
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
-import { beginShoving, bentAgainst, endShoving, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
+import { beginShoving, bentAgainst, endShoving, hangingFrom, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
 import { bendForStroke, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
 import { asFarAsPossible, bendTo, bothBends, withRoom, yawOf } from './stoop'
@@ -58,6 +60,8 @@ const TWIST = { back: 0.6, through: 0.5, heavy: 0.12, opening: 2.25 } as const
 const THROUGH = 0.28
 /** The whole body helps: back a little and forward again in a throw, and into the knees with something heavy. Metres. */
 const LEAN = { back: 0.05, into: 0.12, down: 0.09 } as const
+/** Whoever drags wood goes slower for every kilogram of it: shares of the usual speed. */
+const DRAGGED = { perKilogram: 0.065, least: 0.46, most: 0.88 } as const
 /** Whoever carries a heavy stone stays behind its weight: metres for every kilogram, and at most. */
 const AGAINST = { perKilogram: 0.002, most: 0.06 } as const
 /** Nobody walks fast while bending down: share of the speed that is left, but never less than this, m/s, and how far bent it counts fully, metres. */
@@ -121,6 +125,8 @@ export class Hands {
   private laying: Laying | null = null
   /** Where the player looked when they asked for that. The left hand has to finish first: a body bends down to one place at a time. */
   private toLay: View | null = null
+  /** The feet go there first, because the hands do not get to where it is to lie. */
+  private coming: Coming | null = null
   /** The thing in the hand as the player saw it after the last step. */
   private inHand: { readonly item: Item; readonly seen: InHand } | null = null
   /** Strength of a throw that waits until the thing is in the hand. */
@@ -133,6 +139,8 @@ export class Hands {
   private swing: number | null = null
   private shake: Shaking | null = null
   private shove: Shoving | null = null
+  /** Where the walker wants to go with the rock that the hands are on. */
+  private leading: Lead = NO_LEAD
   /** How far the body bends for a leg that pushes, and how far it will. */
   private braced = ZERO
   private bracing = ZERO
@@ -311,13 +319,15 @@ export class Hands {
 
   /** Whether there is a boulder or a wall in front of the hands. `feet`: the height that the player stands at. */
   meetsBoulder(feet: number): boolean { return this.view !== null && isBoulderAhead(this.world, this.view, feet) }
-  /** Lean against a rock and push it, until `stopShove`. `feet`: the height that the player stands at. Returns whether hands are free for it. */
+  /** Lean against a rock and push it, or pull it along, until `stopShove`. `feet`: the height that the player stands at. Returns whether hands are free for it. */
   startShove(rock: Pushable, feet: number): boolean {
     const { view } = this
     if (!view || this.shake || this.current.mode !== 'empty') return false
-    this.shove = beginShoving(this.world, rock, view, feet)
+    this.shove = beginShoving(this.world, rock, view, feet, this.leading)
     return this.shove !== null
   }
+  /** Where the walker wants to go: that decides whether the rock is pushed or pulled. */
+  lead(lead: Lead): void { this.leading = lead }
   stopShove(): void {
     if (this.shove) endShoving(this.shove)
     this.shove = null
@@ -347,7 +357,7 @@ export class Hands {
     const bent = lerp(1, clamp(BENT.least / speed, BENT.share, 1), clamp01(length(this.bends[0]) / BENT.from))
     if (!item) return bent
     if (this.current.mode !== 'dragging') return Math.min(bent, clamp(1 - item.mass * 0.014, 0.6, 1))
-    return clamp(1 / (1 + item.mass * 0.09), 0.38, 0.86) * (view && dragged ? heldBack(this.world, item, dragged.pull, view, way) : 1)
+    return clamp(1 / (1 + item.mass * DRAGGED.perKilogram), DRAGGED.least, DRAGGED.most) * (view && dragged ? heldBack(this.world, item, dragged.pull, view, way) : 1)
   }
 
   /** `charge` 0..1 is the strength of the throw that is being prepared. */
@@ -361,7 +371,7 @@ export class Hands {
     const { item } = this
     this.digging = this.digging && item?.kind === 'shovel' ? digOn(this.digging, dt) : null
     if (this.launch) this.launch = { ...this.launch, time: this.launch.time + dt }
-    this.layNext(view)
+    this.layNext(view, dt)
     const isBent = this.isStroking || this.laying !== null || this.raising !== null
     const aside = [this.push(view, dt), this.press(view, dt), this.standUp(view, dt)].reduce(bothBends, this.packing.step(view, dt, !isBent))
     const own = bothBends(this.digBend(view), item ? this.keep(item, view, dt) : ZERO)
@@ -378,7 +388,8 @@ export class Hands {
     this.elsewhere = sub(this.bends[0], own)
     this.stepped = this.stepAhead(view)
     this.stooped = lerp(this.stooped, this.lightness, ease(RATE.leaning, dt))
-    const carried = laying ? laying.item.mass * stillLifted(laying) : taken && item ? item.mass * liftedAt(taken) : dragged?.pulled ?? 0
+    const dragging = dragged?.pulled ?? (this.shove ? hangingFrom(this.shove) : 0)
+    const carried = laying ? laying.item.mass * stillLifted(laying) : taken && item ? item.mass * liftedAt(taken) : dragging
     this.burden = lerp(this.burden, carried, ease(RATE.leaning, dt))
     this.twistBefore = this.shoulders.at
     this.shoulders = pulled(this.shoulders, this.turning, launch ? TWIST.opening / launch.seconds : RATE.turning, dt)
@@ -543,14 +554,14 @@ export class Hands {
     return this.shake ? scale(leaned, minimumJerk(reachedTrunk(shake))) : ZERO
   }
 
-  /** Whoever pushes a rock bends down behind it. The hands let go of it when they get something else to do. */
+  /** Whoever pushes or pulls a rock bends down to it. The hands let go of it when they get something else to do. */
   private press(view: View, dt: number): Vec3 {
     this.braced = lerp3(this.braced, this.bracing, ease(BRACES, dt))
     const before = this.shove
     if (!before) return this.braced
     const isBusy = this.areBusy(SIDES)
     const isNeeded = (isBusy && before.time > 0) || this.isStroking || this.current.mode !== 'empty'
-    this.shove = isNeeded ? null : shoveOn(this.world, before, view, isBusy, dt)
+    this.shove = isNeeded ? null : shoveOn(this.world, before, { view, lead: this.leading, isWaiting: isBusy }, dt)
     return this.shove ? bentAgainst(this.shove, view) : ZERO
   }
 
@@ -559,11 +570,16 @@ export class Hands {
     const { item, taken } = this
     if (!exactly || !item || item.kind === 'shovel' || !taken || !isHeld(taken)) return this.open(view)
     this.toLay = this.bentOver(view)
+    this.coming = beginComing(this.world, view, this.toLay)
     // The last word counts, not a throw that was asked for before.
     this.pending = null
-    this.layNext(view)
+    this.layNext(view, 0)
     return item.id
   }
+  /** Where the feet have to go, m/s, before the hands can lay a thing where the player looked. Null if they need not go anywhere. */
+  get layPace(): Vec3 | null { return this.coming && this.view && paceCloser(this.coming, this.view) }
+  /** The player does not want to lay it down any more, unless that has begun already. */
+  keepIt(): void { this.toLay = this.coming = null }
 
   /** The hands open where they are. */
   private open(view: View): number | null {
@@ -577,9 +593,9 @@ export class Hands {
   }
 
   /** Only now is the place looked for: what the left hand has just taken away is no longer there. */
-  private layNext(view: View): void {
+  private layNext(view: View, dt: number): void {
     const { toLay, taken } = this
-    if (!toLay || !taken || this.packing.isCollecting) return
+    if (!toLay || !taken || this.packing.isCollecting || this.isComing(view, dt)) return
     const laying = beginLaying(this.world, taken, this.heldNow(taken, view), view, toLay)
     if (!laying) {
       this.open(view)
@@ -587,6 +603,14 @@ export class Hands {
     }
     this.letGo()
     this.laying = laying
+  }
+
+  /** Whether the feet are still on their way to where it is to lie. */
+  private isComing(view: View, dt: number): boolean {
+    const now = this.coming && comeCloser(this.coming, view, dt)
+    if (now === 'away') this.keepIt()
+    else this.coming = now === 'there' ? null : now
+    return now === 'away' || this.coming !== null
   }
 
   /** Where a thing is, and its speed, seen by the same player standing upright, and how far it has been lifted. */
@@ -619,7 +643,7 @@ export class Hands {
 
   private letGo(): void {
     this.current = EMPTY
-    this.taken = this.toLay = this.dragged = this.pending = this.digging = null
+    this.taken = this.toLay = this.coming = this.dragged = this.pending = this.digging = null
     this.swing = null
   }
 
