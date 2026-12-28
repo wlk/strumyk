@@ -50,8 +50,43 @@ describe('the view of somebody who sits down', () => {
   it('goes where the player turns it meanwhile, too', () => {
     const one = onlooker(0, -0.1)
     const seat = seatToward(3)
-    one.wait(2, seat, 0.25)
-    expect(turnBetween(seat.yaw, one.looking.yaw)).toBeCloseTo(0.5, 1)
+    // They would rather look to the other side.
+    one.wait(2, seat, -0.25)
+    expect(turnBetween(seat.yaw, one.looking.yaw)).toBeCloseTo(-0.5, 1)
+  })
+
+  it('does not go too far for somebody who turns round on their own', () => {
+    const seat = seatToward(3.1)
+    for (const own of [1, 2, 3.1, 6.2]) {
+      const one = onlooker(0, -0.1)
+      // The whole way or a part of it, at different speeds.
+      const seconds = Math.min(1, 3.1 / own)
+      one.wait(seconds, seat, own)
+      one.wait(2.5 - seconds, seat)
+      // Up to one picture more is their own.
+      expect(one.looking.yaw, `${own} rad/s`).toBeGreaterThan(3.05)
+      expect(one.looking.yaw, `${own} rad/s`).toBeLessThan(3.1 + own / 60 + 0.05)
+    }
+  })
+
+  it('leaves the view alone when they have turned round and look back again', () => {
+    const one = onlooker(0, -0.1)
+    const seat = seatToward(3)
+    one.wait(0.5, seat, 6)
+    one.wait(0.3, seat, -3)
+    one.wait(2, seat)
+    // Only what they did themselves.
+    expect(one.looking.yaw).toBeGreaterThan(1.95)
+    expect(one.looking.yaw).toBeLessThan(2.35)
+  })
+
+  it('goes on in the same direction when the hand trembles, also halfway round', () => {
+    const one = onlooker(0, -0.1)
+    const seat = seatToward(Math.PI - 0.005)
+    one.wait(0.1, seat, -0.3)
+    one.wait(2.4, seat)
+    expect(turnBetween(seat.yaw, one.looking.yaw)).toBeCloseTo(-0.03, 1)
+    expect(one.looking.yaw).toBeGreaterThan(3)
   })
 
   it('stops turning when they stand up again', () => {

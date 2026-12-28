@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { add, vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, ONTO_ICE, Player, type MoveIntent } from '../src/player/player'
 
@@ -17,11 +18,12 @@ const scene = (depth: number, startOnIce = false, higher = 0) => {
   const world = new PhysicsWorld()
   world.addGround(() => 0, { minX: X - 12, maxX: X + 12, minZ: Z - 12, maxZ: Z + 12 }, 0.5)
   world.step()
-  const ice = { holds: true, askedOnIt: [] as boolean[] }
+  // `thin`: it holds somebody who is on it already, but nobody else.
+  const ice = { holds: true, thin: false, askedOnIt: [] as boolean[] }
   // `higher`: behind a weir, three metres on, the water and its ice lie so much higher.
   const player = new Player(world, X, Z, () => 0, (x, _z, onIt) => {
     ice.askedOnIt.push(onIt)
-    return ice.holds && x > X + EDGE ? depth + (x > X + EDGE + 3 ? higher : 0) : null
+    return ice.holds && (onIt || !ice.thin) && x > X + EDGE ? depth + (x > X + EDGE + 3 ? higher : 0) : null
   })
   if (startOnIce) player.teleport(X + EDGE + 2, Z)
   const move = (seconds: number, intent: Partial<MoveIntent> = {}, seen: () => void = () => {}) => {
@@ -48,6 +50,31 @@ describe('a walker and the ice', () => {
     // Back to the bank: down into the open water again.
     move(3.5, { forward: -1 })
     expect(player.feet.x).toBeLessThan(X + EDGE)
+    expect(player.standsOnIce).toBe(false)
+    expect(player.feet.y).toBeCloseTo(0, 1)
+  })
+
+  it('is still held by thin ice after a rest on something that stands on it', () => {
+    const { player, move, ice } = scene(0.5, true)
+    ice.thin = true
+    move(0.2)
+    expect(player.standsOnIce).toBe(true)
+    const { feet } = player
+    const rest = (): void => {
+      expect(player.sitDown({ from: feet, boots: feet, top: add(feet, vec3(0.4, 0.45, 0)), yaw: -EAST, hangs: false, item: null }, Math.PI)).toBe(true)
+      move(2)
+      // The seat carries them, not the ice.
+      expect(player.standsOnIce).toBe(false)
+      player.standUp()
+      move(1.5)
+      expect(player.isSitting).toBe(false)
+    }
+    rest()
+    expect(player.standsOnIce).toBe(true)
+    expect(player.feet.y).toBeCloseTo(0.5, 1)
+    // It may have melted meanwhile.
+    ice.holds = false
+    rest()
     expect(player.standsOnIce).toBe(false)
     expect(player.feet.y).toBeCloseTo(0, 1)
   })

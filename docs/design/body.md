@@ -94,13 +94,14 @@ Everything follows from what the player does at the moment, so a new action need
   Nobody is told of a seat that they could not take.
 - **Sitting down is a plan and a share of it** (`sitting.ts`), as a climb is.
   The boots take their places, the body turns and the hips follow in an arc, and standing up is the same way back: it can begin at any moment, and ends where the player stood.
-  The view turns along once, and the player can look around meanwhile (`game/shell/turnToSeat.ts`).
+  The view turns along once, as far as the player does not turn round themselves, and they can look elsewhere meanwhile (`game/shell/turnToSeat.ts`).
 - **Whoever sits turns the head, half as far the chest, and the hips not at all** (`lookingAround.ts`).
   The camera may turn further than a neck does.
   What they hold stays where the arms of a sitter reach, and free hands rest on the thighs (`lap.ts`).
 - **Nobody digs, throws or kicks from a seat.**
   There is no weight behind the arms, and no room for a leg: whoever kicks, walks, jumps or crouches gets up first.
   They also get up when the water rises, or when what they sit on is taken away (`game/systems/sitting.ts`).
+  Whoever stood on ice stands on ice again, also where it is so thin that it would not take a newcomer.
 - **A kick is a whip** (`kickPose.ts`).
   The thigh goes ahead and slows down before the boot lands, so the shin comes last and is the fastest.
   On ice the knee goes up and the boot stamps down in a straight line.

@@ -153,6 +153,8 @@ export class Player {
   private footing: RayHit | null = null
   /** The feet are on ice, which no collider knows: the water below it is not solid. */
   private onIce = false
+  /** Whoever sits now stood on ice before. */
+  private leftIce = false
   /** Where the feet last stood firmly. */
   private hold: Vec3
 
@@ -311,6 +313,7 @@ export class Player {
   sitDown(seat: Seat, turn: number): boolean {
     if (!this.grounded || this.climb || this.sit || this.isCrouching) return false
     this.sit = beginSitting(seat, turn)
+    this.leftIce = this.onIce
     this.hovered = this.hover[0]
     return true
   }
@@ -322,8 +325,8 @@ export class Player {
     const sit = goOnSitting(jump || crouch || Math.hypot(forward, right) > WANTS_AWAY ? rising(before) : before, dt)
     const share = sit?.share.at ?? 0
     const boots = bootsDuring(before.seat, share)
-    // The seat carries them, and not the ice in front of it.
-    this.onIce = false
+    // The seat carries them, and not the ice in front of it. Back on it they are no newcomers: thin ice holds only those who are on it already.
+    this.onIce = sit === null && this.leftIce
     this.previous = this.position
     this.bendKnees({ falls: 0, together: true }, dt)
     this.moveEyes(EYES.upright, dt)
