@@ -77,7 +77,10 @@ class Search {
     for (const distance of distances) {
       const hit = this.topAt(add(this.feet, scale(aheadOf(yaw), distance)))
       if (!hit || hit.owner.type === 'ground') continue
-      if (hit.distance < INSIDE || !carries(this.world, hit.owner)) return null
+      if (hit.distance < INSIDE) return null
+      // Mud at the foot of a log is stepped over. Whether a wall of it is in the way shows when there has to be room for the legs.
+      if (hit.owner.type === 'mud') continue
+      if (!carries(this.world, hit.owner)) return null
       const seat = this.on(hit)
       if (seat) return seat
     }

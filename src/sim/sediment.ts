@@ -19,7 +19,7 @@ const MURKY = { volume: 0.0012, radius: 0.32 } as const
 /** Clouds that another player's stream makes here at a time, the largest: nobody can make up so many that it takes long. */
 const MOST_CLOUDS = 40
 
-interface Load { readonly x: number; readonly z: number; readonly volume: number }
+export interface Load { readonly x: number; readonly z: number; readonly volume: number }
 
 /** One load for each square, where most of it is: a dam that washes away would send off thousands of them otherwise. */
 const merged = (loads: readonly Load[]): readonly Load[] => {
@@ -50,13 +50,16 @@ export class Sediment {
   }
 
   /**
-   * Another player looks after a dam and tells what became of the ground there, in `dt` seconds. What was taken from a heap clouds the water
-   * here as well. Where it settles they know, too: nothing drifts here. Before the ground changes.
+   * Another player looks after a dam, and this is what the stream took there in `dt` seconds: it clouds the water here as well. Where it
+   * settles they tell, too, so nothing drifts here.
    */
-  heard({ cells, deltas }: GroundEdits, dt: number): void {
+  heard(taken: readonly Load[], dt: number): void {
+    if (taken.length > 0) this.cloud(merged(taken).toSorted((a, b) => b.volume - a.volume).slice(0, MOST_CLOUDS), dt)
+  }
+  /** What another player's edits take from heaps, as long as the ground here is still what it was before them. */
+  takenBy({ cells, deltas }: GroundEdits): readonly Load[] {
     const { change, cell: size } = this.ground
-    const taken = Array.from(cells, (cell, n) => ({ cell, volume: -deltas[n]! * size * size })).filter(({ cell, volume }) => volume > 0 && (change[cell] ?? 0) > 0)
-    this.cloud(this.loadsOf(taken).toSorted((a, b) => b.volume - a.volume).slice(0, MOST_CLOUDS), dt)
+    return this.loadsOf(Array.from(cells, (cell, n) => ({ cell, volume: -deltas[n]! * size * size })).filter(({ cell, volume }) => volume > 0 && (change[cell] ?? 0) > 0))
   }
 
   /** Soil that came off something else than the ground. */

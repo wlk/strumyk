@@ -13,10 +13,10 @@ const BOOT = { around: 0.45, sand: 0.25, silt: 0.65 } as const
 const BY_PACE: Readonly<Record<Pace, number>> = { quiet: 0.5, walk: 1, run: 1.5 }
 /**
  * The shovel turns the bed over, and a load of soil falls through the water: brown in either case, whatever the bed is made of. Of what
- * sticks to wood and stones the water gets only a part.
+ * is thrown on wood and stones the water gets only a part, but all of what comes off them.
  */
 const SHOVEL: { readonly around: number; readonly amount: Readonly<Record<SoilAction, number>> } =
-  { around: 0.65, amount: { dig: 0.95, heap: 0.95, crumble: 0.95, daub: 0.5, scrape: 0.5 } }
+  { around: 0.65, amount: { dig: 0.95, heap: 0.95, crumble: 0.95, daub: 0.5, scrape: 0.95 } }
 /** Soil this far above the water is on something that stands in it, metres. What breaks off there falls in. */
 const ABOVE = 0.1
 

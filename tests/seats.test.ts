@@ -5,6 +5,7 @@ import { aheadOf } from '../src/player/head'
 import { findSeat } from '../src/player/seats'
 import { HIPS_ABOVE, type Seat } from '../src/player/sitting'
 import { BODY, SHIN, THIGH } from '../src/player/skeleton'
+import { sizeOf, type Lump } from '../src/world/daub'
 import { corridorWidth, zAt } from '../src/world/stream'
 import { EAST, START, walkScene } from './walkScene'
 
@@ -166,6 +167,25 @@ describe('loose things', () => {
     const { world, player, item } = lieAhead(false)
     world.setFast(item, true)
     expect(findSeat(world, player.feet, EAST)?.item).toBe(5)
+  })
+  it('can be reached over the mud at their foot, but nobody sits down on mud, nor behind a wall of it', () => {
+    const lump = (world: PhysicsWorld, ahead: number, up: number, size: Pick<Lump, 'volume'>, z = START.z): void => { world.addMud({ at: vec3(START.x + ahead, up, z), rotation: quatFromYaw(0), ...sizeOf(size) }) }
+    const seatBehind = (build: (world: PhysicsWorld) => void): Seat | null => {
+      const { world, player, item, go } = lieAhead(false)
+      world.setFast(item, true)
+      build(world)
+      // Rays see what is new after the next step.
+      go(0.05)
+      return findSeat(world, player.feet, EAST)
+    }
+    const { top } = seatBehind(() => {})!
+    expect(seatBehind((world) => { for (let z = -1.2; z <= 1.2; z += 0.1) for (const ahead of [0.36, 0.48]) lump(world, ahead, 0.01, { volume: 0.004 }, START.z + z) })?.item).toBe(5)
+    // Beside a load on top of the log there is room.
+    const beside = seatBehind((world) => lump(world, 0.75, top.y + 0.03, { volume: 0.012 }))
+    expect(beside?.item).toBe(5)
+    expect(Math.abs(beside!.top.z - START.z)).toBeGreaterThan(0.15)
+    expect(seatBehind((world) => { for (let z = -1.2; z <= 1.2; z += 0.2) lump(world, 0.75, top.y + 0.03, { volume: 0.012 }, START.z + z) })).toBeNull()
+    expect(seatBehind((world) => { for (let z = -1.2; z <= 1.2; z += 0.2) for (const up of [0.1, 0.3, 0.5, 0.7]) lump(world, 0.42, up, { volume: 0.012 }, START.z + z) })).toBeNull()
   })
   it('are none while they move, or while somebody else has them', () => {
     const { world, player } = lieAhead(true)

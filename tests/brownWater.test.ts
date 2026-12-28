@@ -1,6 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { Building } from '../src/game/systems/building'
 import type { StepEvent } from '../src/game/systems/footsteps'
 import type { Simulation } from '../src/game/simulation'
+import { lumpKey } from '../src/world/daub'
 import { terrainMasks } from '../src/world/terrain'
 import { halfWidth, zAt } from '../src/world/stream'
 import { TestRelay, together, walker } from './roomRelay'
@@ -151,6 +153,35 @@ describe('a dam of loose soil in a room', () => {
     expect(keeper!).toBeGreaterThan(0.2)
     expect(other!).toBeGreaterThan(keeper! * 0.6)
     expect(other!).toBeLessThan(keeper! * 1.6)
+  }, 60_000)
+
+  it('and so does mud on something that the stream takes away', () => {
+    const { relay, both, enter } = onTheBank()
+    enter(0)
+    enter(1)
+    together(relay, both, 3)
+    const { from: x } = SAND
+    const { sim } = both[0]
+    const daub = sim.get(Building).daub
+    const middle = zAt(x, 0)
+    const surface = sim.water.sim.surfaceAt(x, middle)!
+    for (const dz of [-0.3, 0, 0.3]) daub.put({ x, y: surface - 0.05, z: middle + dz }, { x: 0, y: 1, z: 0 }, 0.017)
+    // Out of the reach of the stream: whoever scrapes that off clouds nothing.
+    daub.put({ x, y: surface + 0.8, z: middle }, { x: 0, y: 1, z: 0 }, 0.017)
+    together(relay, both, 0.5)
+    for (const { sim: { silt } } of both) for (let t = 0; t < 240 && silt.murky; t += 1 / 15) silt.update(1 / 15)
+    const high = [...daub.all].find(({ at }) => at.y > surface + 0.5)
+    if (high) daub.take(lumpKey(high), high.volume)
+    together(relay, both, 0.3)
+    expect(brownest(both[1].sim)).toBe(0)
+    let [keeper, other] = [0, 0]
+    for (let n = 0; n < 16; n++) {
+      together(relay, both, 0.5)
+      keeper = Math.max(keeper, brownest(both[0].sim))
+      other = Math.max(other, brownest(both[1].sim))
+    }
+    expect(keeper).toBeGreaterThan(0.2)
+    expect(other).toBeGreaterThan(keeper * 0.6)
   }, 60_000)
 
   it('is no cloud for somebody who comes later and is told of the ground as it is by then', () => {
