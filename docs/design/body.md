@@ -156,6 +156,17 @@ Everything follows from what the player does at the moment, so a new action need
 - **Dragged wood is moved by forces**, and the hands are drawn on it.
   They take it where it is balanced, if that is close: light wood at the height of the elbows, heavy wood with straight arms.
   Wood that points at the player goes past the hip.
+- **Wood that is taken by its end slopes** (`byItsEnd.ts`), as in reality.
+  This end comes up, the other one stays on the ground, and the friction there turns the wood until it follows whoever pulls it.
+  Nobody carries more than about 30 kg.
+  Of a heavier trunk people lift one end with legs and back, with up to 1100 newtons: a log of 70 kg comes up to the hips, and one of 150 kg can just be dragged.
+  From about 200 kg on the end stays down.
+  Wherever somebody aims at such a trunk, they take it up to 0.3 m closer to its end, but not further: they would have to lean far to the side.
+- **On the way it trails.**
+  Only the hands move it, and its other end follows them over the ground.
+  Hands beside the hip leave it exactly the room that it needs to go past, so it lies straight behind somebody who walks ahead.
+- **Hands slide around wood that slopes** (`easyGrip.ts`) to where it is easy for the wrist, and stay there until it gets hard again.
+  Only on wood that really hangs by its end: otherwise they stay on top of it, where the player sees them.
 - **Nothing jumps, whatever is broken off.**
   Players let go, turn round and press the next key at any moment.
   The body goes on from where it is, with the speed that it has, and what is left of the old movement fades away: `Unbroken` does that for the bending, `HandMotion` for the hands.
@@ -203,6 +214,10 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 | Boots sink into slopes, or go through trunks, trees and the edges of steps | Every step looks for a foothold with room for the whole sole and at the ground in between; tests walk against, over and onto all of it, starting with either foot |
 | Someone who walks gets stuck at a thin trunk | The round end of the capsule rests on it: after 0.15 s without getting on it is climbed like a thicker one |
 | Wood goes through the legs, or a boot steps into it | Its near end is turned past the hip, and whoever grabs it steps beside it; tests try it in every direction |
+| Heavy logs slide along flat, and short ones float level in front of the body, though they are held by one end | The strength of the hands is that of somebody who lifts one end, wrists hardly hold wood level there, and only the inner half of a log is taken where it is balanced; tests drag logs from 7 to 260 kg by their ends |
+| Wood is dragged along askew, with its other end sweeping sideways over the ground | The hands are as far beside the body as hip and wood need; a test turns around with logs from 7 to 150 kg, walks on, and limits the angle and how far the end slips |
+| Hands shake on wood that is hard to hold, between two places that are as bad | A palm stays unless another place is clearly better; a test takes logs from every side and counts jerks |
+| Wood that slopes spins around itself like a top when it is turned past the hip | It is turned at right angles to itself only; a test limits how fast it turns |
 | Wood that is too heavy tears the arms off | It holds the player back instead, and is pulled before it is lifted |
 | What is laid down is pushed away by what it lies in | The place comes from the shapes of the physics, with 2 mm of air; tests lay things onto the ground, onto stones and in front of a trunk and look where they are three seconds later |
 | The shoulder jumps when the hands go from one thing on the ground to the next without coming up in between | It keeps to the first place until it has let go of it (`turnedChest` in `figure.ts`); a test limits how suddenly the hands change their speed |

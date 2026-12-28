@@ -98,8 +98,9 @@ describe('somebody with a load', () => {
   })
 
   it('keeps a foot forward against wood that is too heavy to be moved', () => {
-    const scene = handScene({ kind: 'log', size: 1, variant: 4, at: vec3(0, 0.25, -0.9), turn: quatFromYaw(Math.PI / 2) })
-    scene.hands.take(1, scene.item.body.translation())
+    // More than 300 kg: even one end of it is too much for anybody.
+    const scene = handScene({ kind: 'log', size: 1.3, variant: 5, at: vec3(0, 0.25, -2.3), turn: quatFromYaw(Math.PI / 2) })
+    scene.hands.take(1, vec3(0, 0.3, -0.9))
     scene.go(2)
     let least = Infinity
     scene.go(3, ({ pose }) => {

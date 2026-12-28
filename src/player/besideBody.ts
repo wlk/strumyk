@@ -53,8 +53,14 @@ export const turnAside = ({ body, mass }: Item, near: NearEnd, length: number, d
   if (missing <= 0) return
   const inertia = (mass * length * length) / 6
   const torque = inertia * ((near.angle < 0 ? -1 : 1) * missing * TURNING.stiffness - body.angvel().y * TURNING.damping)
-  body.applyTorqueImpulse(vec3(0, clamp(torque, -TURNING.most, TURNING.most) * dt, 0), true)
+  const turning = vec3(0, clamp(torque, -TURNING.most, TURNING.most) * dt, 0)
+  // Around itself thin wood turns a hundred times more easily: wood that slopes would spin like a top.
+  const along = rotate(body.rotation(), vec3(1, 0, 0))
+  body.applyTorqueImpulse(sub(turning, scale(along, dot(turning, along))), true)
 }
+
+/** How far from the body the hands have to be so that this end does not touch it, metres. */
+export const roomFor = ({ long, angle, room }: NearEnd): number => room + long * Math.max(0, Math.cos(angle))
 
 /** How much the wood goes past the body, and on which side: from -1 on the left to 1 on the right. */
 export const passingOf = ({ apart, long, angle, room }: NearEnd): number =>
