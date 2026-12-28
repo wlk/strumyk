@@ -395,7 +395,8 @@ it next. A rock above 15 kg keeps both hands: pack it or put it down before you 
 to a tree, look at the trunk and press `V`, and it leans there. More branches can lean on the first ones.
 
 **Plaster with mud.** With the shovel in your hands and soil in the bag, look at wood, stones or mud and press `G`: the load
-sticks there and closes the gaps. `F` scrapes it off again. Under a roof of mud it stays dry when it rains or snows.
+sticks there and closes the gaps. `F` scrapes it off again. Under a roof of mud it stays dry when it rains or snows, also in
+the holes that you dug there. A log that you fix in its place with mud makes a good bench.
 
 **What holds, and what falls.** Mud keeps wood in its place, and wood carries the mud. Pull out a branch that
 carries the others, or dig away the ground below, and what has lost its hold comes down. Kicks and blows knock mud off.
