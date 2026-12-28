@@ -22,7 +22,7 @@ const listener = () => {
   const [unheard, answers]: [number[], string[]] = [[], []]
   let [now, built] = [0, 0]
   const shared = new SharedWorld(sim, {
-    climate: () => climateOf(DEFAULT_SETTINGS), onClimate: () => {}, onUnheard: (player) => { unheard.push(player) }, now: () => now,
+    climate: () => ({ climate: climateOf(DEFAULT_SETTINGS), byItself: false }), onClimate: () => {}, onUnheard: (player) => { unheard.push(player) }, now: () => now,
   })
   sim.ground.onChange(() => { built++ })
   return {

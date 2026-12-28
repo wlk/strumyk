@@ -58,7 +58,7 @@ describe('starting, entering and leaving rooms', () => {
     const events: RoomEvent[] = []
     const rooms = new Rooms(sim, 'ws://relay.test', build, {
       open: () => { const wire = relay.open(); wires.push(wire); return wire },
-      climate: () => DEFAULT_SETTINGS, onClimate: () => {}, onChange: (state) => states.push(state), onEvent: (event) => events.push(event),
+      climate: () => ({ climate: DEFAULT_SETTINGS, byItself: false }), onClimate: () => {}, onChange: (state) => states.push(state), onEvent: (event) => events.push(event),
       onApart: () => { apart.push(sim) },
     })
     const step = (): void => {

@@ -22,6 +22,13 @@ export interface ThingState {
   readonly fixed: boolean
 }
 
+/** Season and weather of a room, and whose choice the weather is. */
+export interface RoomClimate {
+  readonly climate: Climate
+  /** Nobody has chosen this weather: it came by itself. */
+  readonly byItself: boolean
+}
+
 /**
  * What players tell each other. `count` numbers what one player sent of the kind that adds up (soil, broken ice):
  * somebody who arrives later must not apply those twice.
@@ -34,8 +41,11 @@ export type Message =
   | { readonly type: 'deed'; readonly count: number; readonly deed: Deed }
   | { readonly type: 'told'; readonly event: Told }
   | { readonly type: 'op'; readonly op: ThingOp }
-  /** `byItself`: nobody chose this weather, and it comes slowly. */
-  | { readonly type: 'climate'; readonly climate: Climate; readonly byItself: boolean }
+  /**
+   * `begins`: the weather is news. It has just come up by itself, slowly, or somebody wants it at once. Otherwise only the season, the wind or
+   * the stream was changed, and the weather goes on as it was.
+   */
+  | (RoomClimate & { readonly type: 'climate'; readonly begins: boolean })
   /** Somebody who came later asks one player how the forest is now. */
   | { readonly type: 'ask'; readonly of: number }
   /** The answer, in pieces that fit into a frame. */
@@ -86,7 +96,7 @@ export const encode = (message: Message): string => {
     case 'deed': return JSON.stringify(['d', message.count, ...encodeDeed(message.deed)])
     case 'told': return JSON.stringify(['e', ...encodeTold(message.event)])
     case 'op': return JSON.stringify(['o', message.op.type, message.op.id, message.op.type === 'unstow' ? bit(message.op.toHand) : 0])
-    case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate), bit(message.byItself)])
+    case 'climate': return JSON.stringify(['w', ...encodeClimate(message.climate), bit(message.byItself), bit(message.begins)])
     case 'ask': return JSON.stringify(['a', message.of])
     case 'state': return JSON.stringify(['s', message.part, message.of, message.text])
     case 'name': return JSON.stringify(['n', message.name])
@@ -155,7 +165,7 @@ const parseRow = (kind: unknown, row: Row, values: readonly unknown[]): Message 
     case 'd': return { type: 'deed', count: row.whole(0, MOST.count), deed: parseDeed(row) }
     case 'e': return { type: 'told', event: parseTold(row) }
     case 'o': return { type: 'op', op: parseOp(row) }
-    case 'w': return { type: 'climate', climate: parseClimate(row), byItself: row.flag() }
+    case 'w': return { type: 'climate', climate: parseClimate(row), byItself: row.flag(), begins: row.flag() }
     case 'a': return { type: 'ask', of: row.whole(0, 9) }
     case 's': return { type: 'state', part: row.whole(0, MOST.parts), of: row.whole(1, MOST.parts), text: row.text(60_000) }
     case 'n': return { type: 'name', name: row.name() }

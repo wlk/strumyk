@@ -1,7 +1,7 @@
-import { climateOf, DEFAULT_SETTINGS, type Climate, type Settings } from '../src/config/settings'
+import { climateOf, DEFAULT_SETTINGS, type Settings } from '../src/config/settings'
 import type { SavedWalk } from '../src/game/savedWalk'
-import { SharedWorld, type ClimateTurn } from '../src/game/shared/sharedWorld'
-import { choosesWeather } from '../src/game/shell/choices'
+import { SharedWorld } from '../src/game/shared/sharedWorld'
+import { choose, choosesWeather, chosen, climateNow, followRoom, followSky, toSave, walkAlone, type Choices } from '../src/game/shell/choices'
 import { Simulation, type GameEvent } from '../src/game/simulation'
 import { Skies } from '../src/game/systems/skies'
 import type { Link } from '../src/net/link'
@@ -128,19 +128,22 @@ export const LAYOUT = createLayout(7)
 
 /** One player with a simulation of their own, as the game sets it up. With a `walk`, an earlier walk goes on. */
 export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: SavedWalk | null = null) => {
-  let own: Settings = { ...DEFAULT_SETTINGS, weatherChanges: false, ...settings }
-  const sim = new Simulation(LAYOUT, own, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
+  let choices: Choices = chosen({ ...DEFAULT_SETTINGS, weatherChanges: false, ...settings })
+  const sim = new Simulation(LAYOUT, choices.settings, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
   const said: string[] = []
-  const turned: ClimateTurn[] = []
+  const turned: { readonly byItself: boolean; readonly atOnce: boolean }[] = []
+  const goBy = (next: Choices): void => {
+    choices = next
+    sim.configure(choices.settings)
+  }
   let seat: Seat | null = null
   let refusal: Refusal | null = null
   const shared = new SharedWorld(sim, {
-    climate: () => climateOf(own),
-    onClimate: (climate, turn) => {
-      own = { ...own, ...climate }
-      turned.push(turn)
-      sim.configure(own)
-      if (turn.atOnce) sim.settleEnvironment()
+    climate: () => climateNow(choices),
+    onClimate: (now, atOnce) => {
+      turned.push({ byItself: now.byItself, atOnce })
+      goBy(followRoom(choices, now))
+      if (atOnce) sim.settleEnvironment()
     },
     onArrived: (found) => said.push(found ? 'arrived' : 'nobody answered'),
     onUnheard: () => said.push('unheard'),
@@ -161,7 +164,11 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
     sim, shared, said, heard,
     /** How the weather of the room came to this player, every time. */
     turned,
-    get climate() { return climateOf(own) },
+    get climate() { return climateOf(choices.settings) },
+    /** The same, and whether somebody chose the weather. */
+    get now() { return climateNow(choices) },
+    /** What the browser of this player would keep for their next walk. */
+    get saved() { return toSave(choices) },
     get refusal() { return refusal },
     enter: (relay: TestRelay, knock?: Knock): boolean => {
       seat = relay.enter(events, knock)
@@ -171,27 +178,22 @@ export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: S
       seat?.leave()
       seat = null
       shared.leave()
+      choices = walkAlone(choices)
     },
-    change: (climate: Partial<Climate>): void => {
-      own = { ...own, ...climate }
-      sim.configure(own)
-      if (choosesWeather(climate)) sim.get(Skies).choose()
-      shared.changeClimate(climateOf(own))
+    /** The player moves something in the settings. */
+    change: (patch: Partial<Settings>): void => {
+      goBy(choose(choices, patch))
+      if (choosesWeather(patch)) sim.get(Skies).choose()
+      shared.changeClimate(choosesWeather(patch))
     },
     /** The player gives themselves another name in the settings. */
-    rename: (name: string): void => {
-      own = { ...own, name }
-      sim.configure(own)
-    },
+    rename: (name: string): void => goBy(choose(choices, { name })),
     step: (intent: Partial<MoveIntent> = {}, pitch = -0.6): void => {
       const full = { ...IDLE, ...intent }
       sim.step(full, pitch)
       const events = sim.takeEvents()
       heard.push(...events)
-      for (const event of events) if (event.type === 'weather') {
-        own = { ...own, weather: event.weather, intensity: event.intensity }
-        sim.configure(own)
-      }
+      for (const event of events) if (event.type === 'weather') goBy(followSky(choices, event))
       shared.update(full.yaw, pitch, events)
     },
   }
