@@ -77,10 +77,10 @@ const outward = (along: Vec3, angle: number): Vec3 => {
   return add(scale(up, Math.cos(angle)), scale(side, Math.sin(angle)))
 }
 
-const isHost = ({ solid, nodes }: FallenWood): boolean => {
+const isHost = ({ solid, nodes, wall }: FallenWood): boolean => {
   const [first, last] = [nodes[0]!, nodes.at(-1)!]
   const built = STRUCTURES.some(({ from, to }) => first.x > from && first.x < to)
-  return solid && !built && first.r >= HOST.least && last.r <= HOST.most && Math.max(...nodes.map(({ r }) => r)) <= HOST.most && distanceToWalls(first.x, first.z) > 0.5
+  return solid && !wall && !built && first.r >= HOST.least && last.r <= HOST.most && Math.max(...nodes.map(({ r }) => r)) <= HOST.most && distanceToWalls(first.x, first.z) > 0.5
 }
 
 const isDry = ({ x, y, z }: Vec3, above: number): boolean => {

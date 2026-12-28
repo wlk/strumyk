@@ -1,4 +1,5 @@
 import type { Random } from '../../core/random'
+import { PLACED_GIANT, UPROOTED } from '../uprooted'
 import { colony, single } from './brackets'
 import { FRAMES } from './places'
 import { rootPlate } from './rootPlate'
@@ -9,7 +10,7 @@ const G = FRAMES.giant
 
 /** Location 8: an old beech that fell with its roots. The trunk broke behind the foot, and somebody sawed off the crown. */
 export const makeGiant = (random: Random): Scene => {
-  const foot = lying(G, { from: [-5.2, 1.4], to: [-3.7, 0.9], r: [0.5, 0.42], lift: [0.36, 0.04], parts: 4, broken: [false, true], moss: 0.85, skin: 'smooth', rough: 0.1 })
+  const foot = lying(G, { ...PLACED_GIANT, r: [0.5, 0.42], lift: [0.36, 0.04], parts: 4, broken: [false, true], moss: 0.85, skin: 'smooth', rough: 0.1 })
   const trunk = lying(G, { from: [-3.15, 0.7], to: [3.4, -1.3], r: [0.46, 0.39], lift: [-0.05, 0], bow: 0.12, broken: [true, true], moss: 0.35, skin: 'flaked', rough: 0.05 })
   // Two stems side by side, cut to different lengths.
   const stems = [
@@ -20,7 +21,7 @@ export const makeGiant = (random: Random): Scene => {
   // Firewood that nobody fetched.
   const stack = [[0, 0], [0.32, 0], [0.64, 0], [0.16, 0.26], [0.48, 0.26]].map(([aside, up]) =>
     lying(G, { from: [5.2, 3 + aside!], to: [6.5, 3 + aside!], r: [0.15, 0.14], lift: [up!, up!], parts: 3, moss: 0.5 }))
-  const plate = rootPlate(foot.nodes[0]!, foot.nodes[1]!, { radius: 1.12, thickness: 0.7, earth: 'clay', lumps: 9, arms: 26, threads: 90 }, random)
+  const plate = rootPlate(foot.nodes[0]!, foot.nodes[1]!, { tree: UPROOTED.placedGiant, ring: 1.12, earth: 'clay', lumps: 9, arms: 26, threads: 90 }, random)
   return {
     wood: [foot, trunk, ...stems, ...plate, ...stumps, ...stack],
     cuts: [...stems.map((stem) => cutOf(stem, 'last', 0.75)), cutOf(stumps[0]!, 'last', 0.9), cutOf(stumps[2]!, 'last', 0.8), ...stack.flatMap((log) => [cutOf(log, 'first', 0.55), cutOf(log, 'last', 0.55)])],

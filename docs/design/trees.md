@@ -21,11 +21,15 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
 - `woodDetail` has random numbers of its own, made from the place of the wood.
   So limbs and stubs can change without moving the forest, and no saved walk ends.
 - Solid wood is drawn as thick as its nodes say (`render/woodTubes.ts`), because bodies, water and fungi go by them.
-  Limbs and roots that are only drawn stay thinner than an arm.
+  Limbs and roots that are only drawn stay thinner than an arm. Those of torn-out trees may be thicker, because they lie on what is solid.
 - The shape of the foot of a trunk is in `world/treeFoot.ts`, for the picture and for the squirrels that run over it.
 - Leaves fall one by one: each leaf of a spray has a number, and `isGone` in `foliage.ts` compares it with how many are left.
 - Fallen trunks keep limbs only toward their thin end and at their sides.
   The top stays free, because people walk there. Very mossy trunks lay long enough to lose all but the stubs.
+- A tree that a storm tore out has its roots at its foot (`world/uprooted.ts` lists all five): a wall of earth, jagged above and broad below, which still sticks in the ground.
+  The trunk parts into main roots that run over its front, some roots on its sides still go into the ground, and thin pale ones hang from its edge.
+  Behind it, where the tree stood, is a small hollow that fills with leaves. `hollowDepth` is part of `terrainHeight`, so feet, things and picture agree.
+- The wall is a surface of its own (`world/rootWall.ts`, `render/earthWall.ts`), and most roots are only drawn (`world/plateRoots.ts`). Solid is what is inside the wall: thin capsules, close enough that nobody gets through. Their number belongs to saved walks, so they end a little inside the jagged edge, and a stone can fly through its outermost peaks.
 - People saw trees off low and storms break them higher: stumps are flat, snags and broken logs have splinters.
 
 ## Risks
@@ -46,4 +50,5 @@ The picture is in `render/treeRenderer.ts`, `render/tubes.ts`, `render/foliage.t
 
 - `npx vitest run wetTwigs brushing`: which twigs drop how much on whom, alone and in a room.
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
+- `npx vitest run uprooted uprootedWalk`: walls of earth that stick in the ground, hollows behind them, and somebody who walks around both.
 - Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.

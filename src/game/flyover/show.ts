@@ -3,8 +3,15 @@ import type { Layout } from '../../world/layout'
 import type { Onlooker } from '../systems/watching'
 import { planFlight, type Flight, type FlightPose } from './flight'
 
-/** The part of the simulation that a flight needs: the forest is alive where the camera is, or with null around the player again. */
-export interface Watched { watch(onlooker: Onlooker | null): void }
+/** What a flight needs of the forest. */
+export interface Watched {
+  /** It is alive where the camera is, and the year has got as far as the flight: `share` goes from 0 to 1. */
+  watch(onlooker: Onlooker, share: number): void
+  /** The settings of the player are others now, and everybody has heard of them. The season of the flight counts all the same. */
+  remind(): void
+  /** The camera is gone: it is alive around the player again, in the season that they chose. */
+  leave(): void
+}
 
 /** Where the flight is shown. All of it comes from outside, so that the show itself needs no browser. */
 export interface FlightStage {
@@ -82,7 +89,7 @@ export class FlightShow {
     this.flown = 0
     this.phase = 'ready'
     // The lake is made at once: nothing moves for a moment, which nobody sees.
-    forest.watch(this.flight.poseAt(0))
+    forest.watch(this.flight.poseAt(0), 0)
     await this.stage.settle(CALM.lake)
     if (this.phase !== 'ready') return
     this.stage.caption.open()
@@ -114,16 +121,19 @@ export class FlightShow {
     const watched = this.apart
     this.phase = 'no'
     this.stage.caption.close()
-    if (watched) this.forest?.watch(null)
+    if (watched) this.forest?.leave()
     this.forest = null
   }
+
+  /** Call it right after everybody has heard of new settings: music or frogs of another season must not begin. */
+  remind(): void { if (this.apart) this.forest?.remind() }
 
   /** The camera goes on by one step of the simulation, and the forest comes to life where it is. Before that step. */
   step(): void {
     const { flight, forest } = this
     if (!flight || !forest || (this.phase !== 'aloft' && this.phase !== 'landing')) return
     this.flown = Math.min(flight.seconds, this.flown + STEP)
-    forest.watch(flight.poseAt(this.flown))
+    forest.watch(flight.poseAt(this.flown), this.flown / flight.seconds)
     if (this.flown >= flight.seconds - LANDS_EARLY) void this.land()
   }
 

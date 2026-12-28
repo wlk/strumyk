@@ -251,10 +251,11 @@ the stream.
 
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
 water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 26 places and shows
-the name of each. The water runs below it as it does on a walk, and you hear the forest from where the camera is. Any
-key, a click, a tap or a button of a controller ends the flight, and you choose again how to begin. You stay where the
-walk begins meanwhile, and the flight finds nothing for you: the map only shows where you have been on foot. The flight
-is for those who walk alone.
+the name of each, and a whole year passes: it begins in spring, goes through summer, autumn and snow, and ends in spring
+again, always in clear weather. The season and the weather that you chose are back when the flight ends. The water runs
+below it as it does on a walk, and you hear the forest from where the camera is. Any key, a click, a tap or a button of
+a controller ends the flight, and you choose again how to begin. You stay where the walk begins meanwhile, and the
+flight finds nothing for you: the map only shows where you have been on foot. The flight is for those who walk alone.
 
 **See yourself.** You look out of the eyes of a person with a body. Your hands close around what you hold, pull
 or push. With nothing to do your arms hang low and swing with your steps, and leave the view free. Look down to see

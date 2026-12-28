@@ -8,7 +8,7 @@ export interface ShakeEvent { readonly type: 'shake'; readonly treeId: number; r
 /** This player shook a tree in the direction (x, z), for the others in the room to repeat. */
 export interface ShakeDeed { readonly type: 'shake'; readonly treeId: number; readonly strength: number; readonly x: number; readonly z: number }
 
-/** Before the walk begins the trees get as wet or as white as the weather makes them: steps, and seconds in each. */
+/** The trees get as wet or as white as the weather makes them: steps, and seconds in each. */
 const SETTLING = { steps: 60, seconds: 0.5 } as const
 
 /** Trees sway, get wet and white, and let it all fall when somebody shakes them. */
@@ -17,11 +17,19 @@ export class Woods implements System {
 
   constructor(private readonly stage: Stage) {
     this.forest = new Forest(stage.layout.trees)
-    const env = { ...stage.get(Environment).now, settling: true }
+    this.settle()
+  }
+
+  /** At once, before anybody looks: at the beginning, and where season and weather jump. */
+  settle(): void {
+    const env = { ...this.stage.get(Environment).now, settling: true }
     for (let i = 0; i < SETTLING.steps; i++) this.forest.update(SETTLING.seconds, env)
   }
 
-  step(): void { this.forest.update(STEP, { ...this.stage.get(Environment).now, settling: false }) }
+  step(): void {
+    const { now, isGuided } = this.stage.get(Environment)
+    this.forest.update(STEP, { ...now, settling: isGuided })
+  }
 
   /** Push a tree in the direction (x, z), and tell the others. */
   shakeTree(treeId: number, strength: number, x: number, z: number): void {

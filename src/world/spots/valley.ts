@@ -5,6 +5,7 @@ import type { Frame, Place } from '../site'
 import { zAt } from '../stream'
 import { terrainHeight } from '../terrain'
 import type { BranchNode } from '../treeSkeleton'
+import { PLACED_SMALL, UPROOTED } from '../uprooted'
 import { scarpEdge } from './ground'
 import { SCARP } from './places'
 import { rootPlate } from './rootPlate'
@@ -89,11 +90,11 @@ export const makeConfluence = (random: Random): Scene => {
 
 /** Location 11: beside the path a small tree with its roots in the air, a sawn log, and a pale trunk down at the water. */
 export const makeSlope = (random: Random): Scene => {
-  const small = lying(WORLD_AXES, { from: by(-106.4, 9.9), to: by(-102.6, 10.7), r: [0.13, 0.07], lift: [0.3, 0.1], moss: 0.4 })
+  const small = lying(WORLD_AXES, { from: by(...PLACED_SMALL.from), to: by(...PLACED_SMALL.to), r: [0.13, 0.07], lift: [0.3, 0.1], moss: 0.4 })
   const log = lying(WORLD_AXES, { from: by(-96.6, 10.3), to: by(-94.7, 10.6), r: [0.15, 0.14], parts: 5, moss: 0.4 })
   const pale = lying(WORLD_AXES, { from: by(-104.2, 4.3), to: by(-99.4, 2.3), r: [0.13, 0.08], lift: [0.05, 0.12], bow: 0.12, moss: 0.1, skin: 'bare' })
   return {
-    wood: [small, ...rootPlate(small.nodes[0]!, small.nodes[1]!, { radius: 0.46, thickness: 0.32, earth: 'earth', lumps: 5, arms: 9, threads: 26 }, random), log, pale],
+    wood: [small, ...rootPlate(small.nodes[0]!, small.nodes[1]!, { tree: UPROOTED.placedSmall, ring: 0.46, earth: 'earth', lumps: 5, arms: 9, threads: 26 }, random), log, pale],
     cuts: [cutOf(log, 'first', 0.4), cutOf(log, 'last', 0.4)], brackets: [],
   }
 }

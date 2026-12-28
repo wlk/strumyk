@@ -11,16 +11,18 @@ import { bareSandAt, shapeGround } from './spots/ground'
 import { brookAt } from './spots/brook'
 import { wornAt } from './spots/path'
 import { fenWeight, halfWidth, islandHeight, meadowWeight, outerBank, pondWeight, ravineWeight, SOURCE_X, streamDistance, WORLD } from './stream'
+import { fallenEarthAt, hollowDepth } from './uprooted'
 
-/** The ground with the places of the photos, before deep mud wore some banks down. */
+/** The ground with the places of the photos, before deep mud wore some banks down and torn-out trees left hollows. */
 const unwornHeight = (x: number, z: number): number => shapeGround(x, z, naturalHeight(x, z))
-const site = createSite((x, z) => flattened(x, z, unwornHeight(x, z)))
+const wornHeight = (x: number, z: number, unworn: number): number => flattened(x, z, unworn) - hollowDepth(x, z)
+const site = createSite((x, z) => wornHeight(x, z, unwornHeight(x, z)))
 /** The ground as it was laid out along the stream. Whatever lies there was strewn over it before there was any land beside the valley, so that the land changes nothing. */
 export const valleyGround = site.height
-/** How far deep mud has worn the bank down at a place, metres. */
+/** How far the ground came down at a place since the first walks were saved, by deep mud or below a torn-out tree, metres. */
 export const wornDownAt = (x: number, z: number): number => {
   const height = unwornHeight(x, z)
-  return height - flattened(x, z, height)
+  return height - wornHeight(x, z, height)
 }
 /** The ground before the places of the photos were shaped. Loose things are strewn over it, so that those places change nothing in the rest of the forest. */
 export const unshapedHeight = createSite(naturalHeight).height
@@ -115,10 +117,11 @@ export const terrainMasks = (x: number, z: number, normalY = terrainNormal(x, z)
   const worn = Math.max(trodden, isIndoors(x, z) ? 0.85 : 0)
   const mud = Math.max(Math.max(mudAt(x, distance < 0 ? -1 : 1, a - width, width, ragged), boggy * (1 - bed) * SHALLOW_MUD) * (1 - dry), deep)
   const muddy = Math.max(mud * smoothstep(0.35, 0.65, mud), deep)
+  const torn = fallenEarthAt(x, z)
   return {
     sand,
-    soil: clamp01(Math.max(steep, bare * 0.8, worn, muddy * 0.9, deep) * (1 - sand)),
-    moss: clamp01(Math.max(moss * 0.9, green * 0.85 * (1 - sand) * (1 - 0.7 * steep)) * (1 - 0.8 * boggy)) * (1 - worn) * (1 - deep),
+    soil: clamp01(Math.max(steep, bare * 0.8, worn, muddy * 0.9, deep, torn) * (1 - sand)),
+    moss: clamp01(Math.max(moss * 0.9, green * 0.85 * (1 - sand) * (1 - 0.7 * steep)) * (1 - 0.8 * boggy)) * (1 - worn) * (1 - deep) * (1 - torn),
     litter: clamp01(1 - ravineWeight(x) + fbm2(x * 0.3, z * 0.3, 2) * 0.9),
     mud,
     trodden,

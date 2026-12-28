@@ -24,7 +24,7 @@ Locations 3 to 11: single places beside the stream, in `world/spots`.
 | --- | --- |
 | A place lies outside of the valley, where the land would change its ground | `CLEARINGS` widens the valley there. Tests walk to most of them |
 | The nearest part of a path or a brook changes in its bends, and the ground gets a step there | `createWay` blends all parts that are almost as near; a test looks for steps |
-| A root plate gets a collider as thick as it is wide | The earth is not solid, thin spokes inside it are |
+| A root plate gets a collider as thick as it is wide | The earth is not solid, thin spokes inside it are. A test walks against every large one from both sides |
 | Things that were left out renumber all others, and piles elsewhere begin to rattle | Things in the way move to the nearest free place instead |
 
 ## Tests

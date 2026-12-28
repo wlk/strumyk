@@ -5,6 +5,7 @@ import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
 import { createLand } from './land'
 import { scatterItems } from './looseItems'
+import type { RootWall } from './rootWall'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
 import { distanceToWalls } from './site'
 import { createSpots, plantSpots, type Occupies, type Spots } from './spots'
@@ -46,6 +47,8 @@ export interface FallenWood {
   readonly rough?: number
   /** What it was. People's planks and poles have no name. Only the picture asks: see `woodDetail.ts`. */
   readonly form?: WoodForm
+  /** The earth between the roots of a torn-out tree. The picture shows this wall instead of the piece itself, and the roots that hold it. */
+  readonly wall?: RootWall
   /** Which ends broke off and are full of splinters. */
   readonly torn?: readonly [first: boolean, last: boolean]
 }

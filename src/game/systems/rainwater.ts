@@ -33,10 +33,12 @@ export class Rainwater implements System {
   private metres: number
   /** The weather in the last step. */
   private before: EnvironmentState
+  /** A flight showed other weather in the last step. */
+  private wasGuided = false
 
   constructor(private readonly stage: Stage) {
     const { water: { sim }, ground, saved } = stage
-    this.before = stage.get(Environment).now
+    this.before = stage.get(Environment).own
     this.metres = saved?.rain ?? usualRain(this.before)
     this.pools = new RainPools(sim, { isOutlet: streamBedOf(sim), catches: (hollow) => (this.gathers(hollow) ? this.openShare(hollow) : 0), isDug: (hollow) => this.isDug(hollow) })
     // The water has heard of it before: it is older.
@@ -50,12 +52,12 @@ export class Rainwater implements System {
   get gathered(): number { return this.metres }
 
   /** How much of it still runs down the slopes into the stream, 0..1. A shower makes the stream brown for as long as that. */
-  get runoff(): number { return smoothstep(...RUNS_OFF, this.metres - this.before.standingRain) }
+  get runoff(): number { return this.wasGuided ? 0 : smoothstep(...RUNS_OFF, this.metres - this.before.standingRain) }
 
   /** Somebody who was here before knows how much rain has gathered. */
   stands(metres: number): void {
     this.metres = metres
-    this.before = this.stage.get(Environment).now
+    this.before = this.stage.get(Environment).own
     this.pools.atOnce()
   }
 
@@ -65,23 +67,25 @@ export class Rainwater implements System {
     for (let left = Math.min(seconds, MISSED.most); left > 0; left -= MISSED.portion) {
       const portion = Math.min(left, MISSED.portion)
       sky.passes(portion)
-      this.metres = rainAfter(this.metres, sky.now, portion)
+      this.metres = rainAfter(this.metres, sky.own, portion)
     }
-    this.before = sky.now
+    this.before = sky.own
     this.pools.atOnce()
   }
 
   step(): void {
-    const { now } = this.stage.get(Environment)
-    const hasJumped = this.hasJumped(now)
-    if (hasJumped) this.pools.atOnce()
-    this.metres = hasJumped ? usualRain(now) : rainAfter(this.metres, now, STEP)
-    this.before = now
-    this.pools.update(STEP, this.stage.get(Watching).x, this.metres, this.frost)
+    const { own, now, isGuided } = this.stage.get(Environment)
+    const hasJumped = this.hasJumped(own)
+    if (hasJumped || isGuided !== this.wasGuided) this.pools.atOnce()
+    this.metres = hasJumped ? usualRain(own) : rainAfter(this.metres, own, STEP)
+    this.before = own
+    this.wasGuided = isGuided
+    // A flight shows the puddles of its own weather. What has gathered for the walk goes on below, and may be saved meanwhile.
+    this.pools.update(STEP, this.stage.get(Watching).x, isGuided ? usualRain(now) : this.metres, this.frost)
   }
 
   /** How hard the ground is frozen, 0..1. */
-  private get frost(): number { return smoothstep(...FREEZES, this.before.ice) }
+  private get frost(): number { return smoothstep(...FREEZES, this.stage.get(Environment).now.ice) }
 
   /** Whoever comes into another weather finds the forest as if it had been like that for long. */
   private hasJumped({ rainRate, wetness, standingRain }: EnvironmentState): boolean {

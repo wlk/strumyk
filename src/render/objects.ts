@@ -9,6 +9,7 @@ import type { FallenWood, ItemSpawn } from '../world/layout'
 import { grownOn, twigletsOn } from '../world/woodDetail'
 import { createRockMaterial, rockGeometry } from './boulders'
 import { barkGeometry, fungusGeometry, mossGeometry } from './findMeshes'
+import { earthWallGeometry } from './earthWall'
 import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
 import { mossOn, skinOf } from './skins'
@@ -28,7 +29,7 @@ export const createFallenWood = (wood: readonly FallenWood[], fungi: readonly Ve
 }
 
 const createStretch = (wood: readonly FallenWood[], material: THREE.Material, depth: THREE.Material): THREE.Mesh => {
-  const geometry = buildTubes(wood.map(tubeOf))
+  const geometry = mergeGeometries([buildTubes(wood.filter(({ wall }) => !wall).map(tubeOf)), ...wood.flatMap((piece) => (piece.wall ? [earthWallGeometry(piece.wall, piece)] : []))])
   geometry.computeBoundingSphere()
   const mesh = new THREE.Mesh(geometry, material)
   mesh.customDepthMaterial = depth

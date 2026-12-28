@@ -1,8 +1,9 @@
 import { clamp, smoothstep, vec3, type Vec3 } from '../../core/math'
 import type { Layout } from '../../world/layout'
 import { sightPlace, TOUR, type TourSight, type TourStop } from '../../world/tour'
+import { gliding } from './glide'
 import { GRAIN, planRoute, type Route } from './route'
-import { along, bent, evened } from './rows'
+import { along, bent } from './rows'
 
 /** Where the camera is, and where it looks: yaw 0 toward -z, as the eyes of a walker. */
 export interface FlightPose { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number }
@@ -18,42 +19,39 @@ export interface Flight {
 }
 
 /** Metres per second between two places. */
-const CRUISE = 10.5
+const CRUISE = 6.8
 /** The flight sets out and comes to rest at these speeds, m/s. */
-const ENDS = { out: 2, rest: 1 } as const
+const ENDS = { out: 1.6, rest: 0.8 } as const
 /**
- * It gains and loses no more speed than `change`, and no bend pushes it aside or up harder than `bend`, m/s². Its speed
- * is evened out over so many metres: no camera brakes at a stroke.
+ * No bend pushes the camera aside or up harder than `bend`, and it sets out and comes to rest no harder than `change`, m/s².
+ * `over`: faster and slower again within fewer metres than these is smoothed away.
  */
-const GENTLE = { change: 3, bend: 2.2, even: 3 } as const
+const GENTLE = { bend: 0.9, change: 0.6, over: 70 } as const
 /** How much the way bends is measured over this many metres to both sides. */
-const CHORD = 1.5
+const CHORD = 2
 /** Metres before a sight: there the camera begins to turn to it, and there it has. */
-const NEAR = { begins: 30, has: 21 } as const
+const NEAR = { begins: 46, has: 20 } as const
 /** It passes a sight at the speed of that sight, from so many metres before it until it lies so many behind. */
-const SLOW = { from: 12, to: -1 } as const
+const SLOW = { from: 14, to: -4 } as const
 /**
  * The camera lets go of a sight this many metres before it flies past: nobody turns the head all the way round.
- * `aside`: for what lies beside the way, so many times its distance, which is an angle of about 50 degrees.
+ * `aside`: for what lies beside the way, so many times its distance, which is an angle of about 45 degrees.
  */
-const LET_GO = { least: 6, aside: 0.9, done: 0.45 } as const
+const LET_GO = { least: 7, aside: 1, done: 0.3 } as const
 /** From this share of the look on, a sight is named. Its name stays until the next one, or until the sight lies behind. */
-const NAMED = 0.3
+const NAMED = 0.4
 /** Without a sight the camera looks along its way: at where it will be after so many metres, and so much lower, at the stream. */
-const AHEAD = { metres: 14, lower: 1.6 } as const
+const AHEAD = { metres: 20, lower: 1.9 } as const
 /** The camera is worked out for moments this far apart, seconds, and bent smoothly between them. */
 const TICK = 0.1
-/** Its direction is evened out over this many seconds to both sides, twice. */
-const STEADY = 0.6
+/** Turns to one side and back again within fewer seconds than these are smoothed away: the head of a calm person, not of a bird. */
+const STEADY = { yaw: 9, pitch: 10 } as const
 /** Nobody looks straight down or up, radians. */
 const PITCH = { down: -0.95, up: 0.35 } as const
 
 type Sight = TourStop & { readonly sight: TourSight }
 
-/**
- * Metres per second at every place of the way: as fast as the sights allow, and never changing faster than is gentle.
- * For that the way is gone along twice: forward, where no place is reached faster than the one before allows, and back.
- */
+/** Metres per second at every place of the way: as fast as sights and bends allow, and changing so slowly that nobody notices when. */
 const speeds = ({ from, count, y, z }: Route, sights: readonly Sight[]): Float64Array => {
   const chord = Math.round(CHORD / GRAIN)
   /** How much a row of the way bends at a place, per metre. */
@@ -61,18 +59,15 @@ const speeds = ({ from, count, y, z }: Route, sights: readonly Sight[]): Float64
     const [before, after] = [row[Math.max(0, n - chord)]!, row[Math.min(count - 1, n + chord)]!]
     return Math.abs(before + after - 2 * row[n]!) / CHORD ** 2
   }
-  const wanted = Float64Array.from({ length: count }, (_, n) => {
+  /** As fast as it may be so many places after an end of the way. */
+  const near = (end: number, places: number): number => Math.sqrt(end ** 2 + 2 * GENTLE.change * places * GRAIN)
+  const most = Float64Array.from({ length: count }, (_, n) =>
+    Math.min(CRUISE, near(ENDS.out, n), near(ENDS.rest, count - 1 - n), Math.sqrt(GENTLE.bend / Math.max(1e-6, Math.hypot(bend(z, n), bend(y, n))))))
+  const wanted = most.map((allowed, n) => {
     const x = from - n * GRAIN
-    const slowest = sights.reduce((most, { x: at, sight }) => (x - at <= SLOW.from && x - at >= SLOW.to ? Math.min(most, sight.speed) : most), CRUISE)
-    const inBend = Math.sqrt(GENTLE.bend / Math.max(1e-6, Math.hypot(bend(z, n), bend(y, n))))
-    return n === 0 ? ENDS.out : n === count - 1 ? ENDS.rest : Math.min(slowest, inBend)
+    return sights.reduce((slowest, { x: at, sight }) => (x - at <= SLOW.from && x - at >= SLOW.to ? Math.min(slowest, sight.speed) : slowest), allowed)
   })
-  /** The speed that the gentle change allows one place further, coming from `speed`. */
-  const after = (speed: number, n: number, m: number): number =>
-    Math.sqrt(speed * speed + 2 * GENTLE.change * Math.hypot(GRAIN, y[n]! - y[m]!, z[n]! - z[m]!))
-  for (let n = 1; n < count; n++) wanted[n] = Math.min(wanted[n]!, after(wanted[n - 1]!, n, n - 1))
-  for (let n = count - 2; n >= 0; n--) wanted[n] = Math.min(wanted[n]!, after(wanted[n + 1]!, n, n + 1))
-  return evened(wanted, Math.round(GENTLE.even / GRAIN))
+  return gliding(wanted, GENTLE.over / GRAIN, { low: most.map(() => ENDS.rest), high: most })
 }
 
 /** The place on the way, counted in its grains, for every moment of the flight. */
@@ -149,9 +144,8 @@ export const planFlight = (layout: Layout, stops: readonly TourStop[] = TOUR): F
     named[tick] = shares.length > 0 && shares[most]! >= NAMED ? most : before >= 0 && eye.x > sights[before]!.x ? before : -1
     ;[yaws[tick], pitches[tick]] = toward(eye, goal)
   })
-  const steady = Math.round(STEADY / TICK)
-  const yaw = evened(evened(unwound(yaws), steady), steady)
-  const pitch = evened(evened(pitches, steady), steady).map((angle) => clamp(angle, PITCH.down, PITCH.up))
+  const yaw = gliding(unwound(yaws), STEADY.yaw / TICK)
+  const pitch = gliding(pitches, STEADY.pitch / TICK).map((angle) => clamp(angle, PITCH.down, PITCH.up))
   const tickOf = (time: number): number => clamp(time, 0, seconds) / TICK
   return {
     seconds,
