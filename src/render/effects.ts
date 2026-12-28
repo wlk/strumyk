@@ -19,8 +19,15 @@ import type { Particles, ParticleKind } from './particles'
 import type { WaterSurface } from './waterSurface'
 
 const NEAR = 14
-/** Crumbs of earth, and how high they jump, m/s. */
-const CLODS: Readonly<Record<SoilAction, readonly [count: number, throwUp: number]>> = { dig: [26, 1.5], heap: [34, 0.7], daub: [18, 0.4], scrape: [22, 0.5], crumble: [40, 0.2] }
+/**
+ * Crumbs of earth, how high they jump, m/s, and the largest of them, metres. They are flat pictures: where a shovel works, `clods/bladeSoil.ts`
+ * draws all that is large enough to have a shape.
+ */
+const CLODS: Readonly<Record<SoilAction, readonly [count: number, throwUp: number, largest: number]>> = {
+  dig: [16, 1.1, 0.007], heap: [22, 0.5, 0.007], daub: [18, 0.4, 0.02], scrape: [22, 0.5, 0.02], crumble: [40, 0.2, 0.02],
+}
+/** Crumbs of earth that anything else throws up are as large as this, metres. */
+const CRUMB = { least: 0.003, largest: 0.02 } as const
 const STEP_SPLASH: Readonly<Record<Pace, number>> = { quiet: 0.06, walk: 0.16, run: 0.4 }
 type Splash = EventOf<'splash'>
 /**
@@ -127,7 +134,7 @@ export class Effects {
   }
 
   /** Crumbs of earth around the blade. */
-  private clods({ x, y, z }: Vec3, count: number, throwUp: number, kind: ParticleKind = 'soil'): void {
+  private clods({ x, y, z }: Vec3, count: number, throwUp: number, largest: number = CRUMB.largest, kind: ParticleKind = 'soil'): void {
     const { random } = this
     // From wood high above it they fall down to the ground.
     const floor = Math.min(y, this.floor(x, z)) - 0.03
@@ -136,7 +143,7 @@ export class Effects {
       const out = between(random, 0.1, 0.8)
       this.particles.spawn({
         kind, x: x + Math.cos(angle) * 0.12, y: y + between(random, 0.05, 0.25), z: z + Math.sin(angle) * 0.12,
-        vx: Math.cos(angle) * out, vy: between(random, 0.2, 1) * throwUp, vz: Math.sin(angle) * out, size: between(random, 0.005, 0.02), floor, life: 2,
+        vx: Math.cos(angle) * out, vy: between(random, 0.2, 1) * throwUp, vz: Math.sin(angle) * out, size: between(random, CRUMB.least, largest), floor, life: 2,
       })
     }
   }
@@ -146,7 +153,7 @@ export class Effects {
     const { x, z } = position
     const water = this.sim.surfaceAt(x, z)
     if (water !== null && water > position.y + SCRAPE.wet) this.surface.addRing(x, z, SCRAPE.ring)
-    else this.clods(position, SCRAPE.crumbs * strength, SCRAPE.throwUp, snowCover > SCRAPE.snowy ? 'snow' : 'soil')
+    else this.clods(position, SCRAPE.crumbs * strength, SCRAPE.throwUp, CRUMB.largest, snowCover > SCRAPE.snowy ? 'snow' : 'soil')
   }
 
   /** Pieces of ice that jump off where something hits it. */

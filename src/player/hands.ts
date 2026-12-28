@@ -4,7 +4,7 @@ import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWo
 import { aimAt } from './aiming'
 import { blowAt, isOver } from './blow'
 import { carriedBy, heldAt, holdOf, inPack, mixHolds, placeOf, turnFor, type Hold } from './carrying'
-import { beginStroke, digOn, downOf, isStroking, secondsToBite, type Digging } from './digging'
+import { beginStroke, digOn, downOf, isStroking, secondsToLand, soilOn, type Digging } from './digging'
 import { beginDragging, dragOn, type Dragging } from './dragging'
 import type { Lunge } from './gait'
 import { graspOf } from './grasp'
@@ -19,9 +19,10 @@ import { heldBack, turnToWood } from './pulling'
 import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Raising } from './raising'
 import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } from './shaking'
 import { beginShoving, bentAgainst, endShoving, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
-import { bendForStroke, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
+import { alongOf, bendForStroke, depthOf, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
 import { asFarAsPossible, bendTo, bothBends, withRoom, yawOf } from './stoop'
+import { roomBeside } from './strokePose'
 import { Unbroken } from './unbroken'
 
 export { THROW } from './launch'
@@ -101,6 +102,8 @@ export interface HandWork {
   readonly stowing: Stowings
   readonly shaking: Shaking | null
   readonly shove: Shoving | null
+  /** 0..1: how much the right forearm goes on in the direction of the handle of a shovel. */
+  readonly forearm: number
 }
 
 /** What the player's hands do: aim, take, carry, throw and drag. */
@@ -127,8 +130,8 @@ export class Hands {
   private pending: number | null = null
   private readonly packing: Packing
   private digging: Digging | null = null
-  /** Room below the shovel, metres. */
-  private room = ROOM_ENOUGH
+  /** Room below the shovel, and below the shoulders where the blade goes back beside the body, metres. */
+  private room = { below: ROOM_ENOUGH, beside: ROOM_ENOUGH }
   /** Seconds since a blow began. */
   private swing: number | null = null
   private shake: Shaking | null = null
@@ -166,7 +169,7 @@ export class Hands {
     const { taken, item, laying } = this
     const held = laying?.item ?? (taken && item)
     return {
-      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, laying, stowing: this.packing.work, shaking: this.shake, shove: this.shove,
+      taken, dragging: this.dragged, launch: this.launch, raising: this.raising, laying, stowing: this.packing.work, shaking: this.shake, shove: this.shove, forearm: alongOf(this.digging),
       hold: held && held.kind !== 'shovel' ? this.holding(held) : null,
     }
   }
@@ -265,7 +268,7 @@ export class Hands {
   /** Hands move on a shovel while they carry it, and on nothing else. */
   private asHeld(taken: PickUp, view: View): PickUp {
     if (taken.item.kind !== 'shovel' || liftedAt(taken) < 1) return taken
-    return { ...taken, grasp: keepShovel(poseOf(taken.item), this.bentOver(view), this.shoulders.at, sideUp(taken.grasp)) }
+    return { ...taken, grasp: keepShovel(poseOf(taken.item), this.bentOver(view), this.shoulders.at, sideUp(taken.grasp), alongOf(this.digging)) }
   }
   /** What a player sees who is bent as far as after the last step. */
   private bentOver({ eye, direction }: View): View { return { eye: add(eye, this.bends[0]), direction } }
@@ -290,13 +293,20 @@ export class Hands {
     return stood
   }
 
-  /** One stroke of the shovel at a spot on the ground. Returns the seconds until the blade is there. */
+  /** One stroke of the shovel at a spot on the ground. Returns the seconds until the blade is in it, or until soil falls onto it. */
   startStroke(action: Digging['action'], spot: Vec3): number {
     const { digging, view } = this
-    const far = view ? length(bendForStroke(beginStroke(null, action, spot, spot, 0), view)) : 0
-    this.digging = beginStroke(digging, action, spot, digging && view ? spotNow(digging, view) : spot, far)
-    return secondsToBite(this.digging)
+    if (view && !digging) this.room = { ...this.room, beside: roomBeside(this.world, view) }
+    const far = view ? length(bendForStroke(beginStroke(null, action, spot, spot, 0), view, this.room.beside)) : 0
+    this.digging = digging && view
+      ? beginStroke(digging, action, spot, spotNow(digging, view), far, depthOf(digging, view, this.room.beside))
+      : beginStroke(null, action, spot, spot, far)
+    return secondsToLand(this.digging)
   }
+  /** This stroke has only so much soil to do with, 0..1 of a full blade. */
+  fillBlade(load: number): void { if (this.digging) this.digging = { ...this.digging, load: clamp01(load) } }
+  /** 0..1: how much soil lies on the blade at the moment. */
+  get soilOnBlade(): number { return this.digging ? soilOn(this.digging) : 0 }
   get isStroking(): boolean { return this.digging !== null && isStroking(this.digging) }
   startSwing(): void { this.swing = 0 }
   get isSwinging(): boolean { return this.swing !== null }
@@ -388,7 +398,10 @@ export class Hands {
   private place(view: View, dt: number): void {
     const { taken, pending } = this
     const bent = this.bentOver(view)
-    this.room = taken?.item.kind === 'shovel' ? roomAfter(this.room, roomBelow(this.world, this.leaned(view)), dt) : ROOM_ENOUGH
+    this.room = {
+      below: taken?.item.kind === 'shovel' ? roomAfter(this.room.below, roomBelow(this.world, this.leaned(view)), dt) : ROOM_ENOUGH,
+      beside: this.digging ? roomAfter(this.room.beside, roomBeside(this.world, view), dt) : ROOM_ENOUGH,
+    }
     this.packing.place(view, bent)
     if (taken) this.taken = placeOn(taken, this.carried(taken, view), view, bent)
     this.inHand = this.taken && isHeld(this.taken) ? this.seen(this.taken.item, bent, dt) : null
@@ -463,7 +476,7 @@ export class Hands {
   /** The view of somebody who puts the whole body into it, or bends down for something else. */
   private leaned({ eye, direction }: View): View { return { eye: add(eye, this.elsewhere), direction } }
   /** How far the body bends for the stroke, and how much of that it is bent now. */
-  private strokeBend(view: View): Vec3 { return this.digging ? withRoom(this.world, view.eye, bendForStroke(this.digging, view)) : ZERO }
+  private strokeBend(view: View): Vec3 { return this.digging ? withRoom(this.world, view.eye, bendForStroke(this.digging, view, this.room.beside)) : ZERO }
   private digBend(view: View): Vec3 { return this.digging ? scale(this.strokeBend(view), downOf(this.digging)) : ZERO }
 
   private holding(item: Item): Hold {

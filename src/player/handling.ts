@@ -62,11 +62,11 @@ const holding = (pickUp: PickUp, drawn: Drawn, ago: number): Both => {
   return both(onThing(pickUp.grasp(liftedAt(pickUp, ago)), at), { what: pickUp.item, at, id: pickUp.item.id }, reach.hand < 1 || reach.body > 0 ? reach : null)
 }
 /** Hands move on a shovel while it moves in front of the body, and the left one comes while it is lifted. */
-const taking = (pickUp: PickUp, view: View, twist: number, drawn: Drawn, ago: number): Both => {
+const taking = (pickUp: PickUp, view: View, twist: number, forearm: number, drawn: Drawn, ago: number): Both => {
   const [held, lifted] = [holding(pickUp, drawn, ago), liftedAt(pickUp, ago)]
   if (pickUp.item.kind !== 'shovel' || lifted === 0 || !held.right) return held
   const [at, up] = [drawn(pickUp.item), sideUp(pickUp.grasp)]
-  const { left, right } = gripShovel(at, view, twist, up)
+  const { left, right } = gripShovel(at, view, twist, up, forearm)
   const hanging = elbowOf('right', HANGING_ELBOW, yawOf(view))
   return {
     left: { grip: left, thing: { what: pickUp.item, at, id: pickUp.item.id }, reach: lifted < 1 ? { hand: lifted, body: 0 } : null },
@@ -103,13 +103,13 @@ const layingDown = (laying: Laying, view: View, hold: Hold | null, drawn: Drawn,
 
 /** What both hands do at the moment, `ago` seconds before the last step. */
 export const handlingOf = (hands: Hands, view: View, drawn: Drawn, ago: number, climb: Climb | null = null): Handling => {
-  const { taken, dragging, launch, raising, laying, hold, stowing, shaking, shove } = hands.work
+  const { taken, dragging, launch, raising, laying, hold, stowing, shaking, shove, forearm } = hands.work
   const twist = hands.twistAt()
   // Whatever was taken in the meantime has to wait until the hand has thrown the last thing, laid it down or stood it up.
   const main = launch ? throwing(launch, view, drawn)
     : laying ? layingDown(laying, view, hold, drawn, ago)
       : raising ? raisingWood(raising, view, twist, drawn)
-        : taken ? withElbows(taking(taken, view, twist, drawn, ago), view, hold, liftedAt(taken, ago))
+        : taken ? withElbows(taking(taken, view, twist, forearm, drawn, ago), view, hold, liftedAt(taken, ago))
           : dragging && hands.item ? pulling(hands.item, dragging, view, twist, drawn, ago) : NOTHING
   // A hand that brings something into the backpack finishes that first.
   const packing = SIDES.map((side) => (stowing[side] ? holding(stowing[side], drawn, ago) : NOTHING))

@@ -1,10 +1,11 @@
 # The ground and its surfaces
 
-What earth, leaves, moss, bark and stone look like from close by, and where the banks are deep mud.
+What earth, leaves, moss, bark and stone look like from close by, what a shovel brings to light, and where the banks are deep mud.
 
 ## Rules
 
 - Every surface comes from the photos as two pictures: its colours, and how high each point is.
+  Only the earth that a shovel brings to light is not from there, see below.
   `tools/build_textures.py` makes them, one Python file for each kind (`ground_textures.py`, `bark_textures.py`, `stone_textures.py`, `wood_textures.py`, `grass_textures.py`), and `render/surfaces.ts` lists them.
 - The photos have wider colours than the web (Display P3), and the tools read their numbers as they are.
   The average colours in the recipes are chosen for that: leaves in the game are as strong in colour as in the photos.
@@ -35,6 +36,32 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
   A thin layer always settles where the water stands.
 - What the water takes is on its way (`sim/sediment.ts`): it drifts with the stream, makes it muddy, and settles where it slows down.
 
+### Digging and heaping up
+
+- **A scoop is no bowl** (`world/scoops.ts`).
+  It has a floor, walls and a ragged edge, and every cell of the ground gives a little more or less than the next one.
+  How much follows from its place and from how deep the hole is already, and from nothing else: every player of a room and every saved walk gets the same hole.
+- Soil stands at about 47 degrees, in some cells a little steeper and in some flatter (`REPOSE` in `world/ground.ts`).
+- Of each scoop and each heap 5 % roll away and lie around as crumbs.
+  They count like all other soil, and they are never higher than 2 cm.
+- A heap has lumps that stick out, but no pits, because water finds every pit in a dam.
+- **A heap grows when the soil lands**, in four portions within a sixth of a second (`POURING` in `game/gear.ts`), and in the picture the ground moves there softly instead of jumping (`render/dugMap.ts`).
+  Water, things and boots feel the ground as it is.
+- **What comes to light** (`render/dugShader.ts`) is dark earth, and from about 15 cm on the yellow one with its small stones.
+  The border between them rises and sinks, and here and there roots hang out of the wall under the edge.
+  A heap is a mixture of both.
+  Fresh earth is damp, so it is darker than in the scans, which show dry ground, and no snow lies on it.
+- Loose soil is half way between level and upright, so a picture is laid on it from above, from the side or aslant, whichever is stretched least.
+- **Clods and crumbs** (`render/clods`) lie on heaps, in holes and around them.
+  Which ones is worked out from the place and from the change of the ground there: nothing of it is stored or sent, and everybody sees the same ones.
+  They show the earth on which they lie, as if it bulged there.
+- **The photos do not show earth from half a metre away.**
+  `soil` and `subsoil` are made from two photo scans of Poly Haven, both by Rob Tuytel: [Brown Mud 02](https://polyhaven.com/a/brown_mud_02) and [Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry).
+  Poly Haven gives all of its scans away under [CC0](https://polyhaven.com/license) (looked up on 28 December 2026).
+  `tools/scans.py` names them, downloads them the first time, and checks that they are still the same files.
+  They are not in the repository, only the textures made from them.
+- `soil` is also the bare earth of banks and paths, and mud on wood.
+
 ## Risks
 
 | Risk | Answer |
@@ -48,8 +75,19 @@ What earth, leaves, moss, bark and stone look like from close by, and where the 
 | Heights read slowly: a function for each pixel stopped the page for a second | Plain loops in `reliefMaps.ts` |
 | All pictures unpacked at once fill 240 MB, and phones close pages that take too much | Six surfaces at a time (`core/lanes.ts`), all of them read through one canvas |
 | Colours for one season are wrong in another | Leaves are tinted by `litterTint`, grass by `uHerbs` |
+| Many scoops at one spot make a cone, because high cells stay high | Which cells give more changes with every 4.5 cm of depth |
+| Heaps that look natural make bad dams: with pits as deep as the lumps are high, a row of heaps was a third lower, and washed away after 45 seconds instead of 60 | Lumps only stick out. The lowest place of a row is a seventh lower than that of a smooth one with as much soil; a test measures it |
+| Crumbs around a trench keep the water out of it | They are 2 cm high at most, and never fall into what is dug already; a test lets water into a trench |
+| Clods lie in other places after a reload or for another player | They follow from the place and from the change of the ground alone; a test compares two players who know different stretches of the forest |
+| The ground jumps under the shovel with every scoop | Its picture moves there within a quarter of a second. Whoever comes from afar, or could not see it, gets it as it is |
+| After a long trench thousands of clods are looked up and drawn | The nearest 9000 crumbs and 1600 clods within 7 m, and fewer on lower quality; after a scoop two blocks of cells are looked up in each picture, not all at once. Whether a cell is sandy is asked only once, that takes longest |
+| Half a layer of snow on the edge of a hole looks like a smear | The edge between snow and fresh earth is sharp |
+| A scan is changed or taken down | Its checksum is in `tools/scans.py`, and the finished textures are in the repository |
 
 ## Tests
 
 - `npx vitest run surfaces reliefMaps litterKinds barks mires deepMud terrain quality`
+- `npx vitest run ground digging roughDigging heapingUp trench looseSoil`: holes, crumbs and heaps, how they grow, and that no soil is lost.
+- `npx vitest run dugMap clods bladeSoil`: how the picture follows the ground, which clods lie where, and soil on a shovel until it has landed or is in the bag.
 - `npx playwright test walking settings`: all looks.
+- `npx playwright test digging`

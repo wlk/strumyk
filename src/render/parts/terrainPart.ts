@@ -16,8 +16,9 @@ export class TerrainPart implements ViewPart {
     this.rows = this.terrain.rows
   }
 
-  update({ sight }: Frame): void {
+  update({ sight, dt, unseen }: Frame): void {
     this.dug.follow(sight.x)
+    this.dug.update(unseen ? Infinity : dt)
     this.terrain.update()
   }
 

@@ -168,6 +168,20 @@ Everything follows from what the player does at the moment, so a new action need
   Round stones on round ones still roll off: nothing is glued.
   The hands do that before anything else that was asked for later, and after what the left one is picking up.
   The shovel and dragged wood are just let go.
+- **A stroke of the shovel is one movement** (`strokes.ts`, `strokePose.ts`), and takes nearly a second.
+  Whoever digs drives the blade in with the weight of the body, levers until the soil breaks loose, lifts it, and tosses it into the bag beside the body.
+  Whoever heaps soil up swings a loaded blade ahead from there, slows down over the spot, turns the handle until the soil slides off, gives it a small shake, and goes back.
+  The trunk turns along with the blade.
+- **The way of the blade is a list of places and times** (`WAYS`), and between them it moves without a stop or a corner.
+  A stroke begins wherever the blade is at that moment: so one follows on the other, also when digging turns into heaping.
+  It passes the body in an arc and not through the legs.
+  Close to the feet and on a slope, where there is no room for a blade that is held up, it goes further ahead or lower.
+- The higher the spot, the less the body bends for it: hardly at all for mud on a trunk.
+  Hands stay below the shoulders and elbows below the hands wherever that is possible, or the arms would be in front of the eyes.
+- **Soil lies on the blade** from the moment it breaks loose until it slides off or is in the bag (`Hands.soilOnBlade`), as much as the stroke has to do with.
+  Others see it too (`onBlade` in `WalkerPose`).
+  `render/clods/bladeSoil.ts` makes clods of it, which fall down as one mass with crumbs around it.
+- A fist cannot turn a handle over by itself: for that the right forearm goes on in the direction of the handle (`along`).
 - **Dragged wood is moved by forces**, and the hands are drawn on it.
   They take it where it is balanced, if that is close: light wood at the height of the elbows, heavy wood with straight arms.
   Wood that points at the player goes past the hip.
@@ -205,13 +219,14 @@ Everything follows from what the player does at the moment, so a new action need
 - **Speeds are per second, never per picture.**
   The simulation makes 60 steps, the screen shows 30 to 240 pictures.
   What `Figure` remembers from one picture to the next changes at a rate per second, so the body looks the same on all of them.
-- Whatever changes the world waits for the hand: a stone can be thrown once it has been lifted, drops fall when the hands reach the trunk, soil comes out when the blade is in the ground.
+- Whatever changes the world waits for the hand: a stone can be thrown once it has been lifted, drops fall when the hands reach the trunk, soil comes out when the blade is in the ground, and a heap grows when the soil lands on it.
+  Until it lands it counts as soil in the bag: whoever drops the shovel in the middle of a stroke loses none.
 - Somebody who has stood for a second is looked at every sixth step only (`RESTS` in `player/player.ts`).
   Every key ends that at once.
 
 The angles of hip, knee, ankle, shoulder and elbow, the times of a throw, the order of thigh and shin in a kick and the way hands open before they grasp come from published studies.
 How long a boot stays on a thing, how high the leg goes behind it and how long that takes were read from the pictures of a film.
-The limits of wrist, forearm, knee and ankle, the shares of the body weight, the time until a boot lands and the mass behind it, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry the head and how quickly somebody changes from walking to running are estimates.
+The limits of wrist, forearm, knee and ankle, the shares of the body weight, the time until a boot lands and the mass behind it, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry the head, how quickly somebody changes from walking to running and the way of a shovel with its times are estimates.
 So are the temperatures of the seasons, what is worn at which of them, and how long somebody waits before they change.
 
 ## Risks
@@ -237,6 +252,11 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 | Wood that is too heavy tears the arms off | It holds the player back instead, and is pulled before it is lifted |
 | What is laid down is pushed away by what it lies in | The place comes from the shapes of the physics, with 2 mm of air; tests lay things onto the ground, onto stones and in front of a trunk and look where they are three seconds later |
 | The shoulder jumps when the hands go from one thing on the ground to the next without coming up in between | It keeps to the first place until it has let go of it (`turnedChest` in `figure.ts`); a test limits how suddenly the hands change their speed |
+| A slower stroke makes digging a chore | A scoop is as much larger as it takes longer: about 30 litres a second come out, as before |
+| Shovel, hands or body jump when a stroke is broken off, when the next one is somewhere else, or when digging turns into heaping | Every stroke goes on from the place and the depth of the one before; `strokes` lets both follow on each other and limits how fast the blade is and how suddenly that changes, and the player who presses keys at random breaks them off |
+| Soil is lost or counted twice when somebody lets go of the shovel, walks away or packs it | What has left the blade lands by itself (`Pour` in `game/gear.ts`), everything else stays in the bag; `heapingUp` adds all of it up |
+| A sleeve comes so close to the eyes that it is cut open, and the player looks into it | `strokes` measures the room in front of the eyes on level ground, at a trunk and from a crouch |
+| Whoever crouches and works right at their feet has no room for a handle this long: the left forearm turns further than it can, and a sleeve is cut open for a moment | Accepted. Standing, and further ahead, all of it stays within human limits |
 | Moves that take time make the game feel slow | Keys work at once: what is pressed too early is done as soon as the hand is ready, and walking away gives a pick-up up |
 | Head, body or hands jump when somebody does two things at once, or breaks one off | A test plays at random, much wilder than people do, and limits how fast everything moves; the worst cases of longer runs have tests of their own |
 | Boots rush around among trunks and in quick turns | A second test at random walks, runs, jumps, turns and climbs there, and measures every boot, knee and hip |
@@ -266,6 +286,7 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing lettingGo layingDown bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
+- `npx vitest run strokes digging heapingUp shovelOnWood`: the way of the shovel in both strokes, how one follows on the other, and when soil leaves the blade and lands.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.

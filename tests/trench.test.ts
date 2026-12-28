@@ -12,7 +12,7 @@ it('a trench dug from the bank into the stream fills with water', () => {
   const far = zAt(x, edge + 1.6)
   const depth = () => water.sim.depthAt(x, far)
   expect(depth()).toBeLessThan(0.005)
-  for (let round = 0; round < 6; round++) for (let d = edge - 0.2; d <= edge + 1.8; d += 0.2) ground.dig(x, zAt(x, d))
+  for (let round = 0; round < 4; round++) for (let d = edge - 0.2; d <= edge + 1.8; d += 0.2) ground.dig(x, zAt(x, d))
   expect(ground.changeAt(x, far)).toBeLessThan(-0.25)
   run(45)
   expect(depth()).toBeGreaterThan(0.05)

@@ -380,9 +380,10 @@ carries the others, or dig away the ground below, and what has lost its hold com
 ### Shovel and stream
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
-one in each new walk. You bend down for the first scoop; hold the key and the next ones follow twice a second. Digging
-takes both hands. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere. Tree roots stop the
-shovel.
+one in each new walk. You bend down for the first scoop; hold the key and the next ones follow about once a second. Digging
+takes both hands. The soil you dig out goes into a bag (250 litres, about nine scoops) and can be heaped up anywhere: it slides
+off the blade, and the heap grows where it lands. Below the dark earth with its roots comes a yellow one with small stones.
+Tree roots stop the shovel.
 
 **Change the stream.** The water is simulated, not animated:
 
@@ -658,6 +659,12 @@ uv run tools/build_textures.py moss leaves    # only these
 ```
 
 If the photos lie elsewhere, for example beside a git worktree, put their folder into `STRUMYK_PHOTOS`.
+
+The earth that a shovel brings to light is not from the photos, which do not show it from close by. `soil` and `subsoil` are made
+from two photo scans of [Poly Haven](https://polyhaven.com), [Brown Mud 02](https://polyhaven.com/a/brown_mud_02) and
+[Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry), both by Rob Tuytel and free for everybody
+([CC0](https://polyhaven.com/license)). The first time `tools/scans.py` downloads them into `resources/scans`, or into the folder in
+`STRUMYK_SCANS`.
 
 `tools/ground_textures.py`, `tools/grass_textures.py`, `tools/bark_textures.py`, `tools/stone_textures.py` and
 `tools/wood_textures.py` name the photos and the regions for each texture, `tools/leaf_cutouts.py` the outline of each leaf. The

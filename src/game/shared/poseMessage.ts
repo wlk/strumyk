@@ -45,8 +45,8 @@ const within = (value: number, [lowest, highest]: readonly [number, number]): nu
 /** What is not there is a 0. */
 const orNone = <T>(value: T | null, write: (value: T) => readonly unknown[]): readonly unknown[] | 0 => (value ? write(value) : 0)
 
-const writeBody = ({ crouch, twist, drawn, stoop, load }: BodyDoing): readonly number[] | 0 => {
-  const values = [share(crouch), mm(clamp(twist, -TWIST, TWIST)), share(drawn), share(stoop), mm(clamp(load, 0, LOAD))]
+const writeBody = ({ crouch, twist, drawn, stoop, load, onBlade }: BodyDoing): readonly number[] | 0 => {
+  const values = [share(crouch), mm(clamp(twist, -TWIST, TWIST)), share(drawn), share(stoop), mm(clamp(load, 0, LOAD)), share(onBlade)]
   return values.every((value) => value === 0) ? 0 : values
 }
 const writeLunge = ({ side, by, both }: Lunge): readonly number[] => [SIDES.indexOf(side), ...three(by, LUNGE), ...three(both, LUNGE)]
@@ -81,9 +81,9 @@ export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, p
   bit(stride.backwards ?? false),
 ]
 
-const STRAIGHT: BodyDoing = { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }
+const STRAIGHT: BodyDoing = { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0, onBlade: 0 }
 const readBody = (row: Row): BodyDoing =>
-  ({ crouch: row.number(0, 1), twist: row.number(-TWIST, TWIST), drawn: row.number(0, 1), stoop: row.number(0, 1), load: row.number(0, LOAD) })
+  ({ crouch: row.number(0, 1), twist: row.number(-TWIST, TWIST), drawn: row.number(0, 1), stoop: row.number(0, 1), load: row.number(0, LOAD), onBlade: row.number(0, 1) })
 const readLunge = (row: Row): Lunge => ({ side: row.oneOf(SIDES), by: row.three(LUNGE), both: row.three(LUNGE) })
 const readHeld = (row: Row): Held => ({ id: row.thing(), position: row.place(), rotation: row.turn() })
 const readFingers = (row: Row): FingerBends => {

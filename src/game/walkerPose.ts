@@ -34,7 +34,7 @@ export interface WalkerPose {
   readonly grounded: boolean
   readonly stride: Stride
   readonly pace: Pace
-  /** Down to crouch, the shoulders turned to the left, an arm drawn back for a throw, bent with the back and not with the knees, and what the arms carry: as in `Posture`. */
+  /** Down to crouch, the shoulders turned to the left, an arm drawn back for a throw, bent with the back and not with the knees, and what the arms carry, as in `Posture`, and how much soil lies on their shovel. */
   readonly body: BodyDoing
   readonly lunge: Lunge | null
   readonly climb: (ClimbPlan & { readonly time: number }) | null
@@ -45,7 +45,7 @@ export interface WalkerPose {
   /** Loose soil in their backpack, cubic metres. */
   readonly soil: number
 }
-export interface BodyDoing { readonly crouch: number; readonly twist: number; readonly drawn: number; readonly stoop: number; readonly load: number }
+export interface BodyDoing { readonly crouch: number; readonly twist: number; readonly drawn: number; readonly stoop: number; readonly load: number; readonly onBlade: number }
 
 /** Further apart than this, two poses are a jump to another place and not a walk, metres. */
 const JUMP = 6
@@ -78,6 +78,7 @@ const mixKick = orBefore(KICK_GOES_ON, (a, b, t) => ({ ...b, time: lerp(a.time, 
 const mixClimb = orBefore(CLIMB_GOES_ON, (a, b, t) => ({ ...b, time: lerp(a.time, b.time, t) }))
 const mixBody: Mix<BodyDoing> = (a, b, t) => ({
   crouch: lerp(a.crouch, b.crouch, t), twist: lerp(a.twist, b.twist, t), drawn: lerp(a.drawn, b.drawn, t), stoop: lerp(a.stoop, b.stoop, t), load: lerp(a.load, b.load, t),
+  onBlade: lerp(a.onBlade, b.onBlade, t),
 })
 
 export const poseBetween: Mix<WalkerPose> = (a, b, t) => {
