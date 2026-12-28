@@ -3,24 +3,8 @@ import type { Look } from '../../player/look'
 import { EYE } from '../../player/skeleton'
 import { GLSL_CLOTH, type Clothes } from '../bodyMaterial'
 import { patchMaterial } from '../shaderKit'
-import { GLSL_FACE, number } from './faceShader'
-
-/**
- * Light goes into skin and comes out again beside the place where it went in, red light furthest of all. So the edge between the
- * sunny and the shady side of a face is soft and reddish. The numbers tell how far each colour gets around that edge.
- */
-const LIGHT = /* glsl */ `
-#undef RE_Direct
-#define RE_Direct RE_Direct_Skin
-#define LIT_FROM -0.2
-void RE_Direct_Skin(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight){
-  RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-  const vec3 around = vec3(0.2, 0.1, 0.07);
-  float facing = dot(geometryNormal, directLight.direction);
-  vec3 beyond = max(saturate((facing + around) / (1.0 + around)) - saturate(facing), 0.0);
-  reflectedLight.directDiffuse += beyond * directLight.color * BRDF_Lambert(material.diffuseContribution);
-}
-`
+import { GLSL_SKIN_LIGHT } from '../skinShader'
+import { GLSL_FACE, number, type OnHead } from './faceShader'
 
 /** Everything is painted on the head that all have in common: x to the side, up from the eyes, ahead from the middle of the neck. Metres. */
 const PAINT = /* glsl */ `
@@ -140,7 +124,7 @@ Cloth skin(){
 `
 
 /** Skin with all that grows on it. Everybody has a material of their own, the program is the same for all. */
-export const createSkin = (look: Look, hood: THREE.IUniform<number>): Clothes => {
+export const createSkin = (onHead: OnHead): Clothes => {
   const [skin, hair, face, seed] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector4(), { value: 0 }]
   const wear = ({ face: next }: Look): void => {
     skin.set(...next.skin)
@@ -148,14 +132,14 @@ export const createSkin = (look: Look, hood: THREE.IUniform<number>): Clothes =>
     face.set(next.beard, next.brows, next.freckles, next.age)
     seed.value = next.seed
   }
-  wear(look)
   const material = patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'skin', {
     unshaded: true,
-    uniforms: { uSkin: { value: skin }, uHair: { value: hair }, uFace: { value: face }, uSeed: seed, uHood: hood },
+    uniforms: { uSkin: { value: skin }, uHair: { value: hair }, uFace: { value: face }, uSeed: seed, ...onHead },
     vertexHead: 'attribute vec3 aRest; attribute vec4 aMarks; attribute float aHair; varying vec3 vRest; varying vec4 vMarks; varying float vHair;',
     vertexLocal: 'vRest = aRest; vMarks = aMarks; vHair = aHair;',
-    fragmentHead: `${LIGHT}${GLSL_CLOTH}${GLSL_FACE}${PAINT}`,
+    fragmentHead: `${GLSL_SKIN_LIGHT}${GLSL_CLOTH}${GLSL_FACE}${PAINT}`,
     surface: /* glsl */ `
+      gSkin = 1.0;
       Cloth c = skin();
       sNormal = relief(gNormal, c.height);
       // What looks down sees the chest and the scarf instead of the sky.

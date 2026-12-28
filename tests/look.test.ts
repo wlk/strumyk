@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { nameFrom } from '../src/config/playerName'
 import { FACES, WOOL } from '../src/player/face'
-import { JACKETS, lookOf, looksOf, TROUSERS } from '../src/player/look'
+import { CHILLY, JACKETS, lookOf, looksOf, TROUSERS } from '../src/player/look'
 
 describe('what a walker looks like', () => {
   it('comes from their name: the same name looks the same on every computer and on every day', () => {
@@ -11,7 +11,7 @@ describe('what a walker looks like', () => {
   })
 
   it('is the jacket and the trousers of the photos for somebody without a name', () => {
-    expect(lookOf('')).toEqual({ jacket: JACKETS[0], trousers: TROUSERS[0], wool: WOOL[0], face: FACES[0], hood: false })
+    expect(lookOf('')).toEqual({ jacket: JACKETS[0], trousers: TROUSERS[0], wool: WOOL[0], face: FACES[0], hood: false, chilly: 0 })
   })
 
   it('differs from name to name: all jackets and trousers are worn by somebody', () => {
@@ -34,6 +34,14 @@ describe('what a walker looks like', () => {
     // Whatever the jacket and the face.
     expect(new Set(hooded.map(({ jacket }) => jacket)).size).toBe(JACKETS.length)
     expect(new Set(hooded.map(({ face }) => face)).size).toBe(FACES.length)
+  })
+
+  it('says who feels the cold sooner than others, by no more than a degree or two', () => {
+    const felt = Array.from({ length: 200 }, (_, n) => lookOf(nameFrom([n * 7, n * 13])).chilly)
+    expect(Math.max(...felt)).toBeLessThanOrEqual(CHILLY)
+    expect(Math.min(...felt)).toBeGreaterThanOrEqual(-CHILLY)
+    expect(felt.filter((chilly) => chilly > 0).length / 200).toBeGreaterThan(0.35)
+    expect(felt.filter((chilly) => chilly < 0).length / 200).toBeGreaterThan(0.35)
   })
 
   it('has colours that can be told apart', () => {

@@ -54,9 +54,24 @@ Everything follows from what the player does at the moment, so a new action need
 - **All faces are painted at once.**
   They have the same corners, so lips, brows, lashes, beard, freckles and hair are painted on the head that all have in common (`aRest` in `skinMaterial.ts`) and fit every one of them.
   Light that goes into skin comes out again beside that place, red light furthest: without the soft red edge between sun and shade skin looks like plaster.
-- **Hat, scarf and hood are made like the rest of the body** (`headShape.ts`, `hoodShape.ts`).
-  The hat hides the line of the hair, and the scarf the bend of the neck.
+- **Hat, cap, scarf and hood are made like the rest of the body** (`headShape.ts`, `hoodShape.ts`).
+  Hat and cap end at the same height and hide the line of the hair.
+  The scarf hides the bend of the neck; without one a collar hides where the neck ends.
   Head and hood throw the shadow of simpler and smaller ones, or the nose would lie in its own shadow.
+- **People dress for the weather** (`player/clothing.ts`).
+  Season and weather give the air a temperature (`TEMPERATURES` in `config/environment.ts`), and what is worn follows from that and from what falls: a shirt with short sleeves and a cap in summer, a thin raincoat over it in the rain, a jacket when it is mild, with hat, gloves and then a scarf when it gets cold, and down in frost.
+  Late autumn in mist, as in the photos, is the look that everything began with.
+  Boots stay: everybody walks through the stream.
+- Clothes are a rule, not a message, and so are the hoods on them.
+  A room has one weather and everybody knows the looks, so all computers come to the same clothes.
+  The look says how much colder than others somebody feels (`Look.chilly`), so not all of a room change at the same degree, and `Dressing` waits until the weather has settled: a season that comes passes through the numbers of others.
+- Whatever somebody wears keeps the colour of their jacket on the chest and that of their hat on the head: others know them by it.
+- **All clothes share one shader, and only shapes are exchanged** (`wardrobe.ts`).
+  A shader of its own for each would stop the picture when the season changes.
+  Shapes are made once for everybody (`patterns.ts`): behind the loading screen at once, and during a walk by a worker (`tailor.ts`), because one jacket takes longer than several pictures.
+  The old clothes stay on until all of the new ones are there.
+- Bare skin shows every fault of a joint that a sleeve hides.
+  So an arm has joints that only the picture knows (`ARM_JOINTS`): they spread the bend of the elbow and the turn of the hand over some length, as the two bones of a forearm do.
 - **A hood is a rule, not a message** (`player/hood.ts`).
   The look says who always has it up, and rain or snow puts up everybody else's, each after a time of their own.
   A room has one weather, so all see the same.
@@ -104,7 +119,7 @@ Everything follows from what the player does at the moment, so a new action need
   Somebody who walks makes one last quick step, pushes off with the foot that is behind the body then, and swings it through.
   Until it is back they get no further than the other leg reaches, whatever keys are pressed.
   Steps are only heard when a foot comes down.
-- **Gloves are sewn leather, not painted hands** (`gloveShape` in `bodyShape.ts`, `GLOVES` in `bodyMaterial.ts`).
+- **Gloves are sewn leather, not painted hands** (`gloveShape` in `handShape.ts`, `GLOVES` in `bodyMaterial.ts`).
   Fingers are wider than what is in them, a little square and blunt.
   Around a joint the leather is tight on the back and folded inside.
   Seams have thread, the leather ends in a hem, and a knitted cuff goes on into the sleeve.
@@ -164,6 +179,7 @@ Everything follows from what the player does at the moment, so a new action need
 The angles of hip, knee, ankle, shoulder and elbow, the times of a throw, the order of thigh and shin in a kick and the way hands open before they grasp come from published studies.
 How long a boot stays on a thing, how high the leg goes behind it and how long that takes were read from the pictures of a film.
 The limits of wrist, forearm, knee and ankle, the shares of the body weight, the time until a boot lands and the mass behind it, how heavy wood is best pulled, how the body moves over a trunk and through a jump, how softly the knees carry the head and how quickly somebody changes from walking to running are estimates.
+So are the temperatures of the seasons, what is worn at which of them, and how long somebody waits before they change.
 
 ## Risks
 
@@ -196,6 +212,12 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 | The view jerks over every branch, step and ledge, most of all when a jump ends on the round side of a trunk | The knees follow the ground half a step ahead and behind, and never the normal of what the capsule touches; tests walk, run and jump over, onto and off such things, push against ledges, and limit how suddenly the eyes change their speed |
 | Feet stumble along a wall, where the controller stands still for a single step now and then | What the legs get is smoothed as soon as something turns the body aside; a test measures the steps |
 | Knees and feet flip to the other side when a heel comes close to the hip | Legs fold only as far as people can. Where a foot goes past the hip all the same, foot and knee change sides at a limited speed; a test lifts a foot right past it |
+| The picture stops while the clothes of a new season are made | A worker makes them; what somebody may wear in the weather of the moment is made before others are shown |
+| The worker does not start, for instance because a new version was published during the walk | It is reported once, and clothes are made in the walk itself, one garment in a picture: that stops it for a tenth of a second now and then |
+| Clothes change back and forth while one season turns into the next | Somebody changes when the right clothes have been the same for a while; a test goes from winter to summer |
+| A coat is gone with its hood still over the head | It comes off when the hood is down, and is put on before the hood goes up |
+| A wrist gets as thin as the paper around a sweet when the hand turns | The turn is spread over the forearm; a test turns a bare hand over and measures the wrist |
+| Trousers, hair, neck or the peak of a cap come through other clothes | Tests look at every top over the trousers, at hat and cap over every head, at what is under the hood, and at where each neck ends |
 | The body mirrors as a headless figure | It is hidden while the reflections are drawn |
 | The controller of the engine lets the capsule tremble by a tenth of a millimetre, and where a walk ends depends on it | Accepted. Tests of single steps begin less than a second after somebody has stopped: standing longer changes the trembling, and with it their last centimetres |
 
@@ -203,6 +225,7 @@ The limits of wrist, forearm, knee and ankle, the shares of the body weight, the
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick lettingGo bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
-- `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
+- `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
+- `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.
 - `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking`

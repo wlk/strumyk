@@ -1,12 +1,14 @@
 import * as THREE from 'three'
+import type { Clothing } from '../player/clothing'
 import type { Look } from '../player/look'
 import { BODY } from '../player/skeleton'
-import { CLOTH, GLOVE_HEM, SOLE_PLATE } from './bodyShape'
+import { CLOTH, SOLE_PLATE } from './bodyShape'
+import { DOWN, GLSL_COATS, IN_FOLDS, SHIRT } from './clothShader'
+import { GLOVE_HEM } from './handShape'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
+import { BARE_SKIN, GLSL_SKIN_LIGHT } from './skinShader'
 
 const number = (value: number): string => value.toFixed(4)
-/** Cloth is this much darker in its folds than where it is worn. */
-const IN_FOLDS = 0.44
 
 /** What tells the parts of one mesh from each other. */
 export const GLSL_PARTS = 'varying float vCloth, vOpen; varying vec4 vDetail;'
@@ -30,12 +32,10 @@ vec3 relief(vec3 n, float h){
 struct Cloth { vec3 color; float rough; float height; };
 `
 
-/** Waxed cotton: crumpled, lighter where it is worn, with a hemmed cuff that closes with a press stud. */
+/** Crumpled, lighter where it is worn, with a hemmed cuff that closes with a press stud. */
 const JACKET = /* glsl */ `
-uniform vec3 uJacket;
 Cloth jacket(float worn){
-  float crumpled = cloth(52.0), fine = cloth(150.0);
-  Cloth c = Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
+  Cloth c = coat(worn);
   float cuff = vRest.y - ${number(BODY.wrist + 0.012)};
   bool sleeve = abs(vRest.x) > 0.115 && vRest.y < ${number(BODY.shoulder.y - 0.1)};
   if (sleeve) {
@@ -60,9 +60,12 @@ Cloth jacket(float worn){
 
 /** The cloth of the jacket, sewn from two sides and a strip between them. The edge around the face is turned in twice, with a cord inside. */
 const HOOD = /* glsl */ `
+uniform float uScarfOn;
 Cloth hood(float worn){
-  float crumpled = cloth(52.0), fine = cloth(150.0), edge = vDetail.x;
-  Cloth c = Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
+  float edge = vDetail.x;
+  Cloth c = coat(worn);
+  // The down in it is drawn, not a part of the shape.
+  if (uCoat.y > 0.5) c.height += 0.0075 * quilt().x * smoothstep(0.012, 0.03, edge);
   float seam = abs(vRest.x) - 0.041;
   float thread = stitches(edge - 0.0175, vRest.y - vRest.z + abs(vRest.x), 0.0042) + stitches(seam - 0.0045, vRest.y - vRest.z, 0.0042);
   c.height -= 0.0011 * line(seam, 0.0011) + 0.0009 * line(edge - 0.0195, 0.0012) + 0.0004 * thread;
@@ -73,9 +76,12 @@ Cloth hood(float worn){
 /** Heavy cotton trousers with a seam down the outside, muddy from the knees downward. */
 const TROUSERS = /* glsl */ `
 uniform vec3 uTrousers;
+/** 1 in summer: thinner cotton that the sun has bleached. */
+uniform float uLight;
 Cloth trousers(float worn){
   float crumpled = cloth(46.0), twill = sin((vRest.y + (abs(vRest.x) + vRest.z) * 0.9) * 1500.0);
-  Cloth c = Cloth(mix(uTrousers * ${number(IN_FOLDS)}, uTrousers, worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
+  vec3 dyed = uTrousers * mix(1.0, 1.35, uLight) + 0.03 * uLight;
+  Cloth c = Cloth(mix(dyed * ${number(IN_FOLDS)}, dyed, worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
   float near = smoothstep(0.0016, 0.0006, length(fwidth(vRest)));
   c.color *= 1.0 + 0.1 * twill * near;
   float seam = line(vRest.z - 0.004, 0.0016) * step(${number(BODY.hip.x)}, abs(vRest.x));
@@ -176,21 +182,26 @@ Cloth straps(){
   return Cloth(vec3(0.03, 0.028, 0.026) * (0.9 + 0.3 * woven), 0.86, woven * 0.00025);
 }`
 
-/** The material of a part of a walker, and a way to give it the colours of a look. */
-export interface Clothes { readonly material: THREE.MeshStandardMaterial; readonly wear: (look: Look) => void }
+/** The backpack is of waxed cotton in any weather. */
+const PACK = /* glsl */ `
+Cloth pack(float worn){ return Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + cloth(52.0) * 0.3), 0.7, cloth(52.0) * 0.0017 + cloth(150.0) * 0.0005); }`
+
+/** The material of a part of a walker, and a way to give it the colours of a look and what the clothes are made of. */
+export interface Clothes { readonly material: THREE.MeshStandardMaterial; readonly wear: (look: Look, clothing: Clothing) => void }
 
 /**
- * Waxed jacket, cotton trousers, rubber boots and leather gloves. All patterns stick to the upright shape.
- * Every walker has a material of their own: the colours are theirs, the program is the same for all.
+ * Everything below the neck: jackets, shirt, trousers, rubber boots, gloves and bare arms. All patterns stick to the upright shape.
+ * Every walker has a material of their own: the colours are theirs. The program is the same for all and for every weather, so nobody
+ * has to wait for a shader when the season changes.
  */
-export const createClothes = (look: Look): Clothes => {
-  const [jacket, trousers] = [new THREE.Vector3(...look.jacket), new THREE.Vector3(...look.trousers)]
+export const createClothes = (): Clothes => {
+  const [jacket, trousers, skin, coat, light, scarfOn] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector2(), { value: 0 }, { value: 0 }]
   const material = patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'body', {
     unshaded: true,
-    uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers } },
+    uniforms: { uJacket: { value: jacket }, uTrousers: { value: trousers }, uSkin: { value: skin }, uCoat: { value: coat }, uLight: light, uScarfOn: scarfOn },
     vertexHead: 'attribute float aCloth, aOpen; attribute vec4 aDetail; varying vec3 vRest; varying float vCloth, vOpen; varying vec4 vDetail;',
     vertexLocal: 'vRest = position; vCloth = aCloth; vOpen = aOpen; vDetail = aDetail;',
-    fragmentHead: `${GLSL_PARTS}${GLSL_CLOTH}${JACKET}${HOOD}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}`,
+    fragmentHead: `${GLSL_SKIN_LIGHT}${GLSL_PARTS}${GLSL_CLOTH}${GLSL_COATS}${JACKET}${DOWN}${HOOD}${SHIRT}${PACK}${TROUSERS}${BOOTS}${GLOVES}${STRAPS}${BARE_SKIN}`,
     surface: /* glsl */ `
       float worn = cloth(9.0) * 0.6 + cloth(31.0) * 0.4;
       Cloth c;
@@ -199,17 +210,34 @@ export const createClothes = (look: Look): Clothes => {
       else if (vCloth < ${CLOTH.boots}.5) c = boots(worn);
       else if (vCloth < ${CLOTH.gloves}.5) c = gloves(worn);
       else if (vCloth < ${CLOTH.straps}.5) c = straps();
-      else c = hood(worn);
+      else if (vCloth < ${CLOTH.hood}.5) c = hood(worn);
+      else if (vCloth < ${CLOTH.shirt}.5) c = shirt(worn);
+      else if (vCloth < ${CLOTH.down}.5) c = down(worn);
+      else if (vCloth < ${CLOTH.skin}.5) c = bareSkin();
+      else c = pack(worn);
+      gSkin = vCloth > ${CLOTH.down}.5 && vCloth < ${CLOTH.skin}.5 ? 1.0 : 0.0;
       sNormal = relief(gNormal, c.height);
       // Little light, and all the dirt, is in the folds and between the fingers.
-      float open = smoothstep(0.1, 0.95, vOpen);
+      bool shaded = uScarfOn > 0.5 && vCloth > ${CLOTH.straps}.5 && vCloth < ${CLOTH.hood}.5;
+      float open = smoothstep(0.1, 0.95, vOpen * (shaded ? vDetail.y : 1.0));
       sOcclusion = mix(0.22, 1.0, open);
-      sAlbedo = c.color * mix(0.5, 1.0, open);
+      // Skin is never quite dark in its folds: red light comes through it.
+      sAlbedo = c.color * mix(mix(vec3(0.5), vec3(0.95, 0.74, 0.68), gSkin), vec3(1.0), open);
       sRough = c.rough;
       bool rubber = vCloth > ${CLOTH.trousers}.5 && vCloth < ${CLOTH.boots}.5;
-      float soaked = uWet * (rubber ? 0.4 : 1.0);
+      float soaked = uWet * (rubber || gSkin > 0.5 ? 0.4 : 1.0);
       sAlbedo *= mix(1.0, 0.68, soaked);
       sRough *= mix(1.0, 0.72, soaked);`,
   })
-  return { material, wear: (next) => { jacket.set(...next.jacket); trousers.set(...next.trousers) } }
+  return {
+    material,
+    wear: (look, { top, trousers: kind, scarf }) => {
+      jacket.set(...look.jacket)
+      trousers.set(...look.trousers)
+      skin.set(...look.face.skin)
+      coat.set(Number(top === 'raincoat'), Number(top === 'down'))
+      light.value = Number(kind === 'light')
+      scarfOn.value = Number(scarf)
+    },
+  }
 }

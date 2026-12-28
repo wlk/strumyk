@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { vec3, type Vec3 } from '../src/core/math'
 import { TIP } from '../src/player/foothold'
 import { HEEL_EDGE } from '../src/player/footRoll'
-import { BODY, BONES, BOOT_SIZE } from '../src/player/skeleton'
-import { backpack, bodyParts, CLOTH, SOLE_PLATE, type Part } from '../src/render/bodyShape'
+import { BODY, BONES, BOOT_SIZE, SIDES } from '../src/player/skeleton'
+import { ARM_JOINTS, backpack, bothSides, CLOTH, legParts, SOLE_PLATE, type Part } from '../src/render/bodyShape'
+import { bareArm, bareHand, glove, hangingArm } from '../src/render/handShape'
 import { openness, surfaceNet, type Surface } from '../src/render/surfaceNets'
+import { downParts, jacketParts, shirtParts, shortSleeveShape, sleeveShape } from '../src/render/topShape'
 import { BOOT } from '../src/sim/bootMarks'
 
 /** Every edge belongs to exactly two triangles that run through it in opposite directions. */
@@ -60,23 +62,27 @@ describe('openness', () => {
 })
 
 describe('shape of the body', () => {
-  const parts = bodyParts()
+  const [legs, gloves] = [legParts(), bothSides([glove(sleeveShape)])]
+  const tops = { jacket: jacketParts(), down: downParts(), shirt: shirtParts(hangingArm) } as const
+  const [hands, arms] = [bothSides([bareHand(sleeveShape)]), bothSides([bareHand(shortSleeveShape), bareArm(shortSleeveShape)])]
+  /** Everything there is, and what is worn in late autumn. */
+  const [all, parts] = [[...legs, ...gloves, ...Object.values(tops).flat(), ...hands, ...arms, backpack()], [...tops.jacket, ...legs, ...gloves]]
   const cornersOf = ({ surface: { position } }: Part): readonly Vec3[] => Array.from({ length: position.length / 3 }, (_, i) => vec3(position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!))
-  const jacket = cornersOf(parts[0]!)
-  const hem = Math.min(...jacket.map(({ y }) => y))
+  const hem = Math.min(...cornersOf(tops.jacket[0]!).map(({ y }) => y))
   const trousers = parts.filter(({ cloth }) => cloth === CLOTH.trousers)
 
   it('is closed everywhere and faces outward, also on the mirrored side', () => {
-    for (const { surface, cloth } of [...parts, backpack()]) {
+    for (const { surface, cloth } of all) {
       expect(surface.index.length, `cloth ${cloth}`).toBeGreaterThan(300)
       expect(openEdges(surface), `cloth ${cloth}`).toBe(0)
       expect(volume(surface), `cloth ${cloth}`).toBeGreaterThan(0)
     }
   })
 
-  it('wears the jacket over the trousers', () => {
+  it.each(['jacket', 'down', 'shirt'] as const)('wears the %s over the trousers', (kind) => {
+    const chest = cornersOf(tops[kind][0]!)
     const angle = ({ x, z }: Vec3) => Math.atan2(x, z)
-    const reach = (place: Vec3) => Math.max(...jacket.filter((c) => Math.abs(c.y - place.y) < 0.015 && Math.cos(angle(c) - angle(place)) > 0.985).map(({ x, z }) => Math.hypot(x, z)))
+    const reach = (place: Vec3) => Math.max(...chest.filter((c) => Math.abs(c.y - place.y) < 0.015 && Math.cos(angle(c) - angle(place)) > 0.985).map(({ x, z }) => Math.hypot(x, z)))
     for (const corner of trousers.flatMap(cornersOf).filter(({ y }) => y > hem + 0.02)) {
       expect(Math.hypot(corner.x, corner.z), JSON.stringify(corner)).toBeLessThan(reach(corner) + 0.004)
     }
@@ -135,16 +141,42 @@ describe('shape of the body', () => {
   })
 
   it('hangs on bones that exist, with shares between 0 and 1', () => {
-    const known = new Set<string>(BONES)
-    for (const { surface: { position }, follow } of parts) for (let i = 0; i < position.length; i += 3) {
+    const known = new Set<string>([...BONES, ...SIDES.flatMap((side) => ARM_JOINTS.map((joint) => `${side}:${joint}`))])
+    for (const { surface: { position }, follow } of all) for (let i = 0; i < position.length; i += 3) {
       const [bone, next, share] = follow(position[i]!, position[i + 1]!, position[i + 2]!)
       if (!known.has(bone) || !known.has(next) || !(share >= 0 && share <= 1)) throw new Error(`${bone} ${next} ${share}`)
     }
   })
 
-  it('has two of everything but the jacket and the seat of the trousers, and stays affordable', () => {
+  it('has bare arms without a gap: the net of the hand reaches into that of the arm, and both have the same surface there', () => {
+    const [hand, arm] = [cornersOf(arms[0]!), cornersOf(arms[2]!)]
+    const [top, bottom] = [Math.max(...hand.map(({ y }) => y)), Math.min(...arm.map(({ y }) => y))]
+    expect(top).toBeGreaterThan(bottom + 0.005)
+    // The outermost corners in the middle of where they overlap: the ends of both nets are flat and closed.
+    const reach = (corners: readonly Vec3[]) => Math.max(...corners.filter(({ y }) => y > bottom && y < top).map(({ x, z }) => Math.hypot(x - BODY.shoulder.x, z)))
+    expect(Math.abs(reach(hand) - reach(arm))).toBeLessThan(0.002)
+    // A short sleeve ends above the elbow, and the arm goes on inside of it.
+    expect(Math.min(...cornersOf(tops.shirt[1]!).map(({ y }) => y))).toBeGreaterThan(BODY.elbow + 0.05)
+    expect(Math.max(...arm.map(({ y }) => y))).toBeGreaterThan(BODY.elbow + 0.12)
+  })
+
+  it('has no jagged line where the thumb begins: the shader is told the side that skin is on without a step', () => {
+    const { surface, detail } = hands[0]!
+    const sideOf = cornersOf(hands[0]!).map(({ x, y, z }) => detail!(x, y, z))
+    for (let i = 0; i < surface.index.length; i += 3) for (let n = 0; n < 3; n++) {
+      const [a, b] = [sideOf[surface.index[i + n]!]!, sideOf[surface.index[i + ((n + 1) % 3)]!]!]
+      // Where a finger has not begun, the side is not asked for, and beyond the first joint every finger has sides of its own.
+      if (Math.min(a[0], b[0]) > 0.05 && Math.max(a[0], b[0]) < 0.7) expect(Math.abs(a[2] - b[2])).toBeLessThan(0.008)
+    }
+  })
+
+  it.each(['jacket', 'down', 'shirt'] as const)('stays affordable in a %s', (kind) => {
+    const worn = [...legs, ...tops[kind], ...(kind === 'shirt' ? arms : gloves)]
+    expect(worn.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(112_000)
+  })
+
+  it('has two of everything but the jacket and the seat of the trousers', () => {
     for (const cloth of [CLOTH.boots, CLOTH.gloves, CLOTH.straps]) expect(parts.filter((part) => part.cloth === cloth)).toHaveLength(2)
     expect(trousers).toHaveLength(3)
-    expect(parts.reduce((sum, { surface }) => sum + surface.index.length / 3, 0)).toBeLessThan(96_000)
   })
 })

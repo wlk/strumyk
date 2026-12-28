@@ -39,6 +39,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   The same `Figure` makes a body of that for everybody who sees it, so their hands really are on the stone that they carry.
 - **Only others have a head.**
   The camera sits in the head of the own body: a face there would be seen from inside.
+  Nor does it tell what the body wears: that follows from the name and from the weather, which all share.
   So the own `PlayerBody` ends at the collar and throws the shadow of a whole one, with the hood up or down, and everybody else is seen with a face.
 - **Free arms are held in two ways** (`Manner` in `armPose.ts`).
   The arms of others hang, swing far, and are bent by runners.

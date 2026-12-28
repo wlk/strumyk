@@ -1,4 +1,6 @@
+import type { Mesh } from 'three'
 import type { Bone } from '../src/player/skeleton'
+import { CLOTH } from '../src/render/bodyShape'
 import { expect, test, type GamePage } from './game'
 
 const HANDS: readonly Bone[] = ['left:hand', 'right:hand']
@@ -160,4 +162,16 @@ test('without sun the ground is darker around the feet', async ({ game }) => {
   await hideBody(game)
   await game.page.waitForTimeout(300)
   expect(shaded).toBeLessThan((await brightness(game, ground)) * 0.97)
+})
+
+test('whoever walks from late autumn into summer gets warm: jacket and gloves are gone, in the winter they come back', async ({ game }) => {
+  await game.open('&season=lateAutumn&weather=overcast')
+  /** What legs, chest and hands of the own body are covered with. */
+  const worn = (): Promise<readonly (number | undefined)[]> =>
+    game.page.evaluate(() => window.__strumyk!.body()!.group.children.slice(0, 3).map((mesh) => (mesh as Mesh).geometry.getAttribute('aCloth')?.getX(0)))
+  expect(await worn()).toEqual([CLOTH.trousers, CLOTH.jacket, CLOTH.gloves])
+  await game.page.evaluate(() => window.__strumyk!.set({ season: 'summer' }))
+  await expect.poll(worn, { timeout: 30_000 }).toEqual([CLOTH.trousers, CLOTH.shirt, CLOTH.skin])
+  await game.page.evaluate(() => window.__strumyk!.set({ season: 'winter' }))
+  await expect.poll(worn, { timeout: 30_000 }).toEqual([CLOTH.trousers, CLOTH.down, CLOTH.gloves])
 })

@@ -6,7 +6,7 @@ import { eyesAt } from '../src/player/head'
 import { eyesOnTheMove } from '../src/player/player'
 import { BODY, signOf, SIDES, TOES, type Bone, type FigurePose, type Side } from '../src/player/skeleton'
 import { stepLength, swayOf, swingingAt } from '../src/player/sway'
-import { bodyParts, CLOTH, type Part } from '../src/render/bodyShape'
+import { CLOTH, legParts, type Part } from '../src/render/bodyShape'
 import { HANDS_FREE } from './handScene'
 
 /** Metres per second: sneaking, walking and running. */
@@ -79,7 +79,7 @@ const drawn = (pose: FigurePose, { at, follow: [bone, next, share] }: Corner): V
 }
 
 beforeAll(() => {
-  const corners = bodyParts().filter(({ cloth }) => cloth === CLOTH.boots).flatMap(({ surface: { position }, follow }) =>
+  const corners = legParts().filter(({ cloth }) => cloth === CLOTH.boots).flatMap(({ surface: { position }, follow }) =>
     Array.from({ length: position.length / 3 }, (_, i) => vec3(position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!))
       .filter(({ y }) => y < 0.03).map((at) => ({ at, follow: follow(at.x, at.y, at.z) })))
   soles = { left: corners.filter(({ at }) => at.x < 0), right: corners.filter(({ at }) => at.x > 0) }

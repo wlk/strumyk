@@ -7,7 +7,7 @@ import type { Box, Shape, Surface } from '../surfaceNets'
 import { bare, hat, onHead, scarf } from './headShape'
 
 /**
- * The hood of the jacket. It is sewn to the collar, so the scarf is wound around its lower end. Like everything on a head it is
+ * The hood of the jacket. It is sewn to the collar, so a scarf is wound around its lower end. Like everything on a head it is
  * described as seen from the point between the eyes: to the side, up, and ahead from the middle of the neck. Metres.
  */
 const CELL = { up: 0.0082, hem: 0.0058, cord: 0.0022, down: 0.0072, crude: 0.02 } as const
@@ -22,10 +22,10 @@ const at = (rows: readonly Row[], place: number, column: number): number => {
 }
 const length = (a: number, b: number): number => Math.sqrt(a * a + b * b)
 
-/** Over the hat it is a dome, from the ears down a sleeve that the scarf gathers: height, half its width, half its depth, and how far ahead its middle is. */
+/** Over the hat it is a dome, from the ears down a sleeve that a scarf gathers and that ends in the jacket: height, half its width, half its depth, and how far ahead its middle is. */
 const EARS = 0.035
 const dome = egg([0, EARS, -0.008], [0.106, 0.127, 0.136])
-const SLEEVE: readonly Row[] = [[-0.17, 0.08, 0.086, -0.018], [-0.12, 0.092, 0.101, -0.018], [-0.07, 0.103, 0.117, -0.017], [-0.02, 0.107, 0.13, -0.012], [EARS, 0.106, 0.136, -0.008]]
+const SLEEVE: readonly Row[] = [[-0.222, 0.07, 0.06, -0.01], [-0.17, 0.08, 0.086, -0.018], [-0.12, 0.092, 0.101, -0.018], [-0.07, 0.103, 0.117, -0.017], [-0.02, 0.107, 0.13, -0.012], [EARS, 0.106, 0.136, -0.008]]
 /**
  * The opening for the face, seen from the middle of the head: how far from straight ahead the cloth begins, in every direction from
  * straight up (0) over the side to straight down (π). Radians. So its edge runs across the cloth everywhere, and never along it.
@@ -62,8 +62,8 @@ const inside: Shape = (x, up, ahead) => {
   const off = smooth(x, up, ahead)
   return Math.abs(off) > FOLDS_REACH ? off : off + drape(x, up, ahead)
 }
-/** Where the hood ends inside of the scarf. */
-const ENDS = -0.175
+/** Where the hood ends: inside of the top of the jacket, because it is sewn to it and there is not always a scarf that would hide a gap. */
+const ENDS = -0.218
 /** Along the face the edge is turned in twice, with a cord inside. */
 const HEM = 0.0066
 const hem: Shape = (x, up, ahead) => {
@@ -97,15 +97,17 @@ const letDown: Shape = (x, up, ahead) => {
 }
 
 const [headHere, hatHere, scarfHere, insideHere, downHere] = [bare, hat, scarf, inside, letDown].map(onHead) as [Shape, Shape, Shape, Shape, Shape]
-const worn: Shape = (x, y, z) => Math.min(headHere(x, y, z), hatHere(x, y, z), scarfHere(x, y, z))
+const worn: Shape = (x, y, z) => Math.min(headHere(x, y, z), hatHere(x, y, z))
 /** On its way over the head the hood turns around the nape, where the scarf holds it. Above that it goes along with the head. */
 export const NAPE = { y: EYE.y - 0.13, z: 0.1 } as const
-/** Higher than this nothing of the scarf is close, metres above the ground. */
-const SCARF_BELOW = EYE.y - 0.07
 const upFollows: Part['follow'] = (_, y) => ['neck', 'hood', smoothstep(EYE.y - 0.16, EYE.y - 0.05, y)]
 const edgeHere = onHead(behindEdge)
+/** So close to a scarf it takes light away from the hood, metres. */
+const SCARF_SHADES = 0.015
+/** How much light a scarf would leave, 0..1. It is not a part of the shape, because the same hood is worn without one. */
+const besideScarf = (x: number, y: number, z: number): number => smoothstep(-0.004, SCARF_SHADES, scarfHere(x, y, z))
 /** The stitches along the hem count from there. */
-const fromEdge: NonNullable<Part['detail']> = (x, y, z) => [edgeHere(x, y, z), 0, 0, 0]
+const fromEdge: NonNullable<Part['detail']> = (x, y, z) => [edgeHere(x, y, z), besideScarf(x, y, z), 0, 0]
 
 /** So far inside of the cloth is its lining, metres, and so far behind the edge no light gets any more. */
 const [LINING, DARK] = [0.005, 0.11]
@@ -115,18 +117,18 @@ const turnedIn = ({ position, normal, index }: Surface): Surface => ({
 })
 
 /** Boxes in which nets are looked for. Every cell of them costs time while others are waited for, so they are not larger than needed. */
-const AROUND_HEAD: Box = { min: [-0.125, 1.44, -0.15], max: [0.125, 1.815, 0.16] }
-const AROUND_FACE: Box = { min: [-0.1, 1.45, -0.137], max: [0.1, 1.735, -0.008] }
+const AROUND_HEAD: Box = { min: [-0.125, 1.41, -0.15], max: [0.125, 1.815, 0.16] }
+const AROUND_FACE: Box = { min: [-0.1, 1.41, -0.137], max: [0.1, 1.735, -0.008] }
 const clothAndLining = (): readonly Part[] => {
-  // Nets are closed: what lies in the opening and inside of the scarf is taken away again.
+  // Nets are closed: what lies in the opening and below the lower end is taken away again.
   const cloth = make({
     shape: insideHere, cloth: CLOTH.hood, cell: CELL.up, follow: upFollows, detail: fromEdge, box: AROUND_HEAD,
-    beside: (x, y, z) => (y < SCARF_BELOW ? scarfHere(x, y, z) : 1), cover: (x, y, z) => Math.min(edgeHere(x, y, z) - RAGGED, y - EYE.y - ENDS),
+    cover: (x, y, z) => Math.min(edgeHere(x, y, z) - RAGGED, y - EYE.y - ENDS),
   })
   const lining = turnedIn(cloth.surface)
   return [
     cloth,
-    { ...cloth, surface: lining, detail: () => [1, 0, 0, 0], open: Float32Array.from({ length: lining.position.length / 3 }, (_, i) => 0.7 * smoothstep(DARK, 0, edgeHere(...(lining.position.subarray(i * 3, i * 3 + 3) as unknown as Point)))) },
+    { ...cloth, surface: lining, detail: () => [1, 1, 0, 0], open: Float32Array.from({ length: lining.position.length / 3 }, (_, i) => 0.7 * smoothstep(DARK, 0, edgeHere(...(lining.position.subarray(i * 3, i * 3 + 3) as unknown as Point)))) },
   ]
 }
 /** The hood over the head: cloth and lining, the edge around the face, and the cord. */
@@ -142,5 +144,5 @@ export const crudeHood = (): Part => make({
   cover: (x, y, z) => Math.min(edgeHere(x, y, z) - RAGGED, y - EYE.y - ENDS), box: { min: [-0.13, 1.44, -0.15], max: [0.13, 1.83, 0.17] },
 })
 export const HOOD_DOWN: readonly Parts[] = [
-  () => [make({ shape: downHere, beside: scarfHere, cloth: CLOTH.hood, cell: CELL.down, follow: () => ['chest', 'neck', 0.25], detail: () => [1, 0, 0, 0], box: { min: [-0.145, 1.39, -0.035], max: [0.145, 1.525, 0.25] } })],
+  () => [make({ shape: downHere, cloth: CLOTH.hood, cell: CELL.down, follow: () => ['chest', 'neck', 0.25], detail: (x, y, z) => [1, besideScarf(x, y, z), 0, 0], box: { min: [-0.145, 1.39, -0.035], max: [0.145, 1.525, 0.25] } })],
 ]
