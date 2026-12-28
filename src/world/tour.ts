@@ -57,6 +57,7 @@ export const TOUR: readonly TourStop[] = [
   mark('pond', 0, -1, 3, 6),
   see('The ruins of a tower', TOWER.x, streamDistance(TOWER.x, TOWER.z), 3.4, 1.6, 2.9, 3.7),
   mark('oaks', 3.2, -0.8, 2.6, 5),
+  see('The mountain', 52, 16, 2.5, -0.6, 2.4, 4.1),
   mark('trunkBridge', 0.7, 0, 2.2, 4.5),
   mark('roots', 0.6, -0.8, 2, 3.9),
   mark('lowerFalls', 0.1, 0.4, 1.9, 3.9),

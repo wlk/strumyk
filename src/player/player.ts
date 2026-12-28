@@ -3,7 +3,7 @@ import { add, clamp, dot, ease, length, lerp, lerp3, pulled, smoothstep, sub, ve
 import { FILTER, STEP, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { isOnFallenTree } from '../world/ruins'
 import { isIndoors } from '../world/site'
-import { limitToCorridor } from '../world/stream'
+import { limitToRange } from '../world/land/range'
 import { terrainHeight } from '../world/terrain'
 import { alongWalls, brinkAround, type Brink } from './brink'
 import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
@@ -222,7 +222,7 @@ export class Player {
 
   /** The feet come down on the ground, on ice that carries or, if that is higher, at the given height. */
   private put({ x, y, z }: Vec3, body: Body): void {
-    const spot = limitToCorridor(x, z)
+    const spot = limitToRange(x, z)
     this.changeBody(body)
     this.eyesBefore = this.isCrouching ? EYES.crouched : EYES.upright
     this.eyes = { at: this.eyesBefore, speed: 0 }
@@ -285,7 +285,7 @@ export class Player {
     this.onIce = false
     const next = { ...climb, time: climb.time + dt }
     const feet = placeDuring(next)
-    const spot = limitToCorridor(feet.x, feet.z)
+    const spot = limitToRange(feet.x, feet.z)
     this.previous = this.position
     this.bendKnees({ falls: 0, together: true }, dt)
     this.moveEyes(EYES.upright, dt)
@@ -440,7 +440,7 @@ export class Player {
     const firm = rests || this.standsFirm(intent)
     this.stood = firm && Math.abs(move.y) < RESTS.within ? this.stood + 1 : 0
     if (firm) this.velocity = vec3(0, this.velocity.y, 0)
-    const next = limitToCorridor(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
+    const next = limitToRange(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
     this.limited = next.limited
     // Never below the ground, whatever the solver says.
     const sunk = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - 0.12)

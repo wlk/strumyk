@@ -31,12 +31,12 @@ const FROM_ELSEWHERE = 0.3
 const STEP = 1
 
 /**
- * The kind of litter between `from` and `to` along the stream. `usual` is what lies there without the trees.
+ * The kind of litter between `from` and `to` along the stream, and between two places across it. `usual` is what lies there without the trees.
  * The places for counting are the same for every stretch, so that neighbours agree at their border.
  */
-export const litterBelow = (trees: TreeIndex, from: number, to: number): ((x: number, z: number, usual: number) => number) => {
-  const [firstX, firstZ] = [Math.floor(from / STEP), Math.floor(-WORLD.farHalfZ / STEP) - 1]
-  const [rows, columns] = [Math.ceil(to / STEP) - firstX + 2, Math.ceil(WORLD.farHalfZ / STEP) - firstZ + 2]
+export const litterBelow = (trees: TreeIndex, from: number, to: number, [minZ, maxZ]: readonly [number, number] = [-WORLD.farHalfZ, WORLD.farHalfZ]): ((x: number, z: number, usual: number) => number) => {
+  const [firstX, firstZ] = [Math.floor(from / STEP), Math.floor(minZ / STEP) - 1]
+  const [rows, columns] = [Math.ceil(to / STEP) - firstX + 2, Math.ceil(maxZ / STEP) - firstZ + 2]
   const leaves = new Float32Array(rows * columns)
   const kinds = new Float32Array(rows * columns)
   const margin = CROWN.reach * CROWN.last * 2

@@ -12,8 +12,8 @@ const BOULDER = 0.11
 const LOG = { radius: 0.08, every: 0.4 } as const
 /** Thin sticks on the ground are stepped over, but not those that stand up, as in a shelter, metres. */
 const STANDS = 1
-/** The ground that can be seen ends further out, metres. */
-const EDGE = { x: 24, z: 56 } as const
+/** The ground that can be seen ends further out, metres. Trees stand up to about here. */
+const EDGE = { x: 24, z: 104 } as const
 
 interface Circle { readonly x: number; readonly z: number; readonly r: number }
 

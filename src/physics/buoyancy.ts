@@ -1,4 +1,5 @@
 import { add, clamp01, length, rotate, type Quat, type Vec3 } from '../core/math'
+import { WORLD } from '../world/stream'
 import type { Item } from './physicsWorld'
 import { hasLeft, TREMBLING, type Place } from './place'
 
@@ -147,13 +148,17 @@ const push = ({ body, floats, mass }: Item, points: Float64Array, water: WaterFi
   body.applyTorqueImpulse(turn, wake)
 }
 
+/** Further than this from the axis of the world nothing touches the water, however long it is, metres. Half of all things near the player lie there. */
+const ASHORE = WORLD.halfZ + 3
+
 /** What the water does to the things in the stream: it carries them, takes them along, or leaves them where they lie. */
 export const applyWater = (items: Iterable<Item>, water: WaterField, dt: number): readonly WaterContact[] => {
   const contacts: WaterContact[] = []
   for (const item of items) {
     const { body, floats } = item
-    if (!body.isEnabled() || !body.isDynamic()) continue
-    const [position, rotation] = [body.translation(), body.rotation()]
+    const position = body.translation()
+    if (Math.abs(position.z) > ASHORE || !body.isEnabled() || !body.isDynamic()) continue
+    const rotation = body.rotation()
     const points = pointsOf(item, position, rotation)
     let wetVolume = 0
     let volume = 0

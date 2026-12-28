@@ -4,7 +4,8 @@ import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { BODY, SIDES, type FigurePose, type Side } from '../src/player/skeleton'
 import { stepLength } from '../src/player/sway'
-import { streamDistance, WORLD, zAt } from '../src/world/stream'
+import { rangeAt } from '../src/world/land/range'
+import { streamDistance } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { startSession } from './session'
 import { EAST, START, walkScene } from './walkScene'
@@ -125,9 +126,9 @@ it.each(['is stopped by a tree', 'jumps'])('the view of a runner who %s does not
 
 it('somebody who is kept in the forest is as fast as reported', () => {
   const world = new PhysicsWorld()
-  world.addGround(terrainHeight, { minX: 60, maxX: 90, minZ: -22, maxZ: 22 }, 0.2)
+  world.addGround(terrainHeight, { minX: 155, maxX: 185, minZ: 25, maxZ: 48 }, 0.5)
   world.step()
-  const player = new Player(world, 74, zAt(74, WORLD.corridor - 0.5))
+  const player = new Player(world, 174, rangeAt(174, 1) - 0.5)
   const walk = (intent: Partial<MoveIntent>, seconds: number, seen: (before: Vec3) => void = () => undefined): void => {
     for (let t = 0; t < seconds; t += STEP) {
       const before = player.feet
@@ -139,7 +140,7 @@ it('somebody who is kept in the forest is as fast as reported', () => {
   walk({ forward: 1, yaw: -3.84, run: true }, 0.5)
   walk({ forward: 1, yaw: -3.84, run: true }, 1, (before) => {
     expect(player.atLimit).toBe(true)
-    expect(streamDistance(player.feet.x, player.feet.z)).toBeLessThan(WORLD.corridor + 0.05)
+    expect(player.feet.z).toBeLessThan(rangeAt(player.feet.x, 1) + 0.05)
     expect(length(sub(level(player.motion), scale(level(sub(player.feet, before)), 1 / STEP)))).toBeLessThan(0.6)
   })
 })

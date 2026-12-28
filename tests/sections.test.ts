@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bedHeight, gorgeWeight, halfWidth, limitToCorridor, pondWeight, streamDistance, WORLD, zAt } from '../src/world/stream'
+import { limitToRange } from '../src/world/land/range'
+import { bedHeight, gorgeWeight, halfWidth, pondWeight, streamDistance, WORLD, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 
 const every = (from: number, to: number, step = 0.1) => Array.from({ length: Math.round((to - from) / step) }, (_, i) => from + i * step)
@@ -7,8 +8,8 @@ const every = (from: number, to: number, step = 0.1) => Array.from({ length: Mat
 describe('stretches of the stream', () => {
   it('lets the player walk from the source to the lake, more than a kilometre', () => {
     expect(WORLD.playMaxX - WORLD.playMinX).toBeGreaterThan(1100)
-    expect(limitToCorridor(WORLD.playMinX - 5, 0).limited).toBe(true)
-    expect(limitToCorridor(60, zAt(60, 11)).limited).toBe(false)
+    expect(limitToRange(WORLD.playMinX - 5, 0).limited).toBe(true)
+    expect(limitToRange(60, zAt(60, 11)).limited).toBe(false)
   })
 
   it('leaves both photographed locations untouched by the new parts', () => {

@@ -4,7 +4,8 @@ import { daylightAt } from '../src/world/daylight'
 import { createLayout } from '../src/world/layout'
 import type { Block } from '../src/world/ruins/blocks'
 import { localOf, onTrail, placeIn, TOWER, type Place } from '../src/world/site'
-import { bedHeight, centerZ, halfWidth, limitToCorridor, pondWeight, streamDistance, WORLD, zAt } from '../src/world/stream'
+import { bedHeight, centerZ, halfWidth, pondWeight, streamDistance } from '../src/world/stream'
+import { limitToRange } from '../src/world/land/range'
 import { SITE_LEVEL, terrainHeight, terrainMasks } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 
@@ -23,13 +24,8 @@ describe('the place of the ruins', () => {
     for (const { center, half } of ruins.solids) expect(Math.abs(streamDistance(center.x, center.z)) - Math.hypot(half.x, half.z)).toBeGreaterThan(halfWidth(center.x) + 4)
     for (const [a, b] of [[-4, -4], [4, -4], [-4, 4], [4, 4], [0, 0]] as const) {
       const [x, z] = inTower(a, b)
-      expect(limitToCorridor(x, z).limited, `${a}, ${b}`).toBe(false)
+      expect(limitToRange(x, z).limited, `${a}, ${b}`).toBe(false)
     }
-  })
-
-  it('leaves the thickets elsewhere where they were', () => {
-    for (const x of [-40, 10, 60, 75, 115, 150]) for (const side of [-1, 1]) expect(limitToCorridor(x, zAt(x, side * (WORLD.corridor + 0.5))).limited).toBe(true)
-    expect(limitToCorridor(92, zAt(92, -WORLD.corridor - 0.5)).limited).toBe(true)
   })
 
   it('has no trees, boulders or things inside', () => {

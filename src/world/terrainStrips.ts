@@ -8,14 +8,14 @@ import type { TreeIndex } from './woods'
 /** Steps of the fine grid along one strip, and how many of them one step of a coarse strip is. */
 export const STRIP_STEPS = 100
 export const COARSE_STEP = 2 ** LEVELS.length
-const GROWTH = 1.13
-const LARGEST_STEP = 2.6
+/** The strips go on below the land beside them, so that no crack opens where that is drawn with fewer points: so far out, and so deep, metres. */
+const HEM = { out: 0.3, down: 0.5 } as const
 /** Distance over which cuts and hollows are seen as such, metres. */
 const HOLLOW = 0.5
 /** The dark foot of no tree reaches further than this, metres. */
 const WIDEST_FOOT = 5
 
-/** Points of the ground: evenly spaced along the stream; across it even in the middle, with growing steps outside. */
+/** Points of the ground over the grid for water and digging. Beside it lies the land, see land/tiles.ts. */
 export interface TerrainGrid {
   readonly cell: number
   readonly from: number
@@ -28,18 +28,13 @@ export interface TerrainGrid {
 }
 
 export const terrainGrid = (cell: number): TerrainGrid => {
-  const outward: number[] = []
-  for (let v = 0, step = cell; v < WORLD.farHalfZ - WORLD.halfZ; ) {
-    step = Math.min(step * GROWTH, LARGEST_STEP)
-    v += step
-    outward.push(v)
-  }
-  const inner = Array.from({ length: Math.round((WORLD.halfZ * 2) / cell) + 1 }, (_, k) => -WORLD.halfZ + k * cell)
+  const cells = Math.round((WORLD.halfZ * 2) / cell)
+  const inner = Array.from({ length: cells + 1 }, (_, k) => WORLD.halfZ * ((2 * k) / cells - 1))
   const length = STRIP_STEPS * cell
   return {
     cell, length, from: WORLD.farMinX, strips: Math.ceil((WORLD.farMaxX - WORLD.farMinX) / length),
-    across: Float64Array.from([...outward.toReversed().map((v) => inner[0]! - v), ...inner, ...outward.map((v) => inner.at(-1)! + v)]),
-    even: [outward.length, outward.length + inner.length - 1],
+    across: Float64Array.from([-WORLD.halfZ - HEM.out, ...inner, WORLD.halfZ + HEM.out]),
+    even: [1, cells + 1],
   }
 }
 
@@ -108,15 +103,15 @@ const firstAbove = (line: Float64Array, v: number): number => {
   return lo
 }
 
-const darkenFeet = (points: StripPoints, { xs, zs, margin }: Patch, trees: TreeIndex): void => {
-  const [from, to] = [xs[margin]!, xs[margin + points.rows - 1]!]
+export const darkenFeet = ({ shade, rows }: Pick<StripPoints, 'rows' | 'shade'>, { xs, zs, margin }: Omit<Patch, 'heights'>, trees: TreeIndex): void => {
+  const [from, to] = [xs[margin]!, xs[margin + rows - 1]!]
   for (const tree of trees.between(from - WIDEST_FOOT, to + WIDEST_FOOT)) {
     const species = SPECIES[tree.species]!
     const reach = 0.35 + (species.radius + species.footprint) * tree.scale * 2.6
-    for (let r = Math.max(0, firstAbove(xs, tree.x - reach * 2) - margin); r < points.rows && xs[r + margin]! < tree.x + reach * 2; r++) {
+    for (let r = Math.max(0, firstAbove(xs, tree.x - reach * 2) - margin); r < rows && xs[r + margin]! < tree.x + reach * 2; r++) {
       for (let k = firstAbove(zs, tree.z - reach * 2); k < zs.length && zs[k]! < tree.z + reach * 2; k++) {
         const d = Math.hypot(xs[r + margin]! - tree.x, zs[k]! - tree.z) / reach
-        points.shade[r * zs.length + k]! *= 1 - 0.55 * Math.exp(-d * d)
+        shade[r * zs.length + k]! *= 1 - 0.55 * Math.exp(-d * d)
       }
     }
   }
@@ -135,7 +130,7 @@ const writeRow = (points: StripPoints, patch: Patch, litterAt: LitterAt, r: numb
     const sx = (heights[c + nz]! - heights[c - nz]!) / (xs[row + 1]! - xs[row - 1]!)
     const sz = (heights[row * nz + k1]! - heights[row * nz + k0]!) / (zs[k1]! - zs[k0]!)
     const l = Math.hypot(sx, 1, sz)
-    points.position.set([xs[row]!, heights[c]!, zs[k]!], v * 3)
+    points.position.set([xs[row]!, heights[c]! - (k === 0 || k === nz - 1 ? HEM.down : 0), zs[k]!], v * 3)
     points.normal.set([-sx / l, 1 / l, -sz / l], v * 3)
     const m = terrainMasks(xs[row]!, zs[k]!, 1 / l)
     const rise = riseAt(patch, row, k)
@@ -157,7 +152,7 @@ export function* makeStrip(grid: TerrainGrid, trees: TreeIndex, n: number, coars
     rows, columns, even: coarse ? [first, columns - 1 - first] : grid.even,
     position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), cover: new Uint8Array(count * 4), shade: new Float32Array(count), level: new Float32Array(count),
   }
-  const litterAt = litterBelow(trees, patch.xs[patch.margin]!, patch.xs[patch.margin + rows - 1]!)
+  const litterAt = litterBelow(trees, patch.xs[patch.margin]!, patch.xs[patch.margin + rows - 1]!, [grid.across[0]!, grid.across.at(-1)!])
   for (let r = 0; r < rows; r++) {
     writeRow(points, patch, litterAt, r)
     yield

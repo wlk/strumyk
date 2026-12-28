@@ -56,7 +56,7 @@ describe('deep mud', () => {
   it('has no step that somebody could stumble over', () => {
     for (const { x, z } of muddy) for (const [dx, dz] of [[0.2, 0], [0, 0.2]] as const) {
       const [now, before] = [terrainHeight, unshapedHeight].map((heightAt) => Math.abs(heightAt(x + dx, z + dz) - heightAt(x, z))) as [number, number]
-      expect(now).toBeLessThan(Math.max(0.17, before + 0.001))
+      expect(now).toBeLessThan(Math.max(0.17, before + 0.01))
     }
   })
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bankHeight, centerZ, halfWidth, islandHeight, ISLANDS, limitToCorridor, SOURCE_X, streamDistance, WORLD, zAt } from '../src/world/stream'
+import { bankHeight, centerZ, halfWidth, islandHeight, ISLANDS, SOURCE_X, WORLD, zAt } from '../src/world/stream'
+import { limitToRange, rangeAt } from '../src/world/land/range'
 import { PATH } from '../src/world/spots/path'
 import { TOWER } from '../src/world/site'
 import { terrainHeight, terrainMasks, type TerrainMasks } from '../src/world/terrain'
@@ -97,14 +98,14 @@ describe('stream and terrain', () => {
     })
   })
 
-  it('holds the player in the corridor, also at its corners', () => {
-    for (const [x, z] of [[-900, 0], [900, 0], [40, 99], [40, -99], [999, 999], [-999, -999]] as const) {
-      const p = limitToCorridor(x, z)
+  it('holds the player in the forest, also at its corners', () => {
+    for (const [x, z] of [[-900, 0], [900, 0], [40, 120], [40, -99], [999, 999], [-999, -999]] as const) {
+      const p = limitToRange(x, z)
       expect(p.x).toBeGreaterThanOrEqual(WORLD.playMinX)
       expect(p.x).toBeLessThanOrEqual(WORLD.playMaxX)
-      expect(Math.abs(streamDistance(p.x, p.z))).toBeLessThanOrEqual(WORLD.corridor + 1e-6)
+      expect(Math.abs(p.z)).toBeLessThanOrEqual(rangeAt(p.x, Math.sign(p.z)) + 1e-6)
       expect(p.limited).toBe(true)
     }
-    expect(limitToCorridor(40, centerZ(40) + 2)).toMatchObject({ x: 40, limited: false })
+    expect(limitToRange(40, centerZ(40) + 2)).toMatchObject({ x: 40, limited: false })
   })
 })

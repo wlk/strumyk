@@ -7,15 +7,15 @@ const JUMP = 24
 
 /** Makes the surroundings piece by piece while the player walks, the rows that come first in the list before the others. */
 export class Making {
-  private madeFor = Infinity
+  private madeFor = { x: Infinity, z: 0 }
 
   constructor(private readonly rows: readonly AnyRow[], private readonly now: () => number = () => performance.now()) {}
 
   /** Make what comes into reach and give up what is left behind. Returns whether the player just arrived from far away. */
-  follow(x: number): boolean {
-    const all = Math.abs(x - this.madeFor) > JUMP
-    this.madeFor = x
-    for (const row of this.rows) row.follow(x)
+  follow(x: number, z: number): boolean {
+    const all = Math.hypot(x - this.madeFor.x, z - this.madeFor.z) > JUMP
+    this.madeFor = { x, z }
+    for (const row of this.rows) row.follow(x, z)
     const until = this.now() + MAKING
     const isTimeUp = () => !all && this.now() > until
     for (const row of this.rows) {

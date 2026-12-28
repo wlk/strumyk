@@ -3,6 +3,7 @@ import { BOULDER_SIZE, movedAside } from './aside'
 import { crossings, makeWood } from './deadwood'
 import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
+import { createLand } from './land'
 import { scatterItems } from './looseItems'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
 import { distanceToWalls } from './site'
@@ -110,11 +111,14 @@ export const createLayout = (seed = 7): Layout => {
   const { spots, wood: spotWood, isTaken } = createSpots()
   const boulders = strewn.filter(({ x, z, scale }) => distanceToWalls(x, z) > BOULDER_ROOM && !isTaken(x, z, scale * BOULDER_SIZE))
   const [left, fallen] = [makeRoom(trees, isTaken), makeWood(createRandom(seed + 2))]
-  const items = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
+  const strewnItems = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
+  const items = [...strewnItems, ...scatterFinds(fallen, left, strewnItems, isTaken, createRandom(seed + 4))]
+  const land = createLand({ trees: left, boulders, items }, isTaken, seed)
   return {
-    trees: left, boulders, ruins, spots,
-    wood: [...fallen, ...wood, ...spotWood],
-    items: [...items, ...scatterFinds(fallen, left, items, isTaken, createRandom(seed + 4))],
+    trees: land.trees, ruins, spots,
+    boulders: [...boulders, ...land.boulders],
+    wood: [...fallen, ...wood, ...spotWood, ...land.wood],
+    items: [...items, ...land.items],
     shovelSpots: placeShovelSpots(trees, strewn),
   }
 }

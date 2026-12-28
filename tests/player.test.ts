@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { Hands, THROW } from '../src/player/hands'
+import { rangeAt } from '../src/world/land/range'
 import { bankHeight, centerZ, streamDistance, WORLD, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 
@@ -51,11 +52,17 @@ describe('player', () => {
     expect(Math.hypot(player.feet.x - 64, player.feet.z - z)).toBeGreaterThan(0.45)
   })
 
-  it('stays in the corridor along the stream', () => {
-    const world = forest(50, 90)
-    const player = new Player(world, 70, zAt(70, 6))
+  it('comes out of the valley, and stops where the thickets begin', () => {
+    const world = new PhysicsWorld()
+    world.addGround(terrainHeight, { minX: 160, maxX: 180, minZ: 0, maxZ: 48 }, 0.5)
+    world.step()
+    const player = new Player(world, 170, 10)
     walk(world, player, { forward: 1, yaw: Math.PI, run: true }, 6)
-    expect(streamDistance(player.feet.x, player.feet.z)).toBeLessThanOrEqual(WORLD.corridor + 0.05)
+    expect(streamDistance(player.feet.x, player.feet.z)).toBeGreaterThan(WORLD.valley + 5)
+    expect(player.atLimit).toBe(false)
+    walk(world, player, { forward: 1, yaw: Math.PI, run: true }, 6)
+    expect(player.feet.z).toBeGreaterThan(rangeAt(170, 1) - 0.5)
+    expect(player.feet.z).toBeLessThanOrEqual(rangeAt(player.feet.x, 1) + 0.05)
     expect(player.atLimit).toBe(true)
   })
 

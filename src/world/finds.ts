@@ -79,7 +79,7 @@ export const scatterFinds = (wood: readonly FallenWood[], trees: readonly TreePl
     const long = Math.hypot(to.x - from.x, to.z - from.z)
     for (const kind of KINDS) for (let n = Math.floor(long * FIND_PLANS[kind].perMetre + random()); n > 0; n--) add(kind, () => besideTrunk(trunk))
   }
-  const sections = Map.groupBy(trees.filter(({ scale, x, z }) => scale > GROWN && Math.abs(streamDistance(x, z)) < WORLD.corridor), ({ x }) => Math.floor(x / SECTION))
+  const sections = Map.groupBy(trees.filter(({ scale, x, z }) => scale > GROWN && Math.abs(streamDistance(x, z)) < WORLD.valley), ({ x }) => Math.floor(x / SECTION))
   for (const [section, near] of sections) {
     for (const kind of KINDS) for (let n = dueIn(section, FIND_PLANS[kind].dense); n > 0; n--) add(kind, () => belowTree(pick(random, near)))
   }

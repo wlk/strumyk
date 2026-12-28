@@ -9,10 +9,12 @@ import { characterAt, type Character } from './places'
 export const WORLD = {
   /** Extent of the water grid. */
   minX: -480, maxX: 672, halfZ: 14, cell: 0.1,
-  /** Where the player may walk, and how far from the stream. */
-  playMinX: -474, playMaxX: 660, corridor: 12,
+  /** Where the player may walk along the stream; to its sides see land/range.ts. */
+  playMinX: -474, playMaxX: 660,
+  /** So far from the stream, metres, everything follows its bends. Beyond that the land begins. */
+  valley: 12,
   /** Extent of the visible ground. */
-  farMinX: -560, farMaxX: 760, farHalfZ: 72,
+  farMinX: -560, farMaxX: 760, farHalfZ: 142,
 } as const
 
 /** Here the water comes out of the ground. */
@@ -181,7 +183,7 @@ export const bedHeight = tabled(
 /** The same for the ground beside the water, where steps are worn down and nothing holds the water back. */
 export const valleyHeight = tabled((x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_BESIDE) - hollowAt(x), 0.25)
 
-/** Where the thickets leave more room: how much, and where that begins, is reached, ends. Metres. */
+/** Where the valley is wider: how much, and where that begins, is reached, ends. Metres. */
 interface Clearing { readonly side: 1 | -1; readonly from: number; readonly wide: number; readonly narrow: number; readonly to: number; readonly room: number }
 const CLEARINGS: readonly Clearing[] = [
   // Around the ruins, see site.ts.
@@ -192,25 +194,14 @@ const CLEARINGS: readonly Clearing[] = [
   { side: -1, from: 551, wide: 556, narrow: 571, to: 576, room: 4 },
   { side: 1, from: 579, wide: 583, narrow: 598, to: 602, room: 3 },
 ]
-/** Further from the axis of the world there is no ground to walk on in the clearings, metres. */
+/** Further from the axis of the world the clearings do not reach, metres. */
 const OUTERMOST = 21.5
 
-/** How far from the stream the player gets: to the left (side -1) or to the right (side 1). */
-export const corridorWidth = (x: number, side: number): number => {
+/** How far from the stream the valley reaches, to the left (side -1) or to the right (side 1): what lies in it was laid out along the stream. Beyond it begins the land, see land/. */
+export const valleyWidth = (x: number, side: number): number => {
   const room = CLEARINGS.reduce((most, c) => (c.side * side > 0 && x > c.from && x < c.to
     ? Math.max(most, c.room * smoothstep(c.from, c.wide, x) * (1 - smoothstep(c.narrow, c.to, x))) : most), 0)
-  if (room === 0) return WORLD.corridor
+  if (room === 0) return WORLD.valley
   const m = centerSlope(x)
-  return Math.max(WORLD.corridor, Math.min(WORLD.corridor + room, (OUTERMOST - side * centerZ(x)) / Math.sqrt(1 + m * m)))
-}
-
-export interface CorridorPoint { readonly x: number; readonly z: number; readonly limited: boolean }
-
-/** Nearest allowed spot for the player. */
-export const limitToCorridor = (x: number, z: number): CorridorPoint => {
-  const cx = clamp(x, WORLD.playMinX, WORLD.playMaxX)
-  const distance = streamDistance(cx, z)
-  const cd = clamp(distance, -corridorWidth(cx, -1), corridorWidth(cx, 1))
-  const limited = cx !== x || cd !== distance
-  return { x: cx, z: cd === distance ? z : zAt(cx, cd), limited }
+  return Math.max(WORLD.valley, Math.min(WORLD.valley + room, (OUTERMOST - side * centerZ(x)) / Math.sqrt(1 + m * m)))
 }
