@@ -184,6 +184,8 @@ newer Steam Controller, and the one of 2015 over Bluetooth, are not read directl
 
 ## What you can do
 
+### On the way
+
 **Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
 12 metres of the water, more around the tower and where there is something to see. From upstream to downstream:
 
@@ -242,6 +244,8 @@ dry.
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.
 
+### Leaves
+
 **Watch the leaves fall.** In autumn they come down all the time, more in gusts of wind and in rain: some swing from side
 to side, some turn over and over, some circle down. They come to rest on those that lie there, on rocks and trunks, or drift
 away on the stream. In late autumn the trees lose their last ones; in the other seasons one falls only now and then. Shake a
@@ -251,6 +255,8 @@ tree in autumn, and more come down.
 Your boots sink in, push them aside with every step and leave a trail behind you. Kick them, and a whole armful flies up and
 tumbles down again, or floats away if it lands in the stream. Wet leaves stick together and fly less far. Under snow they
 lie still.
+
+### Hands and boots
 
 **Pick up and throw.** Go up to a thing: you reach what lies up to a metre and a half in front of you. You bend down,
 take hold of it and lift it, which takes about a second, a little longer for a heavy rock. That one needs both hands.
@@ -310,6 +316,8 @@ for 4 rocks, 8 sticks, 6 slabs of bark, 6 fungi or 4 cushions of moss) and holds
 slower. After a throw, the next one from the same slot is in your hand. A rock above 15 kg keeps both hands: pack it or
 put it down before you take something else.
 
+### Shovel and stream
+
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
 one in each new walk. You bend down for the first scoop; hold the key and the next ones follow twice a second. Digging
 takes both hands. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere. Tree roots stop the
@@ -327,6 +335,8 @@ shovel.
 - Snow stays on rocks and sticks when you pick them up and carry them. Water washes it off, snowfall brings it back.
 - In winter, and in late autumn while it snows, the stream freezes: first along the edges, then over calm pools. Snow
   makes it freeze further. Only fast water stays open, and less water arrives. The ice does not carry you, it breaks under your boots.
+
+### Animals and mushrooms
 
 **Watch animals.** They live here and want nothing from you. Stand still and they stay longer; walk toward them and they
 flee, fly off or, like the hedgehog, roll up. No two look quite the same.
@@ -634,22 +644,22 @@ src/
   opening.ts    loading screen, before anything else
   main.ts       start-up of the game
   config/       settings, and what a season and a weather mean in numbers
-  core/         vectors, random numbers, noise
-  world/        shape of the land, diggable ground, trees, where everything lies
-  sim/          water, dams, ice, boot marks, wet and snowy trees, falling, fallen and drifting leaves
-  physics/      Rapier world, floating and drag
-  player/       walking, climbing, pushing, kicking, hands, posture of the body, backpack, keyboard, mouse and the stick on touch screens
-  game/         ties everything together: simulation, tools, saved walks, main loop; shared/: one forest for several players
+  core/         small tools that know nothing about the game
+  world/        the forest as it grows: land, trees, and where everything lies
+  sim/          what happens in it: water, weather, leaves, animals
+  physics/      the physics engine (Rapier), and what floats
+  player/       body and hands of the player, and what keys, fingers and controllers ask of them
+  game/         puts it together: systems/ is the simulation, shell/ everything around it, shared/ one forest for several players
   net/          rooms: names, frames, the rules of the relay, the way to it
-  render/       three.js picture: terrain, trees, water, weather, the player's body, final colours
+  render/       three.js picture; parts/ has one file for everything there is to see
   audio/        generated music and forest sounds
-  ui/           start screen, settings, list of saved walks, hints, backpack, map, controls for touch screens
+  ui/           what is page and not forest: start screen, settings, hints, panels, map, buttons
 tests/          Vitest: unit tests and headless simulation
 e2e/            Playwright: the real game in Chrome, and on imitated phones in Chrome, Safari and Firefox
 server/         the relay for rooms: a Cloudflare Worker with one Durable Object per room, a package of its own
 tools/          builders of the textures and of the loading pictures (Python), publishing script
 public/         textures, loading pictures and icons, copied into the build as they are
-docs/           PLAN.md: design decisions and their reasons; screenshots/: pictures in this file
+docs/           PLAN.md and design/: design decisions and their reasons, one file per topic; screenshots/: pictures in this file
 ```
 
 `config`, `core`, `world`, `sim` and `physics` do not know about the browser, so most of the game can be tested without one.

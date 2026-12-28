@@ -31,6 +31,14 @@ forbid 'Layers: config, core, world, sim, physics and player must not import fro
   "(from|import)[ (]*['\"](\.\./)+(game|render|audio|ui)/" \
   src/config src/core src/world src/sim src/physics src/player ':!src/player/input.ts'
 
+forbid 'Layers: in game/ only shell/, game.ts and testApi.ts know picture, sound and page.' \
+  "(from|import)[ (]*['\"](\.\./)+(render|audio|ui)/" \
+  src/game ':!src/game/shell' ':!src/game/game.ts' ':!src/game/testApi.ts'
+
+forbid 'Things are put to sleep with PhysicsWorld.rest or layStill. With body.sleep() alone they sink into the ground, see docs/design/things.md.' \
+  '\.sleep\(\)|setSleeping\(' \
+  src ':!src/physics/slumber.ts'
+
 forbid 'Randomness is seeded with createRandom. Math.random is only for sound and the place of the shovel.' \
   'Math\.random' \
   src ':!src/audio' ':!src/main.ts'

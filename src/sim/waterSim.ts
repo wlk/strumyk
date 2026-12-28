@@ -1,6 +1,6 @@
 import { clamp } from '../core/math'
-import { Blockage, type AddBlockage } from './blockage'
-import { FILM, G, updateFaces } from './faces'
+import { Blockage, type AddBlockage, type BlockedCell, type Obstacle } from './blockage'
+import { FILM, G, updateFaces, updateFacesAlong } from './faces'
 
 const COURANT = 0.65
 /** Velocities are never reported higher than this: thin films divide by next to nothing. Metres per second. */
@@ -15,6 +15,11 @@ export const FAR = { distance: 48, every: 4, last: 72, least: 12, cells: 36_000 
 /** The slow parts up and down the stream take their turns in different steps. */
 const UPSTREAM = 0
 const DOWNSTREAM = FAR.every / 2
+/**
+ * Where the water has become steady, its discharges are worked out only in every n-th step. They still flow in every step, so
+ * nothing is lost. A wave wakes the columns before it: one per step is faster than any wave.
+ */
+const STEADY_EVERY = 4
 /** Fraction of the way blockages move to their target per step. */
 const BLOCKAGE_EASE = 0.12
 
@@ -75,6 +80,13 @@ export class WaterSim {
   /** Share of its discharges that a cell can give, and the columns where some cell cannot give all. */
   private readonly give: Float32Array
   private readonly short: Uint8Array
+  /** Columns where the water stirred when it was last worked out, and how many steps they have been waiting since then. */
+  private readonly stirred: Uint8Array
+  private readonly waited: Uint8Array
+  /** Columns that have their turn in this step: the same number again, 0 for all others. */
+  private readonly due: Uint8Array
+  private round = 0
+  private turns = 0
   /** Scratch copy of lo and hi while they are rebuilt. */
   private readonly oldRanges: Int16Array
   private sourceCells: readonly number[] = []
@@ -113,6 +125,9 @@ export class WaterSim {
     this.depth = new Float32Array(count)
     this.give = new Float32Array(count)
     this.short = new Uint8Array(nx)
+    this.stirred = new Uint8Array(nx).fill(1)
+    this.waited = new Uint8Array(nx)
+    this.due = new Uint8Array(nx)
     this.qx = new Float32Array((nx + 1) * nz)
     this.qz = new Float32Array(nx * (nz + 1))
     this.faceLo = new Int16Array(nx + 1).fill(nz)
@@ -216,12 +231,43 @@ export class WaterSim {
 
   private substep(dt: number, inflow: number): void {
     this.addInflow(dt, inflow)
+    this.takeTurns()
     this.updateFluxX(dt)
     this.updateFluxZ(dt)
     this.continueBelow()
     this.limitFluxes(dt)
     this.feedFromAbove(inflow)
     this.applyFluxes(dt)
+  }
+
+  /** Columns whose discharges were worked out in the last step. */
+  get worked(): number { return this.turns }
+
+  /** Something changed columns from..to from outside: they answer at once. */
+  stir(from: number, to: number): void {
+    this.stirred.fill(1, Math.max(0, from), to + 1)
+    this.waited.fill(0, Math.max(0, from), to + 1)
+  }
+
+  /** Without a focus every column has its turn in every step. */
+  private takeTurns(): void {
+    const { nx, stirred, waited, due, from, focus } = this
+    this.round = (this.round + 1) % STEADY_EVERY
+    this.turns = 0
+    let left = from > 0 ? stirred[from - 1]! : 0
+    for (let i = from; i <= Math.min(nx - 1, this.to); i++) {
+      const here = stirred[i]!
+      const stirs = left + here + (i < nx - 1 ? stirred[i + 1]! : 0) > 0
+      left = here
+      const steps = waited[i]! + 1
+      // The turns of neighbours are spread, or one step in four would have all the work. Columns far away only take part now and then.
+      const isDue = focus === null || stirs || i % STEADY_EVERY === this.round || steps >= STEADY_EVERY
+      due[i] = isDue ? steps : 0
+      waited[i] = isDue ? 0 : steps
+      if (!isDue) continue
+      stirred[i] = 0
+      if (i < this.to) this.turns++
+    }
   }
 
   /** What leaves the last column is what came into it. */
@@ -279,31 +325,30 @@ export class WaterSim {
   }
 
   private updateFluxX(dt: number): void {
-    const { nx, nz: n, qx, before, beforeLeft, faceLo, faceHi } = this
-    const first = Math.max(1, this.from)
-    // Old values of the column on the left; the first one is not touched in this pass.
-    let [leftLo, leftHi] = [n, -1]
-    if (first > 1) {
-      [leftLo, leftHi] = [faceLo[first - 1]!, faceHi[first - 1]!]
-      for (let k = leftLo; k <= leftHi; k++) beforeLeft[k] = qx[(first - 1) * n + k]!
-    }
-    let [now, left] = [before, beforeLeft]
-    for (let i = first; i <= Math.min(nx - 1, this.to); i++) {
+    const { nx, nz: n, qx, before, beforeLeft, faceLo, faceHi, due, stirred } = this
+    // The old values of the column on the left, if it had its turn just now. If not, they are still in their place.
+    let [now, left, leftLo, leftHi, leftIsNew] = [before, beforeLeft, n, -1, false]
+    for (let i = Math.max(1, this.from); i <= Math.min(nx - 1, this.to); i++) {
       const from = Math.min(this.lo[i - 1]!, this.lo[i]!)
       const to = Math.max(this.hi[i - 1]!, this.hi[i]!)
       const [oldLo, oldHi] = [faceLo[i]!, faceHi[i]!]
-      for (let k = oldLo; k <= oldHi; k++) now[k] = qx[i * n + k]!
-      const f = i * n + from
-      updateFaces(this, { count: to - from + 1, q: qx, at: f, a: f - n, b: f, old: now, oldAt: from, left, leftAt: from, right: qx, rightAt: f + n }, dt)
-      // Faces that left the wet range must not keep an old discharge.
-      for (let k = oldLo; k < Math.min(from, oldHi + 1); k++) qx[i * n + k] = 0
-      for (let k = Math.max(to + 1, oldLo); k <= oldHi; k++) qx[i * n + k] = 0
-      faceLo[i] = from
-      faceHi[i] = to
-      for (let k = leftLo; k <= leftHi; k++) left[k] = 0
-      ;[now, left, leftLo, leftHi] = [left, now, oldLo, oldHi]
+      const isNew = due[i]! > 0 || from !== oldLo || to !== oldHi
+      if (isNew) {
+        for (let k = oldLo; k <= oldHi; k++) now[k] = qx[i * n + k]!
+        const f = i * n + from
+        const row = { count: to - from + 1, q: qx, at: f, a: f - n, b: f, old: now, oldAt: from, left: leftIsNew ? left : qx, leftAt: leftIsNew ? from : f - n, right: qx, rightAt: f + n }
+        if (updateFaces(this, row, dt, Math.max(1, due[i]!))) stirred[i] = 1
+        // Faces that left the wet range must not keep an old discharge.
+        for (let k = oldLo; k < Math.min(from, oldHi + 1); k++) qx[i * n + k] = 0
+        for (let k = Math.max(to + 1, oldLo); k <= oldHi; k++) qx[i * n + k] = 0
+        faceLo[i] = from
+        faceHi[i] = to
+      }
+      if (leftIsNew) for (let k = leftLo; k <= leftHi; k++) left[k] = 0
+      if (isNew) [now, left, leftLo, leftHi] = [left, now, oldLo, oldHi]
+      leftIsNew = isNew
     }
-    for (let k = leftLo; k <= leftHi; k++) left[k] = 0
+    if (leftIsNew) for (let k = leftLo; k <= leftHi; k++) left[k] = 0
     if (!this.closed && this.to === nx) this.updateOutlet()
   }
 
@@ -317,14 +362,14 @@ export class WaterSim {
   }
 
   private updateFluxZ(dt: number): void {
-    const { nz, qz, across: old } = this
+    const { nz, qz, across: old, due, stirred } = this
     for (let i = this.from; i < this.to; i++) {
+      if (due[i] === 0) continue
       const base = i * (nz + 1)
       const from = Math.max(1, this.lo[i]!)
       const to = Math.min(nz - 1, this.hi[i]! + 1)
       for (let k = from - 1; k <= to + 1; k++) old[k] = qz[base + k]!
-      const b = i * nz + from
-      updateFaces(this, { count: to - from + 1, q: qz, at: base + from, a: b - 1, b, old, oldAt: from, left: old, leftAt: from - 1, right: old, rightAt: from + 1 }, dt)
+      if (updateFacesAlong(this, { count: to - from + 1, q: qz, at: base + from, b: i * nz + from, old, oldAt: from }, dt, due[i]!)) stirred[i] = 1
     }
   }
 
@@ -421,14 +466,13 @@ export class WaterSim {
     for (let i = this.from; i < this.to; i++) {
       const from = Math.max(0, Math.min(old[i]!, i > 0 ? old[i - 1]! : nz, i < nx - 1 ? old[i + 1]! : nz))
       const to = Math.min(nz - 1, Math.max(old[nx + i]!, i > 0 ? old[nx + i - 1]! : -1, i < nx - 1 ? old[nx + i + 1]! : -1))
-      let first = nz
-      let last = -1
-      for (let k = from; k <= to; k++) if (depth[i * nz + k]! > 0) {
-        if (first === nz) first = k
-        last = k
-      }
-      lo[i] = first === nz ? nz : Math.max(0, first - 1)
-      hi[i] = last === -1 ? -1 : Math.min(nz - 1, last + 1)
+      let first = from
+      let last = to
+      // From both ends: the water in between, which is nearly all of it, need not be looked at.
+      while (first <= to && depth[i * nz + first]! <= 0) first++
+      while (last > first && depth[i * nz + last]! <= 0) last--
+      lo[i] = first > to ? nz : Math.max(0, first - 1)
+      hi[i] = first > to ? -1 : Math.min(nz - 1, last + 1)
       this.clearOutside(i, from, to)
     }
   }
@@ -443,10 +487,15 @@ export class WaterSim {
 
   // ---- outside world ----
 
-  setBlockage(fill: (add: AddBlockage) => void): void { this.blockage.rebuild(fill) }
+  /** Put these things in the way of the water, in place of all that were there before. */
+  place(obstacles: readonly Obstacle[]): void { this.blockage.place(obstacles) }
 
-  /** The same for what never moves. Call setBlockage afterwards. */
-  setFixedBlockage(fill: (add: AddBlockage) => void): void { this.blockage.rebuildFixed(fill) }
+  /** The same for one thing that is told cell by cell. */
+  setBlockage(fill: (add: AddBlockage) => void): void {
+    const cells: BlockedCell[] = []
+    fill((...cell) => { cells.push(cell) })
+    this.place([{ cells, solidity: 1 }])
+  }
 
   /** Fill every connected cell up to a flat level (used for tests and quick starts). */
   fillTo(level: number): void {
@@ -464,7 +513,9 @@ export class WaterSim {
     if (!(depth > 0)) return
     this.depth[c] = this.depth[c]! + depth
     this.deepest = Math.max(this.deepest, this.depth[c]!)
-    this.markWet(Math.floor(c / this.nz), c % this.nz)
+    const i = Math.floor(c / this.nz)
+    this.markWet(i, c % this.nz)
+    this.stir(i, i)
     this.totals = { ...this.totals, inflow: this.totals.inflow + depth * this.cell * this.cell }
   }
 
@@ -483,6 +534,7 @@ export class WaterSim {
     for (let i = first; i <= last; i++) {
       const change = changeOf(i)
       if (!change) continue
+      this.stir(i, i)
       const { ratio, lift, shore: [from, to] } = change
       for (let k = this.lo[i]!; k <= this.hi[i]!; k++) {
         const c = i * nz + k
@@ -516,6 +568,7 @@ export class WaterSim {
     const r = Math.ceil(radius / this.cell) + 1
     const ci = this.columnAt(x)
     const ck = this.rowAt(z)
+    this.stir(ci - r, ci + r)
     let taken = 0
     const rim: number[] = []
     for (let i = Math.max(1, ci - r); i <= Math.min(this.nx - 2, ci + r); i++) {

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { vec3, type Vec3 } from '../src/core/math'
-import { BODY, BONES } from '../src/player/skeleton'
-import { backpack, bodyParts, CLOTH, type Part } from '../src/render/bodyShape'
+import { TIP } from '../src/player/foothold'
+import { HEEL_EDGE } from '../src/player/footRoll'
+import { BODY, BONES, BOOT_SIZE } from '../src/player/skeleton'
+import { backpack, bodyParts, CLOTH, SOLE_PLATE, type Part } from '../src/render/bodyShape'
 import { openness, surfaceNet, type Surface } from '../src/render/surfaceNets'
+import { BOOT } from '../src/sim/bootMarks'
 
 /** Every edge belongs to exactly two triangles that run through it in opposite directions. */
 const openEdges = ({ index }: Surface): number => {
@@ -96,6 +99,39 @@ describe('shape of the body', () => {
     }
     expect(average((_, y) => y > 0.03 && y < 0.06)).toBeLessThan(0.2)
     expect(average((x, y) => x > 0.012 && y < -0.03 && y > -0.08)).toBeGreaterThan(0.85)
+  })
+
+  it('wears boots that end where steps and kicks count on it, as wide as the marks that they leave', () => {
+    const boot = cornersOf(parts.find(({ cloth }) => cloth === CLOTH.boots)!)
+    const [heel, tip] = [Math.max(...boot.map(({ z }) => z)), -Math.min(...boot.map(({ z }) => z))]
+    // The heel is the round edge that a walker comes down on.
+    expect(heel).toBeLessThan(HEEL_EDGE.behind + HEEL_EDGE.radius)
+    expect(heel).toBeGreaterThan(BOOT_SIZE.heel - 0.006)
+    // The ground is looked at up to `TIP`: more than a round edge beyond it would go into trunks and the edges of steps.
+    expect(tip).toBeGreaterThan(TIP)
+    expect(tip).toBeLessThan(TIP + 0.015)
+    const sole = boot.filter(({ y }) => y < SOLE_PLATE.top)
+    expect(Math.max(...sole.map(({ x }) => x)) - Math.min(...sole.map(({ x }) => x))).toBeCloseTo(BOOT.width, 2)
+  })
+
+  it('has a foot that somebody who kicks can tell from the shaft: low over the toes, widest at the ball, on a sole that stands out', () => {
+    const boot = cornersOf(parts.find(({ cloth }) => cloth === CLOTH.boots)!)
+    const widthOf = (corners: readonly Vec3[]) => Math.max(...corners.map(({ x }) => x)) - Math.min(...corners.map(({ x }) => x))
+    /** So far ahead of the ankle. */
+    const between = (from: number, to: number) => boot.filter(({ z }) => -z > from && -z < to)
+    const [toes, ball] = [between(0.125, 0.165), between(0.1, 0.13)]
+    const height = Math.max(...toes.map(({ y }) => y))
+    expect(height).toBeLessThan(0.08)
+    expect(widthOf(toes)).toBeGreaterThan(height * 1.25)
+    // The shaft is narrowest around the ankle, and the foot is wider than that.
+    expect(widthOf(ball)).toBeGreaterThan(widthOf(boot.filter(({ y }) => y > 0.11 && y < 0.2)) + 0.004)
+    // Seen from above, the sole shows around the rubber.
+    const upper = ball.filter(({ y }) => y > SOLE_PLATE.top + 0.012 && y < 0.06)
+    expect(widthOf(ball.filter(({ y }) => y < SOLE_PLATE.top))).toBeGreaterThan(widthOf(upper) + 0.006)
+    // The tip is off the ground, and a heel stands below the ankle.
+    const below = (from: number, to: number) => Math.min(...between(from, to).map(({ y }) => y))
+    expect(below(0.175, 0.195)).toBeGreaterThan(below(0.09, 0.12) + 0.004)
+    expect(below(0.04, 0.065)).toBeGreaterThan(below(-0.03, 0.01) + 0.003)
   })
 
   it('hangs on bones that exist, with shares between 0 and 1', () => {

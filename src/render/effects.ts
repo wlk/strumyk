@@ -1,7 +1,7 @@
 import { between, createRandom } from '../core/random'
 import { rotate, type Vec3 } from '../core/math'
 import type { EnvironmentState } from '../config/environment'
-import type { GameEvent } from '../game/simulation'
+import { handleWith, type EventOf, type GameEvent, type Handlers } from '../game/events'
 import type { Pace } from '../player/player'
 import { DROP } from '../sim/spatter'
 import type { LeafFall } from '../sim/leafFall/leafFall'
@@ -18,7 +18,7 @@ import type { WaterSurface } from './waterSurface'
 
 const NEAR = 14
 const STEP_SPLASH: Readonly<Record<Pace, number>> = { quiet: 0.06, walk: 0.16, run: 0.4 }
-type Splash = Extract<GameEvent, { readonly type: 'splash' }>
+type Splash = EventOf<'splash'>
 /**
  * How the drops of a splash are drawn. One wider than `fattest` metres is a lump that breaks up: it is drawn that
  * wide, with `crumbs` smaller ones around it. Every drop takes `fine` droplets of spray along, which are too small
@@ -42,15 +42,19 @@ export class Effects {
     private readonly sim: WaterSim, private readonly ground: Ground, private readonly surface: WaterSurface, private readonly amount: number,
   ) {}
 
-  handle(event: GameEvent, env: EnvironmentState): void {
-    if (event.type === 'shake') this.shake(event.treeId, event, env)
-    else if (event.type === 'splash') this.burst(event)
-    else if (event.type === 'soil') this.clods(event.position, event.action === 'dig' ? 26 : 34, event.action === 'dig' ? 1.5 : 0.7)
-    else if (event.type === 'ice') this.splinters(event.position, event.strength * (event.opened ? 1 : 0.5))
-    else if (event.type === 'step' && event.surface === 'water') {
-      this.surface.addRing(event.position.x, event.position.z, 0.5)
-      this.sprinkle(event.position.x, event.position.z, STEP_SPLASH[event.pace], 0.05)
-    }
+  handle(event: GameEvent, env: EnvironmentState): void { handleWith(this.shown, event, env) }
+
+  /** What can be seen of which event. One line each. */
+  private readonly shown: Handlers<readonly [env: EnvironmentState]> = {
+    ice: ({ position, strength, opened }) => this.splinters(position, strength * (opened ? 1 : 0.5)),
+    shake: (event, env) => this.shake(event.treeId, event, env),
+    soil: ({ position, action }) => (action === 'dig' ? this.clods(position, 26, 1.5) : this.clods(position, 34, 0.7)),
+    splash: (event) => this.burst(event),
+    step: ({ surface, position: { x, z }, pace }) => {
+      if (surface !== 'water') return
+      this.surface.addRing(x, z, 0.5)
+      this.sprinkle(x, z, STEP_SPLASH[pace], 0.05)
+    },
   }
 
   private shake(id: number, { drops, snow, strength }: { readonly drops: number; readonly snow: number; readonly strength: number }, env: EnvironmentState): void {
