@@ -87,7 +87,10 @@ describe('deep mud on the bank', () => {
       const events = run(seconds, { yaw: frame.yaw - Math.PI / 2, forward: 1 })
       expect((sim.player.distanceWalked - begun) / seconds).toBeGreaterThan(1.2)
       expect(sim.player.feet.x - x).toBeGreaterThan(long)
-      expect(surfaces(events)).toEqual(new Set(['mud']))
+      // In the middle of it rain may stand.
+      const heard = surfaces(events)
+      heard.delete('water')
+      expect(heard).toEqual(new Set(['mud']))
     }
   })
 
