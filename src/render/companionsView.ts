@@ -46,6 +46,7 @@ export class CompanionsView {
       const pose = figure.update(postureOf(companion, physics, drawn, alpha, footwork && ((feet) => footwork.footingAround(feet))), dt)
       const look = companions.lookOf(companion.id)
       body.wear(look)
+      body.dirty(companion.now.dirt)
       body.update(pose, shadow, hood.update(fallingOn(pose.get('head')!.position, environment), look.hood, dt))
       walker.soles = solesOf(pose)
     }

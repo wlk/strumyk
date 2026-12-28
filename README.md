@@ -337,7 +337,13 @@ the ice apart.
   with water. It does not slow you down, and you cannot get stuck.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
-- Rocks, trunks and the bed under water keep nothing.
+- Deep mud, wet earth and the soil you turned over stick to your boots. You carry them along for some steps and leave brown
+  prints on leaves, snow, trunks, stones and the floors of the tower. Rain washes the prints away, but not under a roof.
+- The bed under water keeps nothing.
+
+**Get dirty, get clean.** Boots and trousers show where you have been: muddy to the ankles after a bog, spotted after a jump
+in a puddle, wet to the knees after the deep pool. The stream washes your boots within a few steps, and in time the cloth
+dries. Others in your room see it too.
 
 **Shake trees.** Stand close enough to put your hands on a trunk and press `E`. You need not aim exactly: look roughly
 toward the tree, and the closest trunk to the middle of the picture is the one. A wet tree drops water, a snowy one

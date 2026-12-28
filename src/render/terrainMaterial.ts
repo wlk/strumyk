@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { GLSL_GROUND } from './groundShader'
 import { GLSL_UNDER_LEAVES } from './litterMap'
-import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_DUG, GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { SHALLOW_MUD } from '../world/terrain'
 import { GLSL_SPILLED, SOAK } from './wetMap'
 
@@ -40,7 +40,7 @@ uniform float uTime, uSnow, uWet, uSunPower, uRain, uHerbs, uIce;
 uniform vec3 uLitterTint;
 uniform sampler2D uWaterMap;
 uniform vec4 uWaterRect;
-${CONSTANTS}${GLSL_DUG}
+${CONSTANTS}${GLSL_MUD}${GLSL_DUG}
 ${GLSL_NOISE}
 ${GLSL_BOOT_MARKS}
 ${GLSL_UNDER_LEAVES}
@@ -147,6 +147,10 @@ const SURFACE = /* glsl */ `
   color = mix(color, vec3(0.056, 0.041, 0.028) + tone * 0.18, pressed * 0.8);
   color = mix(color, vec3(0.05, 0.029, 0.018) + tone * 0.13, min(1.0, flattened * 1.1));
   color *= 1.0 - 0.55 * min(1.0, length(dent) / 90.0);
+  // What came off a muddy boot lies on top.
+  float brought = trodden.mud * (1.0 - under);
+  color = mix(color, MUD_COLOR * (0.8 + 0.5 * tone), brought * 0.85);
+  top.lean *= 1.0 - 0.6 * brought;
 
   // Water that splashed out of the stream: each mark is thin at its rim, and ragged like the ground it lies on.
   float spill = spilledAt(p.xz), spilled = 0.0, glisten = 0.0;
@@ -201,6 +205,7 @@ const SURFACE = /* glsl */ `
     // Water makes snow grey and glassy.
     color *= mix(vec3(1.0), vec3(0.6, 0.67, 0.78), spilled * snow);
     rough = mix(rough, 0.4, spilled * snow);
+    color = mix(color, MUD_COLOR * 1.25, brought * snow * 0.9);
   }
 
   if (under > 0.0) {

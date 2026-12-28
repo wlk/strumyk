@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { add, lerp, quatFromAxis, quatMultiply, rotate, smoothstep, vec3, type Vec3 } from '../core/math'
+import type { Dirt } from '../player/dirt'
 import { FACES } from '../player/face'
 import { lookOf, type Look } from '../player/look'
 import { BODY, BONES, EYE, fingerBone, FINGERS, HAND, PHALANGES, signOf, SIDES, TOES, type Bone, type BonePose, type FigurePose } from '../player/skeleton'
@@ -117,6 +118,7 @@ const unseen = (): THREE.Material => new THREE.MeshBasicMaterial({ colorWrite: f
 interface Outfit {
   readonly layers: readonly Layer[]
   readonly wear: (look: Look) => void
+  readonly dirty: (dirt: Dirt) => void
   /** How far the hood is over the head, 0..1: it shades the face. */
   readonly hood: THREE.IUniform<number>
 }
@@ -126,7 +128,7 @@ const outfitOf = (skins: Skins | null, look: Look): Outfit => {
   const [hood, shade] = [{ value: 0 }, unseen()]
   const body: Layer = { geometry: SHAPES.body.whole, material: clothes.material, castsShadow: true }
   const hoodShadow: Layer = { geometry: SHAPES.hoodShadow.whole, material: shade, castsShadow: true, hood: 'up' }
-  if (!skins) return { layers: [body, { geometry: SHAPES.ownShadow.whole, material: shade, castsShadow: true }, hoodShadow], wear: clothes.wear, hood }
+  if (!skins) return { layers: [body, { geometry: SHAPES.ownShadow.whole, material: shade, castsShadow: true }, hoodShadow], wear: clothes.wear, dirty: clothes.dirty, hood }
   const [skin, face] = [createSkin(look, hood), createFace(look, hood)]
   return {
     layers: [
@@ -137,6 +139,7 @@ const outfitOf = (skins: Skins | null, look: Look): Outfit => {
       { geometry: SHAPES.hoodDown.whole, material: clothes.material, castsShadow: true, hood: 'down' },
     ],
     wear: (next) => { for (const part of [clothes, skin, face]) part.wear(next) },
+    dirty: clothes.dirty,
     hood,
   }
 }
@@ -220,6 +223,9 @@ export class PlayerBody {
     if (this.group.visible) castSkyShade(pose)
     else clearSkyShade()
   }
+
+  /** Mud and water stick to boots and trousers. */
+  dirty(dirt: Dirt): void { this.outfit.dirty(dirt) }
 
   /** Clothes and face get the colours of this look. */
   wear(look: Look): void {

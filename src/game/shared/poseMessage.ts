@@ -1,5 +1,6 @@
 import { clamp, length, normalize, sub, type Quat, type Vec3 } from '../../core/math'
 import { BACKPACK } from '../../player/backpack'
+import type { Dirt } from '../../player/dirt'
 import type { Lunge } from '../../player/gait'
 import type { FingerBends, HandPose, Triple } from '../../player/handPose'
 import type { Swing } from '../../player/kickPose'
@@ -38,6 +39,9 @@ const KICKS_WITHIN = 4
 /** Trunks that somebody climbs: how high, how far away, and how thick they are, and the shortest piece of one, metres. */
 const TRUNK = { high: [0.01, 2.5], far: 2.5, radius: [0.005, 3], piece: 0.01 } as const
 
+/** Nobody sees less mud than a hundredth of it, and cloth that is wet a centimetre higher. */
+const PERCENT = 100
+
 const hundredth = (value: number): number => Math.round(value * 100) / 100
 const tenThousandth = (value: number): number => Math.round(value * 1e4) / 1e4
 const share = (value: number): number => mm(clamp(value, 0, 1))
@@ -51,6 +55,7 @@ const writeBody = ({ crouch, twist, drawn, stoop, load }: BodyDoing): readonly n
 }
 const writeLunge = ({ side, by, both }: Lunge): readonly number[] => [SIDES.indexOf(side), ...three(by, LUNGE), ...three(both, LUNGE)]
 const writeHeld = ({ id, position, rotation }: Held): readonly number[] => [id, ...spot(position), ...turn(rotation)]
+const writeDirt = ({ boots, trousers, soaked }: Dirt): readonly number[] => [boots, trousers, soaked].map((value) => Math.round(clamp(value, 0, 1) * PERCENT))
 const writeTurn = ({ x, y, z, w }: Quat): readonly number[] => [x, y, z, w].map(tenThousandth)
 const writeHand = ({ on, what, grip: { position, rotation, fingers, elbow }, reach }: HandDoing): readonly unknown[] => [
   on ?? -1, what, ...(on === null ? spot(position) : three(position, HAND.from)), ...writeTurn(rotation), ...fingers.flat().map((bend) => hundredth(within(bend, HAND.bent))),
@@ -71,14 +76,14 @@ const writeClimb = (climb: NonNullable<WalkerPose['climb']>): readonly unknown[]
   orNone(climb.wood, ({ a, b, radius }) => [...spot(a), ...spot(b), mm(within(radius, TRUNK.radius))]),
 ] : 0
 
-export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, body, lunge, climb, kick, hands, held, soil }: WalkerPose): readonly unknown[] => [
+export const encodePose = ({ feet, yaw, pitch, eyes, motion, grounded, stride, pace, body, lunge, climb, kick, hands, held, soil, dirt }: WalkerPose): readonly unknown[] => [
   ...spot(feet), angle(yaw), fine(clamp(pitch, -LOOK, LOOK)),
   mm(clamp(eyes.x, -EYES.aside, EYES.aside)), mm(within(eyes.y, EYES.up)), mm(clamp(eyes.z, -EYES.aside, EYES.aside)),
   mm(clamp(motion.x, -RUSH, RUSH)), mm(clamp(motion.y, -FASTEST, FASTEST)), mm(clamp(motion.z, -RUSH, RUSH)), bit(grounded),
   stride.count % STRIDES, share(stride.progress), mm(within(stride.length, STRIDE)), PACES.indexOf(pace), fine(clamp(soil, 0, BACKPACK.maxSoil)),
   writeBody(body), orNone(lunge, writeLunge), climb ? writeClimb(climb) : 0, kick && isKick(kick, feet) ? writeKick(kick) : 0,
   orNone(hands.left, writeHand), orNone(hands.right, writeHand), held.length === 0 ? 0 : held.slice(0, MOST_HELD).map(writeHeld),
-  bit(stride.backwards ?? false),
+  bit(stride.backwards ?? false), ...writeDirt(dirt),
 ]
 
 const STRAIGHT: BodyDoing = { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }
@@ -105,6 +110,10 @@ const readKick = (row: Row): Swing => ({
   side: row.oneOf(SIDES), onto: row.maybe((inner) => inner.place()), walking: row.flag(), time: row.number(0, LONGEST.kick), at: row.place(), over: row.number(0, OVER),
   from: row.oneOf(KICKS), goesOn: row.number(0, 1), share: row.number(0, 1),
 })
+const readDirt = (row: Row): Dirt => {
+  const share = (): number => row.whole(0, PERCENT) / PERCENT
+  return { boots: share(), trousers: share(), soaked: share() }
+}
 const readClimb = (row: Row): NonNullable<WalkerPose['climb']> => {
   const climb = {
     from: row.place(), to: row.place(), yaw: row.number(-4, 4), time: row.number(0, LONGEST.climb),
@@ -115,7 +124,7 @@ const readClimb = (row: Row): NonNullable<WalkerPose['climb']> => {
 }
 
 export const parsePose = (row: Row): WalkerPose => {
-  const pose: WalkerPose = {
+  const pose: Omit<WalkerPose, 'dirt'> = {
     feet: row.place(), yaw: row.number(-4, 4), pitch: row.number(-LOOK, LOOK),
     eyes: { x: row.number(-EYES.aside, EYES.aside), y: row.number(...EYES.up), z: row.number(-EYES.aside, EYES.aside) },
     motion: { x: row.number(-RUSH, RUSH), y: row.number(-FASTEST, FASTEST), z: row.number(-RUSH, RUSH) }, grounded: row.flag(),
@@ -124,6 +133,6 @@ export const parsePose = (row: Row): WalkerPose => {
     hands: { left: row.maybe(readHand), right: row.maybe(readHand) }, held: row.list(MOST_HELD, readHeld),
   }
   if (pose.kick && !isKick(pose.kick, pose.feet)) row.ok = false
-  // Which way round they walk to the side. It comes last, so that everything before it keeps its place.
-  return { ...pose, stride: { ...pose.stride, backwards: row.flag() } }
+  // Which way round they walk to the side, and what their clothes look like. That comes last, so that everything before it keeps its place.
+  return { ...pose, stride: { ...pose.stride, backwards: row.flag() }, dirt: readDirt(row) }
 }

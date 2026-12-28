@@ -11,7 +11,7 @@ import type { FingerBends } from '../src/player/handPose'
 const pose: WalkerPose = {
   feet: { x: 12.5, y: 1.25, z: -3.5 }, yaw: 0.5, pitch: -0.25, eyes: { x: 0, y: 1.64, z: 0 }, motion: { x: 1, y: 0, z: -0.5 }, grounded: true,
   stride: { count: 42, progress: 0.5, length: 0.78, backwards: false }, pace: 'walk', body: { crouch: 0, twist: 0, drawn: 0, stoop: 0, load: 0 }, lunge: null, climb: null, kick: null,
-  hands: { left: null, right: null }, held: [], soil: 0,
+  hands: { left: null, right: null }, held: [], soil: 0, dirt: { boots: 0.35, trousers: 0.35, soaked: 0 },
 }
 const fingers: FingerBends = [[0.25, 0.5, 0.75], [0, 1, 1.25], [-0.5, 1, 1.25], [0, 1.5, 1], [0, 1, 2]]
 /** Everything at once, more than anybody can do. */
@@ -24,6 +24,7 @@ const busy: WalkerPose = {
     left: { on: 9, what: 4, grip: { position: { x: 0.125, y: 0, z: -0.125 }, rotation: { x: 0, y: 1, z: 0, w: 0 }, fingers, elbow: { x: 0, y: -1, z: 0 } }, reach: null },
     right: { on: null, what: 5, grip: { position: { x: 13, y: 2.5, z: -4 }, rotation: { x: 1, y: 0, z: 0, w: 0 }, fingers }, reach: { hand: 0.5, body: 0.25 } },
   },
+  dirt: { boots: 1, trousers: 0.64, soaked: 0.41 },
   held: [{ id: 9, position: { x: 12.75, y: 2.5, z: -3.25 }, rotation: { x: 0, y: 1, z: 0, w: 0 } }, { id: 10, position: { x: 12, y: 2, z: -3 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }],
 }
 const thing: ThingState = {
@@ -39,7 +40,8 @@ describe('what players tell each other', () => {
       { type: 'ground', count: 3, edits: { cells: Uint32Array.of(5, 70_000, 3_000_000), deltas: Float32Array.of(-0.125, 0.25, 0.5) } },
       { type: 'deed', count: 4, deed: { type: 'ice', x: 60, z: 2, radius: 0.5, force: 3, load: 'weight' } },
       { type: 'deed', count: 5, deed: { type: 'shake', treeId: 17, strength: 0.5, x: 1, z: 0 } },
-      { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left' }, print: { snow: 0.5, earth: 0.25, leaves: 0 } } },
+      { type: 'deed', count: 6, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'left', on: null }, print: { snow: 0.5, earth: 0.25, leaves: 0, mud: 0.125 } } },
+      { type: 'deed', count: 7, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'right', on: 1.25 }, print: { snow: 0, earth: 0, leaves: 0, mud: 0.75 } } },
       { type: 'told', event: { type: 'impact', surface: 'stone', position: { x: 1, y: 2, z: 3 }, strength: 4 } },
       { type: 'told', event: { type: 'splash', itemId: null, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 0, y: -4, z: 0 } } },
       { type: 'told', event: { type: 'splash', itemId: 12, position: { x: 1, y: 2, z: 3 }, strength: 0.5, size: 0.25, velocity: { x: 1.5, y: -2, z: -0.5 } } },
@@ -121,6 +123,17 @@ describe('what players tell each other', () => {
     expect(parse(JSON.stringify(backward))).not.toBeNull()
     expect(parse(JSON.stringify(backward.with(place, 2)))).toBeNull()
     expect(parse(JSON.stringify(backward.with(place, 'yes')))).toBeNull()
+  })
+
+  it('mud beyond measure is no message, neither on the boots nor below them', () => {
+    const values = JSON.parse(encode({ type: 'pose', pose, ago: 0 })) as unknown[]
+    // The last one is how long ago it was, before it come the boots, the trousers and the water in them.
+    for (const wrong of [-1, 101, 0.5, null, '35']) for (const back of [2, 3, 4]) expect(parse(JSON.stringify(values.with(values.length - back, wrong)))).toBeNull()
+    const print = JSON.parse(encode({ type: 'deed', count: 7, deed: { type: 'mark', footfall: { x: 60, z: 2, yaw: 1.5, side: 'right', on: 1.25 }, print: { snow: 0, earth: 0, leaves: 0, mud: 0.75 } } })) as unknown[]
+    expect(parse(JSON.stringify(print))).not.toBeNull()
+    const on = print.findIndex(Array.isArray)
+    for (const wrong of [[1e6], [null], [], 7, 'high']) expect(parse(JSON.stringify(print.with(on, wrong)))).toBeNull()
+    for (const wrong of [-0.1, 1.5, null]) expect(parse(JSON.stringify(print.with(-1, wrong)))).toBeNull()
   })
 
   it('turns of more than a whole circle arrive as the same direction', () => {

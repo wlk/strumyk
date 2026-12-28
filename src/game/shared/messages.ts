@@ -53,6 +53,8 @@ const SURFACES = ['wood', 'ground', 'stone'] as const
 const STEP_SURFACES = ['leaves', 'water', 'snow', 'wood', 'stone', 'ice', 'mud'] as const
 const ACTIONS = ['dig', 'heap'] as const
 const ICE_LOADS = ['blow', 'weight'] as const
+/** Nothing that a boot stands on is higher or lower than this, metres. */
+const HIGHEST = 400
 /** No thing that splashes is smaller than this, metres. */
 const SMALLEST = 0.01
 /** And none goes into the water faster than this, m/s: the water it throws up flies as far as the thing was fast. */
@@ -64,8 +66,8 @@ export const encodeThing = ({ id, position, rotation, velocity, spin, resting, f
 const encodeDeed = (deed: Deed): readonly unknown[] => {
   if (deed.type === 'ice') return ['ice', mm(deed.x), mm(deed.z), mm(deed.radius), mm(deed.force), ICE_LOADS.indexOf(deed.load)]
   if (deed.type === 'shake') return ['shake', deed.treeId, mm(deed.strength), mm(deed.x), mm(deed.z)]
-  const { footfall: { x, z, yaw, side }, print: { snow, earth, leaves } } = deed
-  return ['mark', mm(x), mm(z), fine(yaw), SIDES.indexOf(side), mm(snow), mm(earth), mm(leaves)]
+  const { footfall: { x, z, yaw, side, on }, print: { snow, earth, leaves, mud } } = deed
+  return ['mark', mm(x), mm(z), fine(yaw), SIDES.indexOf(side), on === null ? 0 : [mm(on)], mm(snow), mm(earth), mm(leaves), mm(mud)]
 }
 
 const encodeTold = (event: Told): readonly unknown[] => {
@@ -104,8 +106,11 @@ const parseDeed = (row: Row): Deed => {
   const type = row.named(['ice', 'shake', 'mark'] as const)
   if (type === 'ice') return { type, x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.halfZ, WORLD.halfZ), radius: row.number(0, 3), force: row.number(0, 50), load: row.oneOf(ICE_LOADS) }
   if (type === 'shake') return { type, treeId: row.whole(0, MOST.id), strength: row.number(0, 1), x: row.number(-1, 1), z: row.number(-1, 1) }
-  const footfall = { x: row.number(WORLD.farMinX, WORLD.farMaxX), z: row.number(-WORLD.farHalfZ, WORLD.farHalfZ), yaw: row.number(-1e4, 1e4), side: row.oneOf(SIDES) }
-  return { type, footfall, print: { snow: row.number(0, 1), earth: row.number(0, 1), leaves: row.number(0, 1) } }
+  const footfall = {
+    x: row.number(WORLD.farMinX, WORLD.farMaxX), z: row.number(-WORLD.farHalfZ, WORLD.farHalfZ), yaw: row.number(-1e4, 1e4), side: row.oneOf(SIDES),
+    on: row.maybe((inner) => inner.number(-HIGHEST, HIGHEST)),
+  }
+  return { type, footfall, print: { snow: row.number(0, 1), earth: row.number(0, 1), leaves: row.number(0, 1), mud: row.number(0, 1) } }
 }
 
 const parseTold = (row: Row): Told => {

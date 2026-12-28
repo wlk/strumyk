@@ -1,4 +1,5 @@
 import { length, lerp, lerp3, quatMix, sub, turnBetween, type Quat, type Vec3 } from '../core/math'
+import type { Dirt } from '../player/dirt'
 import type { Lunge, Stride } from '../player/gait'
 import { mixHands, type HandPose } from '../player/handPose'
 import type { Swing } from '../player/kickPose'
@@ -44,6 +45,8 @@ export interface WalkerPose {
   readonly held: readonly Held[]
   /** Loose soil in their backpack, cubic metres. */
   readonly soil: number
+  /** Mud and water on their boots and trousers. */
+  readonly dirt: Dirt
 }
 export interface BodyDoing { readonly crouch: number; readonly twist: number; readonly drawn: number; readonly stoop: number; readonly load: number }
 
@@ -89,7 +92,7 @@ export const poseBetween: Mix<WalkerPose> = (a, b, t) => {
     motion: lerp3(a.motion, b.motion, t), grounded: (t < 1 ? a : b).grounded, pace: b.pace,
     stride: { count: Math.floor(steps), progress: steps - Math.floor(steps), length: b.stride.length, backwards: b.stride.backwards },
     body: mixBody(a.body, b.body, t), lunge: mixLunge(a.lunge, b.lunge, t), climb: mixClimb(a.climb, b.climb, t), kick: mixKick(a.kick, b.kick, t),
-    hands: { left: left ?? null, right: right ?? null }, held: mixHeld(a.held, b.held, t), soil: b.soil,
+    hands: { left: left ?? null, right: right ?? null }, held: mixHeld(a.held, b.held, t), soil: b.soil, dirt: b.dirt,
   }
 }
 

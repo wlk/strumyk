@@ -37,6 +37,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Only water that flew is counted.
 - **The others have the same body.**
   A player tells what the body does and not what it looks like: feet, eyes, steps, a kick, and what each hand is on and how it lies there (`WalkerPose`).
+  The mud on boots and trousers is told as well, because it comes from the way of the player and not from the name.
   The same `Figure` makes a body of that for everybody who sees it, so their hands really are on the stone that they carry.
 - **Only others have a head.**
   The camera sits in the head of the own body: a face there would be seen from inside.

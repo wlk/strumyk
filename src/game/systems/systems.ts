@@ -2,6 +2,7 @@ import { Adrift } from './adrift'
 import { Animals } from './animals'
 import { Approach } from './approach'
 import { Blows } from './blows'
+import { Boots } from './boots'
 import { Churning } from './churning'
 import { Clock } from './clock'
 import { Collisions } from './collisions'
@@ -43,6 +44,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Footsteps,
   Treading,
   Paddling,
+  Boots,
   // The stream, and everything that can move.
   Adrift,
   Stream,
