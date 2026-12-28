@@ -65,12 +65,15 @@ When the forest has grown, you stand in it and the game asks how you want to wal
 - **Walk together.** A [room](#walking-together) is opened around your forest, and the settings open with its address,
   to copy or to scan. **Continue** begins the walk; the others can come while you already walk. If the rooms cannot be
   reached, the settings say so, and you walk alone.
+- **Watch the flyover.** A camera shows the forest from the lake up to the spring, see
+  [What you can do](#what-you-can-do). Afterwards the game asks again.
 
-With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the other. A controller moves and
+With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the others. A controller moves and
 presses as in the settings. The forest does not wait meanwhile: the stream runs and leaves fall.
 
-Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone` and
-`?walk=together` in the address choose in your place, and a game that was built without rooms has only one way to begin.
+Nothing is asked where the answer is known. An address with a room in it leads into that room, `?walk=alone`,
+`?walk=together` and `?walk=demo` in the address choose in your place. A game that was built without rooms does not
+offer to walk together: there the first way is called *Begin the walk*.
 Whoever goes on with another [saved walk](#saved-walks), or begins a new one in the settings, walks alone in it at once.
 
 ## Controls
@@ -215,6 +218,13 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 - a pile of dark poles on a sawn stump, and a stump under a cap of moss (locations 4 and 5)
 - a hollow between mounds, with a beech of two stems (location 6)
 - a fallen giant with its root plate, its bark full of tinder fungi (location 8)
+
+**Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
+water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 25 places and shows
+the name of each. The water runs below it as it does on a walk, and you hear the forest from where the camera is. Any
+key, a click, a tap or a button of a controller ends the flight, and you choose again how to begin. You stay where the
+walk begins meanwhile, and the flight finds nothing for you: the map only shows where you have been on foot. The flight
+is for those who walk alone.
 
 **See yourself.** You look out of the eyes of a person with a body. Your gloved hands close around what you hold, pull
 or push. With nothing to do your arms hang low and swing with your steps, and leave the view free. Look down to see
@@ -503,7 +513,7 @@ The same works for the hosted version, for example
 | `shovel` | 0 to 6, place where the shovel stands in a new walk | random |
 | `name` | what the others call you, see [Walking together](#walking-together) | made up at the first start |
 | `room` | name of a room to walk in with others, see [Walking together](#walking-together) | none |
-| `walk` | `alone` `together`, begins that way without the question, see [Beginning a walk](#beginning-a-walk) | asked |
+| `walk` | `alone` `together` `demo`, begins that way without the question, see [Beginning a walk](#beginning-a-walk) | asked |
 | `test` | `1` exposes `window.__strumyk` for the browser tests | off |
 
 ## Tests
@@ -673,7 +683,8 @@ src/
   sim/          what happens in it: water, weather, leaves, animals
   physics/      the physics engine (Rapier), and what floats
   player/       body and hands of the player, and what keys, fingers and controllers ask of them
-  game/         puts it together: systems/ is the simulation, shell/ everything around it, shared/ one forest for several players
+  game/         puts it together: systems/ is the simulation, shell/ everything around it, shared/ one forest for several players,
+                flyover/ the way of the camera that shows the forest before the walk
   net/          rooms: names, frames, the rules of the relay, the way to it
   render/       three.js picture; parts/ has one file for everything there is to see
   audio/        generated music and forest sounds

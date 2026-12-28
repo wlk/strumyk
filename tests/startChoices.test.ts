@@ -13,6 +13,12 @@ describe('how a walk begins', () => {
     for (const { hint } of withRooms.slice(0, 2)) expect(hint).not.toBe('')
   })
 
+  it('offers the flight over the forest last, with rooms and without', () => {
+    expect(ids(withRooms)).toEqual(['alone', 'together', 'demo'])
+    expect(ids(without)).toEqual(['alone', 'demo'])
+    expect(withRooms.at(-1)!.label).toBe('Watch the flyover')
+  })
+
   it('does not offer what cannot be had: without a relay nobody walks together, and nobody is called alone', () => {
     expect(ids(without)).not.toContain('together')
     expect(without[0]).toMatchObject({ id: 'alone', label: 'Begin the walk' })
@@ -37,6 +43,7 @@ describe('how a walk begins', () => {
   it('lets the address answer in place of the player', () => {
     expect(firstStep(withRooms, '?test=1&walk=alone', false)).toBe('alone')
     expect(firstStep(withRooms, '?walk=together&quality=low', false)).toBe('together')
+    expect(firstStep(without, '?walk=demo', false)).toBe('demo')
   })
 
   it('asks all the same when the address names no way there is', () => {

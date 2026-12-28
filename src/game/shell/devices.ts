@@ -59,6 +59,9 @@ export class Devices {
 
   update(situation: Situation, playing: boolean): void { this.touch.update(playing && this.inUse === 'touch', touchButtons(situation)) }
 
+  /** Somebody watches without touching anything: the screen must not go dark. May be called for every picture. */
+  keepAwake(): void { this.screenLight.keep() }
+
   /** Forget what fingers are holding, on the screen and on a controller. */
   release(): void {
     this.touch.release()

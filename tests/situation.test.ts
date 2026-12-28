@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '../src/config/settings'
 import type { Vec3 } from '../src/core/math'
 import { gazeOf } from '../src/game/ownPosture'
 import { belongingsOf, situationOf } from '../src/game/shell/situation'
-import { soundscapeOf } from '../src/game/shell/soundscape'
+import { listenerOf, soundscapeOf } from '../src/game/shell/soundscape'
 import { Simulation } from '../src/game/simulation'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
@@ -71,13 +71,21 @@ describe('what the player can do', () => {
 describe('what the player hears', () => {
   it('is the stream, the closer the louder', () => {
     const { feet } = sim.player
-    const here = soundscapeOf(sim, DEFAULT_SETTINGS, 0.4)
+    const here = soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0.4))
     expect(here.listener).toEqual({ x: feet.x, z: feet.z, yaw: 0.4 })
     expect(here.streamSpeed).toBeGreaterThan(0.1)
     const side = Math.sign(streamDistance(feet.x, feet.z))
     sim.teleport(feet.x, feet.z + side * 3)
-    const further = soundscapeOf(sim, DEFAULT_SETTINGS, 0)
+    const further = soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0))
     expect(further.streamDistance - here.streamDistance).toBeCloseTo(3, 0)
     expect(further.streamSpeed).toBeCloseTo(here.streamSpeed, 1)
+  })
+
+  it('is the forest around a camera that flies, not around their feet', () => {
+    const { feet } = sim.player
+    const camera = { x: feet.x, z: feet.z + 9, yaw: 1 }
+    const there = soundscapeOf(sim, DEFAULT_SETTINGS, camera)
+    expect(there.listener).toEqual(camera)
+    expect(Math.abs(there.streamDistance - soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 1)).streamDistance)).toBeGreaterThan(5)
   })
 })

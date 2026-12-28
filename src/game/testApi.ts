@@ -37,6 +37,8 @@ export const createTestApi = (game: Game) => {
         backpack: s.gear.backpack, digSpot: s.gear.digSpot(), shovelId: s.shovelId, discovered: s.discovered.map(({ id }) => id),
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
         room: game.room, look: s.companions.ownLook,
+        /** The flight over the forest, and where the picture is taken from: the eyes of the player, or the camera of the flight. */
+        flight: game.flyover.state, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
         companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
       }
     },
@@ -60,6 +62,8 @@ export const createTestApi = (game: Game) => {
     /** How high loose leaves lie at world x, z, metres. */
     leavesAt: (x: number, z: number) => seen(LitterPart)?.view.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
+    /** The flight over the forest goes on from so many seconds after its beginning: nobody waits three minutes for its end. */
+    skipFlight: (seconds: number) => game.flyover.skip(seconds),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     look: (yaw: number, pitch: number) => { game.input.yaw = yaw; game.input.pitch = pitch },
     /** Where a joint of the player appears in the picture: -1..1 from left to right and from bottom to top. Null behind the camera. */

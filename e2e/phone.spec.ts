@@ -515,3 +515,38 @@ test('the walk goes on where it was when its tab was closed', async ({ game }) =
   await game.open(LOOK)
   expect(Math.abs((await game.state()).feet.x - x)).toBeLessThan(0.5)
 })
+
+test('the flight over the forest begins and ends with a tap, and its words fit on every screen', async ({ game }) => {
+  const { page } = game
+  // Without `walk=alone`: here the player chooses how to begin.
+  await page.goto('/?test=1&quality=low')
+  await page.getByTestId('start-demo').tap()
+  await page.waitForFunction(() => (window.__strumyk?.ready ? window.__strumyk.state().flight?.seconds ?? 0 : 0) > 0, undefined, { timeout: 30_000 })
+  await expect(page.getByTestId('flight')).toContainText('Tap to end the flight')
+  // The camera flies by itself: there is nothing to steer with.
+  await expect(page.getByTestId('touch')).toBeHidden()
+  // The longest name there is.
+  await page.getByTestId('flight-place').evaluate((place) => { place.textContent = 'The ruins of a tower'; place.classList.add('on') })
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    const name = (await page.getByTestId('flight-place').boundingBox())!
+    const hint = (await page.getByTestId('flight').locator('small.touch-only').boundingBox())!
+    for (const box of [name, hint]) {
+      expect(box.x, `at ${width} × ${height}`).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, `at ${width} × ${height}`).toBeLessThanOrEqual(width)
+      expect(box.y + box.height, `at ${width} × ${height}`).toBeLessThanOrEqual(height)
+    }
+    expect(name.y + name.height, `at ${width} × ${height}`).toBeLessThanOrEqual(hint.y)
+    // One line: the name is not broken in two.
+    expect(name.height, `at ${width} × ${height}`).toBeLessThan(60)
+  }
+  // A finger anywhere on the picture.
+  const fingers = new Fingers(page)
+  const [x, y] = at(page, 0.5, 0.4)
+  await fingers.down(1, x, y)
+  await fingers.up(1, x, y)
+  await expect(page.getByTestId('start-demo')).toBeVisible()
+  const { playing, flight } = await game.state()
+  expect(playing).toBe(false)
+  expect(flight).toBeNull()
+})

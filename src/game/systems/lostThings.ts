@@ -3,6 +3,7 @@ import { WORLD } from '../../world/stream'
 import { every } from './clock'
 import { Handiwork } from './handiwork'
 import type { Stage, System } from './stage'
+import { Watching } from './watching'
 
 export const RECYCLE_SECONDS = 1
 /** So close to the ends of the stream, or so far below the ground, nothing can be reached any more, metres. */
@@ -28,7 +29,9 @@ export class LostThings implements System {
   step(): void {
     if (!this.isDue()) return
     const { physics, layout, ground, player, companions } = this.stage
-    const walkers = [player.feet, ...companions.all.map(({ now }) => now.feet)]
+    const { onlooker } = this.stage.get(Watching)
+    // A camera sees as well as a walker: nothing turns up again in front of it.
+    const walkers = [player.feet, ...(onlooker ? [onlooker] : []), ...companions.all.map(({ now }) => now.feet)]
     const held = this.stage.get(Handiwork).gear.hands.item?.id
     for (const { id, body } of physics.nearby) {
       const spawn = layout.items[id]

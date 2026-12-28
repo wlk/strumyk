@@ -67,10 +67,11 @@ export class Surroundings {
   /** Things that wait for the player to come near again. */
   get waiting(): readonly LyingThing[] { return [...this.left.values()] }
 
-  /** One small portion of work per step is enough to stay ahead of a running player. */
-  follow(x: number): void {
+  /** One small portion of work per step is enough to stay ahead of a running player. Whatever is faster needs more of them. */
+  follow(x: number, portions = 1): void {
     this.sections.follow(x)
-    this.sections.work(() => true)
+    let left = portions
+    this.sections.work(() => --left <= 0)
   }
 
   /** All of it at once: at the start, or after a jump to another place. Returns whether anything was missing. */

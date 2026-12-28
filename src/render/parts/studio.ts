@@ -20,6 +20,8 @@ export interface Pose {
   readonly yaw: number
   readonly pitch: number
   readonly roll: number
+  /** The camera is not in the head of the player: it flies by itself. The body, which has no head, is not drawn then. */
+  readonly apart?: boolean
 }
 
 /** One picture, as all parts of it have to know it. */
