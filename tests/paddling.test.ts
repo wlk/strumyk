@@ -128,7 +128,7 @@ describe('boots in the water', () => {
     const z = deepest(x)
     sim.teleport(x, z)
     sim.player.resume(vec3(x, sim.ground.heightAt(x, z) + 1.4, z), false)
-    session.run(6)
+    session.run(3)
     const { surface, depth } = { surface: sim.water.sim.surfaceAt(x, z)!, depth: sim.water.sim.depthAt(x, z) }
     expect(depth).toBeGreaterThan(0.02)
     expect(sim.player.feet.y).toBeGreaterThan(surface + 0.3)

@@ -7,7 +7,7 @@ import { Sitting } from '../src/game/systems/sitting'
 import { extentOf } from '../src/world/places'
 import { halfWidth, zAt } from '../src/world/stream'
 import { gap } from './frogPond'
-import { ofType, startSession, type Session } from './session'
+import { goesOn, ofType, startSession, type Session } from './session'
 
 const POND_X = (() => { const [from, to] = extentOf('pond'); return (from + to) / 2 })()
 
@@ -19,7 +19,9 @@ describe('frogs in the forest', () => {
     spring = await startSession({ season: 'spring', weather: 'overcast' })
     spring.sim.settleEnvironment()
     spring.sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
-    arrival = spring.run(25)
+    spring.run(0.5)
+    goesOn(spring.sim, [Frogs], 25)
+    arrival = spring.run(0.5)
   }, 60_000)
 
   it('sit at the pond, on dry ground beside still water', () => {
@@ -79,7 +81,8 @@ describe('frogs in the forest', () => {
   it('do not wait until somebody digs under them', () => {
     const { sim, run } = spring
     sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
-    run(60)
+    run(0.2)
+    goesOn(sim, [Frogs], 60)
     const { life } = sim.get(Frogs)
     const { id, x, y, z } = life.frogs.find(({ doing }) => doing === 'sits')!
     // Another player does it: nobody walks here.
@@ -91,7 +94,8 @@ describe('frogs in the forest', () => {
   it('hardly mind somebody who has been sitting still for a while', () => {
     const { sim, run } = spring
     sim.teleport(POND_X, zAt(POND_X, halfWidth(POND_X) + 3))
-    run(60)
+    run(0.2)
+    goesOn(sim, [Frogs], 60)
     const { life } = sim.get(Frogs)
     const { id, x, z } = life.frogs.find(({ doing, self }) => doing === 'sits' && self.shyness > 0.75)!
     const doing = (): string => life.frogs.find((frog) => frog.id === id)?.doing ?? 'gone'

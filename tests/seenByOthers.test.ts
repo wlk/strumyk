@@ -254,7 +254,7 @@ describe('what other players see of a player', () => {
   it('they sit down on a trunk, look around, and stand up again, and nobody else sits down on their lap', () => {
     const { sim, there, step } = scene
     const sitting = sim.get(Sitting)
-    const { at, yaw } = seatsAround(sim, 14, ({ on, seat }) => on.type === 'wood' && !seat.hangs, 1)[0]!
+    const { at, yaw } = seatsAround(sim, 14, { suits: ({ on, seat }) => on.type === 'wood' && !seat.hangs, most: 1 })[0]!
     sim.player.teleport(at.x, at.z)
     scene.look(yaw, -0.5)
     scene.go(1)

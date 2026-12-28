@@ -16,11 +16,13 @@ const GRID = { reach: 8, step: 0.8, turn: Math.PI / 3 } as const
 /** How fast somebody turns to look away from the seat, radians per second. */
 const TURN = 3.5
 
+interface Search { readonly suits?: (spot: SeatSpot) => boolean; readonly most?: number; /** Metres from one place of the grid to the next. */ readonly step?: number }
+
 /** Leaves the player wherever it looked last. */
-export const seatsAround = (sim: Simulation, x0: number, suits: (spot: SeatSpot) => boolean = () => true, most = Infinity): readonly SeatSpot[] => {
+export const seatsAround = (sim: Simulation, x0: number, { suits = () => true, most = Infinity, step = GRID.step }: Search = {}): readonly SeatSpot[] => {
   const spots: SeatSpot[] = []
   sim.teleport(x0, zAt(x0, 2))
-  for (let x = x0 - GRID.reach; x <= x0 + GRID.reach; x += GRID.step) for (let distance = -GRID.reach; distance <= GRID.reach; distance += GRID.step) {
+  for (let x = x0 - GRID.reach; x <= x0 + GRID.reach; x += step) for (let distance = -GRID.reach; distance <= GRID.reach; distance += step) {
     sim.player.teleport(x, zAt(x, distance))
     const at = sim.player.feet
     for (let yaw = 0; yaw < 2 * Math.PI - 0.01; yaw += GRID.turn) {

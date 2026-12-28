@@ -10,10 +10,9 @@ import { Building } from '../src/game/systems/building'
 import { Environment } from '../src/game/systems/environment'
 import type { SoilAction } from '../src/game/gear'
 import { Rainwater } from '../src/game/systems/rainwater'
-import { STEP } from '../src/physics/physicsWorld'
 import { lumpKey } from '../src/world/daub'
 import { halfWidth, zAt } from '../src/world/stream'
-import { ofType, startSession, type Session } from './session'
+import { goesOn, ofType, startSession, type Session } from './session'
 
 /** A place beside the stream where the ground is level and high: a hole there gets only the rain that falls into it. And one in a flat hollow, 3 m wide, where rain comes together from all sides. */
 const HERE = { x: 4, z: -7 } as const
@@ -40,13 +39,10 @@ const deepest = ({ x, z }: Spot): number => {
   for (let dx = -0.8; dx <= 0.8; dx += 0.1) for (let dz = -0.8; dz <= 0.8; dz += 0.1) most = Math.max(most, sim.water.sim.depthAt(x + dx, z + dz))
   return most
 }
-/** Only weather and rain go on for so long: minutes of the whole forest would take minutes. */
+/** Only weather and rain go on for so long. */
 const weather = (patch: Partial<Settings>, seconds: number): void => {
   sim.configure({ ...DEFAULT_SETTINGS, weatherChanges: false, ...patch })
-  for (let t = 0; t < seconds; t += STEP) {
-    sim.get(Environment).step()
-    sim.get(Rainwater).step()
-  }
+  goesOn(sim, [Environment, Rainwater], seconds)
 }
 
 describe('a roof of mud', () => {

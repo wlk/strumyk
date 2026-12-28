@@ -13,11 +13,13 @@ import { IDLE } from '../src/player/player'
 import { findSeat } from '../src/player/seats'
 import { limitToCorridor, zAt } from '../src/world/stream'
 import { seatsAround, seatSession, type SeatSession, type SeatSpot } from './seatSession'
+import { goesOn } from './session'
 
 /** Stretches of the stream with trunks, with loose logs and with boulders. */
 const PLACES = { trunks: 32, logs: 80, boulders: 377 } as const
-/** Seats that are tried on each of them. */
+/** Seats that are tried on each of them, and how far apart they are looked for, metres: a coarser grid than usual still finds many more. */
 const TRIED = 3
+const APART = 1.6
 /** The eyes of somebody who sits are about this far above the seat, metres. */
 const EYES = 0.82
 
@@ -29,7 +31,7 @@ let scene: SeatSession
 let trunk: SeatSpot
 beforeAll(async () => {
   scene = await seatSession()
-  trunk = seatsAround(scene.sim, PLACES.trunks, isWood, 1)[0]!
+  trunk = seatsAround(scene.sim, PLACES.trunks, { suits: isWood, most: 1 })[0]!
 }, 120_000)
 
 describe('the key to sit down', () => {
@@ -91,8 +93,8 @@ describe('sitting', () => {
   it('goes on until the player wants to go: any step, a jump or crouching', () => {
     const { sitting, go, sit } = scene
     for (const intent of [{ forward: 1 }, { right: -1 }, { jump: true }, { crouch: true }]) {
-      sit(trunk)
-      go(3)
+      sit(trunk, 1.6)
+      go(0.4)
       expect(sitting.isSitting).toBe(true)
       go(0.2, intent)
       expect(sitting.seat).toBeNull()
@@ -106,7 +108,7 @@ describe('sitting', () => {
     const rapier = sim.physics.rapier
     let sat = 0
     for (const x of Object.values(PLACES)) {
-      const spots = seatsAround(sim, x)
+      const spots = seatsAround(sim, x, { step: APART })
       expect(spots.length).toBeGreaterThan(TRIED)
       const every = Math.floor(spots.length / TRIED)
       for (const spot of spots.filter((_, n) => n % every === 0)) {
@@ -138,7 +140,7 @@ describe('sitting', () => {
 
   it('ends when somebody takes the log away', () => {
     const { sim, sitting, go, sit } = scene
-    const spot = seatsAround(sim, PLACES.logs, isLog, 1)[0]!
+    const spot = seatsAround(sim, PLACES.logs, { suits: isLog, most: 1 })[0]!
     const { item } = sit(spot)
     const log = sim.physics.items.get(item!)!
     go(1)
@@ -301,12 +303,12 @@ describe('a forest that gets used to somebody', () => {
     sit(trunk, 1.5)
     const begun = sitting.stillness
     expect(begun).toBeLessThan(0.1)
-    const all = [begun]
+    // With all of the game: nobody may get up by themselves meanwhile.
     go(7)
-    all.push(sitting.stillness)
     expect(sitting.stillness).toBeGreaterThan(0.4)
     expect(sitting.stillness).toBeLessThan(0.6)
     go(8.5)
+    expect(sitting.isSitting).toBe(true)
     expect(sitting.stillness).toBe(1)
     sitting.switch()
     go(0.5)
@@ -322,7 +324,9 @@ describe('a forest that gets used to somebody', () => {
       [step.mock.lastCall?.[1].stillness, soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, look.yaw)).stillness]
     go(0.1)
     expect(known()).toEqual([0, 0])
-    sit(trunk, 9)
+    sit(trunk, 1.5)
+    goesOn(sim, [Sitting], 7.5)
+    go(0.1)
     expect(sitting.stillness).toBeGreaterThan(0.4)
     expect(known()).toEqual([sitting.stillness, sitting.stillness])
     sim.get(Watching).watch({ x: sim.player.feet.x + 5, z: 4, yaw: 0 })

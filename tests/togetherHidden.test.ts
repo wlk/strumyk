@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { Environment } from '../src/game/systems/environment'
 import { Rainwater } from '../src/game/systems/rainwater'
 import { loadRapier } from '../src/physics/physicsWorld'
-import { TestRelay, walker, type Walker } from './roomRelay'
+import { AT_ONCE, TestRelay, walker, type Walker } from './roomRelay'
+import { goesOn } from './session'
 
 beforeAll(loadRapier)
 
@@ -68,12 +70,14 @@ describe('rain that falls while somebody is in another tab', () => {
   const gathered = ({ sim }: Walker): number => sim.get(Rainwater).gathered
   it('has fallen on their forest as well when they come back, and whoever asks them meanwhile hears how much', () => {
     const relay = new TestRelay()
-    const [host, guest, late] = [walker({ season: 'summer', weather: 'clear' }, 3), walker({ season: 'summer', weather: 'clear' }, 5), walker({ season: 'summer', weather: 'clear' }, 7)]
+    const [host, guest, late] = [3, 5, 7].map((spot) => walker({ season: 'summer', weather: 'clear' }, spot, null, AT_ONCE)) as [Walker, Walker, Walker]
+    /** The guest stands in it. Only weather and rain go on for them, and for the host the clock on the wall. */
     const passHidden = (seconds: number): void => {
-      for (let t = 0; t < seconds; t += 0.5) {
-        pass(relay, [guest], 0.5)
-        host.hide(0.5)
-      }
+      // The host hears at once what was said, and then nothing until they look again.
+      relay.deliver()
+      goesOn(guest.sim, [Environment, Rainwater], seconds)
+      host.hide(seconds)
+      pass(relay, [guest], 0.1)
     }
     host.enter(relay, { build: 'test', key: null, create: true })
     guest.enter(relay)
@@ -95,7 +99,7 @@ describe('rain that falls while somebody is in another tab', () => {
   }, 120_000)
 
   it('is nothing to somebody who walks alone: their forest waits for them', () => {
-    const alone = walker({ season: 'summer', weather: 'rain', intensity: 1 }, 3)
+    const alone = walker({ season: 'summer', weather: 'rain', intensity: 1 }, 3, null, AT_ONCE)
     alone.step()
     alone.sim.get(Rainwater).stands(0)
     alone.hide(600)
@@ -106,7 +110,7 @@ describe('rain that falls while somebody is in another tab', () => {
 
 it('nobody is seen before their walk has begun', () => {
   const relay = new TestRelay()
-  const [growing, guest] = [walker({}, 3), walker({}, 5)]
+  const [growing, guest] = [walker({}, 3, null, AT_ONCE), walker({}, 5, null, AT_ONCE)]
   // The way into a room is open while the forest still grows.
   growing.enter(relay, { build: 'test', key: null, create: true })
   guest.enter(relay)

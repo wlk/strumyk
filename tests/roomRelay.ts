@@ -3,6 +3,7 @@ import type { SavedWalk } from '../src/game/savedWalk'
 import { SharedWorld } from '../src/game/shared/sharedWorld'
 import { choose, choosesWeather, chosen, climateNow, followRoom, followSky, toSave, walkAlone, type Choices } from '../src/game/shell/choices'
 import { Simulation, type GameEvent } from '../src/game/simulation'
+import type { WarmUp } from '../src/game/systems/approach'
 import { Skies } from '../src/game/systems/skies'
 import type { Link } from '../src/net/link'
 import { admit, lock, NEW_ROOM, newsFor, receivers, type Kept, type Member } from '../src/net/relay'
@@ -126,10 +127,14 @@ export class TestRelay {
 
 export const LAYOUT = createLayout(7)
 
+const SETTLED: WarmUp = { settleSeconds: 1.5, waterSeconds: 2 }
+/** For tests about the sky and about what players tell each other: the water need not run yet, and nothing has to lie still. It takes a third of the time. */
+export const AT_ONCE: WarmUp = { settleSeconds: 0, waterSeconds: 0 }
+
 /** One player with a simulation of their own, as the game sets it up. With a `walk`, an earlier walk goes on. */
-export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: SavedWalk | null = null) => {
+export const walker = (settings: Partial<Settings> = {}, shovelSpot = 0, walk: SavedWalk | null = null, warmUp = SETTLED) => {
   let choices: Choices = chosen({ ...DEFAULT_SETTINGS, weatherChanges: false, ...settings })
-  const sim = new Simulation(LAYOUT, choices.settings, { settleSeconds: 1.5, waterSeconds: 2 }, shovelSpot, walk)
+  const sim = new Simulation(LAYOUT, choices.settings, warmUp, shovelSpot, walk)
   const said: string[] = []
   /** Seconds for which their tab was hidden. */
   let hidden = 0

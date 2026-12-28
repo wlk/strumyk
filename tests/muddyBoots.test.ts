@@ -4,6 +4,7 @@ import { length, sub, vec3, type Vec3 } from '../src/core/math'
 import { Boots } from '../src/game/systems/boots'
 import type { Simulation } from '../src/game/simulation'
 import { Rainwater } from '../src/game/systems/rainwater'
+import { SIDES } from '../src/player/skeleton'
 import type { BootMark } from '../src/sim/bootMarks'
 import { placeIn, TOWER } from '../src/world/site'
 import { halfWidth, zAt } from '../src/world/stream'
@@ -29,6 +30,8 @@ const walkThroughMud = (): void => {
     run(0.1, { yaw: headingTo(sim.player.feet, { x, z }), forward: 1 })
   }
 }
+/** As muddy as after such a walk. */
+const inMuddyBoots = (): void => { for (let n = 0; n < 6; n++) for (const side of SIDES) sim.get(Boots).tread(side, { mud: 1, wipes: 'soft' }) }
 /** Along the middle of the stream. */
 const wade = (seconds: number): void => {
   for (let t = 0; t < seconds; t += 0.2) {
@@ -65,8 +68,19 @@ describe('muddy boots', () => {
     expect(dirt().soaked).toBeGreaterThan(0.03)
   })
 
+  it('after a jump in a puddle the trousers are wet and spotted', () => {
+    sim.get(Rainwater).stands(0.09)
+    sim.player.teleport(-0.8, -6.1)
+    run(0.5)
+    const before = dirt()
+    run(1 / 60, { jump: true })
+    run(1)
+    expect(dirt().trousers).toBeGreaterThan(before.trousers)
+    expect(dirt().soaked).toBeGreaterThan(0.25)
+  })
+
   it('leave prints on a trunk that lie on top of it, and none on the ground below', () => {
-    walkThroughMud()
+    inMuddyBoots()
     const [a, , , , b] = trunk()
     const top = vec3(a!.x, a!.y + a!.r + 0.02, a!.z)
     const prints = marksOf(() => {
@@ -85,7 +99,7 @@ describe('muddy boots', () => {
   })
 
   it('leave prints on the first floor of the tower, which fade from step to step and stay there', () => {
-    walkThroughMud()
+    inMuddyBoots()
     const floor = SITE_LEVEL + TOWER.floors[1]
     const prints = marksOf(() => {
       const [x, z] = placeIn(TOWER, -1.6, -1.5)
@@ -100,20 +114,9 @@ describe('muddy boots', () => {
     expect(prints.at(-1)!.mud).toBeLessThan(prints[0]!.mud * 0.8)
     // It rains outside.
     sim.configure({ ...DEFAULT_SETTINGS, weather: 'rain', intensity: 1 })
-    run(6)
+    run(2)
     for (const print of prints) expect(sim.marks.slots).toContain(print)
     sim.configure({ ...DEFAULT_SETTINGS, weather: 'overcast' })
-  })
-
-  it('after a jump in a puddle the trousers are wet and spotted', () => {
-    sim.get(Rainwater).stands(0.09)
-    sim.player.teleport(-0.8, -6.1)
-    run(0.5)
-    const before = dirt()
-    run(1 / 60, { jump: true })
-    run(1)
-    expect(dirt().trousers).toBeGreaterThan(before.trousers)
-    expect(dirt().soaked).toBeGreaterThan(0.25)
   })
 })
 

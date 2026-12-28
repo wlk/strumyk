@@ -6,8 +6,8 @@ import { Environment } from '../src/game/systems/environment'
 import { Rainwater } from '../src/game/systems/rainwater'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { layout, reload, run, start, VIEW } from './savedWalks'
-import { ofType, startSession, type Session } from './session'
-import { TestRelay, together, walker } from './roomRelay'
+import { goesOn, ofType, startSession, type Session } from './session'
+import { AT_ONCE, TestRelay, together, walker } from './roomRelay'
 import { TOWER } from '../src/world/site'
 
 /** A natural hollow beside the stream, 9 cm deep, and a level place without any. */
@@ -23,14 +23,10 @@ const deepest = (sim: Simulation, { x, z }: { readonly x: number; readonly z: nu
   for (let dx = -within; dx <= within; dx += 0.1) for (let dz = -within; dz <= within; dz += 0.1) most = Math.max(most, sim.water.sim.depthAt(x + dx, z + dz))
   return most
 }
-/** Season and weather change as they do for a player. Only they and the rain on the ground go on: minutes of everything else would take minutes. */
+/** Season and weather change as they do for a player. Only they and the rain on the ground go on. */
 const weather = ({ sim }: Session, patch: Partial<Settings>, seconds: number): void => {
   sim.configure({ ...DEFAULT_SETTINGS, ...patch })
-  const [sky, rain] = [sim.get(Environment), sim.get(Rainwater)]
-  for (let t = 0; t < seconds; t += STEP) {
-    sky.step()
-    rain.step()
-  }
+  goesOn(sim, [Environment, Rainwater], seconds)
 }
 const dig = (sim: Simulation, { x, z }: { readonly x: number; readonly z: number }): void => {
   for (const dx of [-0.3, 0, 0.3]) for (let n = 0; n < 3; n++) sim.ground.dig(x + dx, z)
@@ -120,7 +116,7 @@ describe('puddles of an earlier walk', () => {
 
   it('are what a player finds who comes into a room later', () => {
     const relay = new TestRelay()
-    const [a, b] = [walker({ season: 'autumn', weather: 'clear' }, 3), walker({ season: 'summer', weather: 'clear' }, 5)]
+    const [a, b] = [walker({ season: 'autumn', weather: 'clear' }, 3, null, AT_ONCE), walker({ season: 'summer', weather: 'clear' }, 5, null, AT_ONCE)]
     a.sim.get(Rainwater).stands(0.09)
     a.enter(relay, { build: 'test', key: null, create: true })
     relay.deliver()

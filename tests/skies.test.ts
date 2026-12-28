@@ -4,8 +4,8 @@ import { longest } from '../src/config/spells'
 import { Environment } from '../src/game/systems/environment'
 import { Skies, type WeatherEvent } from '../src/game/systems/skies'
 import { loadRapier } from '../src/physics/physicsWorld'
-import { ofType, startSession, type Session } from './session'
-import { TestRelay, together, walker, type Walker } from './roomRelay'
+import { goesOn, ofType, startSession, type Session } from './session'
+import { AT_ONCE, TestRelay, together, walker, type Walker } from './roomRelay'
 
 const changing: Settings = { ...DEFAULT_SETTINGS, weatherChanges: true }
 const MINUTE = 60
@@ -40,7 +40,7 @@ describe('weather that changes by itself', () => {
     expect(early).toBeGreaterThan(0)
     expect(early).toBeLessThan(goal * 0.15)
     // One can walk through it: a minute later most of it has come.
-    for (let t = 0; t < 70; t += 1 / 60) sim.get(Environment).step()
+    goesOn(sim, [Environment], 70)
     expect(Math.abs(sim.environment.fogDensity - before.fogDensity)).toBeGreaterThan(goal * 0.85)
   })
 
@@ -126,24 +126,27 @@ describe('weather that changes by itself', () => {
 describe('weather that changes by itself in a room', () => {
   beforeAll(loadRapier)
 
+  const player = (spot: number, settings: Partial<Settings> = {}): Walker => walker({ weatherChanges: true, ...settings }, spot, null, AT_ONCE)
   const enter = (count: number): { readonly relay: TestRelay; readonly walkers: readonly Walker[] } => {
     const relay = new TestRelay()
-    const walkers = Array.from({ length: count }, (_, n) => walker({ weatherChanges: true }, 3 + n))
+    const walkers = Array.from({ length: count }, (_, n) => player(3 + n))
     walkers.forEach((each, n) => {
       each.enter(relay, { build: 'test', key: null, create: n === 0 })
       relay.deliver()
     })
-    together(relay, walkers, 0.5)
+    together(relay, walkers, 0.2)
     return { relay, walkers }
   }
   /** Only the weather of these players goes on for so long. */
-  const skies = (walkers: readonly Walker[], seconds: number): void => { for (let t = 0; t < seconds; t += 1 / 60) for (const { sim } of walkers) sim.get(Skies).step() }
+  const skies = (walkers: readonly Walker[], seconds: number): void => walkers.forEach(({ sim }) => goesOn(sim, [Skies], seconds))
+  /** The same, and what they see of it comes or goes. */
+  const pass = (walkers: readonly Walker[], seconds: number): void => walkers.forEach(({ sim }) => goesOn(sim, [Skies, Environment], seconds))
 
   it('is the same for all: the first player decides, and it comes slowly to everybody', () => {
     const { relay, walkers } = enter(2)
     const [a, b] = walkers as [Walker, Walker]
     skies(walkers, 4 * MINUTE + 5)
-    together(relay, walkers, 1)
+    together(relay, walkers, 0.2)
     expect(ofType(a.heard, 'weather')).toHaveLength(1)
     expect(ofType(b.heard, 'weather')).toHaveLength(0)
     expect(a.climate.weather).not.toBe('fog')
@@ -175,12 +178,13 @@ describe('weather that changes by itself in a room', () => {
     const { relay, walkers } = enter(2)
     const [a, b] = walkers as [Walker, Walker]
     a.sim.get(Skies).hurry()
-    together(relay, walkers, 1)
+    together(relay, walkers, 0.2)
     expect(b.climate.weather).not.toBe('fog')
     const away = ({ sim }: Walker): number => Math.abs(sim.environment.fogDensity - sim.targetEnvironment.fogDensity)
     const before = away(a)
     b.change({ weather: b.climate.weather })
-    together(relay, walkers, 3)
+    together(relay, walkers, 0.1)
+    pass(walkers, 3)
     for (const each of walkers) expect(away(each)).toBeLessThan(before * 0.2)
     // And it stays for as long as whatever somebody chooses.
     const heard = ofType(a.heard, 'weather').length
@@ -191,7 +195,7 @@ describe('weather that changes by itself in a room', () => {
 
   it('leaves a newcomer the strength that they like, however heavy the shower is that they come into', () => {
     const relay = new TestRelay()
-    const [a, b] = [walker({ weatherChanges: true }, 3), walker({ weatherChanges: true }, 4)]
+    const [a, b] = [player(3), player(4)]
     a.enter(relay, { build: 'test', key: null, create: true })
     relay.deliver()
     a.change({ weather: 'rain', intensity: 1 })
@@ -209,11 +213,11 @@ describe('weather that changes by itself in a room', () => {
 
   it('is told to whoever comes in later as what it is: chosen by somebody, or come by itself', () => {
     const relay = new TestRelay()
-    const [a, b, c] = [3, 4, 5].map((spot) => walker({ weatherChanges: true }, spot)) as [Walker, Walker, Walker]
+    const [a, b, c] = [3, 4, 5].map((spot) => player(spot)) as [Walker, Walker, Walker]
     const enters = (who: Walker, create = false): void => {
       who.enter(relay, { build: 'test', key: null, create })
       relay.deliver()
-      together(relay, [a, b, c], 0.3)
+      together(relay, [a, b, c], 0.2)
     }
     enters(a, true)
     a.change({ weather: 'overcast', intensity: 0.9 })
@@ -235,11 +239,11 @@ describe('weather that changes by itself in a room', () => {
   /** Three players, of whom two are in the room; it rains there, and nobody has chosen that. */
   const inRain = () => {
     const relay = new TestRelay()
-    const [a, b, c] = [3, 4, 5].map((spot) => walker({ weatherChanges: true, season: 'autumn', weather: 'fog' }, spot)) as [Walker, Walker, Walker]
+    const [a, b, c] = [3, 4, 5].map((spot) => player(spot, { season: 'autumn', weather: 'fog' })) as [Walker, Walker, Walker]
     const enters = (who: Walker, create = false): void => {
       who.enter(relay, { build: 'test', key: null, create })
       relay.deliver()
-      together(relay, [a, b, c], 0.3)
+      together(relay, [a, b, c], 0.2)
     }
     enters(a, true)
     enters(b)
@@ -258,7 +262,7 @@ describe('weather that changes by itself in a room', () => {
     expect(a.climate).toMatchObject({ season: 'winter', weather: 'snow' })
     expect(a.now).toEqual(b.now)
     // Somebody waits for the season: it is there within seconds, for all of them.
-    together(relay, [a, b], 3)
+    pass([a, b], 3)
     for (const { sim } of [a, b]) expect(sim.environment.snowRate).toBeGreaterThan(sim.targetEnvironment.snowRate * 0.9)
     // The season is the choice of the one who changed it, and the snow of nobody.
     expect(b.saved).toMatchObject({ season: 'winter', weather: 'fog', intensity: 0.5 })
@@ -279,7 +283,8 @@ describe('weather that changes by itself in a room', () => {
     const rain = b.climate
     // The rain is only coming up, and goes on like that, while the wind is there at once.
     b.change({ wind: 0.8 })
-    together(relay, [a, b], 3)
+    together(relay, [a, b], 0.1)
+    pass([a, b], 3)
     for (const { sim } of [a, b]) {
       expect(sim.environment.wind).toBeGreaterThan(sim.targetEnvironment.wind * 0.85)
       expect(sim.environment.rainRate).toBeLessThan(sim.targetEnvironment.rainRate * 0.5)
@@ -305,9 +310,10 @@ describe('weather that changes by itself in a room', () => {
     const { relay, walkers } = enter(2)
     const [a, b] = walkers as [Walker, Walker]
     a.sim.get(Skies).hurry()
-    together(relay, walkers, 1)
+    together(relay, walkers, 0.2)
     b.change({ weatherChanges: false })
-    together(relay, walkers, 3)
+    together(relay, walkers, 0.1)
+    pass(walkers, 3)
     const [one, other] = [a.sim.environment, b.sim.environment]
     expect(Math.abs(one.fogDensity - a.sim.targetEnvironment.fogDensity)).toBeGreaterThan(0.001)
     expect(Math.abs(one.fogDensity - other.fogDensity)).toBeLessThan(1e-4)

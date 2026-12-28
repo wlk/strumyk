@@ -49,7 +49,7 @@ const live = (wildlife: Wildlife, watcher: At, seconds: number, look: (animal: A
   }
 }
 interface Meeting { /** Metres between the watcher and the first one while it is in view: half of the time it is nearer. */ readonly usual: number; /** Metres from the head to the nearest one ever. */ readonly least: number; /** Seconds in which the first one is near and nothing hides it. */ readonly seen: number }
-const meetings = (kind: AnimalKind, season: Season, stillness: number): readonly Meeting[] => visits(kind, season, stillness).map(({ wildlife, watcher }) => {
+const meet = (kind: AnimalKind, season: Season, stillness: number): readonly Meeting[] => visits(kind, season, stillness).map(({ wildlife, watcher }) => {
   const eyes: Watcher = { ...watcher, speedX: 0, speedZ: 0 }
   const head = habitat.heightAt(watcher.x, watcher.z) + 1.2
   const inView: number[] = []
@@ -64,6 +64,14 @@ const meetings = (kind: AnimalKind, season: Season, stillness: number): readonly
   })
   return { least, seen, usual: inView.toSorted((one, other) => one - other)[Math.floor(inView.length / 2)] ?? NaN }
 })
+/** Several tests ask for the same ones. */
+const known = new Map<string, readonly Meeting[]>()
+const meetings = (kind: AnimalKind, season: Season, stillness: number): readonly Meeting[] => {
+  const key = `${kind} ${season} ${stillness}`
+  const all = known.get(key) ?? meet(kind, season, stillness)
+  known.set(key, all)
+  return all
+}
 const usualOf = (all: readonly Meeting[]): number => mean(all.map(({ usual }) => usual).filter(Number.isFinite))
 
 describe('somebody who sits still', () => {
