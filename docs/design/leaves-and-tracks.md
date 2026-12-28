@@ -15,6 +15,12 @@ What boots do to the ground, and what comes down on it.
 - What everybody sees of it is three numbers (`Dirt`): mud on boots and on trousers, and how high the cloth is wet.
   Whoever has just begun to walk is as dirty as in the photos, wading rinses the boots within seconds, and trousers only get clean in deep water.
   Moving water rinses, standing water leaves its own mud: nobody gets clean in a puddle.
+- Prints of animals are only in deep mud (`world/animalTracks.ts`): roe deer that came to drink, foxes along the shore, wild boar through the mud and around their wallow.
+  They were there before the player came; the animals that one meets leave none.
+  They have a seed of their own and never change, so everybody finds the same ones, and they are neither saved nor sent.
+- `WALKS` has the measures of trackers for each animal: the length of a step, how far apart the feet are, how deep they go in; `render/trackShapes.ts` has the shape of the foot.
+- They have a small map of their own (`render/trackMap.ts`), so they never push out a mark of a boot.
+  A boot covers them, they go with the mud where somebody digs or heaps up soil, and snow lies over them.
 - `world/litter.ts` says how deep fallen leaves lie at every place.
   `sim/litter` keeps each leaf around the player: boots and things push it, it flies, comes to rest on the others or floats away.
   The boots are those of the picture, so leaves move once per picture, like the drifting ones on the water, and belong to the view.
@@ -43,6 +49,9 @@ What boots do to the ground, and what comes down on it.
 | A print on the floor of the tower also shows on the ground below it, and one on a trunk beside the trunk | Every mark knows the height of what it lies on. The ground shows only marks of the ground, a thing only marks at its own height |
 | Mud on the boots of a player looks different for everybody | It travels with the pose like the steps do, in whole hundredths. The marks are deeds that the others repeat |
 | All prints in the forest are brown | Dry earth and frozen mud do not stick, and after about six steps the soles are clean again |
+| Prints of animals are deeper than wide, and look painted onto the mud | The shader follows the eye into the hole in six short steps, until it meets the wall or the water that stands in it |
+| Prints of animals everywhere, like in a farmyard | One or two kinds of animals for each place, chosen by hand (`VISITORS`); a test counts the prints on a square metre |
+| Every pixel of the ground pays for prints that are hardly anywhere | Only deep mud asks for them; elsewhere the shader does not even read their map |
 | Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
 | One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
 | Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
@@ -60,5 +69,5 @@ What boots do to the ground, and what comes down on it.
 
 ## Tests
 
-- `npx vitest run bootMark dirt muddyBoots togetherMud litter leaf soakedLeaves fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
-- `npx playwright test leaves ice walking muddyBoots`
+- `npx vitest run bootMark dirt muddyBoots togetherMud animalTracks trackMap litter leaf soakedLeaves fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
+- `npx playwright test leaves ice walking muddyBoots tracks.spec`

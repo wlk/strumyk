@@ -3,6 +3,7 @@ import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { GLSL_GROUND } from './groundShader'
 import { GLSL_UNDER_LEAVES } from './litterMap'
 import { GLSL_DUG, GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
+import { GLSL_TRACKS } from './trackMap'
 import { SHALLOW_MUD } from '../world/terrain'
 import { GLSL_SPILLED, SOAK } from './wetMap'
 
@@ -30,6 +31,7 @@ const CONSTANTS = Object.entries({
   SNOW_DEPTH: PRINT_DEPTH.snow, EARTH_DEPTH: PRINT_DEPTH.earth, SPILL_SOAKED: SOAK.soaked, SPILL_RAGGED: SOAK.ragged, SPILL_GRAIN: SOAK.grain.toFixed(1),
   SHALLOW_MUD, MIRE_PRINT: MIRE.print, MIRE_POOLS: MIRE.pools.join(), MIRE_SIZE: MIRE.size, MIRE_DARK: MIRE.dark, MIRE_ROUGH: MIRE.rough, MIRE_FILM: MIRE.film, MIRE_RELIEF: MIRE.relief, MIRE_MURKY: MIRE.murky.join(),
   MIRE_FROST: MIRE.frost.join(), MIRE_MILKY: MIRE.milky.join(), MIRE_FROZEN: MIRE.frozen,
+  TRACK_DEPTH: PRINT_DEPTH.earth * MIRE.print,
   SPILL_SHINE: SPILL.shine.join(), SPILL_DARK: SPILL.dark, SPILL_DEEP: SPILL.deep, SPILL_ROUGH: SPILL.rough,
 }).map(([name, value]) => `#define ${name} ${value}\n`).join('')
 
@@ -46,6 +48,7 @@ ${GLSL_BOOT_MARKS}
 ${GLSL_UNDER_LEAVES}
 ${GLSL_SPILLED}
 ${GLSL_GROUND}
+${GLSL_TRACKS}
 `
 
 const SURFACE = /* glsl */ `
@@ -99,6 +102,8 @@ const SURFACE = /* glsl */ `
   }
   float bumpy = 0.22 * (1.0 - uSnow * 0.7);
   BootMarks trodden = bootMarks(p.xz, max(length(px.xz), length(py.xz)));
+  // Animals leave prints only in deep mud.
+  vec4 wild = deep > 0.0 ? addTracks(trodden, p.xz, px.xz, py.xz, vFromEye, deep) : vec4(0.0);
   // Boots reach the ground through thin snow.
   bool buried = open > 0.99 && lying - bumpy > (trodden.snow > 0.0 ? 0.6 : 0.22) && dug == 0.0 && damp == 0.0 && depth == 0.0;
 
@@ -147,6 +152,7 @@ const SURFACE = /* glsl */ `
   color = mix(color, vec3(0.056, 0.041, 0.028) + tone * 0.18, pressed * 0.8);
   color = mix(color, vec3(0.05, 0.029, 0.018) + tone * 0.13, min(1.0, flattened * 1.1));
   color *= 1.0 - 0.55 * min(1.0, length(dent) / 90.0);
+  if (deep > 0.0) kneaded(wild, top, color);
   // What came off a muddy boot lies on top.
   float brought = trodden.mud * (1.0 - under);
   color = mix(color, MUD_COLOR * (0.8 + 0.5 * tone), brought * 0.85);
@@ -177,8 +183,10 @@ const SURFACE = /* glsl */ `
     float brim = mix(MIRE_POOLS, vnoise(p.xz / MIRE_SIZE)) + pressed * 0.4;
     // The walls of a print stand out of the water in it.
     float pool = deep * (1.0 - under) * (1.0 - smoothstep(-0.05, 0.07, top.height - brim)) * (1.0 - 0.9 * smoothstep(12.0, 45.0, length(dent)));
+    // Where animals went, it has had time to rise and to become clear.
+    pool = mix(pool * (1.0 - wild.x), deep * (1.0 - under), wild.w);
     // Whoever steps there stirs it up: water in a print is murky, and paler than the mud.
-    color = mix(color * (1.0 - MIRE_DARK * pool), vec3(MIRE_MURKY), pool * pressed);
+    color = mix(color * (1.0 - MIRE_DARK * pool), vec3(MIRE_MURKY), pool * pressed * (1.0 - wild.x));
     color = mix(color, vec3(MIRE_MILKY), pool * (1.0 - thawed) * 0.5);
     rough = mix(mix(rough, MIRE_FILM + 0.25 * (1.0 - top.height), deep * (1.0 - under) * thawed), mix(MIRE_FROZEN, MIRE_ROUGH, thawed), pool);
     bumped = normalize(mix(bumped, vec3(0.0, 1.0, 0.0), pool * 0.92));

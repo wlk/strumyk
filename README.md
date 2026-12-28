@@ -335,7 +335,8 @@ the ice apart.
 - Snow takes every print, exactly where your boots stand. New snow fills it again, and it melts with the snow.
 - Sand, bare earth and the soil you dug or heaped up take prints, deeper when they are wet. Rain washes them out.
 - In a few places beside slow water the bank is deep mud. Your boots sink in a little, squelch, and leave prints that fill
-  with water. It does not slow you down, and you cannot get stuck.
+  with water. It does not slow you down, and you cannot get stuck. Others have been there before you: look for prints of roe
+  deer that came to drink, of a fox along the shore and of wild boar.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
 - Deep mud, wet earth and the soil you turned over stick to your boots. You carry them along for some steps and leave brown
@@ -395,7 +396,8 @@ flee, fly off or, like the hedgehog, roll up. No two look quite the same.
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
   goes on feeding and wanders off; walk up to it, and it is gone.
 - Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
-  times an hour, roe deer less often, and wild boar hardly ever.
+  times an hour, roe deer less often, and wild boar hardly ever. But you may find the hollow where they roll in the mud, and
+  the trees they rub it off on.
 - They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,
   and a deer in flight gathers and stretches its body with every leap.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
