@@ -8,6 +8,12 @@ What boots do to the ground, and what comes down on it.
   The ground shader shows each of them only where that material really is, so a mark on the edge of a snow patch is right on both sides.
   `Footwork` runs a `Gait` like the one that moves the visible boots, so every mark lies under a boot.
   In deep mud ([ground](ground.md)) the visible boots sink in, and every print is as deep as in soaked earth.
+- Prints of animals are only in deep mud (`world/animalTracks.ts`): roe deer that came to drink, foxes along the shore, wild boar through the mud and around their wallow.
+  They were there before the player came; the animals that one meets leave none.
+  They have a seed of their own and never change, so everybody finds the same ones, and they are neither saved nor sent.
+- `WALKS` has the measures of trackers for each animal: the length of a step, how far apart the feet are, how deep they go in; `render/trackShapes.ts` has the shape of the foot.
+- They have a small map of their own (`render/trackMap.ts`), so they never push out a mark of a boot.
+  A boot covers them, they go with the mud where somebody digs or heaps up soil, and snow lies over them.
 - `world/litter.ts` says how deep fallen leaves lie at every place.
   `sim/litter` keeps each leaf around the player: boots and things push it, it flies, comes to rest on the others or floats away.
   The boots are those of the picture, so leaves move once per picture, like the drifting ones on the water, and belong to the view.
@@ -31,6 +37,9 @@ What boots do to the ground, and what comes down on it.
 | Risk | Answer |
 | --- | --- |
 | Boot marks need a finer picture than any map of the whole walk | The shader computes the shape of the sole; a small repeating map only says which marks are near. The oldest of 2048 marks goes first |
+| Prints of animals are deeper than wide, and look painted onto the mud | The shader follows the eye into the hole in six short steps, until it meets the wall or the water that stands in it |
+| Prints of animals everywhere, like in a farmyard | One or two kinds of animals for each place, chosen by hand (`VISITORS`); a test counts the prints on a square metre |
+| Every pixel of the ground pays for prints that are hardly anywhere | Only deep mud asks for them; elsewhere the shader does not even read their map |
 | Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
 | One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
 | Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
@@ -48,5 +57,5 @@ What boots do to the ground, and what comes down on it.
 
 ## Tests
 
-- `npx vitest run bootMark litter leaf fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
-- `npx playwright test leaves ice walking`
+- `npx vitest run bootMark animalTracks trackMap litter leaf fallingLeaves Leaves tests/ice onIce playerOnIce footwork tests/steps irregularSteps`
+- `npx playwright test leaves ice walking tracks.spec`

@@ -15,6 +15,7 @@ import { RuinsPart } from './ruinsPart'
 import type { ViewPartType } from './studio'
 import { TerrainPart } from './terrainPart'
 import { ThingsPart } from './thingsPart'
+import { TracksPart } from './tracksPart'
 import { TreesPart } from './treesPart'
 import { WaterPart } from './waterPart'
 import { WoodPart } from './woodPart'
@@ -41,6 +42,7 @@ export const PARTS: readonly ViewPartType[] = [
   LeafFallPart,
   // Animals.
   AnimalsPart,
+  TracksPart,
   InsectsPart,
   // Water, and what falls and flies.
   WaterPart,

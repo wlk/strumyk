@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLSL_RUBBED } from './rubbedBark'
 import { GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
 import { GLSL_SPILLED } from './wetMap'
@@ -121,6 +122,15 @@ const SURFACE = /* glsl */ `
   // Around the wood like its bark: laid on from above, moss was drawn out to long streaks on the sides.
   if (mossy > 0.01) color = mix(color, texture(uAlbedo, vec3(vBarkUv + 0.37, MOSS)).rgb * vec3(0.66, 0.64, 0.42), mossy * 0.85);
   sRough = mix(mix(0.95, 0.64 + 0.28 * (1.0 - relief.z), wet * 0.8), 1.0, mossy);
+  // Boars that come out of their wallow rub themselves on the trees beside it.
+  float rubbed = vLook.z > 0.0 && vRise < RUBBED_MOST ? rubbedOn(vWorldPos, gNormal, vRise, relief.z) : 0.0;
+  if (rubbed > 0.0) {
+    // Where it is thick it has dried to a pale crust.
+    color = mix(color, mix(RUBBED_DRY, RUBBED_WET, wet) * (0.7 + 0.6 * relief.z) * (0.7 + 0.4 * rubbed), rubbed * 0.92);
+    sRough = mix(sRough, 0.95 - 0.35 * wet, rubbed);
+    sNormal = normalize(mix(sNormal, gNormal, rubbed * 0.55));
+    cavity = mix(cavity, 1.0, rubbed * 0.6);
+  }
 
   // Snow lies on whatever faces up, and thinner on the weather side of trunks.
   float lie = skyward + (fbm(spot.xz * 5.0 + spot.y * 3.0) - 0.47) * 0.5;
@@ -141,6 +151,7 @@ uniform float uWet, uSnow;
 ${GLSL_SKIN}
 ${GLSL_NOISE}
 ${GLSL_SPILLED}
+${GLSL_RUBBED}
 `
 
 /** The finest twigs are a pixel wide and there are 100 000 of them: bark, moss and stains would cost much and show nothing. */
