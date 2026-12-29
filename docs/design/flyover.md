@@ -4,14 +4,15 @@
 
 ## Rules
 
-- **The flight over the forest** shows it before the walk: from the lake up to the spring, so that every fall is seen from below.
+- **The flight over the forest** shows it before the walk: from the lake up to the spring, so that every fall is seen from below, and back again.
+  It has no end: `way.ts` joins both ways and the turns to one round, `pace.ts` gives it its speed, `gaze.ts` turns the camera. It goes on until somebody ends it.
   `world/tour.ts` lists the places worth a look, in the order of the flight: where the camera passes, how high, how fast, and where it looks.
   `game/flyover` makes the way from that list and from the layout, once, without the browser: `floor.ts` keeps it above the ground and all that lies there, `trunks.ts` between all that stands there, and `flight.ts` gives it its pace and turns the camera.
   The forest is the same on every load, and so is the flight.
 - The camera glides. Its way, its height, its pace and where it looks are each the calmest row that stays within its bounds (`glide.ts`): the free room between trunks (`corridor`), the least height above what lies there, the speed that bends allow.
   So it gives way to a trunk long before it is there, and nothing is patched afterwards.
   It keeps one pace, near enough: 3.5 to 7 m/s, and nobody should notice when it changes.
-- A year passes on the way (`year.ts`): spring at the lake, summer, autumn, late autumn, winter, and spring again at the spring.
+- A year passes on each of the two ways (`year.ts`): spring at the lake, summer, autumn, late autumn, winter, and spring again at the spring.
   Every season stands still for a while and then turns slowly into the next. The weather is always clear.
 - The year is only looked at. `Environment.guide` puts it in the place of the settings, from moment to moment, and `FlownForest` takes it away again in the dark after the flight.
   It never goes through `Game.change`: the settings of the player are neither changed nor saved.
@@ -22,6 +23,8 @@
   The player stays where the walk begins, and nothing is found for the map.
   The simulation makes the forest alive where the camera is instead of around the player (`game/systems/watching.ts`): things lie there, the water runs, animals show themselves to it.
   So the flight needs nothing of its own in water, physics or picture.
+  Only animals and birds know that it is a camera: it comes by so quickly that they have to be there before it (see [animals](animals.md)).
+  And the picture does: seen from above, the water needs a mirror image of its own and shadows have to reach further (see [picture](picture-and-sound.md)).
   It is only for somebody who walks alone and has not begun: others in a room count on this forest being alive around its player.
 - Where the camera jumps, to the lake and back, the forest is made at once, but no time passes for it there by itself: seconds of water without the things that hold it back would empty the pond behind a dam of an earlier walk.
   The picture stays dark for a moment instead, while the steps go on as always (`game/flyover/show.ts`).
@@ -40,6 +43,7 @@
 | A shower that comes by itself during the flight brings its music and its animals along | `Game.apply` tells the flight of it at once (`remind`), and `FlownForest` says again which season it shows |
 | The first leaves of spring are brown, because their colour is still on its way from winter | They get their colour in the first fifth of the change, while there are next to none |
 | The sky does not follow, because it is painted anew only while season or weather change | `soon` is the forest a second later: as long as it differs from now, the sky is painted often |
+| The forest is made more slowly than the camera flies, and water and shadows change in view | It flies a tenth slower than at first, up to 7 m/s, and everything it needs lies further ahead than for somebody on foot |
 | The camera flies over a forest where nothing lies and no water runs | The live part of the simulation follows the camera, with three portions of new forest per step instead of one; a test flies at full speed and checks water and things ahead |
 
 ## Tests

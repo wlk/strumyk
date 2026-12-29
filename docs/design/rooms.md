@@ -39,6 +39,9 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
   Such a message costs more than others (`WORK.splash`), and of each player only a few a second get their drops (`SPRAY`): one takes about a millisecond, and 500 at once from one player held everything up for two seconds.
   The others only move the water and are heard.
   Only water that flew is counted.
+- Stones of a [cheat](cheats.md) come into being when somebody hears of them for the first time, and that costs as well (`WORK.stone`): 800 of them on one spot, as one message can bring them, held everything up for most of a minute.
+  Each is paid for once (`SharedThings.newStones`), by whoever looks after it, and a stone that nobody has paid for never comes into being.
+  Those that wait in a saved walk for their owner to come near belong to the forest already: what others did with them counts, like with all other things.
 - **The others have the same body.**
   A player tells what the body does and not what it looks like: feet, eyes, steps, a kick, and what each hand is on and how it lies there (`WalkerPose`).
   The mud on boots and trousers is told as well, because it comes from the way of the player and not from the name.
@@ -105,13 +108,15 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | A player with other code walks in another forest | The build time is part of the hello; a room takes only one build |
 | Another player sends nonsense, or far too much | Every message is checked value by value before it touches the simulation; the relay limits frames, their length, tries of the password and knocks per address |
 | Another player sends allowed messages that are a lot of work | Every kind of message has a price (`shared/hearing.ts`); whoever asks for far more than a walker could is not listened to any more, and a room in which nobody is heard counts as lost. What others do happens a moment after it is heard, so the whole price is taken at once, and no more waits to be seen than can happen in one step |
-| Things that do not exist fill the book | Only the loose things of the forest and the shovel can be in it |
+| Somebody asks for a few heaps of stones while the tab of another player is hidden. Nothing comes into being there, so every word about the same stones costs their full price again, and after some seconds the honest player is not listened to any more | What is paid for is remembered until it is there. A test lets three heaps roll in front of a hidden tab |
+| Things that do not exist fill the book | Only the loose things of the forest, the shovel and the 800 spare stones can be in it (`isThing`) |
 | An answer about the forest that never ends | Each player is told once; the newcomer waits 5 seconds for the next piece and 90 for all of it, then asks somebody else |
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
 | Others see an arm stop short in the middle of a throw | What goes fast in the hands is told with every step, and the step before the hand opens is told as well |
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
 | The host is in another tab, sending the address, while the guest arrives | Each player shows themselves to whoever comes in, without waiting for their own next step |
 | Every change of the game ends all rooms, because the relay is published with it | The relay is published only when its bundle has changed (`tools/publish_relay.sh`) |
+| A blocker of scripts or ads stops the way to the relay, and the player thinks that the rooms are broken | When nobody answers, `net/reach.ts` asks once whether anything at all comes from that address while the page itself still answers. If not, the message names the address to allow |
 | The development server has no relay, and every room "cannot be reached" | It starts one of its own on a free port, and the page asks for rooms under its own address (`tools/devRelay.ts`); an address with `localhost` in it would lead a phone to itself |
 | The relay costs money | One frame per player 15 times a second, and only for the moment of a throw one per step, with everything in it; rooms sleep when nobody sends; no forest is stored |
 | Players stand in each other, or lock each other in | They do not collide: nobody can be pushed off a trunk or shut into the tower by somebody else |

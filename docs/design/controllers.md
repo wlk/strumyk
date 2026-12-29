@@ -25,6 +25,7 @@ Xbox and similar controllers, and the Steam Controller of 2015.
 | One controller appears twice, for example through Steam, and every button acts twice | All controllers are merged into one state first; a press counts when that state changes |
 | Controllers unknown to the browser have their triggers where others have a stick, and the view turns for ever | Only the standard layout is used; for others there is a message |
 | A button that closes a panel also acts in the forest | Only new presses count, and what is held stays held across the change |
+| A stick ends the flight or the view from above, and the player walks off the seat | A stick that was pushed then counts again after it has been let go (`leftOver`) |
 | Browsers do not see a Steam Controller | It is read through WebHID after one click. The page tells it to stop being mouse and keyboard, and to be them again when it loses the focus |
 | The receiver of a Steam Controller refuses orders while its radio is busy | Orders are repeated for a quarter of a second, and those out of date are dropped |
 | Whoever walks on at once never sees the picture of the buttons | It stays for a second and a half, whatever the player does |
