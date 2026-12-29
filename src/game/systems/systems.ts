@@ -32,6 +32,7 @@ import { Sightseeing } from './sightseeing'
 import { Sitting } from './sitting'
 import { Skies } from './skies'
 import { SnowOnThings } from './snowOnThings'
+import { SpareStones } from './spareStones'
 import type { SystemType } from './stage'
 import { Stream } from './stream'
 import { Treading } from './treading'
@@ -52,6 +53,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Walking,
   Gaze,
   Handiwork,
+  SpareStones,
   Footsteps,
   Treading,
   Paddling,

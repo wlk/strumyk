@@ -20,6 +20,7 @@ export type Action =
   | 'secondary'
   | 'sit'
   | 'stow'
+  | 'terminal'
   | 'use'
   | 'useEnd'
 
@@ -46,6 +47,8 @@ const PRESS: Readonly<Record<string, Action>> = {
   KeyX: 'kick',
   KeyZ: 'sit',
 }
+/** By what is written, not by the place of the key: it is somewhere else on every kind of keyboard. */
+const TYPED: Readonly<Record<string, Action>> = { '/': 'terminal' }
 /** What ends when its key is let go. */
 const LET_GO: Readonly<Record<string, Action>> = {
   KeyE: 'useEnd',
@@ -68,6 +71,9 @@ const MOUSE = 0.0021
 /** Radians per pixel: one swipe across half a phone turns the player by about a quarter. */
 const FINGER = 0.0055
 const MAX_PITCH = 1.45
+
+/** Somebody writes into a field of a panel. The letters belong there, and only Escape still leads out of it. */
+const isWriting = ({ target, code }: KeyboardEvent): boolean => target instanceof HTMLInputElement && target.type === 'text' && code !== 'Escape'
 
 /** Keyboard and mouse, and what the controls on a touch screen and a controller ask for. Everything works from the keyboard alone, by touch alone and with a controller alone. */
 export class Input {
@@ -187,9 +193,10 @@ export class Input {
   }
 
   private readonly keyDown = (event: KeyboardEvent): void => {
-    if (this.isShortcut(event)) return
+    if (this.isShortcut(event) || isWriting(event)) return
+    const typed = this.enabled ? TYPED[event.key] : undefined
     // Not any key: phones report their volume buttons as well.
-    if (this.isPlayKey(event.code) || event.code in PANEL_KEYS) this.onKeyboard()
+    if (this.isPlayKey(event.code) || event.code in PANEL_KEYS || typed) this.onKeyboard()
     const panel = PANEL_KEYS[event.code]
     // Inside a panel Tab moves between the buttons as on every page.
     if (panel && (this.enabled || event.code !== 'Tab')) {
@@ -201,6 +208,7 @@ export class Input {
     // Nothing may be typed into the hidden field; function keys keep their meaning.
     if (event.key.length === 1 || event.code in MOVE_KEYS || event.code in TURN_KEYS || event.code.startsWith('Page')) event.preventDefault()
     if (event.repeat) return
+    if (typed) return this.onAction(typed)
     this.held.add(event.code)
     if (event.code === 'Space') this.jumpQueued = true
     if (MOVE_KEYS[event.code]?.[0] === 1) this.dash.press(event.timeStamp)

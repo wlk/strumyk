@@ -23,7 +23,7 @@ const recorder = (isEmptyHanded = false, isSitting = false) => {
   const game: Commanded = {
     get settings() { return settings }, simulation,
     change: (patch) => { settings = updateSettings(settings, patch) },
-    switchBackpack: () => { calls.push('backpack') }, switchMenu: () => { calls.push('menu') }, releaseDevices: () => { calls.push('release') },
+    switchBackpack: () => { calls.push('backpack') }, switchMenu: () => { calls.push('menu') }, switchTerminal: () => { calls.push('terminal') }, releaseDevices: () => { calls.push('release') },
   }
   return { game, calls }
 }
@@ -89,6 +89,6 @@ describe('commands', () => {
   it('do no harm before there is a forest', () => {
     const { game, calls } = recorder()
     for (const command of Object.values(COMMANDS)) command({ ...game, settings: game.settings, simulation: null })
-    expect(calls).toEqual(['backpack', 'release', 'menu'])
+    expect(calls).toEqual(['backpack', 'release', 'menu', 'terminal'])
   })
 })

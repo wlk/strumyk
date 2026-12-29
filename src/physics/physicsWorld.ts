@@ -484,8 +484,10 @@ export class PhysicsWorld {
 
   ownerOf(handle: number): Owner { return this.owners.get(handle) ?? GROUND }
 
-  castRay(origin: Vec3, direction: Vec3, reach: number, filter: number = FILTER.world): RayHit | null {
-    const hit = this.rapier.castRayAndGetNormal(new RAPIER.Ray(origin, direction), reach, true, undefined, filter)
+  /** `passes` lets the ray go on through some pieces of wood, by their shape: twigs do not hide what is behind them. */
+  castRay(origin: Vec3, direction: Vec3, reach: number, filter: number = FILTER.world, passes?: (piece: Segment) => boolean): RayHit | null {
+    const stops = passes && (({ handle }: RAPIER.Collider): boolean => { const piece = this.capsules.get(handle); return !piece || !passes(piece) })
+    const hit = this.rapier.castRayAndGetNormal(new RAPIER.Ray(origin, direction), reach, true, undefined, filter, undefined, undefined, stops)
     return hit && {
       distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), normal: hit.normal, owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
       handle: hit.collider.handle,

@@ -11,6 +11,7 @@ import type { GameView } from '../render/gameView'
 import { PortraitsPart } from '../render/parts/portraitsPart'
 import { BackpackPanel } from '../ui/backpackPanel'
 import { ClosedDoor } from '../ui/closedDoor'
+import type { Cheat } from '../ui/commandLine'
 import { isHandheld } from '../ui/device'
 import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
@@ -18,6 +19,7 @@ import { FLIGHT_ALONE, FLIGHT_FAILED, NO_SOUND_YET, ROOM_EVENTS, ROOM_PROBLEMS, 
 import { useWithPad } from '../ui/panelFocus'
 import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
+import { Terminal } from '../ui/terminal'
 import type { Layout } from '../world/layout'
 import { START } from '../world/places'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
@@ -26,6 +28,7 @@ import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
 import { Album } from './shell/album'
 import { choose, choosesWeather, chosen, climateNow, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
+import { DOES } from './shell/cheats'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
@@ -74,6 +77,7 @@ export class Game implements Commanded {
   private readonly bag: BackpackPanel
   private readonly album = new Album()
   private readonly menu: Menu
+  private readonly terminal = new Terminal({ onRun: (cheat) => this.cheat(cheat), onClose: () => this.goOn() })
   private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.beginWith(id, true))
   /** In front of the forest when an invitation did not lead into its room. The address still names the room, so loading the page again knocks once more. */
   private readonly closedDoor = new ClosedDoor({ onAgain: () => location.reload(), onAlone: () => this.play() })
@@ -122,7 +126,7 @@ export class Game implements Commanded {
       isReady: () => this.picture.shown !== null, step: () => this.advance(), draw: (alpha, elapsed) => this.draw(alpha, elapsed),
     })
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, ...this.flyover.roots, this.menu.root)
+    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.terminal.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, ...this.flyover.roots, this.menu.root)
     this.listen()
   }
 
@@ -155,6 +159,10 @@ export class Game implements Commanded {
         onRemove: (id) => this.withWalks((keeper) => keeper.remove(id)), onClear: () => this.withWalks((keeper) => keeper.clear()),
       },
       onSteam: () => this.devices.connectSteam(),
+      onCheats: () => {
+        this.menu.close()
+        this.openTerminal()
+      },
     })
   }
 
@@ -190,8 +198,8 @@ export class Game implements Commanded {
   /** For tests: the same as the buttons in the settings. */
   get roomActions(): Pick<Rooms, 'start' | 'join' | 'leave' | 'lock'> | null { return this.rooms }
   get gameView(): GameView | null { return this.picture.view }
-  get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen }
-  private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.startScreen, this.closedDoor].find(({ isOpen }) => isOpen)?.root ?? null }
+  get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen && !this.terminal.isOpen }
+  private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.terminal, this.startScreen, this.closedDoor].find(({ isOpen }) => isOpen)?.root ?? null }
   get piece(): Audio['piece'] { return this.audio.piece }
   get sound(): Audio['levels'] { return this.audio.levels }
   get soundRunning(): boolean { return this.audio.running }
@@ -388,8 +396,15 @@ export class Game implements Commanded {
     this.introduction.cover()
   }
 
+  /** Out of whatever panel is open, back into the forest. */
+  private goOn(): void {
+    if (this.bag.isOpen) return this.toggleBag(false)
+    this.terminal.close()
+    this.play()
+  }
+
   private toggleBag(open: boolean): void {
-    if (!this.started || this.menu.isOpen) return
+    if (!this.started || this.menu.isOpen || this.terminal.isOpen) return
     // Release the keyboard first: the panel takes the focus when it opens.
     if (open) this.letGoOfControls()
     this.bag.toggle(open)
@@ -399,9 +414,27 @@ export class Game implements Commanded {
   switchBackpack(): void { this.toggleBag(!this.bag.isOpen) }
 
   switchMenu(): void {
-    if (this.bag.isOpen) this.toggleBag(false)
-    else if (this.playing) this.pause()
-    else if (this.started) this.play()
+    if (this.playing) this.pause()
+    else if (this.started) this.goOn()
+  }
+
+  switchTerminal(): void {
+    if (this.playing) this.openTerminal()
+    else if (this.terminal.isOpen) this.goOn()
+  }
+
+  private openTerminal(): void {
+    if (!this.started) return
+    this.letGoOfControls()
+    this.terminal.open(this.devices.now)
+  }
+
+  private cheat(cheat: Cheat): void {
+    if (!this.sim) return
+    const answer = DOES[cheat](this.sim)
+    if ('inside' in answer) return this.terminal.say(answer.inside)
+    this.goOn()
+    this.overlay.notify(answer.over)
   }
 
   releaseDevices(): void { this.devices.release() }

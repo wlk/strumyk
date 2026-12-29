@@ -95,6 +95,23 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .bag li.empty { display: block; color: var(--dim); }
 .bag li .thing { width: 48px; height: 48px; }
 .bag li small { display: block; color: var(--dim); }
+/* The line for cheats lies in the corner: what is under the crosshair must stay in sight. */
+.terminal { position: fixed; inset: 0; pointer-events: none; }
+.terminal .box { position: absolute; left: 16px; bottom: 16px; width: min(520px, 100vw - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 12px 16px 14px; border-radius: 12px; background: var(--panel); backdrop-filter: blur(14px); pointer-events: auto; }
+.terminal header { display: flex; justify-content: space-between; align-items: center; }
+.terminal h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.terminal button { font: inherit; color: inherit; cursor: pointer; border-radius: 6px; border: 1px solid transparent; background: transparent; padding: 5px 9px; }
+.terminal header button { border-color: var(--line); }
+.terminal button:hover { background: rgb(255 255 255 / 0.08); }
+.terminal :focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+.terminal .cheats { display: grid; margin: 6px -9px; }
+.terminal .cheats button { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; text-align: left; }
+.terminal :is(code, input, form span) { font: 15px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.terminal code { color: #ffc48c; }
+.terminal small { font-size: 13.5px; color: var(--dim); }
+.terminal .answer { margin: 4px 0 8px; font-size: 14px; }
+.terminal form { display: flex; gap: 8px; align-items: center; }
+.terminal input { flex: 1; min-width: 0; padding: 5px 9px; color: inherit; border-radius: 6px; border: 1px solid var(--line); background: rgb(0 0 0 / 0.35); }
 .power { position: absolute; left: 50%; top: calc(50% + 26px); width: 110px; height: 4px; margin-left: -55px; border-radius: 2px; background: rgb(0 0 0 / 0.45); overflow: hidden; }
 .power span { display: block; height: 100%; background: var(--leaf); transform-origin: left; transform: scaleX(0); }
 
@@ -197,7 +214,7 @@ legend { padding: 0; margin-bottom: 7px; color: var(--dim); }
 [data-device='keys'] :is(.touch-only, .pad-only):not(.keys-only), [data-device='touch'] :is(.keys-only, .pad-only):not(.touch-only), [data-device='pad'] :is(.keys-only, .touch-only):not(.pad-only) { display: none; }
 /* With a controller there is no pointer to aim with, and the focus is the only thing that shows where one is. */
 body:has([data-device='pad']) #view { cursor: none; }
-[data-device='pad'] :is(.menu, .bag, .start, .door) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
+[data-device='pad'] :is(.menu, .bag, .terminal, .start, .door) :focus { outline: 2px solid var(--leaf); outline-offset: 2px; }
 
 /* Touch screens. Notches and rounded corners take their part of the edges. */
 [data-device='touch'] {
@@ -237,7 +254,8 @@ body:has([data-device='pad']) #view { cursor: none; }
 [data-device='touch'] .minimap p { position: absolute; right: 0; width: max-content; max-width: max(100%, 160px); text-align: right; }
 [data-device='touch'] .notice { max-width: min(480px, 100vw - 2 * (var(--map) + var(--right) + 12px)); padding: 6px 14px; border-radius: 10px; font-size: 15px; background: rgb(20 18 16 / 0.55); }
 [data-device='touch'] .menu { padding: calc(16px + env(safe-area-inset-top)) 26px calc(28px + env(safe-area-inset-bottom)) calc(26px + env(safe-area-inset-left)); width: min(360px + env(safe-area-inset-left), 100vw); }
-[data-device='touch'] :is(.menu, .bag) button { min-height: 44px; }
+[data-device='touch'] :is(.menu, .bag, .terminal) button { min-height: 44px; }
+[data-device='touch'] .terminal .box { left: var(--left); bottom: var(--bottom); width: min(520px, 100vw - var(--left) - var(--right)); }
 /* By touch this button is the only way back into the forest: it stays within reach, however far down the panel was scrolled. It stops 10 pixels below the notch: `top` counts from the end of the panel's padding. With keys or a controller it scrolls away: they have a key for it, and a controller finds its way by where things are on the screen. */
 [data-device='touch'] .menu .play { position: sticky; top: -6px; z-index: 1; box-shadow: 0 2px 10px rgb(0 0 0 / 0.45); }
 /* What is brought into view stays clear of it. */

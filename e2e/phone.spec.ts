@@ -343,6 +343,47 @@ test('everything fits on every screen, lying and upright', async ({ game }) => {
   }
 })
 
+test('the settings lead to the cheats, and a tap brings a heap of stones', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await game.openGround()
+  await page.evaluate(() => {
+    const g = window.__strumyk!
+    const { feet } = g.state()
+    g.lookAt(feet.x + 2.5, feet.y, feet.z)
+    g.advance(0.05)
+  })
+  const stones = () => page.evaluate(() => {
+    const g = window.__strumyk!
+    const { shovelId } = g.state()
+    return g.items().filter(({ id }) => id > shovelId).length
+  })
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    await page.getByTestId('touch-menu').tap()
+    await page.getByTestId('cheats').tap()
+    await expect(page.getByTestId('terminal')).toBeVisible()
+    // A text field with the focus would bring up the keyboard of the phone.
+    await expect(page.getByTestId('terminal-line')).toBeHidden()
+    for (const name of ['cheat-give-me-stones', 'terminal-close']) {
+      const box = (await page.getByTestId(name).boundingBox())!
+      expect(Math.min(box.x, box.y, width - box.x - box.width, height - box.y - box.height), `${name} at ${width} × ${height}`).toBeGreaterThanOrEqual(0)
+      expect(Math.round(box.height), name).toBeGreaterThanOrEqual(44)
+    }
+    // The place under the crosshair stays in sight.
+    expect((await page.getByTestId('cheat-give-me-stones').boundingBox())!.y, `${width} × ${height}`).toBeGreaterThan(height / 2)
+    await page.getByTestId('terminal-close').tap()
+    await expect(page.getByTestId('terminal')).toBeHidden()
+  }
+  expect(await stones()).toBe(0)
+  await page.getByTestId('touch-menu').tap()
+  await page.getByTestId('cheats').tap()
+  await page.getByTestId('cheat-give-me-stones').tap()
+  await expect(page.getByTestId('terminal')).toBeHidden()
+  await game.advance(3)
+  expect(await stones()).toBeGreaterThan(8)
+})
+
 test('the ways to begin fit on every screen, and a tap begins the walk', async ({ game }) => {
   const { page } = game
   // Without `walk=`: the player is asked.

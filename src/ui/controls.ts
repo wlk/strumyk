@@ -22,6 +22,7 @@ const KEYS: readonly Control[] = [
   ['I', 'open the backpack'],
   ['N', 'next season'],
   ['B', 'next weather'],
+  ['/', 'cheats: type a command, such as /give-me-stones'],
   ['Tab', 'this panel'],
 ]
 

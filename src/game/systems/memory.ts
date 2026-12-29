@@ -1,5 +1,6 @@
 import { quatFromYaw } from '../../core/math'
 import type { Item } from '../../physics/physicsWorld'
+import { thingOf } from '../../world/thingNumbers'
 import { carriedIds, type LyingThing, type SavedWalk } from '../savedWalk'
 import { Approach } from './approach'
 import { Building } from './building'
@@ -65,7 +66,7 @@ export class Memory {
     const { stage, stage: { player, physics, layout } } = this
     player.resume(walk.player, walk.player.crouching)
     const { feet } = player
-    for (const id of carriedIds(walk)) if (id !== stage.get(ShovelPlace).id) physics.addItem(layout.items[id]!, feet, quatFromYaw(0))
+    for (const id of carriedIds(walk)) if (id !== stage.get(ShovelPlace).id) physics.addItem(thingOf(layout, id)!, feet, quatFromYaw(0))
     stage.get(Handiwork).gear.resume(walk)
     this.recall(walk)
   }

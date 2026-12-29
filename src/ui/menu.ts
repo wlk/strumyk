@@ -45,6 +45,8 @@ export interface MenuCallbacks {
   readonly walks: WalkCallbacks
   /** The player wants to use a Steam Controller. */
   readonly onSteam: () => void
+  /** The player wants to see the cheats. With keys there is a key for that. */
+  readonly onCheats: () => void
 }
 
 /** Settings and the list of keys. It stays at the side, so changes can be seen while choosing. */
@@ -83,9 +85,16 @@ export class Menu {
       this.toggle('mapOn', 'Map'),
       this.choice('Picture quality', 'quality', QUALITIES),
       this.controller.root,
+      this.cheats(),
       listOfKeys(), listOfTouches(), listOfButtons(),
     )
     this.sync(settings)
+  }
+
+  private cheats(): HTMLElement {
+    const button = el('button', { type: 'button', 'data-testid': 'cheats' }, 'Cheats')
+    button.addEventListener('click', () => this.callbacks.onCheats())
+    return el('fieldset', {}, el('legend', {}, 'Things that do not grow here'), button)
   }
 
   private choice(label: string, key: ChoiceKey, options: readonly (Season | Weather | Quality)[]): HTMLElement {

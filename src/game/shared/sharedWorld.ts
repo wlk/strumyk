@@ -10,6 +10,7 @@ import { Building } from '../systems/building'
 import { Erosion } from '../systems/erosion'
 import { Rainwater } from '../systems/rainwater'
 import { Skies, type WeatherEvent } from '../systems/skies'
+import { SpareStones } from '../systems/spareStones'
 import { isQuick, isSudden, type WalkerPose } from '../walkerPose'
 import { charge, fullCredit, fullSpray, sprayLeft, WORK, workOf, type Credit } from './hearing'
 import type { ThingOp } from './ledger'
@@ -17,7 +18,7 @@ import { LostTime } from './lostTime'
 import { encode, MOST, parseAll, together, type Message, type RoomClimate } from './messages'
 import { OwnPose } from './ownPose'
 import { inParts, readSnapshot, writeSnapshot, type Snapshot } from './snapshot'
-import { SharedThings } from './things'
+import { SharedThings, WHOEVER } from './things'
 
 /** Steps between two messages about where the player and their things are: 15 times a second. */
 const TELL_EVERY = 4
@@ -31,6 +32,7 @@ const BESIDE = 1.4
 const MOST_UNSEEN = 1000
 /** Most that is kept to be done on top of an answer. A forest that takes longer to tell than this is asked of somebody else. */
 const MOST_LATER = 5000
+const NO_STONES: readonly number[] = []
 
 /** What changes the forest for everybody. */
 type Change = Extract<Message, { readonly type: 'op' | 'climate' | 'ground' | 'mud' | 'deed' | 'things' }>
@@ -295,7 +297,7 @@ export class SharedWorld {
     this.things.step()
     if (this.sim.companions.ownName !== this.toldName) this.tellName()
     if (this.waiting) return false
-    const touched = [...this.sim.get(Building).takeTouched()]
+    const touched = [...this.sim.get(Building).takeTouched(), ...this.sim.get(SpareStones).takeTouched()]
     // Mud that came off with wood is told before who has that wood now, or whoever decides there would let it fall once more.
     if (touched.length > 0 && !this.isAlone) {
       this.tellGround()
@@ -364,9 +366,18 @@ export class SharedWorld {
     const own = from === this.me
     if (!own && !this.others.includes(from)) return
     const messages = parseAll(body)
-    const work = messages ? messages.reduce((sum, message) => sum + workOf(message), 0) : WORK.nonsense
-    if (!own && !this.afford(from, work)) return this.unhear(from)
-    for (const message of messages ?? []) this.hear(from, message)
+    if (!messages) {
+      if (!own && !this.afford(from, WORK.nonsense)) this.unhear(from)
+      return
+    }
+    // One after the other: whose stones they are, and with it their price, may have been said just before.
+    const isLate = this.waiting !== null
+    for (const message of messages) {
+      const stones = message.type === 'things' ? this.things.newStones(from, message.things, isLate) : NO_STONES
+      if (!own && !this.afford(from, workOf(message) + stones.length * WORK.stone)) return this.unhear(from)
+      this.things.pay(stones, isLate ? WHOEVER : from)
+      this.hear(from, message)
+    }
   }
 
   /** Counts what a player asks of this computer. False once it is more than they may. */

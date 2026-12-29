@@ -136,7 +136,7 @@ export class ItemRenderer {
   private readonly shovel = createShovel()
 
   /** `spawns` tells how many things of every shape there can be. */
-  constructor(spawns: readonly ItemSpawn[]) {
+  constructor(spawns: readonly Pick<ItemSpawn, 'kind' | 'variant'>[]) {
     const [rock, wood, depth] = [createRockMaterial(), createWoodMaterial(), createWoodDepthMaterial()]
     this.group.add(this.shovel)
     const alike = Map.groupBy(spawns, ({ kind, variant }) => ITEM_SHAPES[kind][variant]!)

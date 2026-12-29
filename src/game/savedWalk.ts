@@ -8,6 +8,7 @@ import { MOST_LUMPS, type Lump } from '../world/daub'
 import { SIGHTS, type Sight } from '../world/sights'
 import { WORLD } from '../world/stream'
 import { wornDownAt } from '../world/terrain'
+import { countOfThings, thingOf } from '../world/thingNumbers'
 import { isBesideUprooted } from '../world/uprooted'
 import { lumpRow, parseLumps } from './lumpRow'
 import type { Logged } from './systems/logbook'
@@ -155,9 +156,8 @@ const parseCarried = ({ pack, hand }: Raw, kindOf: (id: unknown) => ItemKind | u
 
 const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const saved = must(isRecord(raw) && raw, 'walk')
-  // The shovel comes after all other things.
-  const count = layout.items.length + 1
-  const kindOf = (id: unknown): ItemKind | undefined => (id === layout.items.length ? 'shovel' : isIndex(id, count) ? layout.items[id]!.kind : undefined)
+  const count = countOfThings(layout)
+  const kindOf = (id: unknown): ItemKind | undefined => (isIndex(id, count) ? thingOf(layout, id)?.kind : undefined)
   const carried = parseCarried(saved, kindOf)
   const wasHigher = (x: number, z: number): boolean =>
     saved.ground !== GROUND_SHAPE && (isBesideUprooted(x, z) || (saved.ground !== MUD_ONLY && wornDownAt(x, z) > GAP))

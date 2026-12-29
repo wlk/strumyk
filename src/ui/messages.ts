@@ -1,6 +1,7 @@
 import type { Notice } from '../game/gear'
 import type { RoomEvent, RoomProblem } from '../game/rooms'
 import type { WalkTrouble } from '../game/walkKeeper'
+import type { Wish } from '../game/systems/spareStones'
 import type { WalkStart } from '../game/walkShelf'
 import type { Device } from './device'
 import { withButtons } from './padTexts'
@@ -56,6 +57,13 @@ export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
   elsewhere: 'This walk went on in another tab or was deleted there. It is not saved here any more. Reload the page to see the latest.',
   away: 'This walk is not saved: nobody in the room told what its forest is like. Reload the page to try again.',
   unreadable: 'That walk cannot be read any more.',
+}
+
+/** What becomes of somebody's wish for stones. */
+export const WISHES: Readonly<Record<Wish, string>> = {
+  given: 'Here are some stones.',
+  noneLeft: 'That is all the stones there are. Use those that lie around.',
+  noRoom: 'There is no room for a heap of stones. Look at level, open ground close to you.',
 }
 
 /** What the player reads when something is found or cannot be done. */

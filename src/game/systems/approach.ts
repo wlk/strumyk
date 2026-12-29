@@ -1,9 +1,9 @@
 import { STEP } from '../../physics/physicsWorld'
+import { shovelIn } from '../../world/thingNumbers'
 import { carriedIds, type LyingThing } from '../savedWalk'
 import { Surroundings } from '../surroundings'
 import { every } from './clock'
 import { Environment } from './environment'
-import { shovelIn } from './shovelPlace'
 import type { Stage, System } from './stage'
 import { Watching } from './watching'
 

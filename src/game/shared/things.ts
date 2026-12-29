@@ -1,13 +1,15 @@
 import { length, lerp3, quatMix, sub, vec3, type Quat, type Vec3 } from '../../core/math'
 import { NEARBY, type Item } from '../../physics/physicsWorld'
+import { countOfThings, isSpareStone } from '../../world/thingNumbers'
 import type { LyingThing } from '../savedWalk'
 import type { Simulation } from '../simulation'
+import { SpareStones } from '../systems/spareStones'
 import type { WalkerPose } from '../walkerPose'
 import { applyOp, renumbered, UNTOUCHED, withoutPlayer, type Ledger, type ThingOp } from './ledger'
 import type { ThingState } from './messages'
 
 /** A thing that nobody looks after is taken on by the player who sees it move this far, metres. */
-const CLAIM_AFTER = 0.1
+export const CLAIM_AFTER = 0.1
 /** One claim per thing is enough until the answer is back, seconds. */
 const CLAIM_AGAIN = 1
 /** Moves smaller than this are not worth telling: metres, and parts of a turn. */
@@ -30,6 +32,8 @@ type Place = 'hand' | 'pack' | 'world'
 const NOTHING: ReadonlySet<number> = new Set()
 const without = (ids: ReadonlySet<number>, id: number): ReadonlySet<number> => new Set([...ids].filter((other) => other !== id))
 const STILL_THERE = vec3(0, 0, 0)
+/** In place of a player: a stone comes into being by the word of whoever looks after it when its turn comes. */
+export const WHOEVER = -1
 /** Things from a backpack that is gone lie this high above where its owner stood, and this far above each other, metres. */
 const UNPACKED = { above: 0.4, apart: 0.25 } as const
 
@@ -55,6 +59,8 @@ export class SharedThings {
   private readonly fresh = new Map<number, number>()
   /** Things that are to be put right as soon as they exist here. */
   private readonly awaited = new Set<number>()
+  /** Stones of others that are paid for and about to come into being here, each with the player by whose word: see `newStones`. */
+  private readonly paid = new Map<number, number>()
   /** What the others have been told about: in these hands, or on its way there or into the backpack, and in the backpack. */
   private inHands: ReadonlySet<number> = NOTHING
   private inPack: ReadonlySet<number> = NOTHING
@@ -77,8 +83,20 @@ export class SharedThings {
   /** What nobody sees: in the backpack, also if a hand is about to take it out. */
   private packed(held: ReadonlySet<number>): ReadonlySet<number> { return new Set([...this.packedIds, ...this.sim.hands.things.map(({ id }) => id)].filter((id) => !held.has(id))) }
   private has(id: number): boolean { return this.sim.hands.things.some((item) => item.id === id) || this.packedIds.includes(id) }
-  /** Other players can name any number: only the loose things of this forest, and its shovel, are in the book. */
-  private isThing(id: number): boolean { return Number.isInteger(id) && id >= 0 && id <= this.sim.shovelId }
+  /** Other players can name any number: only the loose things of this forest, its shovel and the spare stones are in the book. */
+  private isThing(id: number): boolean { return Number.isInteger(id) && id >= 0 && id < countOfThings(this.sim.layout) }
+  /** A stone that does not exist here, or not yet. */
+  private isNew(id: number): boolean { return isSpareStone(this.sim.layout, id) && !this.sim.physics.items.has(id) }
+  /** A stone of an earlier walk that lies so far away that this player has yet to come near it. */
+  private isWaiting(id: number): boolean { return this.isNew(id) && this.sim.waiting.some((stone) => stone.id === id) }
+  /** Nobody leaves a stone behind that does not exist and that nobody has paid for, or anybody could bring all of them at once. */
+  private isKnown(id: number): boolean { return !this.isNew(id) || this.paid.has(id) || this.isWaiting(id) }
+  /** A thing that exists here. A stone that another player has asked for comes into being where they say it is. */
+  private find(id: number): Item | null {
+    const [item, state] = [this.sim.physics.items.get(id), this.told.get(id)]
+    if (item || !state || !(this.paid.delete(id) || this.isWaiting(id))) return item ?? null
+    return this.sim.get(SpareStones).appear(id, state)
+  }
 
   /** What the player did with hands and backpack since the last call. */
   ownOps(): readonly ThingOp[] {
@@ -135,7 +153,7 @@ export class SharedThings {
     if (!this.isThing(id)) return
     // What this player has is as the player left it, until the others have had their say.
     if (this.has(id)) return
-    const item = physics.items.get(id)
+    const item = this.find(id)
     if (!item) {
       this.awaited.add(id)
       return
@@ -204,14 +222,33 @@ export class SharedThings {
     led.add(item.id)
   }
 
+  /**
+   * Stones that would come into being here by the word of this player, and that nobody has paid for yet: what others do happens a moment
+   * later, in a hidden tab much later, and until then the same stones are told about again and again. `isLate`: this player does not know yet
+   * who looks after what, so everything counts.
+   */
+  newStones(from: number, states: readonly ThingState[], isLate: boolean): readonly number[] {
+    return states.map(({ id }) => id).filter((id) => this.isNew(id) && !this.paid.has(id) && (isLate || this.book.get(id)?.owner === from))
+  }
+
+  pay(stones: readonly number[], by: number): void { for (const id of stones) this.paid.set(id, by) }
+
+  /**
+   * Only the one who looks after a thing is heard. A stone that is not here yet comes into being by the word that was paid for, also if
+   * somebody else has taken it in the meantime.
+   */
+  private isHeard(from: number, id: number): boolean {
+    const isTheirs = this.book.get(id)?.owner === from
+    return this.isNew(id) ? this.paid.has(id) && (isTheirs || this.paid.get(id) === from) : isTheirs
+  }
+
   /** Another player tells where their things are. */
   follow(from: number, states: readonly ThingState[]): void {
     for (const state of states) {
-      // Only the one who looks after a thing is heard.
-      if (this.book.get(state.id)?.owner !== from) continue
+      if (!this.isHeard(from, state.id)) continue
       this.told.set(state.id, state)
       this.woke.delete(state.id)
-      const item = this.sim.physics.items.get(state.id)
+      const item = this.find(state.id)
       if (!item) this.awaited.add(state.id)
       else if (!this.has(state.id) && item.body.isEnabled() && !this.sim.physics.isCarried(state.id)) this.place(item, state)
     }
@@ -299,12 +336,12 @@ export class SharedThings {
   forgetPlayer(player: number, last: WalkerPose | null): void {
     const { ledger, freed, unpacked } = withoutPlayer(this.book, player)
     this.book = ledger
-    for (const id of freed) {
+    for (const id of freed.filter((id) => this.isKnown(id))) {
       const held = last?.held.find((thing) => thing.id === id)
       if (held) this.told.set(id, lying(id, held.position, held.rotation))
       this.settle(id)
     }
-    unpacked.forEach((id, n) => {
+    unpacked.filter((id) => this.isKnown(id)).forEach((id, n) => {
       const { x, y, z } = last?.feet ?? STILL_THERE
       const rotation = this.sim.physics.items.get(id)?.body.rotation() ?? { x: 0, y: 0, z: 0, w: 1 }
       if (last) this.told.set(id, lying(id, vec3(x, y + UNPACKED.above + UNPACKED.apart * n, z), rotation))
@@ -349,6 +386,8 @@ export class SharedThings {
     this.renumber(this.me)
     this.sent.clear()
     const known = states.filter(({ id }) => this.isThing(id))
+    // Whoever has been asked is believed, also about stones. One that somebody carries has no place, only a line in the book.
+    this.pay([...this.book.keys(), ...known.map(({ id }) => id)].filter((id) => this.isNew(id)), WHOEVER)
     for (const state of known) this.told.set(state.id, state)
     for (const id of new Set([...this.book.keys(), ...known.map(({ id }) => id)])) this.settle(id)
     // Whatever this player has taken already is told again, and the others say whether nobody was faster.

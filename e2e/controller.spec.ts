@@ -138,6 +138,14 @@ test.describe('an Xbox controller', () => {
     expect((await game.state()).settings.musicOn).toBe(true)
     await goTo('music', 'down')
     await goTo('mapOn', 'down')
+    // Nobody types with a controller: the cheats are buttons there.
+    await goTo('cheats', 'down')
+    await pad.press('a')
+    await expect(page.getByTestId('cheat-give-me-stones')).toBeFocused()
+    await pad.press('b')
+    await expect(page.getByTestId('terminal')).toBeHidden()
+    expect((await game.state()).playing).toBe(true)
+    await pad.press('menu')
     // The list of buttons comes last and cannot have the focus: the right stick scrolls down to it.
     await pad.sticks([0, 0], [0, 1])
     await expect(page.locator('.controls.pad-only')).toBeInViewport({ ratio: 0.5 })

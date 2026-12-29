@@ -13,6 +13,8 @@ export interface Commanded {
   /** Open it, or close it again. */
   switchBackpack(): void
   switchMenu(): void
+  /** The line for cheats. */
+  switchTerminal(): void
   /** Forget what fingers are holding, on the screen and on a controller. */
   releaseDevices(): void
 }
@@ -52,6 +54,7 @@ export const COMMANDS: Readonly<Record<Action, Command>> = {
   secondary: standing(({ gear }) => gear.secondary()),
   sit: doing((sim) => sim.get(Sitting).switch()),
   stow: doing(({ gear }) => gear.stowHeld()),
+  terminal: (game) => game.switchTerminal(),
   use: standing(({ gear }) => gear.use()),
   useEnd: doing(({ gear }) => gear.useEnd()),
 }

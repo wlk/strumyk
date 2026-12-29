@@ -2,6 +2,7 @@ import type { GameEvent } from '../../game/events'
 import { Building } from '../../game/systems/building'
 import type { Item } from '../../physics/physicsWorld'
 import type { Drawn } from '../../player/handling'
+import { spareStones } from '../../world/thingNumbers'
 import { ItemRenderer } from '../objects'
 import type { Frame, Studio, ViewPart } from './studio'
 
@@ -12,7 +13,7 @@ export class ThingsPart implements ViewPart {
   private readonly items: ItemRenderer
 
   constructor(private readonly studio: Studio) {
-    this.items = new ItemRenderer(studio.layout.items)
+    this.items = new ItemRenderer([...studio.layout.items, ...spareStones(studio.layout)])
     this.objects = this.hiddenInMirror = [this.items.group]
   }
 
