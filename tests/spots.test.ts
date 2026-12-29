@@ -9,7 +9,8 @@ import { localOf, placeIn } from '../src/world/site'
 import { BROOK, brookAt } from '../src/world/spots/brook'
 import { PATH, wornAt } from '../src/world/spots/path'
 import { FRAMES, SCARP } from '../src/world/spots/places'
-import { bedHeight, corridorWidth, limitToCorridor, WORLD, zAt } from '../src/world/stream'
+import { bedHeight, WORLD, zAt } from '../src/world/stream'
+import { limitToRange } from '../src/world/land/range'
 import { terrainHeight, terrainMasks, unshapedHeight } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 import { trunkPieces } from '../src/world/treeShapes'
@@ -82,18 +83,12 @@ const walkAlong = (world: PhysicsWorld, ground: Ground, places: readonly (readon
 
 describe('the places of the photos 3 to 11', () => {
   it.each(Object.entries(FRAMES))('the player gets to: %s', (_, { x, z }) => {
-    expect(limitToCorridor(x, z).limited).toBe(false)
-  })
-
-  it('leave the player on the ground: it is solid as far as anybody can walk', () => {
-    for (let x = WORLD.playMinX; x <= WORLD.playMaxX; x += 0.5) for (const side of [-1, 1]) {
-      expect(Math.abs(zAt(x, side * corridorWidth(x, side))), `x = ${x}`).toBeLessThan(23)
-    }
+    expect(limitToRange(x, z).limited).toBe(false)
   })
 
   it('leave the things in the rest of the forest where they were', () => {
-    const others = layout.items.filter(({ kind }) => !['bark', 'fungus', 'moss'].includes(kind))
-    expect(others).toHaveLength(1643)
+    // Bark, fungi and moss come after them, and then what lies on the land beside the valley.
+    expect(layout.items.findIndex(({ kind }) => ['bark', 'fungus', 'moss'].includes(kind))).toBe(1643)
     for (const [id, kind, x, z] of UNTOUCHED) {
       const item = layout.items[id]!
       expect(item, `number ${id}`).toMatchObject({ id, kind })

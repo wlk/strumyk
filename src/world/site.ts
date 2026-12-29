@@ -65,7 +65,7 @@ const TRAIL: readonly Spot[] = [
 ]
 const TRAIL_WIDTH = 0.75
 
-const distanceToLine = (line: readonly Spot[], x: number, z: number): number => Math.min(...line.slice(1).map(([bx, bz], n) => {
+export const distanceToLine = (line: readonly Spot[], x: number, z: number): number => Math.min(...line.slice(1).map(([bx, bz], n) => {
   const [ax, az] = line[n]!
   const [dx, dz] = [bx - ax, bz - az]
   const t = clamp01(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))

@@ -21,6 +21,10 @@ const SIGNS: Readonly<Record<LandmarkKind, readonly Stroke[]>> = {
   brook: [line('M4 4Q6 10 12 12T20 21', 2.8), line('M20 4Q18 10 12 12', 2)],
   shelter: [line('M4 20 13.5 3M20 20 10.5 3M9 20 12.6 5M15 20 11.4 5', 2)],
   pile: [line('M3 19H21M3 14.5H19M5 10H21M7 5.5H18', 2.8)],
+  peak: [line('M2.5 20 10 5 17.5 20M14 12.5 16.5 8.5 21.8 20')],
+  crag: [area('M2.5 20 4.5 11.5 9.5 8 12.6 13V20Z'), area('M14 20V9.5L17.6 4.5 21.5 12V20Z')],
+  mound: [line('M2 19Q7.5 7 13 19M11.5 15Q15.5 5 22 19')],
+  gully: [line('M3 4Q9.5 7 9.5 20.5M21 4Q14.5 7 14.5 20.5'), line('M12 7V9.5M12 13V15.5M12 19V20.5', 1.8)],
   shovel: [line('M12 3V13M8.5 3H15.5'), area('M7.5 12.5H16.5V17Q12 24 7.5 17Z')],
 }
 

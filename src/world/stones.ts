@@ -11,16 +11,17 @@ import { TreeIndex } from './woods'
 /** Half height of a stone per unit of scale, metres. */
 const HALF_HEIGHT = 0.09
 
+/** Puts a stone of a size somewhere: by its distance from the stream, or in `stoneAt` by plain x and z. */
 type Place = (x: number, distance: number, scale: number, lift?: number) => BoulderPlacement
 
-const placer = (random: Random): Place => (x, distance, scale, lift = 0) => {
-  const z = zAt(x, distance)
+export const stoneAt = (random: Random, x: number, z: number, scale: number, lift = 0): BoulderPlacement => {
   // On a slope a stone rests on the lower side and digs into the upper one.
   const reach = 0.075 * scale
   const lowest = Math.min(...[[reach, 0], [-reach, 0], [0, reach], [0, -reach]].map(([dx, dz]) => terrainHeight(x + dx!, z + dz!)))
   const y = lerp(terrainHeight(x, z), lowest, 0.8) + 0.022 * scale + lift
   return { variant: Math.floor(random() * OLD_SHAPES.rock), x, z, y, yaw: random() * 6.28, scale }
 }
+const placer = (random: Random): Place => (x, distance, scale, lift = 0) => stoneAt(random, x, zAt(x, distance), scale, lift)
 
 const PER_METRE = { gorge: 1.14, elsewhere: 0.17 } as const
 

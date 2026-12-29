@@ -3,7 +3,7 @@ import type { BoulderPlacement, ItemSpawn, TreePlacement } from './layout'
 import { isCalm, slopeAt, STEEPEST } from './looseItems'
 import type { Occupies } from './spots'
 import { streamDistance, zAt } from './stream'
-import { terrainHeight, unshapedHeight } from './terrain'
+import { unshapedHeight, valleyGround } from './terrain'
 import { TreeIndex } from './woods'
 
 /** Room that loose things need around their middle, metres. */
@@ -13,7 +13,7 @@ export const BOULDER_SIZE = 0.12
 /** Steps along the stream in which a free place is looked for, how many of them, and the room to the next trunk, metres. */
 const SEARCH = { step: 0.6, tries: 60, toTree: 0.4 } as const
 
-const slopeOf = (item: ItemSpawn): number => slopeAt(terrainHeight, item.x, item.z)
+const slopeOf = (item: ItemSpawn): number => slopeAt(valleyGround, item.x, item.z)
 /** Whether the ground below it was made too steep for it. */
 const wouldSlide = (item: ItemSpawn): boolean => slopeOf(item) > STEEPEST[item.kind] && slopeAt(unshapedHeight, item.x, item.z) <= STEEPEST[item.kind]
 

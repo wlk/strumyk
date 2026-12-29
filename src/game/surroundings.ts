@@ -3,15 +3,17 @@ import { Rolling } from '../core/rolling'
 import { TILE, type PhysicsWorld } from '../physics/physicsWorld'
 import type { StreamWater } from '../sim/streamWater'
 import type { Ground } from '../world/ground'
+import { MESH } from '../world/land/net'
+import { rangeAt } from '../world/land/range'
 import type { FallenWood, ItemSpawn, Layout, TreePlacement } from '../world/layout'
 import type { Solid } from '../world/ruins'
 import { WORLD } from '../world/stream'
-import { terrainHeight } from '../world/terrain'
+import { prepareLand, terrainHeight } from '../world/terrain'
 import { trunkPieces } from '../world/treeShapes'
 import type { LyingThing } from './savedWalk'
 
-/** Ground beyond the diggable grid only has to catch things. */
-const OUTER = { cell: 0.5, width: 9, overlap: 0.4 } as const
+/** The land beside the diggable grid is as solid as far as the player gets, and so much further for things that roll: metres. */
+const LAND = { overlap: 0.5, beyond: 12 } as const
 /** Everything closer than this is there: trunks to bump into, things to pick up, water. */
 export const PREPARED = 96
 /** Rows of the ground and things done in one portion. */
@@ -30,7 +32,9 @@ interface Section {
 const LENGTH = TILE * WORLD.cell
 const NOWHERE = -1
 const sectionOf = (x: number): number => Math.floor((x - WORLD.minX) / LENGTH)
-const withinReach = ({ x, z }: TreePlacement): boolean => x >= WORLD.minX && x <= WORLD.maxX && Math.abs(z) <= WORLD.halfZ + OUTER.width
+/** How far from the axis of the world the ground is solid on one side, metres: at a knot of the net of the land. */
+const solidTo = (x: number, side: number): number => Math.ceil((Math.max(rangeAt(x, side), rangeAt(x + LENGTH, side)) + LAND.beyond) / MESH) * MESH
+const withinReach = ({ x, z }: TreePlacement): boolean => x >= WORLD.minX && x <= WORLD.maxX && Math.abs(z) <= rangeAt(x, Math.sign(z)) + LAND.beyond
 
 /** `placeOf` tells where along the stream a thing comes to life, or null if it does not lie in the forest at all. */
 const divide = ({ wood, trees, boulders, items, ruins }: Layout, placeOf: (item: ItemSpawn) => number | null): ((n: number) => Section) => {
@@ -91,8 +95,7 @@ export class Surroundings {
     }
     physics.addGroundTile(ground, n)
     yield
-    this.addOuterGround(n)
-    yield
+    yield* this.addLand(n)
     yield* this.addSolids(this.layoutOf(n))
     physics.groundAppeared(WORLD.minX + n * LENGTH, WORLD.minX + (n + 1) * LENGTH)
     water.open(first, Math.min(ground.nx, first + TILE), this.inflow())
@@ -106,10 +109,15 @@ export class Surroundings {
     return true
   }
 
-  private addOuterGround(n: number): void {
-    const [inner, outer] = [WORLD.halfZ - OUTER.overlap, WORLD.halfZ + OUTER.width]
-    const [minX, maxX] = [WORLD.minX + n * LENGTH, WORLD.minX + (n + 1) * LENGTH]
-    for (const [minZ, maxZ] of [[-outer, -inner], [inner, outer]] as const) this.physics.addGround(terrainHeight, { minX, maxX, minZ, maxZ }, OUTER.cell)
+  /** The land on both sides, on the very triangles that are drawn. */
+  private *addLand(n: number): Generator<void> {
+    const [minX, maxX, inner] = [WORLD.minX + n * LENGTH, WORLD.minX + (n + 1) * LENGTH, WORLD.halfZ - LAND.overlap]
+    for (const [minZ, maxZ] of [[-solidTo(minX, -1), -inner], [inner, solidTo(minX, 1)]] as const) {
+      const area = { minX, maxX, minZ, maxZ }
+      yield* prepareLand(area)
+      this.physics.addGround(terrainHeight, area, MESH)
+      yield
+    }
   }
 
   private *addSolids({ wood, trees, boulders, walls }: Section): Generator<void> {

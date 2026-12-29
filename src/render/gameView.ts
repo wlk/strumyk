@@ -159,7 +159,7 @@ export class GameView {
     shareEnvironment(env)
     this.sky.apply(env, dt)
     this.sky.follow(pose.eye)
-    const arrived = this.making.follow(pose.eye.x)
+    const arrived = this.making.follow(pose.eye.x, pose.eye.z)
     for (const part of this.parts) part.update?.(frame)
     renderer.shadowMap.needsUpdate = this.frame < SHADOWS.first || this.frame % (frame.sunny ? SHADOWS.sunny : SHADOWS.dull) === 0
     // The first picture of a place needs a complete mirror image; later one side now and then is enough.

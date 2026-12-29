@@ -139,3 +139,10 @@ export const restOfWay = ({ legs, progress, position, up }: Animal): readonly Le
   const left = leg.points.slice(countBelow(leg.lengths, progress))
   return left.length === 0 ? others : [move([{ at: position, up }, ...left], leg.gait, leg.speed), ...others]
 }
+
+/** It stands still with its head up for so many seconds, and goes on from there. Who does that already looks on, and not once more. */
+export const watching = (animal: Animal, seconds: number): Animal => {
+  const left = restOfWay(animal)
+  const isWatching = left[0]?.type === 'stay' && left[0].rest === 'watch'
+  return { ...animal, legs: [stay('watch', seconds), ...(isWatching ? left.slice(1) : left)], progress: 0 }
+}

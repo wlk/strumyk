@@ -285,6 +285,24 @@ describe('hands', () => {
     }
   })
 
+  it('stay calm on the shovel of somebody who crouches, digs and creeps up to the spot', () => {
+    for (const far of [1.4, 1.7, 2, 2.3]) {
+      const scene = gearScene()
+      holdsShovel(scene)
+      scene.player.crouches = true
+      scene.player.looksAt = scene.placed(far, 0)
+      scene.go(1.2)
+      const hands = handWatch(scene)
+      scene.gear.primaryStart()
+      const end = scene.player.z - far + 0.55
+      for (let t = 0; t < 2.5; t += STEP) {
+        scene.player.z = Math.max(end, scene.player.z - 1.2 * STEP)
+        scene.go(STEP, hands.seen)
+      }
+      expect(Math.max(hands.most.left, hands.most.right), `${far} m away`).toBeLessThan(5)
+    }
+  })
+
   it('leave a thing where it lies when the player walks away from it, and then it is not in the backpack either', () => {
     const scene = gearScene()
     scene.put(1, 'stick', 0.9, 0.1)

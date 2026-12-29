@@ -25,7 +25,7 @@ export class OwnPose {
     const held = hands.carrying.map((item) => ({ id: item.id, ...poseOf(item) }))
     return {
       feet, yaw, pitch, eyes: sub(this.sim.eyeAt(1), feet), motion: player.motion, grounded: player.isGrounded, stride, pace: player.pace,
-      body: { crouch: player.crouchAt(), twist: hands.twistAt(), drawn: hands.drawn, stoop: hands.stoop, load: hands.load },
+      body: { crouch: player.crouchAt(), twist: hands.twistAt(), drawn: hands.drawn, stoop: hands.stoop, load: hands.load, onBlade: hands.soilOnBlade },
       lunge: hands.lunge, climb: climb && { from: climb.from, to: climb.to, yaw: climb.yaw, wood: climb.wood, time: climb.time }, kick: footwork.swingAt(),
       hands: { left: this.hand('left', handling), right: this.hand('right', handling) },
       held, soil: gear.backpack.soil, dirt: this.sim.get(Boots).dirt, seat: player.seatAt(),

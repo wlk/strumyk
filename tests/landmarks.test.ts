@@ -4,7 +4,9 @@ import { createLayout } from '../src/world/layout'
 import { START } from '../src/world/places'
 import { BROOK } from '../src/world/spots/brook'
 import { wornAt } from '../src/world/spots/path'
-import { bedHeight, halfWidth, limitToCorridor, pondWeight, streamDistance, zAt } from '../src/world/stream'
+import { limitToRange } from '../src/world/land/range'
+import { bedHeight, halfWidth, pondWeight, streamDistance, zAt } from '../src/world/stream'
+import { terrainHeight } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 
 const layout = createLayout()
@@ -12,6 +14,15 @@ const NOBODY: ReadonlySet<string> = new Set()
 
 const woodNear = ({ x, z }: Landmark, within: number) =>
   layout.wood.filter(({ nodes }) => nodes.some((n) => Math.hypot(n.x - x, n.z - z) < within))
+
+/** How much higher a place is than the ground around it, on average, metres. */
+const aboveAround = ({ x, z }: Landmark, away: number): number =>
+  terrainHeight(x, z) - Array.from({ length: 12 }, (_, n) => (n / 6) * Math.PI).reduce((sum, turn) => sum + terrainHeight(x + Math.cos(turn) * away, z + Math.sin(turn) * away), 0) / 12
+/** The highest and the lowest ground around it, metres. */
+const rangeAround = ({ x, z }: Landmark, within: number): number => {
+  const heights = Array.from({ length: 21 * 21 }, (_, n) => terrainHeight(x + ((n % 21) / 10 - 1) * within, z + (Math.floor(n / 21) / 10 - 1) * within))
+  return Math.max(...heights) - Math.min(...heights)
+}
 
 /** What has to be in the forest where the map shows a sign. */
 const PROOF: Readonly<Record<Exclude<LandmarkKind, 'shovel'>, (mark: Landmark) => boolean>> = {
@@ -24,6 +35,10 @@ const PROOF: Readonly<Record<Exclude<LandmarkKind, 'shovel'>, (mark: Landmark) =
   brook: ({ x, z }) => Math.min(...BROOK.map((p) => Math.hypot(p.x - x, p.z - z))) < 1,
   shelter: (mark) => woodNear(mark, 2).filter(({ nodes }) => nodes.length === 4 && nodes.at(-1)!.y - nodes[0]!.y > 1.2).length > 15,
   pile: (mark) => woodNear(mark, 2).filter(({ solid, nodes }) => solid && nodes[0]!.r > 0.045).length > 12,
+  peak: (mark) => aboveAround(mark, 16) > 2.5,
+  crag: ({ x, z }) => layout.boulders.filter((stone) => stone.scale > 3 && Math.hypot(stone.x - x, stone.z - z) < 14).length > 7,
+  mound: (mark) => rangeAround(mark, 8) > 1.8,
+  gully: ({ x, z }) => Math.max(...[0, 1, 2, 3].map((n) => (n / 4) * Math.PI).map((turn) => Math.min(...[-1, 1].map((side) => terrainHeight(x + Math.cos(turn) * side * 6, z + Math.sin(turn) * side * 6))))) - terrainHeight(x, z) > 1,
   pond: ({ x, z }) => pondWeight(x) > 0.9 && Math.abs(streamDistance(x, z)) < 3,
 }
 
@@ -35,7 +50,7 @@ describe('landmarks', () => {
 
   it.each(LANDMARKS.map((mark) => [mark.name, mark] as const))('%s: is really there, and the player can get to it', (_, mark) => {
     expect(PROOF[mark.kind as Exclude<LandmarkKind, 'shovel'>](mark)).toBe(true)
-    const nearest = limitToCorridor(mark.x, mark.z)
+    const nearest = limitToRange(mark.x, mark.z)
     expect(Math.hypot(nearest.x - mark.x, nearest.z - mark.z)).toBeLessThan(mark.reach / 2)
   })
 

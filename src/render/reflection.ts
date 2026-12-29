@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 
+/** The layer of what only the water sees: the camera of the player passes it by, and it casts no shadow. */
+export const MIRROR_LAYER = 1
+
 /**
  * Surroundings of the water as a cube map, refreshed one face per call so the cost is spread
  * over many frames. The mirror image only has to be roughly right on moving water.
@@ -13,6 +16,7 @@ export class Reflection {
     this.cube = new THREE.CubeCamera(0.15, 160, target)
     this.cube.coordinateSystem = renderer.coordinateSystem
     this.cube.updateCoordinateSystem()
+    this.cube.layers.enable(MIRROR_LAYER)
   }
 
   /** Go on with the next face, or, for the first picture of a place, make the whole mirror image at once. */

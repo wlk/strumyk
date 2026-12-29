@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, sub, vec3, type Vec3 } from '../src/core/math'
-import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { add, length, quatFromAxis, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
+import { restingTurn } from '../src/player/atRest'
 import type { View } from '../src/player/hands'
 import { SIDES } from '../src/player/skeleton'
 import { gearScene, handWatch, headWatch, palmTo } from './gearScene'
@@ -35,6 +36,21 @@ const crouchesWith = (lying: Lying, spot: Vec3) => {
   return { ...scene, look }
 }
 const beside = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
+/** How far a stone rolls on level ground that is let go when it is turned like this, just above it. Metres. */
+const rollsFrom = ({ kind, variant, scale: size }: Item, turn: Quat): number => {
+  const world = new PhysicsWorld()
+  world.addGround(() => 0, { minX: -3, maxX: 3, minZ: -3, maxZ: 3 }, 0.5)
+  const stone = world.addItem({ id: 1, kind, variant, scale: size }, vec3(0, 1, 0), turn)
+  world.step()
+  const { share } = world.firstTouch(stone, { position: vec3(0, 1, 0), rotation: turn }, vec3(0, -1, 0))!
+  stone.body.setTranslation(vec3(0, 1.002 - share, 0), true)
+  stone.body.setLinvel(vec3(0, 0, 0), true)
+  const from = stone.body.worldCom()
+  for (let t = 0; t < 3; t += STEP) world.step()
+  const rolled = beside(stone.body.worldCom(), from)
+  world.dispose()
+  return rolled
+}
 const SPOTS = [vec3(0, 0, -0.9), vec3(0.4, 0, -0.75), vec3(-0.45, 0, -0.8)] as const
 
 describe('somebody who crouches and puts a thing down', () => {
@@ -69,6 +85,38 @@ describe('somebody who crouches and puts a thing down', () => {
     go(3)
     expect(item.body.translation().y).toBeGreaterThan(y + 0.05)
     expect(beside(item.body.translation(), vec3(x, y, z))).toBeLessThan(0.2)
+  })
+
+  it('lays it on the ground beside another stone if they look right next to that, not onto its round side', () => {
+    for (const aside of [0.17, 0.2, 0.24]) {
+      const at = vec3(-0.15, 0, -0.95)
+      const { world, hands, item, go, look } = crouchesWith(SMALL, at)
+      const { body } = world.addItem({ id: 2, kind: 'rock', variant: 0, scale: 1.5 }, vec3(at.x, 0.2, at.z), LEVEL)
+      go(1.5)
+      const spot = vec3(body.translation().x + aside, 0, body.translation().z + 0.02)
+      hands.drop(look(spot), true)
+      go(0.9)
+      const laid = item.body.translation()
+      go(3)
+      const { x, y, z } = item.body.translation()
+      expect(y, `${aside}`).toBeLessThan(0.1)
+      expect(beside(vec3(x, y, z), spot), `${aside}`).toBeLessThan(0.16)
+      expect(beside(vec3(x, y, z), laid), `${aside}`).toBeLessThan(0.03)
+    }
+  })
+
+  it('turns a stone that is held on its edge onto the side where it can lie: it does not roll away', () => {
+    let furthest = 0
+    for (const variant of [0, 2, 4, 6]) {
+      const { item } = handScene({ kind: 'rock', size: 1, variant, at: vec3(0, 0.15, -0.7) })
+      for (const angle of [0.5, 0.9, 1.6, 2.4]) {
+        const held = quatFromAxis(vec3(0.6, 0, 0.8), angle)
+        furthest = Math.max(furthest, rollsFrom(item, held))
+        expect(rollsFrom(item, restingTurn(item, held)), `${variant}, ${angle}`).toBeLessThan(0.02)
+      }
+    }
+    // Left as they were, they would.
+    expect(furthest).toBeGreaterThan(0.1)
   })
 
   it('lays it in front of a trunk that they look at, not into it', () => {

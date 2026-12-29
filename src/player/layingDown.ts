@@ -1,6 +1,7 @@
 import { add, clamp, clamp01, length, lerp3, minimumJerk, normalize, quatBetween, quatFromUp, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, sub, turnedToward, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld, Touch } from '../physics/physicsWorld'
 import { lumpOf } from '../world/shapes'
+import { lyingHeight, restingTurn } from './atRest'
 import { carriedBy } from './carrying'
 import { graspOf, onThing, type Grasp } from './grasp'
 import type { View } from './hands'
@@ -26,6 +27,12 @@ const FITTING = { tries: 8, further: 0.07, deep: 1.5 } as const
  * does so at its rim, or on a slope of `steep`, the sine of its angle. Beyond `firm` a better place is looked for, `further` with each try, metres.
  */
 const BALANCE = { firm: 0.3, enough: 0.1, steep: 0.9, tries: 9, further: 0.03 } as const
+/**
+ * On the ground, right beside a stone or a root, there may be no room: then a thing would lie on the round side of that and roll off.
+ * That is so if it is `higher` than it lies on the ground, and more on a slope, `uphill`. Then it goes to the closest place around that
+ * has room. Metres.
+ */
+const BESIDE = { higher: 0.04, uphill: 0.6, ways: 12, further: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3] } as const
 /** Between a thing and what it is laid on, metres: the engine would push apart what touches. */
 const GAP = 0.002
 /** A thing is laid flat onto a slope, but no steeper than this, radians. */
@@ -75,10 +82,10 @@ const spotsFor = (world: PhysicsWorld, item: Item, upright: View, { eye, directi
   return [...(hit && furthest === far ? [() => hit] : []), ...Array.from({ length: tries }, (_, n) => () => below(furthest - n * FROM_FEET.nearer))]
 }
 
-/** How a thing is turned when it lies on level ground: a stone with the side below that was there before, a stick on its whole length. */
-const lyingTurn = ({ shape }: Item, turn: Quat, view: View): Quat => {
+/** How a thing is turned when it lies on level ground: a stone as it would come to rest from the way it is held, a stick on its whole length. */
+const lyingTurn = (item: Item, turn: Quat, view: View): Quat => {
   const held = quatMultiply(quatFromYaw(yawOf(view)), turn)
-  if (lumpOf(shape)) return held
+  if (lumpOf(item.shape)) return restingTurn(item, held)
   const along = rotate(held, vec3(1, 0, 0))
   return quatMultiply(quatBetween(along, normalize(vec3(along.x, 0, along.z))), held)
 }
@@ -117,12 +124,28 @@ const onTopOf = (world: PhysicsWorld, item: Item, point: Vec3, turn: Quat): Rest
   return best
 }
 
+/** Whether a thing that is laid `away` metres from a spot on the ground lies on the ground there, and not on something else. */
+const isOnGround = (item: Item, { at }: Rest, spot: Vec3, away: number): boolean =>
+  at.position.y - spot.y < (lyingHeight(item, at.rotation) ?? sizeOf(item)) + BESIDE.higher + away * BESIDE.uphill
+/** The closest place around a spot on the ground where a thing has room, or null if there is none. */
+const besideIt = (world: PhysicsWorld, item: Item, spot: Vec3, rotation: Quat): Rest | null => {
+  for (const away of BESIDE.further) {
+    for (let n = 0; n < BESIDE.ways; n++) {
+      const way = (n / BESIDE.ways) * 2 * Math.PI
+      const rest = letDown(world, item, add(spot, vec3(Math.cos(way) * away, 0, Math.sin(way) * away)), UP, rotation)
+      if (rest && isOnGround(item, rest, spot, away)) return rest
+    }
+  }
+  return null
+}
+
 /** Where a thing comes to lie that is laid onto a spot, or beside it if that is a wall. From the round side of a stone it would slip: there it goes on top. */
 const restOn = (world: PhysicsWorld, item: Item, { point, normal, isGround }: Spot, turn: Quat): BonePose | null => {
   const isLevel = normal.y > FACING_UP
   const rotation = isLevel ? quatMultiply(quatFromUp(turnedToward(UP, normal, MOST_TILT)), turn) : turn
   const there = letDown(world, item, point, isLevel ? UP : awayFrom(normal) ?? UP, rotation)
-  const isFirm = isGround || (there && length(there.off) < BALANCE.firm)
+  const isFirm = there !== null && length(there.off) < BALANCE.firm
+  if (isGround) return (there && !isFirm && !isOnGround(item, there, point, 0) ? besideIt(world, item, point, rotation) ?? there : there)?.at ?? null
   return (isFirm ? there : onTopOf(world, item, point, turn) ?? there)?.at ?? null
 }
 

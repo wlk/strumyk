@@ -14,10 +14,13 @@ export interface ReliefArea {
 type Colour = readonly [number, number, number]
 const LOW: Colour = [74, 69, 56]
 const HIGH: Colour = [150, 138, 112]
+/** Not lighter than this: a slope in the full light would lose its lines. */
+const PEAK: Colour = [174, 167, 148]
 const WATER: Colour = [104, 146, 158]
 const LINE: Colour = [34, 30, 24]
-/** Metres above the stream bed at which the ground has its lightest colour. */
-const TOP = 9
+/** Metres above the stream bed at which the slopes of the valley and the top of the mountain have their lightest colour. */
+const TOP = { valley: 9, mountain: 31 } as const
+const colourOf = (height: number): Colour => mix(mix(LOW, HIGH, clamp01(height / TOP.valley)), PEAK, clamp01((height - TOP.valley) / (TOP.mountain - TOP.valley)))
 /** Height between two lines, metres, and how strongly they show. */
 const CONTOUR = { every: 1, strength: 0.42, width: 0.8 } as const
 /** The light comes from the north-west, as on printed maps. */
@@ -57,7 +60,7 @@ export const paintRelief = ({ minX, minZ, columns, rows, cell }: ReliefArea, hei
       const south = (heights[i + stride]! - heights[i - stride]!) / (2 * cell)
       const wet = waterAt(x, minZ + (row + 0.5) * cell, width, cell)
       const light = clamp(1 + (east + south) * LIGHT.slope, LIGHT.darkest, LIGHT.brightest)
-      const land = shade(mix(LOW, HIGH, clamp01((height - bed) / TOP)), light)
+      const land = shade(colourOf(height - bed), light)
       const colour = mix(mix(land, LINE, contour(height, Math.hypot(east, south) * cell) * CONTOUR.strength), WATER, wet)
       pixels.set([...colour, 255], (row * columns + column) * 4)
     }

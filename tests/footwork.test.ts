@@ -19,7 +19,14 @@ let iceNear: Session['iceNear']
 const yawToStream = (x: number, z: number): number => (streamDistance(x, z) > 0 ? 0 : Math.PI)
 /** A foot that shifts less than this stays in its own mark: metres and radians, and a little more for the last step of the physics. */
 const SAME_STEP = { place: 0.032, yaw: 0.105 } as const
-const holes = () => sim.ice.damage.reduce((n, d) => n + (d > 0.55 ? 1 : 0), 0)
+const isHole = (damage: number): boolean => damage > 0.55
+const holes = () => sim.ice.damage.reduce((n, d) => n + (isHole(d) ? 1 : 0), 0)
+/** Only those up to 5 m from the middle of the stream at x: elsewhere rocks still roll down the banks for a while, and break the ice. */
+const holesNear = (x: number): number => {
+  let n = 0
+  for (let dx = -5; dx <= 5; dx += 0.1) for (let dz = -5; dz <= 5; dz += 0.1) if (isHole(sim.ice.damage[sim.water.sim.indexAt(x + dx, zAt(x, 0) + dz)] ?? 0)) n++
+  return n
+}
 
 /** Ice without a hole of an earlier test that is just freezing over. */
 const WHOLE = 0.9
@@ -217,7 +224,7 @@ describe('in a frozen forest', () => {
     const x = 64
     const z = zAt(x, -3)
     sim.player.teleport(x, z)
-    const before = holes()
+    const before = holesNear(x)
     const events = run(3.2, { yaw: Math.PI, forward: 1 })
     const { feet } = sim.player
     expect(streamDistance(feet.x, feet.z)).toBeGreaterThan(-1)
@@ -225,7 +232,7 @@ describe('in a frozen forest', () => {
     const alongTheWay = ofType(events, 'ice').filter(({ position }) => Math.abs(position.x - x) < 1.5 && position.z > z - 1 && position.z < feet.z + 1)
     expect(alongTheWay).toEqual([])
     // The holes of earlier kicks freeze over meanwhile.
-    expect(holes()).toBeLessThanOrEqual(before)
+    expect(holesNear(x)).toBeLessThanOrEqual(before)
     expect(ofType(events, 'step').map(({ surface }) => surface)).toContain('ice')
     expect(ofType(events, 'step').map(({ surface }) => surface)).not.toContain('water')
   })

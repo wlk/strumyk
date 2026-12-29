@@ -3,7 +3,7 @@ import { add, clamp, dot, ease, length, lerp, lerp3, pulled, smoothstep, sub, ve
 import { FILTER, STEP, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { isOnFallenTree } from '../world/ruins'
 import { isIndoors } from '../world/site'
-import { limitToCorridor } from '../world/stream'
+import { limitToRange } from '../world/land/range'
 import { terrainHeight } from '../world/terrain'
 import { alongWalls, brinkAround, type Brink } from './brink'
 import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
@@ -11,6 +11,7 @@ import { HALF_STEP, levelledOut, UNBENT, type Flight, type Way } from './knees'
 import { leanDuring, placeDuring, startClimb, type Climb } from './ontoTrunk'
 import { beginSitting, bootsDuring, goOnSitting, headDuring, rising, type Seat, type Seated, type Sit } from './sitting'
 import { runningAt } from './sway'
+import { wadingPace, wadingStart } from './wading'
 
 export interface MoveIntent {
   /** -1..1, forward is positive. */
@@ -45,8 +46,14 @@ const GRAVITY = -14
 const BUMPED = 0.9
 /** The speed follows the wish of the player, per second. */
 export const RESPONSE = 9
-/** Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb; on the stairs of the tower it would stop somebody who sneaks. */
-const PRESS = { forest: -0.6, tower: -0.1 } as const
+/**
+ * Keeps the feet on the ground, m/s. In the forest it also makes steep banks hard to climb. Whoever wades is slower and pressed down less by
+ * as much. Where the ground rises so is everybody who is slower than somebody who walks: sneaking, crouching, with a load, stopped by
+ * something, and in the moment of setting off. They would slide back as fast as they get on, and stand there for ever. That begins at a slope
+ * of `from`, counts in full at `to`, and ends between `hard` and `steep`, 40 and 45 degrees: such banks still hold everybody back who does not
+ * jump or run. On the stairs of the tower more than the least would stop them.
+ */
+const PRESS = { forest: -0.6, least: -0.1, from: 0.15, to: 0.4, hard: 0.84, steep: 1 } as const
 const MAX_SLOPE = (52 * Math.PI) / 180
 
 /**
@@ -96,12 +103,15 @@ const UPRIGHT_EYES: Moving = { at: EYES.upright, speed: 0 }
 const STRAIGHT = vec3(0, 0, 0)
 
 export interface Surroundings {
-  /** Water depth at the feet, metres. */
+  /** Water depth at the feet, metres, and how soft the ground is below it: 0 for gravel, 1 for mud. */
   readonly waterDepth: number
+  readonly soft?: number
   /** 0..1 speed factor from what the hands are doing. */
   readonly load: number
   /** No faster than this, m/s: somebody who stands on one leg. */
   readonly most?: number
+  /** The feet are led by what the hands do: then nobody climbs onto what is in the way. */
+  readonly isLed?: boolean
 }
 
 /**
@@ -129,6 +139,8 @@ export class Player {
   private grounded = true
   /** For how many steps the player has stood on one spot. */
   private stood = 0
+  /** What the water leaves of the speed, 0..1. In the air: what it left at the jump. */
+  private wading = 1
   private limited = false
   /** Metres walked, drives steps and head movement. */
   private walked = 0
@@ -233,7 +245,7 @@ export class Player {
 
   /** The feet come down on the ground, on ice that carries or, if that is higher, at the given height. */
   private put({ x, y, z }: Vec3, body: Body): void {
-    const spot = limitToCorridor(x, z)
+    const spot = limitToRange(x, z)
     this.changeBody(body)
     this.eyesBefore = this.isCrouching ? EYES.crouched : EYES.upright
     this.eyes = { at: this.eyesBefore, speed: 0 }
@@ -296,7 +308,7 @@ export class Player {
     this.onIce = false
     const next = { ...climb, time: climb.time + dt }
     const feet = placeDuring(next)
-    const spot = limitToCorridor(feet.x, feet.z)
+    const spot = limitToRange(feet.x, feet.z)
     this.previous = this.position
     this.bendKnees({ falls: 0, together: true }, dt)
     this.moveEyes(EYES.upright, dt)
@@ -385,6 +397,18 @@ export class Player {
     return [ux * along * BALANCE.pace - uz * back, uz * along * BALANCE.pace + ux * back]
   }
 
+  /** How fast the body of somebody who wants to walk like this is pressed to the ground, m/s. `speed`: how fast they are by now, m/s. */
+  private press(wantX: number, wantZ: number, speed: number): number {
+    const { x, z } = this.position
+    if (isIndoors(x, z)) return PRESS.least
+    const wanted = Math.hypot(wantX, wantZ)
+    if (wanted < STANDING || speed >= SPEED.walk || this.standsOnWood) return Math.min(PRESS.least, PRESS.forest * this.wading)
+    const [dx, dz] = [(wantX / wanted) * FOOT, (wantZ / wanted) * FOOT]
+    const rise = (this.groundAt(x + dx, z + dz) - this.groundAt(x - dx, z - dz)) / (2 * FOOT)
+    const relief = smoothstep(PRESS.from, PRESS.to, rise) * (1 - smoothstep(PRESS.hard, PRESS.steep, rise))
+    return Math.min(PRESS.least, PRESS.forest * Math.min(this.wading, lerp(1, speed / SPEED.walk, relief)))
+  }
+
   /** The controller lets the capsule creep downhill; feet on ordinary ground do not. */
   private standsFirm(intent: MoveIntent): boolean {
     if (intent.forward !== 0 || intent.right !== 0 || intent.jump || !this.grounded || this.wantedSpeed > STANDING) return false
@@ -463,17 +487,20 @@ export class Player {
     this.crouch(intent.crouch && around.waterDepth < DUCKING_DEPTH, dt)
     this.lastPace = intent.slow || this.isCrouching ? 'quiet' : intent.run ? 'run' : 'walk'
     const size = Math.max(1, Math.hypot(intent.forward, intent.right))
-    const wading = lerp(1, 0.45, clamp((around.waterDepth - 0.05) / 0.4, 0, 1))
+    // In the air nobody gets faster than they left the water, or they would hop through every pond.
+    const wading = Math.min(wadingPace(around.waterDepth, around.soft ?? 0), this.grounded ? 1 : this.wading)
+    this.wading = wading
     const top = Math.min(around.most ?? Infinity, SPEED[this.pace] * wading * around.load)
     const [sin, cos] = [Math.sin(intent.yaw), Math.cos(intent.yaw)]
     const [wantX, wantZ] = this.balance(
       ((-sin * intent.forward + cos * intent.right) / size) * top, ((-cos * intent.forward - sin * intent.right) / size) * top,
     )
-    const k = ease(this.grounded ? RESPONSE : RESPONSE * 0.25, dt)
+    const k = ease(this.grounded ? RESPONSE * wadingStart(wading) : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching
-    const vy = jumping ? JUMP : this.grounded ? (isIndoors(this.position.x, this.position.z) ? PRESS.tower : PRESS.forest) : this.velocity.y + GRAVITY * dt
-    this.velocity = vec3(lerp(this.velocity.x, wantX, k), vy, lerp(this.velocity.z, wantZ, k))
+    const [vx, vz] = [lerp(this.velocity.x, wantX, k), lerp(this.velocity.z, wantZ, k)]
+    const vy = jumping ? JUMP : this.grounded ? this.press(wantX, wantZ, Math.hypot(vx, vz)) : this.velocity.y + GRAVITY * dt
+    this.velocity = vec3(vx, vy, vz)
 
     const rests = this.stood > RESTS.after && this.stood % RESTS.every !== 0 && this.standsFirm(intent)
     const move = rests ? STRAIGHT : this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
@@ -481,7 +508,7 @@ export class Player {
     const firm = rests || this.standsFirm(intent)
     this.stood = firm && Math.abs(move.y) < RESTS.within ? this.stood + 1 : 0
     if (firm) this.velocity = vec3(0, this.velocity.y, 0)
-    const next = limitToCorridor(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
+    const next = limitToRange(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
     this.limited = next.limited
     // Never below the ground, whatever the solver says.
     const sunk = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - 0.12)
@@ -504,6 +531,6 @@ export class Player {
     // A trunk in the way is climbed by walking on.
     const wanted = Math.hypot(wantX, wantZ)
     this.blocked = this.grounded && wanted > STANDING && travelled < wanted * dt * BLOCKED ? this.blocked + dt : 0
-    if (this.blocked > 0) this.beginClimb(Math.atan2(-wantX, -wantZ), intent.yaw, CLIMB.walking)
+    if (this.blocked > 0 && !around.isLed) this.beginClimb(Math.atan2(-wantX, -wantZ), intent.yaw, CLIMB.walking)
   }
 }

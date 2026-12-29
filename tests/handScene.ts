@@ -1,4 +1,4 @@
-import { add, cross, dot, lerp3, normalize, quatMix, rotate, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, cross, dot, length, lerp3, normalize, quatMix, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { NO_GRIPS } from '../src/player/grips'
@@ -6,7 +6,7 @@ import { handlingOf, type Handling } from '../src/player/handling'
 import { boneEnd, fingerJoints, type HandPose } from '../src/player/handPose'
 import { Hands, type View } from '../src/player/hands'
 import { eyesAt } from '../src/player/head'
-import { HAND, signOf, type BonePose, type FigurePose, type Side } from '../src/player/skeleton'
+import { HAND, signOf, SIDES, type BonePose, type FigurePose, type Side } from '../src/player/skeleton'
 import type { ItemKind } from '../src/world/layout'
 import { walkerFrom } from './walkOn'
 
@@ -124,4 +124,28 @@ export const beyondHuman = (pose: FigurePose, side: Side): { readonly beyond: nu
     beyond: Math.max(flex - HUMAN.palm, -flex - HUMAN.back, aside - HUMAN.little, -aside - HUMAN.thumb, Math.abs(turn ?? 0) - HUMAN.turn),
     what: `flex ${flex.toFixed(0)}, aside ${aside.toFixed(0)}, turn ${turn?.toFixed(0) ?? 'free'}`,
   }
+}
+
+/** What is closer to the eyes than this is cut off in the picture, metres: `NEAR` in `render/gameView.ts`. */
+const CLOSEST = 0.08
+/** Half the width of a picture compared with its height. */
+const WIDE = 1.5
+/** How thick a warm sleeve is around the bones, metres. */
+const SLEEVES = { upperArm: 0.075, foreArm: 0.06 } as const
+/** From a point to the straight line between two others, metres. */
+const toBone = (point: Vec3, from: Vec3, to: Vec3): number => {
+  const way = sub(to, from)
+  const t = Math.min(1, Math.max(0, dot(sub(point, from), way) / dot(way, way)))
+  return length(sub(point, add(from, scale(way, t))))
+}
+/** Room between the sleeves and the eyes, metres. Below 0 one is cut open, and the player looks into it. */
+export const roomBeforeEyes = (pose: FigurePose, { eye, direction }: View): number => {
+  const right = normalize(cross(direction, vec3(0, 1, 0)))
+  const [middle, up, high] = [add(eye, scale(direction, CLOSEST)), cross(right, direction), CLOSEST * HALF_PICTURE]
+  const picture = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => add(middle, add(scale(right, x * WIDE * high), scale(up, y * high)))))
+  const rooms = SIDES.flatMap((side) => {
+    const [shoulder, elbow, wrist] = [pose.get(`${side}:upperArm`)!.position, pose.get(`${side}:foreArm`)!.position, pose.get(`${side}:hand`)!.position]
+    return picture.flatMap((point) => [toBone(point, shoulder, elbow) - SLEEVES.upperArm, toBone(point, elbow, wrist) - SLEEVES.foreArm])
+  })
+  return Math.min(...rooms)
 }

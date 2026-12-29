@@ -4,6 +4,8 @@ export interface Row<T> {
   readonly from: number
   readonly size: number
   readonly count: number
+  /** From where to where the pieces lie across the stream, metres from the axis of the world. Without it they count as close from everywhere beside them. */
+  readonly aside?: readonly [from: number, to: number]
   /** Pieces closer than `reach` are made, those further away than `keep` are given up again. */
   readonly reach: number
   readonly keep: number
@@ -23,17 +25,22 @@ export class Rolling<T> {
   readonly pieces = new Map<number, T>()
   private job: Job<T> | null = null
   private x = Number.NaN
+  /** Metres between the player and the whole row. */
+  private away = 0
 
   constructor(private readonly row: Row<T>) {}
 
   /** Metres between the player and a piece. */
   distance(n: number): number {
     const start = this.row.from + n * this.row.size
-    return Math.max(0, start - this.x, this.x - start - this.row.size)
+    const along = Math.max(0, start - this.x, this.x - start - this.row.size)
+    return this.away === 0 ? along : Math.hypot(along, this.away)
   }
 
-  follow(x: number): void {
+  follow(x: number, z = 0): void {
     this.x = x
+    const { aside } = this.row
+    this.away = aside ? Math.max(0, aside[0] - z, z - aside[1]) : 0
     if (this.row.keep === Infinity) return
     for (const [n, piece] of this.pieces) {
       if (this.distance(n) <= this.row.keep) continue
@@ -73,6 +80,7 @@ export class Rolling<T> {
 
   private nearestMissing(): number | null {
     const { from, size, count, reach } = this.row
+    if (this.away >= reach) return null
     const middle = Math.floor((this.x - from) / size)
     for (let step = 0; step <= Math.ceil(reach / size) + 1; step++) {
       for (const n of step === 0 ? [middle] : [middle + step, middle - step]) {

@@ -62,9 +62,12 @@ describe('boots in the water', () => {
   })
 
   it('whoever walks through it only makes rings, and whoever runs splashes at every step', () => {
+    // Twice, from two places: whoever runs is through with a step or two.
     const cross = (run: boolean) => {
-      standAt({ x: PUDDLE.x - 1.6, z: PUDDLE.z + 0.2 })
-      const events = session.run(run ? 0.9 : 1.6, { forward: 1, yaw: EAST, run })
+      const events = [1.6, 1.3].flatMap((before) => {
+        standAt({ x: PUDDLE.x - before, z: PUDDLE.z + 0.2 })
+        return session.run(run ? 0.9 : 1.6, { forward: 1, yaw: EAST, run })
+      })
       return { splashes: splashesOf(events), steps: ofType(events, 'step').filter(({ surface }) => surface === 'water') }
     }
     const [walks, runs] = [cross(false), cross(true)]

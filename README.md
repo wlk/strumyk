@@ -100,7 +100,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Z` | sit down on a trunk, a log, a stump or a boulder; `Z` again, or any step, and you stand up |
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
-| `X` | tap to kick, also with something in your hands; hold in front of a rock to push it |
+| `X` | tap to kick, also with something in your hands; hold in front of a rock to push it, and walk back to pull it |
 | `G` or right button | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
 | `V` | stand the stick in your hand up in the soil, or lean the branch that you drag on what you look at |
 | `Q` | put down, also the shovel |
@@ -130,7 +130,7 @@ counts: a key hides them, a touch brings them back.
 | **Prop up** | stand the stick in your hand up, or lean the branch that you drag on what you look at: tap with the other hand |
 | **Dig**, **Heap up**, **Plaster** | with the shovel; hold **Dig** to keep digging, and move the thumb to look around while you do |
 | **Kick** | when ice, a tree, a loose thing or fallen leaves are in reach of your boots, also with something in your hands |
-| **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go |
+| **Kick / push** | in front of a rock: tap to kick it, hold to push it; move the thumb to look where it should go, walk back to pull it |
 | **Put down**, **Put away** | lay the thing in your hand down (crouching: exactly where you look), or put it into the backpack |
 | Slot at the bottom | tap to take from the backpack, tap again to put it back. Only slots in use are shown |
 | Buttons in the upper left corner | settings, backpack, full screen |
@@ -176,7 +176,7 @@ page to reach a Steam Controller. The button for connecting it is missing there,
 | `X` | `X` | pick up, take the shovel, shake a tree; hold to drag a branch |
 | `RT` | right trigger | tap to hit, hold and release to throw; with the shovel: dig; with empty hands: the same as `RB` |
 | `LT` | left trigger | put down, crouching: exactly where you look; with the shovel: heap up soil, also on wood, stones and mud |
-| `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it |
+| `RB` | `RB` | tap to kick, also with something in your hands; hold in front of a rock to push it, and walk back to pull it |
 | `Y` | `Y` | put the thing in your hand into the backpack |
 | D-pad `←` `→` | click the left pad | take the thing before or after it from the backpack |
 | D-pad `↑` | click the left pad | stand the stick in your hand up, or lean the branch that you drag on what you look at |
@@ -208,8 +208,8 @@ newer Steam Controller, and the one of 2015 over Bluetooth, are not read directl
 
 ### On the way
 
-**Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. Thickets keep you within
-12 metres of the water, more around the tower and where there is something to see. From upstream to downstream:
+**Walk.** The stream is about 1,100 metres long, and you start in the middle, in the ravine. On both sides the forest goes
+on for another 30 to 40 metres until thickets close it off. From upstream to downstream:
 
 1. the source, where the water comes out between rocks
 2. a narrow brook through wet ground with ferns
@@ -238,8 +238,25 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 - a hollow between mounds, with a beech of two stems (location 6)
 - a fallen giant with its root plate, its bark full of tinder fungi (location 8)
 
+**Leave the valley.** Beside the stream there are hills, gullies and glades, and some places worth the way. On the right bank,
+from upstream to downstream: a field of low humps, rock ledges, a hill in the meadow, an old sand pit, three mounds and a bluff above
+the lake. On the left bank: a dry gully, a hollow way, grey crags and the old bed of the river. Digging is only possible
+close to the stream.
+
+**Climb the mountain.** On the right bank, a little downstream of where you start, a wooded mountain rises 30 metres above the
+stream. A path begins behind the trunk that lies across the water there, and leads around the western side to the top in
+about a minute. Straight up it is steeper, and toward the stream the last edge takes a jump. Up there you see over the trees.
+Rocks and logs lie along that edge: kick them, or push the heavy ones, and they roll down through the forest, some as far as
+the stream.
+
+**Look at what grows.** Every kind of bush and small plant has places that suit it: dogwood with its red twigs, sedge and
+horsetail by the water, brambles, hawthorn and nettles where light comes in, ivy and young beeches below the old trees, and
+juniper and bilberry on dry slopes. Lily of the valley flowers in spring. In late autumn little of all this is green, and the
+young beeches keep their copper leaves through the winter. You can walk through brambles and dogwood, and around the other
+bushes.
+
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
-water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 25 places and shows
+water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 26 places and shows
 the name of each, and a whole year passes: it begins in spring, goes through summer, autumn and snow, and ends in spring
 again, always in clear weather. The season and the weather that you chose are back when the flight ends. The water runs
 below it as it does on a walk, and you hear the forest from where the camera is. Any key, a click, a tap or a button of
@@ -332,15 +349,17 @@ the boot lands about a third of a second later. One leg has to carry you meanwhi
 step and go slowly until the other foot is back on the ground.
 
 Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
-aside, and you step over or onto the others. To move a rock, push it, kick it or pick it up.
+aside, and you step over or onto the others. To move a rock, push or pull it, kick it or pick it up.
 
-**Push a rock.** Hold `X`, or **Kick / push** on a touch screen, in front of a rock: you bend down behind it, put your
+**Push and pull a rock.** Hold `X`, or **Kick / push** on a touch screen, in front of a rock: you bend down behind it, put your
 hands on it and lean into it. It grinds over the ground ahead of you, and you follow without pressing anything else. Look
-where it should go. It stops when you let go, step back or jump. A light rock goes at a slow walk, one of 30 kg
-only creeps, and the one in twenty that weighs more than 36 kg does not move, like boulders and walls: you strain against them in vain.
+where it should go. Walk back with the key still down and your hands go around the rock and pull it along; walk to the side
+and it comes with you that way. Stand still after that and you only hold it. It ends when you let go, jump or crouch. A light
+rock goes at a slow walk, one of 40 kg only creeps, and boulders and walls do not move: you strain against them in vain.
 
 A small rock is not worth bending down for, and hands that hold something keep it: then you push with a boot. You set the sole
 against the rock, stretch the leg, step up to it and do it again. A leg moves whatever two hands can move, only more slowly.
+It cannot pull: walk back with free hands and they take over from the boot, and with full ones you leave the rock behind.
 
 **Break the ice.** Kick the frozen stream, from the bank or while you stand on it. Thin ice opens with one kick. Thick
 ice only cracks at first and takes up to five kicks until a hole opens, and the next ones make it bigger. The ice is not
@@ -361,6 +380,7 @@ the ice apart.
 - In a few places beside slow water the bank is deep mud. Your boots sink in a little, squelch, and leave prints that fill
   with water. It does not slow you down, and you cannot get stuck. Others have been there before you: look for prints of roe
   deer that came to drink, of a fox along the shore and of wild boar.
+- In the water it is different: see *Wade* below.
 - Fallen leaves lie where you left them until you are far away or change the quality of the picture. Moss is only pressed flat,
   and springs back within a minute.
 - Deep mud, wet earth and the soil you turned over stick to your boots. You carry them along for some steps and leave brown
@@ -370,6 +390,10 @@ the ice apart.
 **Get dirty, get clean.** Boots and trousers show where you have been: muddy to the ankles after a bog, spotted after a jump
 in a puddle, wet to the knees after the deep pool. The stream washes your boots within a few steps, and in time the cloth
 dries. Others in your room see it too.
+
+**Wade.** The deeper the water, the slower you are. Over the gravel of the stream that is not much. In ponds, in the lake and
+wherever else water stands on soft ground the bed holds your boots: up to the ankles you go at half your speed, up to the knees at
+a quarter, you take longer to get going, and running hardly helps. You always get out again.
 
 **Shake trees.** Stand close enough to put your hands on a trunk and press `E`. You need not aim exactly: look roughly
 toward the tree, and the closest trunk to the middle of the picture is the one. A wet tree drops water, a snowy one
@@ -406,9 +430,10 @@ carries the others, or dig away the ground below, and what has lost its hold com
 ### Shovel and stream
 
 **Dig.** Somebody left a shovel standing in the ground beside the stream. It is at one of seven places, a different
-one in each new walk. You bend down for the first scoop; hold the key and the next ones follow twice a second. Digging
-takes both hands. The soil you dig out goes into a bag (250 litres) and can be heaped up anywhere. Tree roots stop the
-shovel.
+one in each new walk. You bend down for the first scoop; hold the key and the next ones follow about once a second. Digging
+takes both hands. The soil you dig out goes into a bag (250 litres, about nine scoops) and can be heaped up anywhere: it slides
+off the blade, and the heap grows where it lands. Below the dark earth with its roots comes a yellow one with small stones.
+Tree roots stop the shovel, and further than about twelve metres from the stream there is nothing but roots and stones.
 
 **Change the stream.** The water is simulated, not animated:
 
@@ -428,11 +453,13 @@ shovel.
 
 ### Animals and mushrooms
 
-**Watch animals.** They live here and want nothing from you. Stand still and they stay longer, sit down for a while and they
-come closer; walk toward them and they flee, fly off or, like the hedgehog, roll up. No two look quite the same.
+**Watch animals.** They live here and want nothing from you, but they are wild. A deer sees somebody who walks up to it from more
+than twenty metres away, looks up for a moment and runs; birds fly off, a squirrel goes up its tree, the hedgehog rolls up. Stand
+still and they stay longer, sit down for a while and they come closer, sneak and you get nearer, run and they are gone before you
+have seen them. No two look quite the same.
 
 - When a walk begins, a roe deer mostly stands in front of you already. It looks up as soon as you move. Stay where you are, and it
-  goes on feeding and wanders off; walk up to it, and it is gone.
+  goes on feeding and wanders off; walk up to it, and it runs. Go after it, and it runs again.
 - Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
   times an hour, roe deer less often, and wild boar hardly ever. But you may find the hollow where they roll in the mud, and
   the trees they rub it off on.
@@ -622,6 +649,9 @@ npm run test:e2e        # plays the game in a real browser
 npm run test:built      # builds the game and starts it once in Chrome, Firefox and WebKit
 ```
 
+To run only some of the unit tests, name them: `npx vitest run bushes undergrowth` checks the bushes and the small
+plants below them. Which tests belong to a topic is at the end of its file in [docs/design](docs/PLAN.md).
+
 `test:e2e` needs an installed Google Chrome and a graphics card. It uses the development server on port 5180 and starts
 it if necessary. The relay for rooms comes with it, which needs `npm install --prefix server` once. If something else uses that port, choose another one: `PORT=5190 npm run test:e2e`. To run a part of it:
 
@@ -716,6 +746,12 @@ uv run tools/build_textures.py moss leaves    # only these
 ```
 
 If the photos lie elsewhere, for example beside a git worktree, put their folder into `STRUMYK_PHOTOS`.
+
+The earth that a shovel brings to light is not from the photos, which do not show it from close by. `soil` and `subsoil` are made
+from two photo scans of [Poly Haven](https://polyhaven.com), [Brown Mud 02](https://polyhaven.com/a/brown_mud_02) and
+[Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry), both by Rob Tuytel and free for everybody
+([CC0](https://polyhaven.com/license)). The first time `tools/scans.py` downloads them into `resources/scans`, or into the folder in
+`STRUMYK_SCANS`.
 
 `tools/ground_textures.py`, `tools/grass_textures.py`, `tools/bark_textures.py`, `tools/stone_textures.py` and
 `tools/wood_textures.py` name the photos and the regions for each texture, `tools/leaf_cutouts.py` the outline of each leaf. The

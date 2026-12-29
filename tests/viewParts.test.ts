@@ -29,15 +29,19 @@ describe('making the surroundings', () => {
     const clock = { now: 0 }
     const [first, second] = [row(clock, 10), row(clock, 10)]
     const making = new Making([first, second], () => clock.now)
-    expect(making.follow(0)).toBe(true)
+    expect(making.follow(0, 0)).toBe(true)
     expect([first.left, second.left]).toEqual([0, 0])
     ;[first.left, second.left] = [5, 5]
-    expect(making.follow(2)).toBe(false)
+    expect(making.follow(2, 1)).toBe(false)
     // What comes first in the list goes first.
     expect([first.left, second.left]).toEqual([2, 5])
-    making.follow(3)
+    making.follow(3, 1)
     expect([first.left, second.left]).toEqual([0, 4])
-    expect(making.follow(60)).toBe(true)
+    expect(making.follow(60, 1)).toBe(true)
+    expect(second.left).toBe(0)
+    // Up the slope is as far as along the stream.
+    second.left = 5
+    expect(making.follow(60, 70)).toBe(true)
     expect(second.left).toBe(0)
   })
 })

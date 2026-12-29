@@ -39,7 +39,7 @@ const SAYS = {
   down: { parts: ['down'], name: 'D-pad ↓', does: 'put down' },
   leftGrip: { parts: ['leftGrip'], name: 'Left grip', does: 'hold to run' },
   rt: { parts: ['rt'], name: 'RT', does: 'hit, throw, dig' },
-  rb: { parts: ['rb'], name: 'RB', does: 'kick, hold: push a rock' },
+  rb: { parts: ['rb'], name: 'RB', does: 'kick, hold: push, pull a rock' },
   menu: { parts: ['menu'], name: 'Menu', does: 'settings, all buttons' },
   look: { parts: ['look', 'rightStick'], name: 'Right stick', does: 'look, click to sit' },
   y: { parts: ['y'], name: 'Y', does: 'into the backpack' },

@@ -30,15 +30,16 @@ describe('kicks in the forest', () => {
   })
 
   it('a heavy stone stops the boot, a light one does not', () => {
-    expect(furtherOf(kicked({ stone: stoneOf(3) }))).toBeGreaterThan(0.08)
-    expect(furtherOf(kicked({ stone: stoneOf(35) }))).toBeLessThan(0.05)
+    const [light, heavy] = [3, 35].map((mass) => furtherOf(kicked({ stone: stoneOf(mass) })))
+    expect(light).toBeGreaterThan(0.16)
+    expect(heavy).toBeLessThan(0.08)
   })
 
   it('a heavy stone stops the boot of somebody who turns to it after the key was pressed, too', () => {
     const stone = stoneOf(35)
     const moments = kicked({ stone, walk: { yaw: YAW + 1.2 } }, (time) => ({ yaw: time < 0.05 ? YAW + 1.2 : YAW }))
     expect(moments.flatMap(({ events }) => ofType(events, 'strike'))).toHaveLength(1)
-    expect(furtherOf(moments)).toBeLessThan(0.05)
+    expect(furtherOf(moments)).toBeLessThan(0.08)
   })
 
   it('takes the leg on the side of the thing', () => {

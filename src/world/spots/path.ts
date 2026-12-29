@@ -1,4 +1,5 @@
 import { lerp, smoothstep } from '../../core/math'
+import { wornOnLand } from '../land/trail'
 import { naturalHeight } from '../naturalGround'
 import { placeIn, type Spot } from '../site'
 import { FRAMES, trace } from './places'
@@ -41,6 +42,8 @@ export const benched = (x: number, z: number, ground: number): number => {
   return lerp(ground, y, share)
 }
 
-/** 1 where feet have worn the ground bare, 0 beside the paths. */
-export const wornAt = (x: number, z: number): number =>
+/** 1 where feet have worn the ground bare, 0 beside the paths along the stream. */
+export const wornInValley = (x: number, z: number): number =>
   1 - smoothstep(TREAD.half * 0.5, TREAD.half * 1.7, Math.min(toPath(x, z)?.distance ?? Infinity, toRidge(x, z)?.distance ?? Infinity))
+/** The same with the path that leads up the mountain. */
+export const wornAt = (x: number, z: number): number => Math.max(wornInValley(x, z), wornOnLand(x, z))

@@ -56,7 +56,7 @@ describe('the way of a rock that is pushed', () => {
     expect(moments.at(-1)!.pressing).toBe(true)
   })
 
-  it.each([['steps back', { forward: -1 }], ['jumps', { jump: true }]] as const)('ends when the walker %s, until the key is pressed again', (_what, wish) => {
+  it.each([['jumps', { jump: true }], ['crouches', { crouch: true }]] as const)('ends when the walker %s, until the key is pressed again', (_what, wish) => {
     const moments = pushed(sim, { stone: stoneOf(9), holds: 2.6, during: (time) => (time > 1.5 && time < 1.7 ? wish : {}) })
     expect(moments.find(({ time }) => time > 1.45)!.pressing).toBe(true)
     expect(moments.filter(({ time }) => time > 1.75).some(({ pressing, kicking }) => pressing || kicking)).toBe(false)

@@ -50,11 +50,12 @@ export class Animals implements System {
    */
   welcome(season: Season, yaw: number): void { this.wildlife.open(season, this.wildlife.sceneAt(this.watcher(yaw), this.isFrozen)) }
 
-  /** Whom the animals see. `ownYaw`: where the player looks. */
+  /** Whom the animals see, or from where the camera sees them. `ownYaw`: where the player looks. */
   private watcher(ownYaw: number): Standpoint {
     const { feet } = this.stage.player
-    const { x, z, yaw } = this.stage.get(Watching).onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
-    return { x, z, yaw, range: sightThrough(this.stage.get(Environment).now.fogDensity), stillness: this.stage.get(Sitting).stillness }
+    const { onlooker } = this.stage.get(Watching)
+    const { x, z, yaw } = onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
+    return { x, z, yaw, isCamera: onlooker !== null, range: sightThrough(this.stage.get(Environment).now.fogDensity), stillness: this.stage.get(Sitting).stillness }
   }
 
   private get isFrozen(): boolean { return this.stage.get(Environment).now.ice > FROZEN }

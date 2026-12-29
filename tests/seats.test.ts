@@ -6,7 +6,7 @@ import { findSeat } from '../src/player/seats'
 import { HIPS_ABOVE, type Seat } from '../src/player/sitting'
 import { BODY, SHIN, THIGH } from '../src/player/skeleton'
 import { sizeOf, type Lump } from '../src/world/daub'
-import { corridorWidth, zAt } from '../src/world/stream'
+import { rangeAt } from '../src/world/land/range'
 import { EAST, START, walkScene } from './walkScene'
 
 beforeAll(loadRapier)
@@ -124,12 +124,12 @@ describe('looking for a seat', () => {
   })
 
   it('leads nobody out of the forest', () => {
-    // Away from the clearings the edge of the forest is as far from the stream everywhere.
-    const [x, away] = [120, 0.8]
+    // Away from the mountain the edge of the forest is nearly straight.
+    const [x, away] = [220, 0.8]
     /** A trunk along the edge, that much further out than the player, who stands so far inside of it. */
     const seatNear = (inside: number): Seat | null => {
       const world = new PhysicsWorld()
-      const z = zAt(x, corridorWidth(x, 1) - inside)
+      const z = rangeAt(x, 1) - inside
       world.addCapsule(vec3(x - 2, 0.27, z + away), vec3(x + 2, 0.27, z + away), 0.18, { type: 'wood' })
       world.step()
       return findSeat(world, vec3(x, 0, z), Math.PI, () => 0)

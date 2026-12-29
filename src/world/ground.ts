@@ -1,21 +1,25 @@
 import { clamp } from '../core/math'
+import { noise2 } from '../core/noise'
 import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { lossRate } from './looseSoil'
+import { bitten, CRUMBS, crumbled, piled, type CellAt } from './scoops'
 import { WORLD } from './stream'
 import { terrainHeight } from './terrain'
 
 export const DIG = {
-  radius: 0.3,
-  /** Depth of one scoop in its middle. */
-  scoop: 0.13,
+  radius: 0.32,
+  /** Depth of one scoop in its middle, which differs a little from place to place. */
+  scoop: 0.143,
   maxDepth: 0.9,
   maxHeight: 1.1,
 } as const
 
-/** Steepest slope of loose soil, rise per run. */
-const REPOSE = 1.15
+/** Steepest slope of loose soil, rise per run, and how much more or less it is here and there: otherwise every deep hole would be a cone. Nowhere too steep for boots. */
+const REPOSE = { mean: 1.08, uneven: 0.16 } as const
 const SLUMP_PASSES = 14
-const HEAP_RADIUS = 0.34
+/** Soil that finds no room in one cell looks for it in the others so many times. */
+const ROUNDS = 4
+const HEAP_RADIUS = 0.33
 /** Water shallower than this takes nothing along, and listeners hear of the soil that moves in it when the change is `notable`, metres. */
 const WASH = { depth: 0.01, notable: 0.003 } as const
 /** What the water lets sink comes to lie this far around, metres. */
@@ -41,6 +45,7 @@ export const stretchesOf = ({ cells }: GroundEdits): number => new Set(Array.fro
  * same moment each kept to the limit, and both scoops have to be gone for everybody. Further than this nobody is believed.
  */
 const SHARED_SLACK = 0.5
+const steepest = (i: number, k: number): number => REPOSE.mean * (1 + REPOSE.uneven * noise2(i, k))
 const NO_AREA: Area = { i0: Infinity, i1: -1, k0: Infinity, k1: -1 }
 const including = (area: Area, i: number, k: number): Area =>
   ({ i0: Math.min(area.i0, i), i1: Math.max(area.i1, i), k0: Math.min(area.k0, k), k1: Math.max(area.k1, k) })
@@ -62,6 +67,7 @@ export class Ground {
   readonly minZ = -WORLD.halfZ
   readonly nx: number
   readonly nz = ACROSS
+  private readonly firstColumn: number
   readonly base: Float32Array
   /** Metres above (+) or below (-) the original ground. */
   readonly change: Float32Array
@@ -81,6 +87,7 @@ export class Ground {
     const { cell } = this
     this.minX = stretch.minX
     this.nx = Math.round((stretch.maxX - stretch.minX) / cell)
+    this.firstColumn = Math.round(stretch.minX / cell)
     this.base = new Float32Array(this.nx * this.nz)
     this.change = new Float32Array(this.nx * this.nz)
     this.known = new Uint8Array(this.nx)
@@ -157,30 +164,57 @@ export class Ground {
     return Math.max(0, 1 - (dx * dx + dz * dz) / (radius * radius)) ** 1.4
   }
 
-  /** Take one scoop out. Returns the volume in cubic metres. */
+  private seenFrom(x: number, z: number, radius: number, i: number, k: number, change: number): CellAt {
+    const [dx, dz] = [this.minX + (i + 0.5) * this.cell - x, this.minZ + (k + 0.5) * this.cell - z]
+    return { i: i + this.firstColumn, k, far: Math.hypot(dx, dz) / radius, change }
+  }
+  /** The column of a cell, counted the same way however much of the stream this ground covers. */
+  private column(c: number): number { return Math.floor(c / this.nz) + this.firstColumn }
+
+  /** Take one scoop out. Some crumbs of it stay behind around the hole. Returns the volume of the rest in cubic metres. */
   dig(x: number, z: number): number {
-    const area = this.areaAround(x, z, DIG.radius)
+    const { radius, scoop, maxDepth } = DIG
+    const area = this.areaAround(x, z, radius)
     if (!area) return 0
-    const removed = this.edit(area, (i, k, now) => Math.min(now, Math.max(-DIG.maxDepth, now - DIG.scoop * this.bowl(i, k, x, z, DIG.radius))))
+    const removed = -this.edit(area, (i, k, now) => Math.min(now, Math.max(-maxDepth, now - scoop * bitten(this.seenFrom(x, z, radius, i, k, now)))))
+    const strewn = this.strew(x, z, radius, removed)
     this.settle(area)
-    return -removed
+    return removed - strewn
   }
 
-  /** Put soil down. Returns how much found room. */
+  /** Soil comes to lie around a spot, by the weight of each cell and not higher than `most`. Returns how much found room. */
+  private spread(x: number, z: number, radius: number, volume: number, weight: (i: number, k: number, now: number) => number, most: number): number {
+    const area = this.areaAround(x, z, radius)
+    if (!area || volume <= 0) return 0
+    let left = volume
+    // Some cells are full before the others, so a few rounds spread the rest over the lower ones.
+    for (let round = 0; round < ROUNDS && left > volume * 1e-7; round++) {
+      let share = 0
+      this.each(area, (i, k, c) => { if (this.change[c]! < most) share += weight(i, k, this.change[c]!) })
+      if (share <= 0) break
+      const lift = left / (share * this.cell * this.cell)
+      left -= this.edit(area, (i, k, now) => Math.max(now, Math.min(most, now + lift * weight(i, k, now))))
+    }
+    return volume - left
+  }
+
+  /** Put soil down. Some crumbs of it roll away from the heap. Returns how much found room. */
   heap(x: number, z: number, volume: number): number {
     const area = this.areaAround(x, z, HEAP_RADIUS)
     if (!area || volume <= 0) return 0
-    let left = volume
-    // The pile stops growing at the limit, so a few rounds spread the rest over the lower cells.
-    for (let round = 0; round < 4 && left > volume * 1e-7; round++) {
-      let share = 0
-      this.each(area, (i, k, c) => { if (this.change[c]! < DIG.maxHeight) share += this.bowl(i, k, x, z, HEAP_RADIUS) })
-      if (share === 0) break
-      const lift = left / (share * this.cell * this.cell)
-      left -= this.edit(area, (i, k, now) => Math.max(now, Math.min(DIG.maxHeight, now + lift * this.bowl(i, k, x, z, HEAP_RADIUS))))
-    }
+    const pile = (soil: number): number => this.spread(x, z, HEAP_RADIUS, soil, (i, k, now) => piled(this.seenFrom(x, z, HEAP_RADIUS, i, k, now)), DIG.maxHeight)
+    const placed = pile(volume * (1 - CRUMBS.share))
+    // Nothing rolls down from a heap that takes no more.
+    if (placed === 0) return 0
+    const strewn = this.strew(x, z, HEAP_RADIUS, volume)
+    const rest = pile(volume * CRUMBS.share - strewn)
     this.settle(area)
-    return volume - left
+    return placed + strewn + rest
+  }
+
+  /** Crumbs of a scoop with this volume around a hole or a heap. Returns how much of it they are. */
+  private strew(x: number, z: number, radius: number, volume: number): number {
+    return this.spread(x, z, radius * CRUMBS.to, volume * CRUMBS.share, (i, k, now) => crumbled(this.seenFrom(x, z, radius, i, k, now)), CRUMBS.highest)
   }
 
   /**
@@ -369,7 +403,7 @@ export class Ground {
     if (change[a] === 0 && change[b] === 0) return false
     const natural = base[a]! - base[b]!
     const now = natural + change[a]! - change[b]!
-    const limit = Math.max(REPOSE * this.cell, Math.abs(natural))
+    const limit = Math.max(steepest(this.column(a), a % this.nz) * this.cell, Math.abs(natural))
     const excess = Math.abs(now) - limit
     if (excess < 0.002) return false
     const shift = excess * 0.35 * Math.sign(now)

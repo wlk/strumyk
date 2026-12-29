@@ -3,6 +3,7 @@ import { clamp, dot, lerp, quatInverse, rotate, smoothstep, vec3, type Vec3 } fr
 import { createRandom } from '../core/random'
 import { CROWN } from '../world/branches'
 import type { TreePlacement } from '../world/layout'
+import { leavesLeft } from '../world/leavesLeft'
 import { SPECIES } from '../world/treeSkeleton'
 import { TREE_SHAPES, treeRotation } from '../world/treeShapes'
 import type { TreeIndex } from '../world/woods'
@@ -84,14 +85,14 @@ export class WetTwigs {
   }
 
   /** Whole drops: what is left over decides how likely one more is. */
-  private take({ key, tree }: Twig, share: number, { foliage, understorey }: TwigWeather): number {
+  private take({ key, tree }: Twig, share: number, weather: TwigWeather): number {
     const { wet, snow } = this.loadOf(tree.id)
     // Under snow there are no drops to be seen either.
     const water = wet * (1 - snow)
     if (water <= 0) return 0
     const left = 1 - this.missingFrom(key)
     this.emptied.set(key, { missing: 1 - left * (1 - share), at: this.fallen })
-    const leaves = Math.sqrt(SPECIES[tree.species]!.understorey ? understorey : foliage)
+    const leaves = Math.sqrt(leavesLeft(SPECIES[tree.species]!, weather))
     return Math.floor(HOLDS.drops * lerp(HOLDS.bare, 1, leaves) * water * left * share + this.random())
   }
 

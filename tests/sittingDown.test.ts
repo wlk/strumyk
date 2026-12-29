@@ -11,7 +11,8 @@ import { Watching } from '../src/game/systems/watching'
 import { FILTER, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { findSeat } from '../src/player/seats'
-import { limitToCorridor, zAt } from '../src/world/stream'
+import { limitToRange } from '../src/world/land/range'
+import { zAt } from '../src/world/stream'
 import { seatsAround, seatSession, type SeatSession, type SeatSpot } from './seatSession'
 import { goesOn } from './session'
 
@@ -122,7 +123,7 @@ describe('sitting', () => {
           expect(inside, `eyes in something: ${where}`).toBe(false)
           expect(eye.y, where).toBeGreaterThan(sim.ground.heightAt(eye.x, eye.z) + 0.5)
           expect(now.y, where).toBeGreaterThan(sim.ground.heightAt(now.x, now.z) - 0.15)
-          expect(limitToCorridor(now.x, now.z).limited, where).toBe(false)
+          expect(limitToRange(now.x, now.z).limited, where).toBe(false)
         }
         sitting.switch()
         go(1.3, {}, watch)
@@ -139,8 +140,9 @@ describe('sitting', () => {
   }, 120_000)
 
   it('ends when somebody takes the log away', () => {
-    const { sim, sitting, go, sit } = scene
-    const spot = seatsAround(sim, PLACES.logs, { suits: isLog, most: 1 })[0]!
+    const { sim, sitting, go, sit, standBefore } = scene
+    // On a slope somebody slips a little until they stand, and then the first one may be too high for them.
+    const spot = seatsAround(sim, PLACES.logs, { suits: isLog, most: 6 }).find((one) => { standBefore(one); return sitting.canSit })!
     const { item } = sit(spot)
     const log = sim.physics.items.get(item!)!
     go(1)

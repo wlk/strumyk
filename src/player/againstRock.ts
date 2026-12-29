@@ -6,7 +6,7 @@ import { NO_GRIPS, palmOn, type Grips } from './grips'
 import type { HandPose } from './handPose'
 import { rightOf } from './head'
 import { SIDES, signOf, type BonePose, type Side } from './skeleton'
-import { closedOn, rockSurface } from './touch'
+import { closedOn, rockSurface, type Surface } from './touch'
 
 /**
  * Palms on a loose rock lie on its upper edge behind, this far up from level, radians: further down no wrist could bend back far enough.
@@ -15,6 +15,11 @@ import { closedOn, rockSurface } from './touch'
 const ON_ROCK = { up: 1.05, apart: 0.088, around: [0.35, 1] } as const
 /** Fingers point ahead over the edge, a little up and to the middle. */
 const FINGERS = { up: 0.35, inward: 0.12 } as const
+/**
+ * Palms that pull lie on both sides of the rock, this far up from level and this far beyond its middle, radians: from there the fingers,
+ * which point ahead and down, get behind it.
+ */
+const AROUND_ROCK = { up: 0.42, beyond: 0.3, down: 0.75, inward: 0.45 } as const
 /** Two hands lie beside each other: closer than this the second one looks for another place, metres, and what each metre that is missing costs. */
 const BESIDE = { least: 0.15, cost: 2 } as const
 /**
@@ -32,19 +37,16 @@ const both = (one: (side: Side, first: HandPose | null) => HandPose | null): Gri
 const crowded = (first: HandPose | null, { position }: BonePose, right: Vec3): number =>
   (first ? BESIDE.cost * Math.max(0, BESIDE.least - Math.abs(dot(sub(position, first.position), right))) : 0)
 
-/** Hands on the edge of a loose rock that is closest to somebody who pushes it along `ahead`, seen from the rock. `turn`: how it lies there. */
-export const gripsOnRock = (shape: RockShape, size: number, turn: Quat, ahead: Vec3): Grips => {
-  const surface = rockSurface(shape, size)
+/** Directions from the middle of a rock to a palm on it, and along the fingers. In the world. */
+interface Wished { readonly out: Vec3; readonly fingers: Vec3 }
+
+/** The best places for both hands on a loose rock near the wished ones, seen from the rock. `turn`: how it lies there. */
+const gripsNear = (surface: Surface, turn: Quat, right: Vec3, wish: (side: Side) => Wished): Grips => {
   const back = quatInverse(turn)
-  const right = rightOf(Math.atan2(-ahead.x, -ahead.z))
   const aside = rotate(back, right)
   const floor = floorBelow(surface, rotate(back, vec3(0, -1, 0)))
-  const wide = -surface(scale(aside, 1e-3)) * Math.cos(ON_ROCK.up)
-  const around = Math.asin(clamp(ON_ROCK.apart / Math.max(1e-3, wide), Math.sin(ON_ROCK.around[0]), Math.sin(ON_ROCK.around[1])))
   return both((side, first) => {
-    const level = add(scale(ahead, -Math.cos(around)), scale(right, Math.sin(around) * signOf(side)))
-    const wanted = rotate(back, add(scale(level, Math.cos(ON_ROCK.up)), vec3(0, Math.sin(ON_ROCK.up), 0)))
-    const fingers = rotate(back, normalize(add(ahead, add(vec3(0, FINGERS.up, 0), scale(right, -FINGERS.inward * signOf(side))))))
+    const [wanted, fingers] = [rotate(back, wish(side).out), rotate(back, normalize(wish(side).fingers))]
     const places = nearby(wanted).map(({ out, off }) => {
       const palm = palmTowards(side, out, fingers, surface)
       return { palm, cost: awkward(side, palm, off, wanted, surface) + buriedIn(floor, side, palm) + crowded(first, palm, aside) }
@@ -52,6 +54,29 @@ export const gripsOnRock = (shape: RockShape, size: number, turn: Quat, ahead: V
     const { palm } = places.reduce((a, b) => (b.cost < a.cost ? b : a))
     return { ...palm, fingers: closedOn(side, palm, surface) }
   })
+}
+const upBy = (level: Vec3, angle: number): Vec3 => add(scale(level, Math.cos(angle)), vec3(0, Math.sin(angle), 0))
+
+/** Hands on the edge of a loose rock that is closest to somebody who pushes it along `ahead`, seen from the rock. `turn`: how it lies there. */
+export const gripsOnRock = (shape: RockShape, size: number, turn: Quat, ahead: Vec3): Grips => {
+  const surface = rockSurface(shape, size)
+  const right = rightOf(Math.atan2(-ahead.x, -ahead.z))
+  const wide = -surface(scale(rotate(quatInverse(turn), right), 1e-3)) * Math.cos(ON_ROCK.up)
+  const around = Math.asin(clamp(ON_ROCK.apart / Math.max(1e-3, wide), Math.sin(ON_ROCK.around[0]), Math.sin(ON_ROCK.around[1])))
+  return gripsNear(surface, turn, right, (side) => ({
+    out: upBy(add(scale(ahead, -Math.cos(around)), scale(right, Math.sin(around) * signOf(side))), ON_ROCK.up),
+    fingers: add(ahead, add(vec3(0, FINGERS.up, 0), scale(right, -FINGERS.inward * signOf(side)))),
+  }))
+}
+
+/** Hands around both sides of a loose rock, for somebody who sees it in the direction `ahead` and pulls it along. Seen from the rock. */
+export const gripsAroundRock = (shape: RockShape, size: number, turn: Quat, ahead: Vec3): Grips => {
+  const right = rightOf(Math.atan2(-ahead.x, -ahead.z))
+  const { up, beyond, down, inward } = AROUND_ROCK
+  return gripsNear(rockSurface(shape, size), turn, right, (side) => ({
+    out: upBy(add(scale(right, Math.cos(beyond) * signOf(side)), scale(ahead, Math.sin(beyond))), up),
+    fingers: add(ahead, add(vec3(0, -down, 0), scale(right, -inward * signOf(side)))),
+  }))
 }
 
 /** Both hands flat on a rock that belongs to the ground, in front of somebody whose feet are here. Null if there is none that hands can push. */

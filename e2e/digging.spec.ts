@@ -63,7 +63,7 @@ test('a dam of soil holds the stream back, and the stream wears it down again', 
     const x = 20
     const upstream = () => g.water(x - 1.2, 0).depth
     const before = upstream()
-    for (let d = -1.5; d <= 1.5; d += 0.2) g.heap(x, d, 0.009)
+    for (let d = -1.5; d <= 1.5; d += 0.2) g.heap(x, d, 0.012)
     g.advance(12)
     const dammed = upstream()
     const height = () => Math.min(...Array.from({ length: 13 }, (_, i) => g.dugAt(x, g.zAt(x, (i - 6) * 0.1))))

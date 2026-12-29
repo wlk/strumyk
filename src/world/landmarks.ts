@@ -1,6 +1,8 @@
+import { SAND_PIT } from './land/forms'
+import { MOUNTAIN } from './land/mountain'
 import { zAt } from './stream'
 
-export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'path' | 'brook' | 'shelter' | 'pile' | 'shovel'
+export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'path' | 'brook' | 'shelter' | 'pile' | 'peak' | 'crag' | 'mound' | 'gully' | 'shovel'
 
 /** A place worth finding. The map shows it once the player has been there. */
 export interface Landmark {
@@ -37,7 +39,25 @@ const ROWS: readonly Row[] = [
   ['fallenGiant', 'Fallen giant', 'trunk', 590.5, 9.2, 7],
 ]
 
-export const LANDMARKS: readonly Landmark[] = ROWS.map(([id, name, kind, x, distance, reach]) => ({ id, name, kind, x, z: zAt(x, distance), reach }))
+/** On the land beside the valley, also from upstream to downstream. There distances from the stream mean nothing: these are plain x and z. */
+const ON_LAND: readonly (readonly [id: string, name: string, kind: LandmarkKind, x: number, z: number, reach: number])[] = [
+  ['humps', 'Low humps', 'mound', -398, 29, 9],
+  ['ledges', 'Rock ledges', 'crag', -297, 26, 8],
+  ['dryGully', 'Dry gully', 'gully', -21.4, -28, 7],
+  ['hollowWay', 'Hollow way', 'path', 36, -34, 6],
+  ['rockyTop', 'Rocky top', 'peak', MOUNTAIN.x, MOUNTAIN.z, 8],
+  ['meadowHill', 'Meadow hill', 'peak', 226, 33, 8],
+  ['sandPit', 'Old sand pit', 'crag', SAND_PIT.x, SAND_PIT.z, 9],
+  ['greyCrags', 'Grey crags', 'crag', 398, -32, 8],
+  ['oldRiverBed', 'Old river bed', 'gully', 476, -34, 8],
+  ['threeMounds', 'Three mounds', 'mound', 546, 28.5, 9],
+  ['lakeBluff', 'Lake bluff', 'peak', 628, 30, 8],
+]
+
+export const LANDMARKS: readonly Landmark[] = [
+  ...ROWS.map(([id, name, kind, x, distance, reach]) => ({ id, name, kind, x, z: zAt(x, distance), reach })),
+  ...ON_LAND.map(([id, name, kind, x, z, reach]) => ({ id, name, kind, x, z, reach })),
+]
 
 export const SHOVEL_ID = 'shovel'
 /** The shovel is somewhere else in every game, and the player carries it around. */

@@ -1,7 +1,7 @@
 import { lerp, smoothstep } from '../core/math'
 import { noise2 } from '../core/noise'
 import type { Spot } from './site'
-import { bedHeight, halfWidth, streamDistance, zAt } from './stream'
+import { bedHeight, halfWidth, pondWeight, streamDistance, zAt } from './stream'
 import { wallowAt } from './wallow'
 
 /**
@@ -62,6 +62,15 @@ export const spotIn = ({ side, from }: Mire, x: number, beyond: number): Spot =>
 
 /** How deep the mud is: 1 in the middle of such a place and of a wallow, 0 everywhere else. */
 export const mireAt = (x: number, z: number): number => Math.max(find(x, z)?.deep ?? 0, wallowAt(x, z))
+
+/** The gravel of the stream goes on for so far beyond its bed, metres. */
+const GRAVEL = 0.3
+/**
+ * How soft the ground is that lies under water: 0 for the gravel of the stream, 1 for the mud of a pond, for deep mud, and for soil
+ * that is flooded.
+ */
+export const softBed = (x: number, z: number): number =>
+  (Math.abs(streamDistance(x, z)) > halfWidth(x) + GRAVEL ? 1 : Math.max(pondWeight(x), mireAt(x, z)))
 
 /** The bank there has no edge: it is worn down to a flat of mud a little above the water. */
 export const flattened = (x: number, z: number, ground: number): number => {

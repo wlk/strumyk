@@ -48,7 +48,7 @@ test('whoever digs up the ground takes the mushroom away with it', async ({ game
   await game.page.evaluate(([x, z]) => {
     const strumyk = window.__strumyk!
     // About three centimetres of soil: far too little to hide it, so it is gone only if it goes with the ground.
-    strumyk.heap(x!, (z! - strumyk.zAt(x!, 0)) / (strumyk.zAt(x!, 1) - strumyk.zAt(x!, 0)), 0.004)
+    strumyk.heap(x!, (z! - strumyk.zAt(x!, 0)) / (strumyk.zAt(x!, 1) - strumyk.zAt(x!, 0)), 0.005)
     strumyk.advance(0.1)
   }, [x, z])
   expect(await redPixels(game)).toBeLessThan(15)

@@ -22,7 +22,7 @@ const createPlants = (plants: readonly Plant[], kind: PlantKind, strength: THREE
   const own = plants.filter((plant) => plant.kind === kind)
   const random = createRandom(own.length)
   const geometry = (kind === 'fern' ? fern : grass)(random)
-  const mesh = new THREE.InstancedMesh(geometry, createPlantMaterial(`ruin-${kind}`, strength, SEEN_FROM), own.length)
+  const mesh = new THREE.InstancedMesh(geometry, createPlantMaterial(strength, SEEN_FROM), own.length)
   const pose = new THREE.Object3D()
   own.forEach(({ position, scale, yaw }, n) => {
     pose.position.set(position.x, position.y, position.z)

@@ -1,6 +1,7 @@
 """Tiles of the forest floor: leaves, earth, sand, moss. Each function makes one tile."""
 from dataclasses import dataclass
 
+import scans
 import texture_lib as tl
 from photos import crop, photo
 
@@ -11,6 +12,8 @@ SPOTS = (75, 0.75)
 LITTER, SAND = 1.55, 1.2
 # Mud is only seen from close by in one photo. The game lays it out larger: nobody knows how large a clod is.
 MIRE = 0.55
+# Earth that was dug up is looked at from half a metre away.
+EARTH = 0.8
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,20 @@ def tile_of(pieces, mean, block, overlap, seed, even=(110, 0.75), shine=(0.62, 0
     tile = tl.quilt(alike, SIZE, block, overlap, seed=seed, mirror=mirror, reuse_penalty=reuse)
     color = tl.match_mean(tl.even_out(tile, *SPOTS, edges="wrap"), mean, colours)
     return tl.Tile(color, tl.heights(color, **relief))
+
+
+def dug_up(scan, parts, mean, block, overlap, seed, even=(110, 0.6), slow=55.0):
+    """A tile from parts of a photo scan, with its real heights. What rises over more than a hand's breadth is left out of them."""
+    whole = scan.load(SIZE / EARTH)
+    pieces = []
+    for box in parts:
+        piece = tl.part(whole, *box)
+        color = tl.match_mean(tl.even_out(piece[..., :3], *even), mean)
+        # Nothing in it shows where the light came from: it may be turned over.
+        pieces += [tl.with_slopes(color, piece[..., 3]), tl.with_slopes(color[:, ::-1], piece[:, ::-1, 3])]
+    tile = tl.quilt(pieces, SIZE, block, overlap, seed=seed)
+    color = tl.match_mean(tl.even_out(tile[..., :3], *SPOTS, edges="wrap"), mean)
+    return tl.Tile(color, tl.spread(tl.without_slow(tl.from_slopes(tile[..., 3], tile[..., 4]), slow)))
 
 
 def seen(floors, metres):
@@ -119,11 +136,14 @@ def mire():
 
 
 def soil():
-    """Crumbly grey earth with yellow sand in it, dug up around a stump at location 3. The slope faced the camera."""
-    plot = photo(3, "12.47.53")
-    boxes = ((1000, 1420, 900, 690), (480, 1850, 1120, 285), (3560, 1250, 880, 330), (3600, 2140, 800, 270))
-    pieces = [tl.resize(crop(plot, *box), box[2] * 0.75, box[3] * 0.75) for box in boxes]
-    return tile_of(pieces, (0.45, 0.4, 0.335), 195, 70, seed=7, even=(60, 0.8), mirror=True, colours=0.8, coarse=8.0)
+    """Clods and crumbs of dark forest earth, as a shovel leaves them. The colour is that of the earth around a stump at location 3."""
+    parts = ((0.03, 0.265, 0.265, 0.375), (0.31, 0.3, 0.66, 0.45))
+    return dug_up(scans.FOREST_EARTH, parts, (0.45, 0.4, 0.335), 230, 80, seed=7)
+
+
+def subsoil():
+    """Sandy earth with small stones, from below the dark one. It is as yellow as the bank of location 9 and the clay of location 8."""
+    return dug_up(scans.SANDY_EARTH, ((0, 0, 1, 1),), (0.52, 0.435, 0.32), 230, 80, seed=13)
 
 
 def humus():
@@ -194,4 +214,5 @@ JOBS = {
     "sand": sand,
     "sand_leaves": sand_leaves,
     "soil": soil,
+    "subsoil": subsoil,
 }
