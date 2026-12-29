@@ -1,4 +1,3 @@
-import type { MushroomKind } from '../../config/mushrooms'
 import { nearAlong } from '../../core/cells'
 import { lerp, normalize, vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
@@ -12,20 +11,15 @@ import { valleyWidth, fenWeight, halfWidth, meadowWeight, ravineWeight, streamDi
 import { terrainHeight, terrainNormal } from '../terrain'
 import { SPECIES } from '../treeSkeleton'
 import { TreeIndex } from '../woods'
-import { foundFamily, member, ring, roughly, scattered, tuft, type Mushroom, type Offset } from './family'
+import { gather, member, ring, roughly, scattered, tuft, type Habit, type Mushroom } from './family'
 
-interface SoilPlan {
-  readonly kind: MushroomKind
+interface SoilPlan extends Habit {
   /** Families on a stretch of 16 metres, if every place there suited them. */
   readonly dense: number
-  readonly members: readonly [number, number]
   /** Its threads live together with the roots of these trees. Without a list any tree will do. */
   readonly trees?: readonly string[]
   /** How well a place along the stream suits it, 0..1. */
   readonly likes?: (x: number) => number
-  readonly spread: (count: number, random: Random) => readonly Offset[]
-  /** Leans outward this much at the edge of the family, like the stems of a tuft. */
-  readonly splay?: number
   /** Stands at the very foot of a trunk instead of anywhere among its roots. */
   readonly atFoot?: boolean
 }
@@ -98,10 +92,8 @@ const findPlace = ({ trees, atFoot }: SoilPlan, from: number, size: number, inde
 }
 
 const growFamily = (plan: SoilPlan, [x0, z0]: Spot, free: Free, random: Random): readonly Mushroom[] => {
-  const { kind, members, spread, splay = 0 } = plan
-  const family = foundFamily(kind, random)
-  const offsets = spread(Math.round(between(random, ...members)), random)
-  const reach = Math.max(0.01, ...offsets.map(([a, b]) => Math.hypot(a, b)))
+  const { splay = 0 } = plan
+  const { family, offsets, reach } = gather(plan, random)
   return offsets.flatMap(([a, b]) => {
     const [x, z] = [x0 + a, z0 + b]
     if (!free(x, z)) return []

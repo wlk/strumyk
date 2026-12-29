@@ -4,7 +4,7 @@ import { isOnCliff } from '../canyon'
 import { localOf, placeIn, type Frame, type Place, type Spot } from '../site'
 import { bedHeight, streamDistance } from '../stream'
 import { brookAt, carved } from './brook'
-import { benched } from './path'
+import { withPath } from './path'
 import { FRAMES, SCARP } from './places'
 import { areaAround, isIn, type Area } from './way'
 
@@ -76,7 +76,7 @@ const undercut = (x: number, z: number, ground: number): number => {
 }
 
 /** The ground as rain, floods, fallen trees and feet have shaped it at the places of the photos. */
-export const shapeGround = (x: number, z: number, natural: number): number => carved(x, z, benched(x, z, undercut(x, z, raised(x, z, natural))))
+export const shapeGround = (x: number, z: number, natural: number): number => carved(x, z, withPath(x, z, undercut(x, z, raised(x, z, natural))))
 
 /** Patches where the sand lies bare: around the sawn stump of location 3, and behind the plate of roots of location 8. */
 const BARE: readonly { readonly spot: Spot; readonly reach: number }[] = [

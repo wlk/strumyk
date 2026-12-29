@@ -1,3 +1,4 @@
+import { inParts } from '../../core/curve'
 import { add, lerp, scale, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
@@ -36,8 +37,7 @@ const onRim = ({ middle, side, up, axis }: Wheel, angle: number, radius: number,
 const arm = (wheel: Wheel, angle: number, { ring: radius, earth }: PlateSpec, random: Random): FallenWood => {
   const [reach, thick] = [radius * between(random, 0.35, 0.95), radius * between(random, 0.018, 0.05)]
   const [bend, twist, wind] = [between(random, -0.6, 0.6), between(random, -0.9, 0.9), between(random, 0, 6)]
-  return wood(Array.from({ length: 9 }, (_, i): BranchNode => {
-    const t = i / 8
+  return wood(inParts(8, (t): BranchNode => {
     const p = onRim(wheel, angle + twist * t * t + 0.12 * Math.sin(t * 9 + wind), radius * 0.55 + reach * t, radius * (bend * t + 0.07 * Math.sin(t * 7 + wind)))
     return { ...p, y: p.y - 0.12 * t * t, r: lerp(thick, thick * 0.2, t) }
   }), { moss: between(random, 0, 0.5), solid: false, skin: random() < 0.6 ? earth : 'smooth' })
@@ -48,8 +48,7 @@ const thread = (wheel: Wheel, { ring: radius }: PlateSpec, random: Random): Fall
   const root = onRim(wheel, angle, radius * between(random, 0.75, 1), back)
   const out = onRim(wheel, angle, radius * between(random, 1.1, 1.5), back + between(random, 0, 0.3))
   const r = between(random, 0.004, 0.011)
-  return wood(Array.from({ length: 7 }, (_, i): BranchNode => {
-    const t = i / 6
+  return wood(inParts(6, (t): BranchNode => {
     return { x: lerp(root.x, out.x, t) + 0.03 * Math.sin(t * 9 + angle), y: lerp(root.y, out.y, t) - hang * t * t, z: lerp(root.z, out.z, t) + 0.03 * Math.cos(t * 8 + angle), r: r * lerp(1, 0.4, t) }
   }), { moss: 0, solid: false, skin: 'bare' })
 }

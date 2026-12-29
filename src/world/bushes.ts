@@ -1,11 +1,10 @@
 import { nearAlong } from '../core/cells'
-import { smoothstep } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { BOULDER_SIZE } from './aside'
 import { MOUNTAIN } from './land/mountain'
 import type { BoulderPlacement, ItemSpawn, TreePlacement } from './layout'
 import { mireAt } from './mires'
-import { nicheAt, type Niche } from './niche'
+import { above, below, nicheAt, type Niche } from './niche'
 import { distanceToWalls, onTrail } from './site'
 import type { Occupies } from './spots'
 import { halfWidth, meadowWeight, streamDistance, WORLD, zAt } from './stream'
@@ -25,9 +24,6 @@ interface BushPlan {
   /** Lies on the ground like a cushion, so it tilts with the slope. All others stand upright. */
   readonly lies?: boolean
 }
-
-const above = (from: number, to: number, value: number): number => smoothstep(from, to, value)
-const below = (from: number, to: number, value: number): number => 1 - smoothstep(from, to, value)
 
 /** Bushes as they grow in the woods and along the streams of central Poland. */
 export const BUSHES: Readonly<Record<BushName, BushPlan>> = {

@@ -1,3 +1,4 @@
+import { inParts } from '../../core/curve'
 import { clamp, lerp, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
@@ -31,8 +32,7 @@ const overhang = (random: Random): readonly FallenWood[] => {
     const start = from + n * LIP.every * 2 + between(random, -0.15, 0.15)
     const r = LIP.r * between(random, 0.8, 1.3)
     const out = LIP.out * between(random, 0.5, 1.25)
-    return wood(Array.from({ length: 5 }, (__, i): BranchNode => {
-      const t = i / 4
+    return wood(inParts(4, (t): BranchNode => {
       return { ...at(clamp(start + t * LIP.every * 3, from, to), out * (0.6 + 0.4 * Math.sin(t * Math.PI)), r * 0.75), r: r * (0.55 + 0.45 * Math.sin(t * Math.PI)) }
     }), { moss: 1, skin: 'turf', rough: 0.35, solid: false })
   })
@@ -40,8 +40,7 @@ const overhang = (random: Random): readonly FallenWood[] => {
     const x = between(random, from, to)
     const [top, long, swing] = [at(x, between(random, 0, LIP.out), 0.12), LIP.longest * between(random, 0.25, 1) ** 1.5, between(random, -0.25, 0.25)]
     const r = between(random, 0.004, 0.016)
-    return wood(Array.from({ length: 6 }, (_, i): BranchNode => {
-      const t = i / 5
+    return wood(inParts(5, (t): BranchNode => {
       return { x: top.x + swing * t + 0.03 * Math.sin(t * 9 + x), y: top.y - long * t, z: top.z + 0.04 * Math.sin(t * 7 + x * 3), r: r * lerp(1, 0.3, t) }
     }), { moss: 0, solid: false })
   })
@@ -60,12 +59,11 @@ const paleTrunk = (): readonly FallenWood[] => {
   // Its forked branches point upstream and down to the water.
   const branch = (t: number, dx: number, dy: number, dz: number): FallenWood => {
     const from = at(t)
-    return wood(Array.from({ length: 6 }, (_, i): BranchNode => {
-      const s = i / 5
+    return wood(inParts(5, (s): BranchNode => {
       return { x: from.x + dx * s, y: from.y + dy * s - 0.12 * Math.sin(s * Math.PI), z: from.z + dz * s + 0.06 * Math.sin(s * 5), r: from.r * lerp(0.42, 0.1, s) }
     }), { moss: 0.05, skin: 'bare', solid: false })
   }
-  return [wood(Array.from({ length: 13 }, (_, i) => at(i / 12)), { moss: 0.35, skin: 'bare' }), branch(0.5, 1.5, 0.25, -0.5), branch(0.62, -1.2, -0.45, -0.6), branch(0.74, 1.1, 0.5, -0.9), branch(0.86, -0.9, 0.3, -0.8)]
+  return [wood(inParts(12, at), { moss: 0.35, skin: 'bare' }), branch(0.5, 1.5, 0.25, -0.5), branch(0.62, -1.2, -0.45, -0.6), branch(0.74, 1.1, 0.5, -0.9), branch(0.86, -0.9, 0.3, -0.8)]
 }
 
 export const makeBank = (random: Random): Scene => ({
@@ -79,8 +77,7 @@ export const makeConfluence = (random: Random): Scene => {
   const [x, z] = by(-147.2, -2.2)
   const tangle = Array.from({ length: 16 }, (_, n) => {
     const [angle, long, r] = [between(random, 0, Math.PI * 2), between(random, 0.4, 1.1), between(random, 0.008, 0.035)]
-    return wood(Array.from({ length: 7 }, (__, i): BranchNode => {
-      const t = i / 6
+    return wood(inParts(6, (t): BranchNode => {
       const [px, pz] = [x + Math.cos(angle) * long * t + 0.06 * Math.sin(t * 7 + n), z + Math.sin(angle) * long * t + 0.06 * Math.cos(t * 6 + n)]
       return { x: px, z: pz, y: terrainHeight(px, pz) + lerp(0.14, 0.01, t) + 0.05 * Math.sin(t * 8 + n), r: r * lerp(1, 0.3, t) }
     }), { moss: between(random, 0, 0.6), solid: false })

@@ -1,3 +1,4 @@
+import { inParts } from '../../core/curve'
 import { clamp, clamp01, smoothstep, vec3, type Vec3 } from '../../core/math'
 import { fbm2 } from '../../core/noise'
 import { between, type Random } from '../../core/random'
@@ -70,8 +71,7 @@ export const climbingIvy = (wall: Wall, patch: Patch, low: number, random: Rando
 export const hangingStrand = (from: Vec3, out: Vec3, long: number, random: Random): Ivy => {
   const count = Math.max(3, Math.round(long / 0.07))
   const [dx, dz] = [between(random, -0.09, 0.09), between(random, -0.09, 0.09)]
-  const nodes = Array.from({ length: count + 1 }, (_, n): BranchNode => {
-    const t = n / count
+  const nodes = inParts(count, (t): BranchNode => {
     const free = smoothstep(0, 0.25, t) * 0.05
     return { x: from.x + out.x * free + dx * t, y: from.y - long * t, z: from.z + out.z * free + dz * t, r: 0.006 * (1.2 - t) }
   })

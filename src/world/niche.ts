@@ -15,6 +15,10 @@ export interface Niche {
   readonly light: number
 }
 
+/** What plants like: 0 at `from` and less, 1 at `to` and more, or the other way round. */
+export const above = (from: number, to: number, value: number): number => smoothstep(from, to, value)
+export const below = (from: number, to: number, value: number): number => 1 - smoothstep(from, to, value)
+
 /** The water of the stream stands about this high above the middle of its bed, metres. */
 const WATER = 0.12
 /** With every further rise of so many metres above the water the ground is only a third as wet. */
@@ -32,11 +36,11 @@ export const lightAt = (x: number, z: number): number =>
 export const nicheAt = (x: number, distance: number): Niche => {
   const z = zAt(x, distance)
   const far = Math.abs(distance)
-  const above = terrainHeight(x, z) - bedHeight(x) - WATER
+  const overWater = terrainHeight(x, z) - bedHeight(x) - WATER
   const upright = terrainNormal(x, z)[1]
   return {
     away: far - halfWidth(x),
-    wet: Math.max(Math.exp(-Math.max(0, above) / DRAINS), fenWeight(x) * (1 - smoothstep(FEN.all, FEN.none, far))),
+    wet: Math.max(Math.exp(-Math.max(0, overWater) / DRAINS), fenWeight(x) * (1 - smoothstep(FEN.all, FEN.none, far))),
     steep: Math.sqrt(Math.max(0, 1 - upright * upright)) / Math.max(0.05, upright),
     light: lightAt(x, z),
   }

@@ -1,3 +1,4 @@
+import { inParts } from '../core/curve'
 import { add, clamp01, cross, lerp, normalize, scale, smoothstep, total, vec3, type Vec3 } from '../core/math'
 import { between, type Random } from '../core/random'
 import type { Branch, BranchNode, Root, Species, TreeSkeleton, Twig, TwigTip } from './treeSkeleton'
@@ -80,8 +81,7 @@ const growStem = (species: Species, index: number, random: Random): readonly Bra
   const turns = between(random, 0.9, 1.7)
   // The first wave lies in one plane. A second one across it, or trunks look flat when one walks around them.
   const second = { phase: wave * 2.7, turns: lerp(...SWAY.turns, (turns - 0.9) / 0.8) }
-  const nodes = Array.from({ length: TRUNK_PARTS + 1 }, (_, i): BranchNode => {
-    const t = i / TRUNK_PARTS
+  const nodes = inParts(TRUNK_PARTS, (t): BranchNode => {
     const sway = Math.sin(t * Math.PI * turns * 1.6 + wave) - Math.sin(wave)
     const drift = species.bend * height * 0.16 * sway * Math.min(1, t * 3)
     const y = height * t * Math.cos(lean)
@@ -267,8 +267,7 @@ const addStubs = (growing: Growing, stem: readonly BranchNode[], species: Specie
 interface RootPlan { readonly angle: number; readonly bend: number; readonly long: number; readonly thick: number; /** How high it leaves the trunk, metres. */ readonly rise: number }
 /** One main root from inside the trunk into the ground, which is `ground` high, metres. */
 const rootFrom = (foot: BranchNode, { angle, bend, long, thick, rise }: RootPlan, ground: (x: number, z: number) => number): readonly BranchNode[] =>
-  Array.from({ length: ROOT.parts + 1 }, (_, i): BranchNode => {
-    const t = i / ROOT.parts
+  inParts(ROOT.parts, (t): BranchNode => {
     const [way, out] = [angle + bend * t * t, foot.r * 0.8 + long * t]
     const [x, z] = [foot.x + Math.cos(way) * out, foot.z + Math.sin(way) * out]
     return { x, y: ground(x, z) + ROOT.high + rise * (1 - t) - ROOT.deep * t ** 1.35, z, r: thick * lerp(1, 0.3, t) }

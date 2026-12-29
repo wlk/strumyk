@@ -1,3 +1,4 @@
+import { inParts } from '../../core/curve'
 import { add, lerp, vec3 } from '../../core/math'
 import type { Random } from '../../core/random'
 import type { FallenWood } from '../layout'
@@ -35,11 +36,10 @@ const makeBough = (): readonly FallenWood[] => {
     const [p, q, s] = [(1 - t) ** 2, 2 * t * (1 - t), t * t]
     return { x: root.x * p + pull.x * q + tip.x * s, y: root.y * p + pull.y * q + tip.y * s, z: root.z * p + pull.z * q + tip.z * s, r: lerp(BOUGH.r[0], BOUGH.r[1], t) }
   }
-  const main = Array.from({ length: 15 }, (_, i) => at(i / 14))
+  const main = inParts(14, at)
   const twig = (t: number, reach: number, drop: number): FallenWood => {
     const from = at(t)
-    return wood(Array.from({ length: 6 }, (_, i): BranchNode => {
-      const s = i / 5
+    return wood(inParts(5, (s): BranchNode => {
       return { x: from.x + reach * s, y: from.y - drop * s * s + 0.15 * s, z: from.z + reach * 0.6 * s + 0.05 * Math.sin(s * 6), r: from.r * lerp(0.5, 0.12, s) }
     }), { moss: 0, skin: 'bare', solid: false })
   }
