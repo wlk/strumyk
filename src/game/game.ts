@@ -309,6 +309,8 @@ export class Game implements Commanded {
       onChange: (state, url) => {
         this.menu.syncRoom(state, url)
         if (state.status !== 'together') this.choices = walkAlone(this.choices)
+        // Why nobody answered turns out a moment later.
+        if (state.problem && this.closedDoor.isOpen) this.closedDoor.open(ROOM_PROBLEMS[state.problem])
       },
     })
     if (!door) return

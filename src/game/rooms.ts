@@ -6,7 +6,7 @@ import { SharedWorld, type SharedHooks } from './shared/sharedWorld'
 import type { GameEvent, Simulation } from './simulation'
 
 /** Why the player is not in the room they wanted. */
-export type RoomProblem = Refusal | 'unreachable' | 'lost' | 'silent'
+export type RoomProblem = Refusal | 'unreachable' | 'blocked' | 'lost' | 'silent'
 /** What the player should hear about. */
 export type RoomEvent = 'started' | 'entered' | 'joined' | 'left' | 'lost' | 'host'
 
@@ -39,6 +39,8 @@ export interface RoomsHooks extends Pick<SharedHooks, 'climate' | 'onClimate' | 
   readonly onEvent: (event: RoomEvent) => void
   /** The room is lost, and the player has changed something in the forest since: the others will never hear of it. */
   readonly onApart?: () => void
+  /** Whether something near the player keeps the game from the relay. Asked when nobody answers there. */
+  readonly isBlocked?: () => Promise<boolean>
 }
 
 interface Knocking { readonly create: boolean; readonly triesLeft: number; readonly key: string | null; readonly done: (entered: boolean) => void }
@@ -231,6 +233,14 @@ export class Rooms {
     this.set({ ...ALONE, problem })
     if (problem === 'lost') this.hooks.onEvent('lost')
     knocking?.done(false)
+    if (problem === 'unreachable') void this.lookForBlocker(this.current)
+  }
+
+  /** Nobody answered. If the way is blocked where the player is, they are told so: then they can do something about it. */
+  private async lookForBlocker(failed: RoomState): Promise<void> {
+    const isBlocked = await this.hooks.isBlocked?.()
+    // They may have knocked again meanwhile.
+    if (isBlocked && this.current === failed) this.set({ ...failed, problem: 'blocked' })
   }
 
   private quit(): void {

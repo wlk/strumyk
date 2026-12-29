@@ -195,6 +195,21 @@ describe('starting, entering and leaving rooms', () => {
       expect(wires).toHaveLength(0)
     })
 
+    it('tells players that something near them blocks the relay, but not once they have knocked again', async () => {
+      const states: RoomState[] = []
+      const rooms = new Rooms(forests[0]!, 'ws://relay.test', 'test', {
+        open: () => { throw new Error('blocked') }, isBlocked: async () => true, onChange: (state) => states.push(state), onEvent: () => {},
+        climate: () => ({ climate: DEFAULT_SETTINGS, byItself: false }), onClimate: () => {},
+      })
+      await rooms.start()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(rooms.state).toMatchObject({ status: 'alone', problem: 'blocked' })
+      void rooms.start()
+      void rooms.start()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(states.filter(({ problem }) => problem === 'blocked')).toHaveLength(2)
+    })
+
     it('waits for the one who knocked first and is still growing their forest', async () => {
       const [a, b] = [player(), player()]
       const door = knock({ room: 'fast-spring-duck', key: null })

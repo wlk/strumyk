@@ -1,6 +1,7 @@
 import { ROOMS_ADDRESS } from '../../config/rooms'
 import { BUILD } from '../../config/version'
 import { addressWith, invitationIn, type Invitation } from '../../net/invitation'
+import { isBlocked } from '../../net/reach'
 import { openWire } from '../../net/room'
 import { Rooms, type RoomEvent, type RoomState } from '../rooms'
 import type { SharedHooks } from '../shared/sharedWorld'
@@ -27,7 +28,7 @@ export class Lobby {
 
   constructor(sim: Simulation, private readonly shelf: WalkShelf, private readonly hooks: LobbyHooks) {
     this.rooms = new Rooms(sim, ROOMS_ADDRESS, BUILD, {
-      open: openWire, climate: hooks.climate, onClimate: hooks.onClimate, onChange: (state) => this.show(state), onEvent: hooks.onEvent,
+      open: openWire, isBlocked: () => isBlocked(ROOMS_ADDRESS, location.href), climate: hooks.climate, onClimate: hooks.onClimate, onChange: (state) => this.show(state), onEvent: hooks.onEvent,
       // From here on the walk is no longer that of the room: coming back there must not write over what was done alone.
       onApart: () => shelf.walkIn(null),
     })

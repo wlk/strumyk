@@ -1,3 +1,4 @@
+import { ROOMS_HOST } from '../config/rooms'
 import type { Notice } from '../game/gear'
 import type { RoomEvent, RoomProblem } from '../game/rooms'
 import type { WalkTrouble } from '../game/walkKeeper'
@@ -116,6 +117,7 @@ export const ROOM_PROBLEMS: Readonly<Record<RoomProblem, string>> = {
   protocol: 'This version of the game does not fit the rooms any more. Reload the page.',
   taken: 'No free name for a room was found. Please try again.',
   unreachable: 'The rooms cannot be reached at the moment. You walk alone.',
+  blocked: `Something keeps this browser from ${ROOMS_HOST}, where walkers meet. Allow that address in your blocker of scripts or ads, or use another network, and try again. Until then you walk alone.`,
   lost: 'The connection to the room was lost. You walk on alone, and the forest stays as it is.',
   silent: 'Nobody in the room answered. You walk alone.',
 }
