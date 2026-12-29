@@ -36,6 +36,26 @@ Two features that are written at the same time then seldom change the same lines
 - **What does not change is not worked out again** (dirty flag, sleeping).
   See [water](water.md), [things](things.md) and [body](body.md) for who may rest and what wakes them.
 
+## Tools that are there already
+
+Before you write a small helper, look here.
+
+| What | Where |
+| --- | --- |
+| Limits, mixing, vectors, distances seen from above, how steep a ground is, a point of a turned thing | `core/math.ts` |
+| Numbers read out of a table, also between its entries | `core/tables.ts` |
+| What lies near a place along the stream | `core/cells.ts` |
+| Smooth lines, and lines in so many parts | `core/curve.ts` |
+| What waits until somebody asks, and what counts only once | `core/queue.ts` |
+| Left and right | `core/side.ts` |
+| Meshes out of numbers, many of the same mesh, and new numbers every picture | `render/geometry.ts` |
+| Numbers that shaders read as a texture | `render/dataTextures.ts` |
+| Numbers in the text of a shader, and changes to materials | `render/glsl.ts`, `render/shaderKit.ts` |
+| Panels that open and close, and are used with keys | `ui/dom.ts`, `ui/panelFocus.ts` |
+
+What runs for every tree, thing or leaf in every step keeps its formulas written out:
+a function that gets objects of all kinds is slower there.
+
 ## Speed
 
 - **Measure in the game itself**, before and after, and in turns with the other version.
@@ -72,4 +92,5 @@ Two features that are written at the same time then seldom change the same lines
 ## Tests
 
 - `npx vitest run systems viewParts commands loop choices situation eventSounds tests/simulation`
+- `npx vitest run math tables cells curve reported constants remembered geometry dataTextures glsl` for the tools.
 - `tools/check_rules.sh` watches the layers.
