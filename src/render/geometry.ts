@@ -40,6 +40,16 @@ export const ballOf = (detail: number, reach: (x: number, y: number, z: number) 
   return geometry
 }
 
+/**
+ * One corner that nobody ever sees, for a material that is needed later: the graphics card builds its program with all the others while the
+ * game is loading. Otherwise the picture would stop when the first real mesh comes. It has a normal like that one, or the program is another.
+ */
+export const standIn = (material: THREE.Material): THREE.Mesh => {
+  const mesh = new THREE.Mesh(geometryOf({ position: [[0, 0, 0], 3], normal: [[0, 1, 0], 3] }), material)
+  mesh.visible = false
+  return mesh
+}
+
 /** Room for `each` numbers of so many things that are drawn in one go, for numbers that change from picture to picture. */
 export const changing = (count: number, each: number): THREE.InstancedBufferAttribute =>
   new THREE.InstancedBufferAttribute(new Float32Array(count * each), each).setUsage(THREE.DynamicDrawUsage)

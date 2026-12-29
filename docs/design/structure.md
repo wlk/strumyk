@@ -48,7 +48,7 @@ Before you write a small helper, look here.
 | Smooth lines, and lines in so many parts | `core/curve.ts` |
 | What waits until somebody asks, and what counts only once | `core/queue.ts` |
 | Left and right | `core/side.ts` |
-| Meshes out of numbers, many of the same mesh, and new numbers every picture | `render/geometry.ts` |
+| Meshes out of numbers, many of the same mesh, new numbers every picture, and a stand-in for what comes later | `render/geometry.ts` |
 | Numbers that shaders read as a texture | `render/dataTextures.ts` |
 | Numbers in the text of a shader, and changes to materials | `render/glsl.ts`, `render/shaderKit.ts` |
 | Panels that open and close, and are used with keys | `ui/dom.ts`, `ui/panelFocus.ts` |

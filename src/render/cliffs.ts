@@ -4,7 +4,7 @@ import { CANYON } from '../world/canyon'
 import { CLIFF_PIECE, CLIFF_PIECES, makeCliff, type CliffPoints } from '../world/cliffs'
 import { WORLD } from '../world/stream'
 import { createCliffMaterial } from './cliffMaterial'
-import { geometryOf } from './geometry'
+import { geometryOf, standIn } from './geometry'
 
 /** So many times as wide as those of the ground close by the meshes are, up to which distance, metres. The last ones are seen from afar. */
 const LEVELS = [{ wider: 1.1, until: 15 }, { wider: 2.2, until: 40 }, { wider: 5, until: 190 }] as const
@@ -48,6 +48,7 @@ export class Cliffs {
       make: (n) => this.make(n, side, cell * wider),
       drop: (piece) => this.drop(piece),
     })))
+    this.group.add(standIn(this.material))
     this.rows = LEVELS.map((_, n) => LEVELS.length - 1 - n).flatMap((level) => this.walls.map((levels) => levels[level]!))
   }
 

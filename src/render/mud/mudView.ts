@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Daub, Lump, LumpEdit } from '../../world/daub'
-import { geometryOf } from '../geometry'
+import { geometryOf, standIn } from '../geometry'
 import type { Sight } from '../sight'
 import type { Surface } from '../surfaceNets'
 import { createMudMaterial } from './mudMaterial'
@@ -29,6 +29,7 @@ export class MudView {
   private readonly unsubscribe: () => void
 
   constructor(daub: Daub) {
+    this.group.add(standIn(this.material))
     for (const lump of daub.all) this.follow({ before: null, after: lump })
     this.unsubscribe = daub.onChange((edits) => edits.forEach((edit) => this.follow(edit)))
   }

@@ -7,6 +7,7 @@ From `opening.ts` until the mist opens.
 - The first pictures are drawn behind the loading screen, because the graphics card builds its programs then.
   The page makes one piece of all that surrounds the player, asks for the programs of everything (`askForPrograms` in `gameView.ts`), and makes the rest while the graphics card builds them.
   Also those of animals and things that are not there yet, or the picture would stop when the first of them comes.
+  A material without any mesh at the start gets a stand-in (`standIn` in `render/geometry.ts`), as mud and the walls of the canyon have.
 - The loading screen is not drawn by the game.
   Growing the forest blocks the page for up to three seconds at a time, so nothing that needs JavaScript can move then.
   The seasons are ready pictures from one place, and the browser gets their whole year at once as animations of opacity and size, which it plays without the page (`ui/loading.ts`).
