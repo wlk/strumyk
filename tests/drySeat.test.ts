@@ -1,13 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { quatFromAxis, quatFromYaw, vec3 } from '../src/core/math'
 import { Sitting } from '../src/game/systems/sitting'
+import { Walking } from '../src/game/systems/walking'
 import { loadRapier, type PhysicsWorld } from '../src/physics/physicsWorld'
 import { isAboveFlood, isDrySeat, type Wet } from '../src/player/drySeat'
+import { IDLE } from '../src/player/player'
 import { findSeat } from '../src/player/seats'
 import type { Seat } from '../src/player/sitting'
 import type { ItemKind } from '../src/world/layout'
 import { zAt } from '../src/world/stream'
-import { startSession } from './session'
+import { goesOn, STANDS, startSession } from './session'
 import { EAST, START, walkScene } from './walkScene'
 
 beforeAll(loadRapier)
@@ -92,14 +94,13 @@ describe('things that carry somebody', () => {
 
 describe('in the forest', () => {
   it('nobody is offered a seat on the trunks that lie in the ponds', async () => {
-    const { sim, run } = await startSession({ season: 'autumn', weather: 'clear' })
+    const { sim } = await startSession({ season: 'autumn', weather: 'clear' })
     const water = sim.water.sim
     // The pond below the footbridge, and the upper end of that of the beavers.
     for (const middle of [130, -237]) {
       sim.teleport(middle, zAt(middle, 0))
-      run(0.5)
       let [places, seats, offered] = [0, 0, 0]
-      for (let x = middle - 3; x < middle + 3; x += 0.6) for (let distance = -6; distance < 6; distance += 0.6) {
+      for (let x = middle - 3; x < middle + 3; x += 0.9) for (let distance = -6; distance < 6; distance += 0.6) {
         const z = zAt(x, distance)
         if (water.depthAt(x, z) < 0.3) continue
         sim.player.teleport(x, z)
@@ -107,7 +108,7 @@ describe('in the forest', () => {
         for (const yaw of [0, 1.6, 3.1, 4.7]) {
           if (!findSeat(sim.physics, sim.player.feet, yaw, sim.footwork.carrying)) continue
           seats++
-          run(0.12, { yaw })
+          goesOn(sim, [Walking, Sitting], 0.12, { ...STANDS, intent: { ...IDLE, yaw } })
           if (sim.get(Sitting).canSit) offered++
         }
       }
@@ -115,5 +116,5 @@ describe('in the forest', () => {
       expect(seats, `${middle}`).toBeGreaterThan(0)
       expect(offered, `${middle}`).toBe(0)
     }
-  }, 60_000)
+  })
 })

@@ -2,18 +2,20 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { readWalk, writeWalk } from '../src/game/savedWalk'
 import type { Simulation } from '../src/game/simulation'
 import { SpareStones } from '../src/game/systems/spareStones'
+import { Stream } from '../src/game/systems/stream'
 import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { CANYON, isOnCliff } from '../src/world/canyon'
+import { zAt } from '../src/world/stream'
 import { JETTY } from '../src/world/structures'
 import { terrainHeight } from '../src/world/terrain'
 import { isSpareStone } from '../src/world/thingNumbers'
 import { trunkPieces } from '../src/world/treeShapes'
 import { layout, reload, start, VIEW } from './savedWalks'
-import { zAt } from '../src/world/stream'
+import { goesOn } from './session'
 
-/** Stones roll no longer than this, seconds. */
-const ROLLS = 6
+/** Nobody waits for stones any longer than this, and before the first time nobody looks whether they still roll, seconds. */
+const ROLLS = { most: 6, least: 1 } as const
 interface Place { readonly x: number; readonly z: number }
 
 const given = (sim: Simulation): readonly Item[] => [...sim.physics.items.values()].filter(({ id }) => isSpareStone(layout, id))
@@ -28,6 +30,9 @@ describe('somebody who asks for stones', () => {
   beforeAll(() => { sim = start() }, 120_000)
 
   const wait = (seconds: number, yaw = 0, pitch = 0): void => { for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw }, pitch) }
+  const untilTheyLie = (yaw = 0, pitch = 0): void => {
+    for (let t = 0; t < ROLLS.most && (t < ROLLS.least || given(sim).some(({ body }) => body.isEnabled() && !body.isSleeping())); t += STEP) wait(STEP / 2, yaw, pitch)
+  }
   /** Stand there, look at a point, and ask. */
   const ask = (from: Place, at: Place & { readonly y?: number }) => {
     sim.teleport(from.x, from.z)
@@ -38,7 +43,7 @@ describe('somebody who asks for stones', () => {
     wait(0.1, yaw, pitch)
     const before = new Set(given(sim).map(({ id }) => id))
     const wish = sim.get(SpareStones).give()
-    wait(ROLLS, yaw, pitch)
+    untilTheyLie(yaw, pitch)
     return { wish, stones: given(sim).filter(({ id }) => !before.has(id)).map((item) => ({ ...item.body.translation(), isAsleep: item.body.isSleeping(), mass: item.mass })) }
   }
 
@@ -91,7 +96,7 @@ describe('somebody who asks for stones', () => {
     const [shallow, above] = [{ x: 60, z: zAt(60, 0) }, zAt(58.5, 0)]
     const before = sim.water.sim.surfaceAt(58.5, above)!
     expect(ask({ x: 60, z: zAt(60, 3) }, shallow).wish).toBe('given')
-    wait(20)
+    goesOn(sim, [Stream], 20)
     expect(sim.water.sim.surfaceAt(58.5, above)!).toBeGreaterThan(before + 0.004)
     // Off the end of the jetty in the lake.
     const [end, deep] = [JETTY.reach[1] - 0.4, zAt(JETTY.x, JETTY.reach[1] + 3)]
@@ -119,11 +124,11 @@ describe('somebody who asks for stones', () => {
   }, 120_000)
 
   it('finds them after a reload, where they were and in the backpack', () => {
-    wait(ROLLS)
+    untilTheyLie()
     const packed = given(sim).find(({ mass }) => mass < 5)!
     sim.gear.resume({ pack: { slots: [null, [packed.id], null, null, null, null, null, null], soil: 0 }, hand: null })
     // What lay on it falls first.
-    wait(ROLLS)
+    untilTheyLie()
     const before = sim.remember(VIEW)
     const after = reload(before)
     const kept = before.things.filter(({ id }) => isSpareStone(layout, id))
@@ -150,7 +155,7 @@ describe('somebody whose stones lie far away', () => {
     sim.teleport(x, zAt(x, 8))
     for (let t = 0; t < 0.4; t += STEP) sim.step(IDLE, -0.6)
     expect(sim.get(SpareStones).give()).toBe('given')
-    for (let t = 0; t < ROLLS; t += STEP) sim.step(IDLE, -0.6)
+    for (let t = 0; t < ROLLS.least; t += STEP) sim.step(IDLE, -0.6)
   }
 
   it('gets others after a reload, and loses neither them nor the walk', () => {

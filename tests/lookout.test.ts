@@ -5,7 +5,7 @@ import { cameraOn, SpotSearch } from '../src/game/lookout/spot'
 import { worksAround } from '../src/game/lookout/works'
 import { gazeOf } from '../src/game/ownPosture'
 import { SpareStones } from '../src/game/systems/spareStones'
-import { FILTER } from '../src/physics/physicsWorld'
+import { FILTER, STEP } from '../src/physics/physicsWorld'
 import { zAt } from '../src/world/stream'
 import { seatsAround, seatSession, type SeatSession, type SeatSpot } from './seatSession'
 
@@ -33,7 +33,8 @@ describe('the view from above in the real forest', () => {
       scene.standBefore(spot)
       // Some of these seats stand in the water.
       if (!scene.sitting.canSit) continue
-      scene.sit(spot)
+      scene.sitting.switch()
+      scene.go(2.5)
       found++
       const [{ physics, ground }, search] = [scene.sim, searchFrom()]
       while (!search.isDone) search.step()
@@ -50,19 +51,20 @@ describe('the view from above in the real forest', () => {
     const eyes = new BirdsEye()
     scene.sit(spots.find(({ at }) => at.x > 60 && at.x < 100)!, 0.1)
     const { sim, look, sitting } = scene
-    const live = (seconds: number): void => {
-      scene.go(seconds, {}, () => {
-        const sits = !sim.player.isRising && (sim.player.seatAt()?.share ?? 0) > 0.98
-        eyes.step({ sits, playing: true, ready: true, gaze: gazeOf(sim, look.yaw, look.pitch) }, searchFrom)
-      })
+    const see = (): void => {
+      const sits = !sim.player.isRising && (sim.player.seatAt()?.share ?? 0) > 0.98
+      eyes.step({ sits, playing: true, ready: true, gaze: gazeOf(sim, look.yaw, look.pitch) }, searchFrom)
     }
-    live(14)
+    // Nothing changes around somebody who sits there, only the time passes.
+    const sitFor = (seconds: number): void => { for (let t = 0; t < seconds; t += STEP) see() }
+    scene.go(3, {}, see)
+    sitFor(11)
     expect(eyes.on).toBe(false)
-    live(14)
+    sitFor(14)
     const gaze = gazeOf(sim, look.yaw, look.pitch)
     expect(eyes.cameraAt(1, gaze)!.camera.y - gaze.eye.y).toBeGreaterThan(4)
     sitting.switch()
-    live(3)
+    scene.go(3, {}, see)
     expect(eyes.cameraAt(1, gazeOf(sim, look.yaw, look.pitch))).toBeNull()
   })
 })
