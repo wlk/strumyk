@@ -1,4 +1,4 @@
-import { add, cross, dot, lerp3, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp01, cross, dot, lerp3, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 import { lumpOf, type RockShape, type WoodShape } from '../world/shapes'
 import { placeOn, roomOn } from './alongWood'
@@ -62,7 +62,7 @@ const inStages = (one: (stage: number) => Grips): Grasp => {
     return grips
   }
   return (lifted) => {
-    const at = Math.min(1, Math.max(0, lifted)) * STAGES
+    const at = clamp01(lifted) * STAGES
     const [before, after] = [get(Math.floor(at)), get(Math.ceil(at))]
     return { left: mixed(before.left, after.left, at % 1), right: mixed(before.right, after.right, at % 1) }
   }

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, normalize, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, length, normalize, placedBy, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { sleepsOnWater } from './buoyancy'
 import { hasLeft, placeOf, TREMBLING } from './place'
 import { Slumber } from './slumber'
@@ -546,7 +546,7 @@ export const solidOf = (item: Item): Solid => {
   if (item.shape.kind === 'rock') {
     return { kind: 'ellipsoid', center: position, rotation, radii: scale(item.shape.radii, item.scale), solidity: 0.97 }
   }
-  const place = (p: Vec3): Vec3 => add(position, rotate(rotation, scale(p, item.scale)))
+  const place = placedBy(position, rotation, item.scale)
   return {
     kind: 'capsules', solidity: 0.86,
     segments: item.shape.capsules.map(({ a, b, radius }) => ({ a: place(a), b: place(b), radius: radius * item.scale })),

@@ -1,4 +1,4 @@
-import { vec3, type Vec3 } from '../../core/math'
+import { levelDistance, vec3, type Vec3 } from '../../core/math'
 import type { Item } from '../../physics/physicsWorld'
 import type { Layout } from '../../world/layout'
 import { isSpareStone } from '../../world/thingNumbers'
@@ -17,7 +17,7 @@ const PILE = { carried: 1.5, around: 1.1, others: 3 } as const
 
 const wasCarried = (layout: Layout, { id, kind, body }: Item): boolean => {
   const [grown, now] = [layout.items[id], body.translation()]
-  return kind === 'rock' && grown !== undefined && Math.hypot(now.x - grown.x, now.z - grown.z) > PILE.carried
+  return kind === 'rock' && grown !== undefined && levelDistance(now, grown) > PILE.carried
 }
 
 /** Everything that this player and the others in the room have changed around a place: ground, mud, wood that stands, and rocks. */
@@ -31,7 +31,7 @@ export const worksAround = (sim: Simulation, { x, z }: Vec3): readonly Vec3[] =>
   const lying = [...physics.items.values()].filter((item) => !physics.isTaken(item.id) && item.body.isEnabled() && isNear(item.body.translation()))
   for (const item of lying) if (physics.isFast(item) || isSpareStone(layout, item.id)) works.push(item.body.translation())
   const carried = lying.filter((item) => wasCarried(layout, item)).map(({ body }) => body.translation())
-  const isInPile = (rock: Vec3): boolean => carried.filter((other) => Math.hypot(other.x - rock.x, other.z - rock.z) < PILE.around).length > PILE.others
+  const isInPile = (rock: Vec3): boolean => carried.filter((other) => levelDistance(other, rock) < PILE.around).length > PILE.others
   works.push(...carried.filter(isInPile))
   for (const { at } of sim.get(Building).daub.all) works.push(at)
   return works.filter(isNear)

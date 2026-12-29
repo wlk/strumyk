@@ -1,7 +1,7 @@
 import { sub } from '../../core/math'
+import { poseOf } from '../../physics/touching'
 import { handlingOf, type Handling } from '../../player/handling'
 import { seenFrom } from '../../player/handPose'
-import { poseOf } from '../../player/pickUp'
 import type { Side } from '../../player/skeleton'
 import { gazeOf, viewOfHands } from '../ownPosture'
 import type { Simulation } from '../simulation'

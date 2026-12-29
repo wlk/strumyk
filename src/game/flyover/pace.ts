@@ -32,7 +32,7 @@ const speedsOn = (way: Way, sights: readonly Sight[]): Float64Array => {
     const [before, after] = [row[Math.max(0, n - chord)]!, row[Math.min(count - 1, n + chord)]!]
     return Math.abs(before + after - 2 * row[n]!) / CHORD ** 2
   }
-  const most = x.map((_, n) => Math.max(SLOWEST, Math.min(CRUISE, Math.sqrt(GENTLE.bend / Math.max(1e-6, Math.hypot(bend(z, n), bend(y, n)))))))
+  const most = x.map((_, n) => clamp(Math.sqrt(GENTLE.bend / Math.max(1e-6, Math.hypot(bend(z, n), bend(y, n)))), SLOWEST, CRUISE))
   const wanted = most.map((allowed, n) => sights.reduce((slowest, { x: at, sight }) => {
     const before = metresBefore(way, x[n]!, at)
     return before <= SLOW.from && before >= SLOW.to ? Math.min(slowest, sight.speed) : slowest

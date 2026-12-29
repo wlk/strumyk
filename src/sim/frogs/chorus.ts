@@ -1,5 +1,5 @@
 import type { FrogKind, FrogLife } from '../../config/frogs'
-import { lerp } from '../../core/math'
+import { lerp, levelDistance } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { extentOf, type PlaceName } from '../../world/places'
 import { halfWidth, zAt } from '../../world/stream'
@@ -88,7 +88,7 @@ export class FrogChorus {
         if (listens) voice.calm = isHushed(walkers, voice.x, voice.z) ? 0 : voice.calm + LISTEN_EVERY
         if (!group.isSinging || voice.untilCall > 0 || voice.calm < voice.patience) continue
         voice.untilCall = this.rest * between(this.random, ...RHYTHM)
-        const metres = Math.hypot(voice.x - ear.x, voice.z - ear.z)
+        const metres = levelDistance(voice, ear)
         if (metres < HEARD.most && metres > HEARD.seen) calling = [...calling, voice]
       }
     }

@@ -1,9 +1,10 @@
+import { collect } from '../../core/cells'
 import { lerp } from '../../core/math'
 import { BOULDER_SIZE } from '../../world/aside'
 import type { Layout } from '../../world/layout'
 import { bankHeight, bedHeight } from '../../world/stream'
 import { terrainHeight } from '../../world/terrain'
-import { collect, evened, raised } from './rows'
+import { evened, raised } from './rows'
 
 /** Something to fly over: the top of a log, a rail or a boulder, and how wide it is. */
 interface Top { readonly x: number; readonly z: number; readonly y: number; readonly reach: number }

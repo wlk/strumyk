@@ -1,4 +1,4 @@
-import { ease, smoothstep } from '../../core/math'
+import { ease, fraction, smoothstep } from '../../core/math'
 import type { Frog, FrogDoing } from '../../sim/frogs/frog'
 import { SWIM } from '../../sim/frogs/habits'
 import type { FrogFigure } from './frogFigure'
@@ -22,7 +22,7 @@ const NOTES = 5
 const LOOKS_AROUND = 0.22
 
 const stroke = (figure: FrogFigure, strokes: number, much: number): void => {
-  const q = strokes - Math.floor(strokes)
+  const q = fraction(strokes)
   const { drawn, spread, closed } = STANCES
   if (q < STROKE.spread) figure.toward(drawn, spread, q / STROKE.spread, much)
   else if (q < STROKE.closed) figure.toward(spread, closed, (q - STROKE.spread) / (STROKE.closed - STROKE.spread), much)

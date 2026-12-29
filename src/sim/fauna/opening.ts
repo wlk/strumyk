@@ -1,11 +1,10 @@
 import type { Season } from '../../config/settings'
-import { lerp, smoothstep } from '../../core/math'
+import { lerp, levelDistance, smoothstep } from '../../core/math'
 import { between } from '../../core/random'
 import { deer, type Member } from './plans'
 import { move, stay, type Leg, type Waypoint } from './route'
 import { isInSight, SIGHT } from './sight'
 import { aside, cutWay, findWay, isPassable, onGround, sightLine, STEP, toward, wandering, WALKERS, type Place, type Scene } from './walking'
-import { distanceTo } from './watcher'
 
 /** The scene at the beginning of every walk: deer that are there already when the mist opens, and take notice of the player. */
 
@@ -57,7 +56,7 @@ const showing = (scene: Pick<Scene, 'habitat' | 'watcher'>, at: Place): number =
     isCovered = !habitat.isFree(x, z, COVER.room)
   }
   const height = habitat.heightAt(at.x, at.z) + SIGHT.chest - habitat.heightAt(watcher.x, watcher.z) - SIGHT.eye
-  return (STAGE.near / Math.max(STAGE.near, distanceTo(watcher, at))) * (isCovered ? STAGE.covered : 1) * lerp(STAGE.low, 1, smoothstep(-STAGE.below, 0, height))
+  return (STAGE.near / Math.max(STAGE.near, levelDistance(watcher, at))) * (isCovered ? STAGE.covered : 1) * lerp(STAGE.low, 1, smoothstep(-STAGE.below, 0, height))
 }
 
 /** The place from which most can be seen of them, with room to stand and a way out. */
@@ -78,7 +77,7 @@ const findStage = (scene: Scene): Stage | null => {
       const course = wandering(heading, random)
       const way = findWay(scene, walker, place, course, LEAST_WAY)
       const end = way.at(-1)!
-      if (Math.hypot(end.x - place.x, end.z - place.z) < LEAST_WAY * STRAIGHT) continue
+      if (levelDistance(end, place) < LEAST_WAY * STRAIGHT) continue
       const worth = standing + Array.from({ length: steps }, (_, n) => showing(scene, way[Math.round(((n + 1) * STAGE.every) / STEP)] ?? end)).reduce((sum, value) => sum + value, 0)
       if (worth > (best?.worth ?? 0)) best = { place, heading, course, worth }
     }

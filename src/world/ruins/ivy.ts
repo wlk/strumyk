@@ -1,4 +1,4 @@
-import { clamp01, smoothstep, vec3, type Vec3 } from '../../core/math'
+import { clamp, clamp01, smoothstep, vec3, type Vec3 } from '../../core/math'
 import { fbm2 } from '../../core/noise'
 import { between, type Random } from '../../core/random'
 import type { BranchNode } from '../treeSkeleton'
@@ -44,7 +44,7 @@ const climb = (wall: Wall, along: number, low: number, height: number, random: R
     const [s, y] = way.at(-1)!
     const next: Spot = [s + Math.sin(heading) * STEP, y + Math.cos(heading) * STEP]
     if (isOnWall(wall, next)) { way.push(next); continue }
-    if (next[1] > wall.top(Math.min(lengthOf(wall), Math.max(0, next[0])))) break
+    if (next[1] > wall.top(clamp(next[0], 0, lengthOf(wall)))) break
     heading = -heading * 1.4
   }
   return way

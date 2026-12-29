@@ -1,3 +1,4 @@
+import { clamp } from '../../core/math'
 import { litterBelow } from '../litterKinds'
 import { WORLD } from '../stream'
 import { prepareLand, terrainHeight, terrainMasks } from '../terrain'
@@ -29,7 +30,7 @@ export function* makeLandTile(trees: TreeIndex, minX: number, minZ: number, mesh
   const cells = LAND_TILE / mesh
   const lines = cells + 3
   // The hem lies below the outermost points: they are there twice.
-  const along = (from: number): Float64Array => Float64Array.from({ length: lines }, (_, n) => from + Math.min(cells, Math.max(0, n - 1)) * mesh)
+  const along = (from: number): Float64Array => Float64Array.from({ length: lines }, (_, n) => from + clamp(n - 1, 0, cells) * mesh)
   const [xs, zs] = [along(minX), along(minZ)]
   if (mesh === MESH) yield* prepareLand({ minX, maxX: minX + LAND_TILE, minZ, maxZ: minZ + LAND_TILE })
   const count = lines * lines

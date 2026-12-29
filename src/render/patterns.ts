@@ -1,4 +1,4 @@
-import type { Vec3 } from '../core/math'
+import { total, type Vec3 } from '../core/math'
 import { BODY, BONES, EYE, fingerBone, FINGERS, HAND, PHALANGES, signOf, SIDES, TOES, type Bone } from '../player/skeleton'
 import { ARM_JOINTS, backpack, bothSides, legParts, type Joint, type Part, type Parts } from './bodyShape'
 import { bareArm, bareHand, glove, hangingArm } from './handShape'
@@ -22,7 +22,7 @@ export const jointPlaces = (): ReadonlyMap<Joint, Vec3> => new Map<Joint, Vec3>(
     const fingers = Array.from({ length: FINGERS * PHALANGES }, (_, i): readonly [Bone, Vec3] => {
       const [n, joint] = [Math.floor(i / PHALANGES), i % PHALANGES]
       const { base, direction, lengths } = HAND[n]!
-      const along = lengths.slice(0, joint).reduce((sum, l) => sum + l, 0)
+      const along = total(lengths.slice(0, joint))
       return [fingerBone(side, n, joint), { x: arm + sign * (base.x + direction.x * along), y: BODY.wrist + base.y + direction.y * along, z: base.z + direction.z * along }]
     })
     return [

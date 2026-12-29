@@ -1,3 +1,4 @@
+import { nearestIn } from '../core/tables'
 import { bedHeight, WORLD } from './stream'
 import { terrainHeight } from './terrain'
 
@@ -17,7 +18,7 @@ const levels = (() => {
 })()
 
 /** How high water stands along the stream, without the few centimetres that it needs to run over the next sill. */
-export const stillLevel = (x: number): number => levels[Math.min(levels.length - 1, Math.max(0, Math.round((x - WORLD.farMinX) / STEP)))]!
+export const stillLevel = (x: number): number => nearestIn(levels, Math.round((x - WORLD.farMinX) / STEP))
 
 /** Whether a place lies in one of the ponds or in the lake, or so close above the water that its roots would drown. */
 export const isFlooded = (x: number, z: number): boolean => {

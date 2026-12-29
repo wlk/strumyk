@@ -1,4 +1,4 @@
-import { add, clamp01, cross, lerp, normalize, scale, smoothstep, vec3, type Vec3 } from '../core/math'
+import { add, clamp01, cross, lerp, normalize, scale, smoothstep, total, vec3, type Vec3 } from '../core/math'
 import { between, type Random } from '../core/random'
 import type { Branch, BranchNode, Root, Species, TreeSkeleton, Twig, TwigTip } from './treeSkeleton'
 
@@ -219,7 +219,7 @@ const addTops = (growing: Growing, stem: readonly BranchNode[], species: Species
   const end = stem.at(-1)!
   const { dir } = sample(stem, 1)
   const raw = Array.from({ length: species.tops }, (_, n) => between(random, 0.7, 1.2) * (n === 0 ? TOP.first : 1))
-  const all = raw.reduce((sum, share) => sum + share, 0)
+  const all = total(raw)
   const turn = random() * Math.PI * 2
   raw.forEach((share, n) => {
     const part = share / all

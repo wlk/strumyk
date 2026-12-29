@@ -1,4 +1,4 @@
-import { lerp, smoothstep } from '../../core/math'
+import { lerp, smoothstep, total } from '../../core/math'
 import { wornOnLand } from '../land/trail'
 import { naturalHeight } from '../naturalGround'
 import { placeIn, type Spot } from '../site'
@@ -19,7 +19,7 @@ const withHeights = (line: readonly Spot[]): readonly WayPoint[] => {
   const ground = line.map(([x, z]) => naturalHeight(x, z))
   return line.map(([x, z], n) => {
     const around = ground.slice(Math.max(0, n - SMOOTHED), n + SMOOTHED + 1)
-    return { x, z, y: around.reduce((sum, y) => sum + y, 0) / around.length }
+    return { x, z, y: total(around) / around.length }
   })
 }
 

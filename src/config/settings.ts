@@ -1,4 +1,5 @@
 import { clamp } from '../core/math'
+import { isRecord, type Raw } from '../core/unknown'
 import { cleanName } from './playerName'
 
 export const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
@@ -93,7 +94,6 @@ export const isSameWeather = (a: Climate, b: Climate): boolean => isSameSky(a, b
 /** Development has its own: what it stored while sound was still on by default would switch the sound on again. */
 export const STORAGE_KEY = import.meta.env.DEV ? 'strumyk.settings.development.v1' : 'strumyk.settings.v1'
 
-type Raw = Record<string, unknown>
 export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 const oneOf = <T extends string>(value: unknown, options: readonly T[], fallback: T): T =>
@@ -103,8 +103,6 @@ const numberIn = (value: unknown, [lo, hi]: readonly [number, number], fallback:
   typeof value === 'number' && Number.isFinite(value) ? clamp(value, lo, hi) : fallback
 
 const booleanOf = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback)
-
-const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export const parseSettings = (input: unknown, fallback: Settings = DEFAULT_SETTINGS): Settings => {
   const raw: Raw = isRecord(input) ? input : {}

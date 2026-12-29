@@ -1,3 +1,5 @@
+import { asName } from './typed'
+
 /** What can be typed into the terminal, by the alphabet. What becomes of it stands in game/shell/cheats.ts. */
 export type Cheat = 'give-me-stones' | 'help'
 
@@ -12,8 +14,8 @@ export const MARK = '/'
 const REMEMBERED = 30
 
 export const written = (cheat: Cheat): string => `${MARK}${cheat}`
-/** What people type: capitals, spaces around it and between the words, and no stroke in front of it. */
-const tidy = (line: string): string => line.trim().toLowerCase().replace(/^\/+/, '').replace(/[\s_]+/g, '-')
+/** With or without strokes in front of it. */
+const tidy = (line: string): string => asName(line.trim().replace(/^\/+/, ''))
 const startingWith = (line: string): readonly Cheat[] => NAMES.filter((name) => name.startsWith(tidy(line)))
 const like = (line: string): Cheat | undefined => startingWith(line)[0] ?? NAMES.find((name) => name.includes(tidy(line)))
 

@@ -1,5 +1,6 @@
 import { clamp, vec3, type Quat, type Vec3 } from '../core/math'
 import { parseRuns, type Runs } from '../core/runs'
+import { isRecord, type Raw } from '../core/unknown'
 import { BACKPACK, type SlotKind } from '../player/backpack'
 import { SAVED_WATER } from '../sim/streamWater'
 import { DIG, SAVED_SOIL } from '../world/ground'
@@ -90,8 +91,6 @@ const toRow = ({ id, position: p, rotation: q, awake, fast }: LyingThing): Row =
 export const writeWalk = (walk: SavedWalk): string =>
   JSON.stringify({ ...walk, ground: GROUND_SHAPE, mud: walk.mud.map(lumpRow), rain: walk.rain === null ? null : rounded(walk.rain), things: walk.things.map(toRow) })
 
-type Raw = Readonly<Record<string, unknown>>
-const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isIndex = (value: unknown, count: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < count
 

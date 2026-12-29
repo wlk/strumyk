@@ -1,4 +1,4 @@
-import { clamp, lerp3, smoothstep, vec3, type Vec3 } from '../core/math'
+import { clamp, lerp3, levelDistance, smoothstep, vec3, type Vec3 } from '../core/math'
 import { aheadOf } from './head'
 
 /** Height of what a foot can stand on, or null: there is a tree, or it is too high for a step. */
@@ -97,7 +97,7 @@ const furthest = (footing: Footing, from: Vec3, to: Vec3, yaw: number): readonly
 }
 /** Share of the way at which something is in it, or 1. */
 const firstTaken = (footing: Footing, from: Vec3, to: Vec3): number => {
-  const long = Math.hypot(to.x - from.x, to.z - from.z)
+  const long = levelDistance(to, from)
   for (let way = PROBED.every; way < Math.min(long, PROBED.most); way += PROBED.every) {
     const { x, z } = lerp3(from, to, way / long)
     if (footing(x, z) === null) return way / long

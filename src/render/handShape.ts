@@ -1,4 +1,4 @@
-import { cross, lerp, smoothstep, vec3, type Vec3 } from '../core/math'
+import { clamp, cross, lerp, smoothstep, total, vec3, type Vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
 import { BODY, fingerBone, HAND, PHALANGES, square } from '../player/skeleton'
 import { CLOTH, make, moved, type Joint, type Part } from './bodyShape'
@@ -16,7 +16,6 @@ const besideFinger = ({ base, direction }: { readonly base: Vec3; readonly direc
   const along = px * direction.x + py * direction.y + pz * direction.z
   return [along, Math.hypot(px - direction.x * along, py - direction.y * along, pz - direction.z * along)]
 }
-const total = (lengths: readonly number[]): number => lengths.reduce((sum, l) => sum + l, 0)
 
 /**
  * What fingers are like. `base` and `tip`: how wide, as shares of the radius of the finger; `square`: 2 is round. The rest is what
@@ -39,7 +38,7 @@ const fingerOf = (n: number, like: Fingers): Shape => {
   return (x, y, z) => {
     const px = x - base.x, py = y - base.y, pz = z - base.z
     const along = px * direction.x + py * direction.y + pz * direction.z
-    const t = Math.min(l, Math.max(0, along))
+    const t = clamp(along, 0, l)
     const qx = px - direction.x * t, qy = py - direction.y * t, qz = pz - direction.z * t
     const round = Math.sqrt(qx * qx + qy * qy + qz * qz)
     if (round > 0.03) return round - radius

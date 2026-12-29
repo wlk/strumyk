@@ -1,4 +1,4 @@
-import { lerp, vec3, type Vec3 } from '../../core/math'
+import { clamp, lerp, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
 import type { Frame, Place } from '../site'
@@ -33,7 +33,7 @@ const overhang = (random: Random): readonly FallenWood[] => {
     const out = LIP.out * between(random, 0.5, 1.25)
     return wood(Array.from({ length: 5 }, (__, i): BranchNode => {
       const t = i / 4
-      return { ...at(Math.min(to, Math.max(from, start + t * LIP.every * 3)), out * (0.6 + 0.4 * Math.sin(t * Math.PI)), r * 0.75), r: r * (0.55 + 0.45 * Math.sin(t * Math.PI)) }
+      return { ...at(clamp(start + t * LIP.every * 3, from, to), out * (0.6 + 0.4 * Math.sin(t * Math.PI)), r * 0.75), r: r * (0.55 + 0.45 * Math.sin(t * Math.PI)) }
     }), { moss: 1, skin: 'turf', rough: 0.35, solid: false })
   })
   const roots = Array.from({ length: Math.floor((to - from) * LIP.roots) }, () => {

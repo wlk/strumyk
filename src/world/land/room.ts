@@ -1,3 +1,4 @@
+import { nearAlong } from '../../core/cells'
 import { createRandom, type Random } from '../../core/random'
 import { isOnCliff } from '../canyon'
 import type { BoulderPlacement, ItemSpawn } from '../layout'
@@ -47,11 +48,8 @@ const THING = 0.4
 interface Circle { readonly x: number; readonly z: number; readonly r: number }
 /** Whether something of a size would stand in one of these circles. */
 const besideCircles = (circles: readonly Circle[]): Occupies => {
-  const cells = Map.groupBy(circles, ({ x }) => Math.floor(x / CELL))
-  return (x, z, size) => {
-    const cell = Math.floor(x / CELL)
-    return [cell - 1, cell, cell + 1].some((n) => cells.get(n)?.some((circle) => Math.hypot(circle.x - x, circle.z - z) < circle.r + size))
-  }
+  const near = nearAlong(circles, CELL, ({ x }) => x)
+  return (x, z, size) => near(x).some((circle) => Math.hypot(circle.x - x, circle.z - z) < circle.r + size)
 }
 export const besideBoulders = (boulders: readonly BoulderPlacement[]): Occupies => besideCircles(boulders.map(({ x, z, scale }) => ({ x, z, r: scale * BOULDER_RADIUS })))
 export const besideThings = (things: readonly ItemSpawn[]): Occupies => besideCircles(things.map(({ x, z }) => ({ x, z, r: THING })))

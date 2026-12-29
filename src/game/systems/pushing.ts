@@ -1,4 +1,4 @@
-import { add, clamp01, length, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, clamp01, length, level, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { STEP, type Item, type Owner } from '../../physics/physicsWorld'
 import type { AimTarget, Hands } from '../../player/hands'
 import type { KickTarget } from '../../player/kick'
@@ -191,7 +191,7 @@ export class Pushing implements System {
     const at = body.translation()
     const from = this.scraped ?? at
     this.scraped = from
-    const way = sub(vec3(at.x, 0, at.z), vec3(from.x, 0, from.z))
+    const way = sub(level(at), level(from))
     const far = length(way)
     if (far < SCRAPES.every || shape.kind !== 'rock') return
     this.scraped = at

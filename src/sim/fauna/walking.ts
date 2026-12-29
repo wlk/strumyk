@@ -1,11 +1,11 @@
 import type { AnimalKind, Voice } from '../../config/fauna'
-import { vec3 } from '../../core/math'
+import { levelDistance, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Habitat } from './habitat'
 import { move, stay, UP, type Gait, type Leg, type Rest, type Waypoint } from './route'
 import { isInSight } from './sight'
 import { choosiness, nearness } from './trust'
-import { ahead, canSee, distanceTo, type Watcher } from './watcher'
+import { ahead, canSee, type Watcher } from './watcher'
 
 /** What a plan can ask about the moment in which it is made. */
 export interface Scene {
@@ -64,7 +64,7 @@ export const sightLine = ({ yaw }: Watcher): number => Math.atan2(-Math.cos(yaw)
 export const aside = ({ x, z }: Place, angle: number, distance: number): Place => ({ x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance })
 
 export const isPassable = ({ habitat, watcher }: Scene, walker: Walker, at: Place): boolean => {
-  if (distanceTo(watcher, at) < walker.shy * nearness(watcher) || !habitat.isFree(at.x, at.z, walker.room)) return false
+  if (levelDistance(watcher, at) < walker.shy * nearness(watcher) || !habitat.isFree(at.x, at.z, walker.room)) return false
   const depth = habitat.depthAt(at.x, at.z)
   return walker.swims ? depth >= walker.depth : depth <= walker.depth
 }

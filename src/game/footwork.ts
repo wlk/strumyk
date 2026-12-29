@@ -1,5 +1,6 @@
 import type { EnvironmentState } from '../config/environment'
-import { add, clamp, dot, lerp3, moveToward, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { add, clamp, dot, lerp3, levelDistance, moveToward, scale, smoothstep, steepness, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { otherThan } from '../core/side'
 import { FILTER, STEP, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { awayFrom, isBoulderAtBoot, soleOn } from '../player/bootOnRock'
 import type { Under } from '../player/dirt'
@@ -105,9 +106,8 @@ const NOWHERE = vec3(0, 0, 0)
 const DOWN = vec3(0, -1, 0)
 const KICK_SPLASH = { strength: 0.22, size: 0.14 } as const
 
-const otherThan = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 const isSamePlace = (before: FootPose | undefined, now: FootPose): boolean => !!before
-  && Math.hypot(now.at.x - before.at.x, now.at.z - before.at.z) < SAME_PLACE.metres && Math.abs(turnBetween(before.yaw, now.yaw)) < SAME_PLACE.radians
+  && levelDistance(now.at, before.at) < SAME_PLACE.metres && Math.abs(turnBetween(before.yaw, now.yaw)) < SAME_PLACE.radians
 
 /** What the feet do to the forest: marks in soft ground, holes in the ice, and kicks. */
 export class Footwork {
@@ -440,12 +440,11 @@ export class Footwork {
     }
     const { sand, soil } = terrainMasks(x, z)
     const bare = this.isTurned(x, z) ? 1 : Math.max(sand, soil)
-    const rise = (dx: number, dz: number): number => (ground.heightAt(x + dx, z + dz) - ground.heightAt(x - dx, z - dz)) / (2 * SLOPE)
     const snowCover = isSheltered(vec3(x, feet.y, z)) ? 0 : env.snowCover
     const mire = this.sinksAt(x, z) / SINKS
     const wetness = Math.max(env.wetness, mire)
     const mud = this.soles(side, { mud: Math.max(mire, this.stickyAt(x, z, wetness, snowCover)), wipes: snowCover > SNOWY ? 'snow' : 'soft' })
-    this.mark({ x, z, yaw, side, on: null }, imprint({ bare, steepness: Math.hypot(rise(SLOPE, 0), rise(0, SLOPE)), depth, snowCover, wetness, mud }))
+    this.mark({ x, z, yaw, side, on: null }, imprint({ bare, steepness: steepness((px, pz) => ground.heightAt(px, pz), x, z, SLOPE), depth, snowCover, wetness, mud }))
   }
 
   /** A boot comes down on wood or stone. Where water runs over it no mud stays. */

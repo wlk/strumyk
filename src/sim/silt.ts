@@ -1,3 +1,4 @@
+import { clamp } from '../core/math'
 import type { WaterSim } from './waterSim'
 
 /** Seconds between two updates: silt moves slowly, and the water has its own, shorter steps. */
@@ -177,7 +178,7 @@ export class Silt {
   private sample(i: number, k: number): number {
     const { cloud } = this
     const { nx, nz } = this.water
-    const [a, b] = [Math.min(nx - 1, Math.max(0, i)), Math.min(nz - 1, Math.max(0, k))]
+    const [a, b] = [clamp(i, 0, nx - 1), clamp(k, 0, nz - 1)]
     const [i0, k0] = [Math.min(nx - 2, Math.floor(a)), Math.min(nz - 2, Math.floor(b))]
     const [fi, fk] = [a - i0, b - k0]
     const c = i0 * nz + k0

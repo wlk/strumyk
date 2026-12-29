@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
-import { lerp, type Vec3 } from '../core/math'
+import { clamp, lerp, type Vec3 } from '../core/math'
 import type { GameEvent } from '../game/events'
 import type { Simulation } from '../game/simulation'
 import { daylightAt } from '../world/daylight'
@@ -240,7 +240,7 @@ export class GameView {
 
   /** Taken on the stream, a little ahead of the player: the reflections there matter most. */
   private mirror({ eye, yaw }: Pose, whole: boolean): void {
-    const x = Math.min(WORLD.maxX, Math.max(WORLD.minX, eye.x - Math.sin(yaw) * MIRROR.ahead))
+    const x = clamp(eye.x - Math.sin(yaw) * MIRROR.ahead, WORLD.minX, WORLD.maxX)
     const z = centerZ(x)
     const y = Math.max(bedHeight(x) + MIRROR.aboveBed, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + MIRROR.aboveWater)
     this.reflection.update(this.renderer, this.scene, new THREE.Vector3(x, y, z), whole)

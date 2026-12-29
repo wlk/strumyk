@@ -1,4 +1,5 @@
 import type { MushroomKind } from '../../config/mushrooms'
+import { nearAlong } from '../../core/cells'
 import { lerp, normalize, vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
 import type { Layout, TreePlacement } from '../layout'
@@ -50,6 +51,8 @@ const LIMITS = { upright: 0.84, litter: 0.075, water: 0.45, trail: 0.4, meadow: 
 const SUNK = 0.008
 const LEAVES_LIFT = 0.45
 const TRIES = 14
+/** What lies there is looked up by stretches of this length, metres. */
+const CELL = 4
 
 const thickness = ({ species, scale }: TreePlacement): number => SPECIES[species]!.radius * scale
 
@@ -61,11 +64,7 @@ export type Free = (x: number, z: number) => boolean
 /** Tells where nothing lies, stands, flows or wallows. */
 export const freeGround = ({ trees, boulders, items, wood }: Layout, index = new TreeIndex(trees)): Free => {
   const lying = wood.filter(({ solid }) => solid).flatMap(({ nodes }) => nodes.map((node, n) => ({ node, next: nodes[n + 1] ?? node })))
-  const near = <T>(all: readonly T[], place: (one: T) => number): ((x: number) => readonly T[]) => {
-    const cells = Map.groupBy(all, (one) => Math.floor(place(one) / 4))
-    return (x) => [-1, 0, 1].flatMap((n) => cells.get(Math.floor(x / 4) + n) ?? [])
-  }
-  const [stones, things, logs] = [near(boulders, ({ x }) => x), near(items, ({ x }) => x), near(lying, ({ node }) => node.x)]
+  const [stones, things, logs] = [nearAlong(boulders, CELL, ({ x }) => x), nearAlong(items, CELL, ({ x }) => x), nearAlong(lying, CELL, ({ node }) => node.x)]
   return (x, z) => {
     const distance = streamDistance(x, z)
     if (Math.abs(distance) < halfWidth(x) + LIMITS.water || Math.abs(distance) > valleyWidth(x, Math.sign(distance))) return false

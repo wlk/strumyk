@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, dot, ease, length, lerp, lerp3, pulled, smoothstep, sub, vec3, type Moving, type Vec3 } from '../core/math'
+import { add, clamp, dot, ease, length, lerp, lerp3, level, levelDistance, pulled, smoothstep, steepness, sub, vec3, type Moving, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { isOnFallenTree } from '../world/ruins'
 import { isIndoors } from '../world/site'
@@ -235,7 +235,7 @@ export class Player {
   get motion(): Vec3 { return vec3(this.going.x, this.velocity.y, this.going.z) }
   get speed(): number { return length(this.going) }
   /** Where the legs push, metres per second: also against something that stops the body. */
-  get push(): Vec3 { return vec3(this.velocity.x, 0, this.velocity.z) }
+  get push(): Vec3 { return level(this.velocity) }
   /** Where the player wants to go right now, metres per second. */
   get wish(): Vec3 { return this.wanted }
   private get wantedSpeed(): number { return length(this.push) }
@@ -403,7 +403,7 @@ export class Player {
     const segment = this.standsOnWood ? this.footing?.segment : null
     if (!segment) return [wantX, wantZ]
     const { a, b } = segment
-    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const length = levelDistance(b, a)
     if (length < 1e-3) return [wantX, wantZ]
     const [ux, uz] = [(b.x - a.x) / length, (b.z - a.z) / length]
     const [along, across] = [wantX * ux + wantZ * uz, wantZ * ux - wantX * uz]
@@ -430,8 +430,7 @@ export class Player {
     if (intent.forward !== 0 || intent.right !== 0 || intent.jump || !this.grounded || this.wantedSpeed > STANDING) return false
     if (this.standsOnWood) return true
     const { x, z } = this.position
-    const rise = (dx: number, dz: number): number => (this.groundAt(x + dx, z + dz) - this.groundAt(x - dx, z - dz)) / (2 * FOOT)
-    return Math.hypot(rise(FOOT, 0), rise(0, FOOT)) < Math.tan(MAX_SLOPE)
+    return steepness(this.groundAt, x, z, FOOT) < Math.tan(MAX_SLOPE)
   }
 
   /**
@@ -546,7 +545,7 @@ export class Player {
     this.previous = this.position
     this.position = vec3(next.x, ice === null ? sunk : ice + this.center + SKIN, next.z)
     this.collider.setTranslation(this.position)
-    const travelled = Math.hypot(this.position.x - this.previous.x, this.position.z - this.previous.z)
+    const travelled = levelDistance(this.position, this.previous)
     // Walls stop the speed as well, so steps do not play while pushing against a tree.
     if (travelled < this.wantedSpeed * dt * 0.3) this.velocity = vec3(this.velocity.x * 0.6, this.velocity.y, this.velocity.z * 0.6)
     this.takeAlong(dt)

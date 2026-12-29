@@ -1,7 +1,7 @@
 import type { Voice } from '../../config/fauna'
 import { HABITS, trafficIn, type Manner, type Passing, type SkyBird, type SkyTraffic } from '../../config/skyBirds'
 import type { Settings } from '../../config/settings'
-import type { Vec3 } from '../../core/math'
+import { levelDistance, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Habitat } from '../fauna/habitat'
 import { Pace } from '../fauna/pace'
@@ -115,7 +115,7 @@ export class SkyLife {
   private arrive(at: Pick<SkyWatcher, 'x' | 'z' | 'isCamera'>): void {
     const { before } = this
     this.before = { x: at.x, z: at.z, isCamera: at.isCamera }
-    if (before && before.isCamera === at.isCamera && Math.hypot(at.x - before.x, at.z - before.z) < JUMP) return
+    if (before && before.isCamera === at.isCamera && levelDistance(at, before) < JUMP) return
     this.flights = []
     this.search = null
     this.due = between(this.random, ...FIRST[whoIs(at)])

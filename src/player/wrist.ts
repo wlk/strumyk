@@ -1,4 +1,4 @@
-import { add, clamp, cross, dot, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, cross, dot, levelLength, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { handTurn } from './handPose'
 import { bend, FOREARM, signOf, square, UPPER_ARM, type BonePose, type Side } from './skeleton'
 
@@ -51,7 +51,7 @@ export const wristOf = (side: Side, straight: Quat, hand: Quat): Wrist => {
   const angle = 2 * Math.atan2(y, w)
   const bent = quatMultiply(quatFromAxis(vec3(0, 1, 0), -angle), seen)
   const back = bent.w < 0 ? -1 : 1
-  const sin = Math.hypot(bent.x, bent.z)
+  const sin = levelLength(bent)
   const share = sin < 1e-6 ? 2 * back : (back * 2 * Math.atan2(sin, Math.abs(bent.w))) / sin
   return { turn: -sign * angle, flex: -sign * bent.z * share, aside: -bent.x * share }
 }

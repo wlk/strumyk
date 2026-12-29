@@ -1,4 +1,4 @@
-import { clamp01, lerp, smoothstep } from '../../core/math'
+import { clamp01, fraction, lerp, smoothstep } from '../../core/math'
 import { EYE, shade } from './coat'
 import { ball, mirrored, type Body, type Colour, type Joint, type Measure, type Paint, type Point, type Rib, type Sheet, type Tube } from './shells'
 
@@ -50,7 +50,7 @@ const TAIL_FEATHERS = 12
 const NOTCH = 0.055
 
 const onSide = (point: Point, isLeft: boolean): Point => (isLeft ? mirrored(point) : point)
-const roundTip = (feather: number): number => 1 - NOTCH * (1 - Math.sin(Math.PI * (feather - Math.floor(feather))))
+const roundTip = (feather: number): number => 1 - NOTCH * (1 - Math.sin(Math.PI * (fraction(feather))))
 
 const wingSheets = ({ root, length, chord, wrist, fingers, pattern }: Bird['wing'], isLeft: boolean): readonly Sheet[] => {
   const [first, second] = isLeft ? ['wingLeft1', 'wingLeft2'] : ['wingRight1', 'wingRight2']

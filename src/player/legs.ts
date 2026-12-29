@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { clamp, clamp01, dot, length, lerp, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { clamp, clamp01, dot, length, lerp, level, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import type { ItemKind } from '../world/layout'
 import type { Player } from './player'
@@ -89,8 +89,6 @@ interface Stride { readonly way: Vec3; readonly wanted: number; readonly speed: 
 /** How far somebody has tried to walk on against a thing, and how much of that in vain after it should have given way, metres. */
 interface Pressed { readonly strain: number; readonly vain: number }
 interface Push extends Pressed { readonly gives: number; readonly isFirm: boolean; readonly burden: number }
-
-const level = ({ x, z }: Vec3): Vec3 => vec3(x, 0, z)
 
 /** Whatever lies in the way is pushed along by walking against it, but only by somebody who goes on with it. */
 export class Legs {

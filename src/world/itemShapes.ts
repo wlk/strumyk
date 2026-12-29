@@ -7,7 +7,7 @@ import { BLOCKS, LOG_SIZES, OLD_SHAPES, VARIANTS, type ItemKind } from './kinds'
 import { measured, roundness, type ItemShape, type RockShape, type WoodShape } from './shapes'
 import type { BranchNode } from './treeSkeleton'
 
-export { sphereDirections, type ItemShape, type RockShape, type WoodShape } from './shapes'
+export { type ItemShape, type RockShape, type WoodShape } from './shapes'
 
 const EDGE = 6
 /** A block that somebody hewed for a wall: a brick with worn edges. */

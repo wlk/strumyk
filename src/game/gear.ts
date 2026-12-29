@@ -1,5 +1,6 @@
 import { add, clamp, length, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
 import { BLOW_LANDS } from '../player/blow'
 import { FALLING_SECONDS } from '../player/digging'
@@ -159,7 +160,7 @@ export class Gear {
   standUp(): void {
     const { item } = this.hands
     if (!item || !this.canStandUp) return
-    const to = propOf(this.world, item, { position: item.body.translation(), rotation: item.body.rotation() }, this.view, (x, z) => this.ground.heightAt(x, z))
+    const to = propOf(this.world, item, poseOf(item), this.view, (x, z) => this.ground.heightAt(x, z))
     if (typeof to === 'string') return this.emit({ type: 'notice', notice: to })
     const { slot } = this
     this.dropPlans()

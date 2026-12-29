@@ -1,3 +1,4 @@
+import { clamp, clamp01 } from '../core/math'
 import { gridStops, LEVELS } from './gridLevels'
 import { litterBelow } from './litterKinds'
 import { WORLD } from './stream'
@@ -81,10 +82,10 @@ const riseAt = ({ zs, heights, margin }: Patch, r: number, k: number): number =>
   return heights[c]! - (heights[c - margin]! + heights[c + margin]! + heights[c - margin * nz]! + heights[c + margin * nz]!) / 4
 }
 /** How much light the shape of the ground around takes away or adds. */
-const hollowShade = (rise: number): number => Math.max(0.45, Math.min(1.06, 1 + rise * 1.5))
+const hollowShade = (rise: number): number => clamp(1 + rise * 1.5, 0.45, 1.06)
 /** A point that rises so many metres above its surroundings is the very edge of a cut. */
 const EDGE = 0.22
-const placeInCut = (rise: number): number => Math.max(0, Math.min(1, 0.5 + rise / EDGE / 2))
+const placeInCut = (rise: number): number => clamp01(0.5 + rise / EDGE / 2)
 
 /** Slope between points some way apart, so that a steep bank has a smooth outline. */
 const levelAround = ({ xs, zs, heights, margin }: Patch, row: number, k: number): number => {

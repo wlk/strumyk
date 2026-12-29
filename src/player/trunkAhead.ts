@@ -1,4 +1,4 @@
-import { clamp, clamp01, lerp3, length, normalize, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { clamp, clamp01, lerp3, length, normalize, sub, turnBetween, vec3, levelDistance, levelLength, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld, type Trunk } from '../physics/physicsWorld'
 import type { View } from './hands'
 import { canReach, yawOf } from './stoop'
@@ -17,14 +17,12 @@ export interface TrunkAhead { readonly id: number; readonly point: Vec3 }
 /** `gap`: radians between the middle of the picture and the bark, 0 for a trunk that covers it. */
 interface Candidate { readonly id: number; readonly middle: Vec3; readonly gap: number; readonly far: number }
 
-const flat = (from: Vec3, to: Vec3): number => Math.hypot(to.x - from.x, to.z - from.z)
-
 /** Where hands would take hold of a trunk, or null if none of it is as high as they are. */
 const holdOn = ({ segment: { a, b } }: Trunk, eye: Vec3, { eye: upright, direction }: View): Vec3 | null => {
   const [lowest, highest] = [upright.y - HANDS.below, upright.y + HANDS.above]
   if (Math.max(a.y, b.y) < lowest || Math.min(a.y, b.y) > highest) return null
-  const rise = direction.y / Math.max(1e-6, Math.hypot(direction.x, direction.z))
-  const height = clamp(eye.y + rise * flat(eye, a), lowest, highest)
+  const rise = direction.y / Math.max(1e-6, levelLength(direction))
+  const height = clamp(eye.y + rise * levelDistance(eye, a), lowest, highest)
   const tall = b.y - a.y
   return lerp3(a, b, Math.abs(tall) < 1e-6 ? 0.5 : clamp01((height - a.y) / tall))
 }
@@ -33,7 +31,7 @@ const candidate = (trunk: Trunk, eye: Vec3, view: View): Candidate | null => {
   const middle = holdOn(trunk, eye, view)
   if (!middle) return null
   const { radius } = trunk.segment
-  const far = flat(eye, middle)
+  const far = levelDistance(eye, middle)
   if (far - radius > TREE_REACH) return null
   const aside = Math.abs(turnBetween(yawOf(view), yawOf({ eye, direction: sub(middle, eye) })))
   const gap = Math.max(0, aside - Math.asin(Math.min(1, radius / Math.max(1e-6, far))))

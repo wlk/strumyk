@@ -1,4 +1,4 @@
-import { clamp01, lerp } from '../core/math'
+import { clamp01, lerp, softMax, softMin } from '../core/math'
 import type { Shape } from './surfaceNets'
 
 /**
@@ -8,12 +8,9 @@ import type { Shape } from './surfaceNets'
 export type Point = readonly [number, number, number]
 
 /** Both shapes. Where they are closer to each other than `soft`, they melt into one. */
-export const union = (a: number, b: number, soft: number): number => {
-  const h = Math.max(soft - Math.abs(a - b), 0) / soft
-  return Math.min(a, b) - h * h * soft * 0.25
-}
+export const union = softMin
 /** What lies in both shapes, with an edge as round as `soft`. */
-export const cut = (a: number, b: number, soft: number): number => -union(-a, -b, soft)
+export const cut = softMax
 
 /** A limb with round ends whose thickness changes from one end to the other. */
 export const limb = ([ax, ay, az]: Point, ra: number, [bx, by, bz]: Point, rb: number): Shape => {

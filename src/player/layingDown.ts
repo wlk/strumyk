@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, length, lerp3, minimumJerk, normalize, quatBetween, quatFromUp, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, sub, turnedToward, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, length, lerp3, levelDistance, levelLength, minimumJerk, normalize, quatBetween, quatFromUp, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, sub, turnedToward, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld, Touch } from '../physics/physicsWorld'
 import { lumpOf } from '../world/shapes'
 import { lyingHeight, restingTurn } from './atRest'
@@ -67,15 +67,15 @@ const spotsFor = (world: PhysicsWorld, item: Item, upright: View, { eye, directi
   }
   const hit = seen(eye, direction)
   const way = sub(hit?.point ?? add(eye, scale(direction, SIGHT)), feet)
-  const far = Math.hypot(way.x, way.z)
+  const far = levelLength(way)
   const nearest = FROM_FEET.room + sizeOf(item)
   // Nobody can lay anything where they stand themselves.
   const out = far < nearest ? aheadOf(yawOf(upright)) : vec3(way.x / far, 0, way.z / far)
-  const [level, furthest] = [Math.hypot(direction.x, direction.z), clamp(far, nearest, FROM_FEET.most)]
+  const [level, furthest] = [levelLength(direction), clamp(far, nearest, FROM_FEET.most)]
   /** What lies below the line of sight at this distance: along that line nothing is in the way. */
   const below = (distance: number): Spot | null => {
     const at = add(feet, scale(out, distance))
-    const along = clamp(Math.hypot(at.x - eye.x, at.z - eye.z) / Math.max(level, 1e-3), 0, hit?.distance ?? SIGHT)
+    const along = clamp(levelDistance(at, eye) / Math.max(level, 1e-3), 0, hit?.distance ?? SIGHT)
     return seen(vec3(at.x, distance > far ? eye.y : eye.y + direction.y * along, at.z), scale(UP, -1))
   }
   const tries = Math.floor((furthest - nearest) / FROM_FEET.nearer) + 1

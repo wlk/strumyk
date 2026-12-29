@@ -1,4 +1,5 @@
 import { add, length, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { Once } from '../../core/queue'
 import { Holds } from '../../physics/holds'
 import { MudBodies } from '../../physics/mudBodies'
 import type { Item } from '../../physics/physicsWorld'
@@ -62,7 +63,7 @@ export class Building implements System {
   private standing: ReadonlyMap<number, Vec3> = new Map()
   /** Whether `holds` knows all that was built here. */
   private isKnown = false
-  private readonly touched = new Set<number>()
+  private readonly touched = new Once<number>()
   /** Places along the stream where something may have lost its hold: since the last look, those before that, and what is looked at now. */
   private doubts: readonly number[] = []
   private ripe: readonly number[] = []
@@ -253,11 +254,7 @@ export class Building implements System {
   }
 
   /** Wood that this player bound with mud or let fall since the last call: from now on they say where it is. */
-  takeTouched(): readonly number[] {
-    const touched = [...this.touched]
-    this.touched.clear()
-    return touched
-  }
+  takeTouched(): readonly number[] { return this.touched.take() }
 
   /**
    * Wood that is pulled out or knocked over tears off the mud on it: loose wood cannot be where mud is. `push`: how fast it goes then, m/s.

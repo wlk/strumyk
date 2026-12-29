@@ -1,4 +1,4 @@
-import { length, lerp, lerp3, quatMix, sub, turnBetween, type Quat, type Vec3 } from '../core/math'
+import { fraction, length, lerp, lerp3, levelDistance, quatMix, sub, turnBetween, type Quat, type Vec3 } from '../core/math'
 import type { Dirt } from '../player/dirt'
 import type { Lunge, Stride } from '../player/gait'
 import { mixHands, type HandPose } from '../player/handPose'
@@ -89,13 +89,13 @@ const mixBody: Mix<BodyDoing> = (a, b, t) => ({
 })
 
 export const poseBetween: Mix<WalkerPose> = (a, b, t) => {
-  if (Math.hypot(b.feet.x - a.feet.x, b.feet.z - a.feet.z) > JUMP) return b
+  if (levelDistance(b.feet, a.feet) > JUMP) return b
   const steps = lerp(a.stride.count + a.stride.progress, b.stride.count + b.stride.progress, t)
   const [left, right] = SIDES.map((side) => mixHand(a.hands[side], b.hands[side], t))
   return {
     feet: lerp3(a.feet, b.feet, t), yaw: a.yaw + turnBetween(a.yaw, b.yaw) * t, pitch: lerp(a.pitch, b.pitch, t), eyes: lerp3(a.eyes, b.eyes, t),
     motion: lerp3(a.motion, b.motion, t), grounded: (t < 1 ? a : b).grounded, pace: b.pace,
-    stride: { count: Math.floor(steps), progress: steps - Math.floor(steps), length: b.stride.length, backwards: b.stride.backwards },
+    stride: { count: Math.floor(steps), progress: fraction(steps), length: b.stride.length, backwards: b.stride.backwards },
     body: mixBody(a.body, b.body, t), lunge: mixLunge(a.lunge, b.lunge, t), climb: mixClimb(a.climb, b.climb, t), kick: mixKick(a.kick, b.kick, t),
     hands: { left: left ?? null, right: right ?? null }, held: mixHeld(a.held, b.held, t), soil: b.soil, dirt: b.dirt, seat: mixSeat(a.seat, b.seat, t),
   }

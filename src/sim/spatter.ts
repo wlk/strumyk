@@ -1,4 +1,4 @@
-import { clamp, lerp, smoothstep, vec3, type Vec3 } from '../core/math'
+import { clamp, lerp, levelLength, smoothstep, vec3, type Vec3 } from '../core/math'
 import { between, type Random } from '../core/random'
 
 /** How drops fall: m/s², and the share of their speed that the air takes per second. The picture moves them by the same numbers. */
@@ -86,7 +86,7 @@ const LIFT = 0.01
 /** The drops of one splash. Pure: the same numbers come out for the same random sequence. */
 export const spatter = ({ position, velocity, size, depth }: Plunge, random: Random): readonly Launch[] => {
   const speed = Math.hypot(velocity.x, velocity.y, velocity.z)
-  const flat = Math.hypot(velocity.x, velocity.z)
+  const flat = levelLength(velocity)
   /** How much of the speed goes along the water. */
   const skim = speed > 0 ? flat / speed : 0
   const heading = Math.atan2(velocity.z, velocity.x)

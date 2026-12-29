@@ -1,6 +1,7 @@
 import { clamp01, smoothstep, softMin } from '../core/math'
 import { fbm2, noise2 } from '../core/noise'
 import { between, createRandom } from '../core/random'
+import { nearestIn } from '../core/tables'
 
 /**
  * Sandstone lies in beds, one on top of the other. Some of the joints between them weather to deep grooves, others hardly show, and none
@@ -29,7 +30,7 @@ const beds: readonly Bed[] = (() => {
 /** Which bed there is at a height: they are asked for with every point. */
 const FINE = 0.02
 const numbers = Uint8Array.from({ length: Math.ceil((BEDS.to - BEDS.from) / FINE) }, (_, n) => beds.findIndex(({ to }) => to > BEDS.from + (n + 0.5) * FINE))
-const numberAt = (layer: number): number => numbers[Math.min(numbers.length - 1, Math.max(0, Math.floor((layer - BEDS.from) / FINE)))]!
+const numberAt = (layer: number): number => nearestIn(numbers, Math.floor((layer - BEDS.from) / FINE))
 /** The bed at a height, and the height of its middle. */
 export const bedAt = (layer: number): Bed => beds[numberAt(layer)]!
 

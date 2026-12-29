@@ -1,10 +1,11 @@
-import { lerp, vec3, type Vec3 } from '../../core/math'
+import { collect } from '../../core/cells'
+import { clamp01, lerp, vec3, type Vec3 } from '../../core/math'
+import { nearestIn } from '../../core/tables'
 import type { Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
 import { streamDistance } from '../../world/stream'
 import { trunkPieces, type TrunkPiece } from '../../world/treeShapes'
 import type { Bounds } from './glide'
-import { collect } from './rows'
 
 /** The camera keeps this far from the bark of every trunk, and from the walls of the tower, metres. */
 const CLEAR = { bark: 1.1, walls: 4.5 } as const
@@ -37,7 +38,7 @@ export const trunksOf = ({ trees }: Layout): Trunks => {
 /** Metres from a point to the straight piece between two others. */
 const toPiece = (p: Vec3, a: Vec3, b: Vec3): number => {
   const [wx, wy, wz, fx, fy, fz] = [b.x - a.x, b.y - a.y, b.z - a.z, p.x - a.x, p.y - a.y, p.z - a.z]
-  const t = Math.min(1, Math.max(0, (fx * wx + fy * wy + fz * wz) / Math.max(1e-9, wx * wx + wy * wy + wz * wz)))
+  const t = clamp01((fx * wx + fy * wy + fz * wz) / Math.max(1e-9, wx * wx + wy * wy + wz * wz))
   return Math.hypot(fx - wx * t, fy - wy * t, fz - wz * t)
 }
 
@@ -115,7 +116,7 @@ export const betweenTrunks = (xs: Float64Array, y: Float64Array, z: Float64Array
   const columns = Math.floor((xs.length - 1) / stride) + 1
   const half = Math.round(SEARCH.side / SEARCH.grid)
   const [width, reach] = [2 * half + 1, Math.max(1, Math.round((SEARCH.steepest * SEARCH.step) / SEARCH.grid))]
-  const discs = discsOf(trunks, (x) => y[Math.min(xs.length - 1, Math.max(0, Math.round((xs[0]! - x) / grain)))]!)
+  const discs = discsOf(trunks, (x) => nearestIn(y, Math.round((xs[0]! - x) / grain)))
   const around = Math.ceil(COST.room + 1)
 
   /** What it costs to be at each place across the way, in one column. */

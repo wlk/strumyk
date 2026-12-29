@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import { clamp } from '../core/math'
 import type { WetMark, WetMarks } from '../sim/wetMarks'
 import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
@@ -117,7 +118,7 @@ export class WetMap {
   private draw({ x, z, radius, film, until }: WetMark): void {
     const { data, corner } = this
     const [dried, left] = [this.marks.dried - this.base, until - this.base]
-    const cell = (v: number): number => Math.min(TEXELS - 2, Math.max(1, Math.floor(v / TEXEL)))
+    const cell = (v: number): number => clamp(Math.floor(v / TEXEL), 1, TEXELS - 2)
     for (let i = cell(x - radius - corner.x); i <= cell(x + radius - corner.x); i++) {
       const dx = Math.max(0, Math.abs(corner.x + (i + 0.5) * TEXEL - x) - TEXEL / 2)
       for (let k = cell(z - radius - corner.z); k <= cell(z + radius - corner.z); k++) {

@@ -1,5 +1,5 @@
 import { HABITS, type Manner, type SkyBird } from '../../config/skyBirds'
-import { lerp, vec3 } from '../../core/math'
+import { lerp, total, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { WORLD, zAt } from '../../world/stream'
 import { aside, type Place } from '../fauna/walking'
@@ -64,7 +64,7 @@ const above = (heights: readonly number[], clearance: number, reach = 2): readon
   const most = heights.map((_, n) => Math.max(...heights.slice(Math.max(0, n - reach), n + reach + 1)) + clearance)
   return most.map((height, n) => {
     const around = most.slice(Math.max(0, n - reach + 1), n + reach)
-    return (height + around.reduce((sum, one) => sum + one, 0)) / (around.length + 1)
+    return (height + total(around)) / (around.length + 1)
   })
 }
 

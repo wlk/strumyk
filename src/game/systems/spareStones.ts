@@ -1,4 +1,5 @@
 import { quatFromYaw, vec3, type Quat, type Vec3 } from '../../core/math'
+import { Once } from '../../core/queue'
 import { between, createRandom } from '../../core/random'
 import { MOST_PLAYERS } from '../../net/wire'
 import type { Item } from '../../physics/physicsWorld'
@@ -43,7 +44,7 @@ export class SpareStones implements System {
   private coming: readonly Coming[] = []
   /** Stones whose spin is held back, and until when. */
   private calmed: ReadonlyMap<number, number> = new Map()
-  private readonly touched = new Set<number>()
+  private readonly touched = new Once<number>()
 
   constructor(private readonly stage: Stage) {}
 
@@ -81,11 +82,7 @@ export class SpareStones implements System {
   }
 
   /** Stones that have come into being since the last call: the others in the room have to hear of them. */
-  takeTouched(): readonly number[] {
-    const touched = [...this.touched]
-    this.touched.clear()
-    return touched
-  }
+  takeTouched(): readonly number[] { return this.touched.take() }
 
   /** One that somebody has asked for: here, or where another player is. Null for the number of anything else. */
   appear(id: number, { position, rotation }: { readonly position: Vec3; readonly rotation: Quat }): Item | null {

@@ -3,7 +3,7 @@ import { STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
 import { findSeat } from '../src/player/seats'
 import type { Seat } from '../src/player/sitting'
-import { EAST, START, walkScene, type Moment } from './walkScene'
+import { START, walkScene, type Moment } from './walkScene'
 
 export interface Log {
   readonly top: number
@@ -47,4 +47,4 @@ export const sitScene = ({ top, radius = 0.18, away = 0.3, askew = 0 }: Log) => 
   return { ...scene, toBark, seat, sit }
 }
 export type SitScene = ReturnType<typeof sitScene>
-export { EAST, START }
+export { START }

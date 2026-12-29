@@ -1,5 +1,5 @@
 import { between, createRandom } from '../core/random'
-import { rotate, type Vec3 } from '../core/math'
+import { clamp, rotate, type Vec3 } from '../core/math'
 import type { EnvironmentState } from '../config/environment'
 import { handleWith, type EventOf, type GameEvent, type Handlers } from '../game/events'
 import type { SoilAction } from '../game/gear'
@@ -234,7 +234,7 @@ export class Effects {
       if (landing.kind === 'powder' || landing.kind === 'soil' || landing.kind === 'ice') continue
       const snow = landing.kind === 'snow'
       if (this.sim.depthAt(landing.x, landing.z) <= 0.01 || random() > (snow ? PLOP.snow : Math.max(PLOP.seldom, landing.size / PLOP.always))) continue
-      this.surface.addRing(landing.x, landing.z, snow ? 0.3 : Math.min(PLOP.most, Math.max(PLOP.least, landing.size * PLOP.perMetre)))
+      this.surface.addRing(landing.x, landing.z, snow ? 0.3 : clamp(landing.size * PLOP.perMetre, PLOP.least, PLOP.most))
     }
   }
 }

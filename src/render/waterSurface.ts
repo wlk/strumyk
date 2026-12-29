@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clamp } from '../core/math'
 import type { WaterSim } from '../sim/waterSim'
 import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
@@ -342,7 +343,7 @@ export class WaterSurface {
     this.sinceUpload = 0
     const { sim, columns } = this
     const wanted = Math.round(((middle - sim.minX) / sim.cell - columns / 2) / WINDOW_STEP) * WINDOW_STEP
-    const first = Math.min(sim.nx - columns, Math.max(0, wanted))
+    const first = clamp(wanted, 0, sim.nx - columns)
     if (first !== this.first) this.moveWindow(first)
     this.findWater()
     this.writeState()

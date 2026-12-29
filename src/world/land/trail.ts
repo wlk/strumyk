@@ -1,4 +1,4 @@
-import { lerp, smoothstep } from '../../core/math'
+import { lerp, smoothstep, total } from '../../core/math'
 import { smoothLine } from '../../core/curve'
 import { createWay, type WayPoint } from '../spots/way'
 import type { Spot } from '../site'
@@ -25,7 +25,7 @@ export const MOUNTAIN_PATH: readonly WayPoint[] = (() => {
   const ground = line.map(([x, z]) => untroddenHeight(x, z))
   return line.map(([x, z], n) => {
     const around = ground.slice(Math.max(0, n - SMOOTHED), n + SMOOTHED + 1)
-    return { x, z, y: around.reduce((sum, y) => sum + y, 0) / around.length }
+    return { x, z, y: total(around) / around.length }
   })
 })()
 const toPath = createWay(MOUNTAIN_PATH, TREAD.slope)

@@ -1,4 +1,4 @@
-import { lerp } from '../core/math'
+import { lerp, levelDistance } from '../core/math'
 import { between, pick, type Random } from '../core/random'
 import { VARIANTS, type ItemKind } from './kinds'
 import type { FallenWood, ItemSpawn, TreePlacement } from './layout'
@@ -60,7 +60,7 @@ export const scatterFinds = (wood: readonly FallenWood[], trees: readonly TreePl
     const t = random() * (nodes.length - 1)
     const [a, b] = [nodes[Math.floor(t)]!, nodes[Math.min(nodes.length - 1, Math.floor(t) + 1)]!]
     const [x, z, r] = [lerp(a.x, b.x, t % 1), lerp(a.z, b.z, t % 1), lerp(a.r, b.r, t % 1)]
-    const long = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    const long = levelDistance(b, a) || 1
     const away = (r + between(random, ...ASIDE.trunk)) * (random() < 0.5 ? -1 : 1)
     return [x - ((b.z - a.z) / long) * away, z + ((b.x - a.x) / long) * away]
   }
@@ -76,7 +76,7 @@ export const scatterFinds = (wood: readonly FallenWood[], trees: readonly TreePl
   }
   for (const trunk of wood.filter(({ solid, nodes }) => solid && nodes[0]!.r > THICK)) {
     const [from, to] = [trunk.nodes[0]!, trunk.nodes.at(-1)!]
-    const long = Math.hypot(to.x - from.x, to.z - from.z)
+    const long = levelDistance(to, from)
     for (const kind of KINDS) for (let n = Math.floor(long * FIND_PLANS[kind].perMetre + random()); n > 0; n--) add(kind, () => besideTrunk(trunk))
   }
   const sections = Map.groupBy(trees.filter(({ scale, x, z }) => scale > GROWN && Math.abs(streamDistance(x, z)) < WORLD.valley), ({ x }) => Math.floor(x / SECTION))

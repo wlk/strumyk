@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Vec3 } from '../core/math'
+import { clamp01, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 import type { SnowCap } from '../sim/snowCaps'
 import { ITEM_SHAPES, SHOVEL, type ItemShape } from '../world/itemShapes'
@@ -67,7 +67,7 @@ const shovelGeometry = (): THREE.BufferGeometry => {
   const blade = paint(plate, (x, y) => {
     const along = (x - neck) / (tip - neck)
     // Worn bright toward the edge, dull and earthy near the handle.
-    const worn = Math.min(1, Math.max(0, along * 1.3 - 0.2 + Math.sin(y * 400) * 0.08))
+    const worn = clamp01(along * 1.3 - 0.2 + Math.sin(y * 400) * 0.08)
     return [0.12 + worn * 0.2, 0.1 + worn * 0.215, 0.085 + worn * 0.225]
   })
   return mergeGeometries([wood, knob, collar, blade].map((g) => g.toNonIndexed()))

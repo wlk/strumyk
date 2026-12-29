@@ -1,3 +1,4 @@
+import { nearAlong } from '../core/cells'
 import { smoothstep } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { BOULDER_SIZE } from './aside'
@@ -91,11 +92,7 @@ const footOf = (name: BushName, scale: number): number => {
 /** Tells whether the foot of a bush has room at a place. */
 const roomBetween = ({ trees, boulders, items, shovelSpots, isTaken }: Before): Occupies => {
   const trunks = new TreeIndex(trees)
-  const near = <T extends { readonly x: number }>(all: readonly T[]): ((x: number) => readonly T[]) => {
-    const cells = Map.groupBy(all, ({ x }) => Math.floor(x / CELL))
-    return (x) => [-1, 0, 1].flatMap((n) => cells.get(Math.floor(x / CELL) + n) ?? [])
-  }
-  const [stones, things] = [near(boulders), near(items)]
+  const [stones, things] = [nearAlong(boulders, CELL, ({ x }) => x), nearAlong(items, CELL, ({ x }) => x)]
   return (x, z, size) => {
     const distance = Math.abs(streamDistance(x, z))
     if (distance < halfWidth(x) + ROOM.water + size || VIEWS.some(({ from, to, within }) => x > from && x < to && distance < within)) return false

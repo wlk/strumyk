@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { add, cross, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { nearestIn } from '../core/tables'
 import type { RockShape, WoodShape } from '../world/shapes'
 import { geometryOf } from './geometry'
 import { layerIndex } from './textures'
@@ -44,8 +45,8 @@ export const barkGeometry = ({ limbs }: WoodShape): THREE.BufferGeometry => {
   const mesh = new Mesh()
   const inside = faceOf(layerIndex('wood_weathered'))
   const at = (s: number, n: number): Vec3 & { readonly r: number } => {
-    const strip = limbs[Math.min(limbs.length - 1, Math.max(0, s))]!
-    return strip[Math.min(strip.length - 1, Math.max(0, n))]!
+    const strip = nearestIn(limbs, s)
+    return nearestIn(strip, n)
   }
   const outward = (s: number, n: number): Vec3 => normalize(cross(sub(at(s + 1, n), at(s - 1, n)), sub(at(s, n + 1), at(s, n - 1))))
   const points = limbs[0]!.length

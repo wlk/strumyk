@@ -1,4 +1,4 @@
-import { clamp, lerp } from '../../core/math'
+import { clamp, fraction, lerp } from '../../core/math'
 import { noise2 } from '../../core/noise'
 import type { Animal } from '../../sim/fauna/route'
 import type { Gait } from './gait'
@@ -49,13 +49,12 @@ const SITTING: Readonly<Record<'upright' | 'low', Sitting>> = {
 }
 
 const TURN = Math.PI * 2
-const part = (value: number): number => value - Math.floor(value)
 const breathOf = (time: number, seed: number): number => Math.sin(time * 2.1 + seed * 9)
 
 /** Now and then to another side, and still in between. */
 const glance = (time: number, seed: number, seconds: number, much: number): number => {
   const now = time / seconds + seed * 17
-  const [n, t] = [Math.floor(now), part(now)]
+  const [n, t] = [Math.floor(now), fraction(now)]
   const [a, b] = [noise2(n * 7.7 + 0.5, seed * 31) * 1.6, noise2(n * 7.7 + 8.2, seed * 31) * 1.6]
   const k = Math.min(1, t * 6)
   return (a + (b - a) * k * k * (3 - 2 * k)) * much
@@ -187,7 +186,7 @@ export const poseBird = (puppet: Puppet, { action, speed, travelled, time, seed,
   const upright = usual + carriage
   spread(puppet, 0, 0, 0)
   if (action === 'fly' || action === 'glide') {
-    const isBeating = action === 'fly' && (!bursts || part(time / BURST.cycle + seed) < BURST.beating)
+    const isBeating = action === 'fly' && (!bursts || fraction(time / BURST.cycle + seed) < BURST.beating)
     const beat = TURN * (time * beats + seed)
     if (action === 'glide') spread(puppet, 1, 0.13 + 0.03 * Math.sin(time * 0.9 + seed), 0.06)
     else if (isBeating) spread(puppet, 1, 0.12 + reach * Math.sin(beat), 0.7 * reach * Math.sin(beat - 1.1))
@@ -210,14 +209,14 @@ export const poseBird = (puppet: Puppet, { action, speed, travelled, time, seed,
   }
   // On feet: quick turns of the head, a flick of the tail.
   const looks = glance(time, seed, 0.9, 0.85)
-  const flick = part(time * 0.45 + seed) < 0.09 ? 0.3 : 0
+  const flick = fraction(time * 0.45 + seed) < 0.09 ? 0.3 : 0
   puppet.bend('body', upright)
   puppet.bend('head', -upright * 0.75, looks)
   puppet.bend('tail', -flick)
   if (action === 'hop') {
     puppet.lift = 0.028 * Math.abs(Math.sin((travelled / 0.17) * Math.PI))
     puppet.bend('body', upright * 0.5)
-  } else if (action === 'peck' && part(time * 0.7 + seed) < 0.55) {
+  } else if (action === 'peck' && fraction(time * 0.7 + seed) < 0.55) {
     puppet.bend('body', upright - 0.95)
     puppet.bend('neck', -0.35 + 0.18 * Math.sin(time * 16))
     puppet.bend('head', -0.25)
@@ -229,7 +228,7 @@ export const poseWoodpecker = (puppet: Puppet, moment: Moment, shape: BirdShape)
   const { action, time, seed } = moment
   if (action === 'fly' || action === 'glide') { poseBird(puppet, moment, shape); return }
   spread(puppet, 0, 0, 0)
-  const hammers = action === 'peck' && part(time * 0.75 + seed) < 0.5
+  const hammers = action === 'peck' && fraction(time * 0.75 + seed) < 0.5
   // It points up the trunk. Leaning back brings the beak away from the bark, the hammering back to it.
   puppet.bend('body', 0.28)
   puppet.bend('tail', 0.12)

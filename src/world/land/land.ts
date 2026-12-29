@@ -1,6 +1,7 @@
 import { constants } from '../../core/constants'
 import { clamp, lerp, smoothstep } from '../../core/math'
 import { fbm2, noise2 } from '../../core/noise'
+import { readerOf } from '../../core/tables'
 import { headwall, hillside } from '../naturalGround'
 import { bankHeight, centerZ, ravineWeight, streamDistance, valleyHeight, valleyWidth, WORLD } from '../stream'
 import { formed } from './forms'
@@ -23,11 +24,7 @@ const evened = (f: (x: number) => number): ((x: number) => number) => {
     }
     return sum / weights
   })
-  return (x) => {
-    const at = clamp((x - from) / step, 0, count - 1.001)
-    const i = Math.floor(at)
-    return lerp(table[i]!, table[i + 1]!, at - i)
-  }
+  return readerOf(table, { from, step })
 }
 
 /** The bed of the stream without its steps and pools, the banks above it, and the middle of the valley. */
@@ -48,7 +45,8 @@ const SWELLS = constants({ wide: 52, high: 6.5, small: 19, low: 1.5, from: 12, f
 const RIM = constants({ from: 50, to: 112, height: 11 })
 /** The land is dry: it lies at least so high above the stream, metres. */
 const DRY = 0.7
-const softMax = (a: number, b: number, soft: number): number => {
+/** The larger one of two numbers, without an edge anywhere: `softMax` of core/math.ts is only soft where both are close. */
+const smoothMax = (a: number, b: number, soft: number): number => {
   const over = a - b
   return b + (over + Math.sqrt(over * over + soft * soft)) / 2
 }
@@ -61,7 +59,7 @@ const slopedHeight = (x: number, z: number): number => {
   const swells = (fbm2(x / SWELLS.wide + 3, z / SWELLS.wide - 9, 3) * SWELLS.high + fbm2(x / SWELLS.small - 17, z / SWELLS.small + 23, 2) * SWELLS.low) * smoothstep(SWELLS.from, SWELLS.full, away)
   const hills = (swells + RIM.height * smoothstep(RIM.from, RIM.to, away)) * (1 - nearMountain(x, z))
   const slopes = hillside(along, off, ravineWeight(along)) + away * 0.045 + hills
-  const land = formed(x, z, floor + banks(x) + softMax(slopes, DRY, 1.2), floor)
+  const land = formed(x, z, floor + banks(x) + smoothMax(slopes, DRY, 1.2), floor)
   return land + mountainHeight(x, z) + headwall(x, z) + fbm2(x * 0.13, z * 0.13, 3) * 0.4 + fbm2(x * 0.8, z * 0.8, 3) * 0.11
 }
 const SUMMIT = slopedHeight(MOUNTAIN.x, MOUNTAIN.z)

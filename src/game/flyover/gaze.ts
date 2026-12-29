@@ -1,4 +1,4 @@
-import { smoothstep, vec3, type Vec3 } from '../../core/math'
+import { smoothstep, total, vec3, type Vec3 } from '../../core/math'
 import { sightPlace, type Sight } from '../../world/tour'
 import { GRAIN } from './route'
 import { along } from './rows'
@@ -48,7 +48,7 @@ export const gazeOn = (way: Way, sights: readonly Sight[]): ((n: number) => Look
   return (n) => {
     const [eye, there] = [placeOn(way, n), placeOn(way, n + AHEAD.metres / GRAIN)]
     const shares = looks(eye.x)
-    const free = 1 - shares.reduce((sum, share) => sum + share, 0)
+    const free = 1 - total(shares)
     const goal = places.reduce((sum, place, m) => vec3(sum.x + place.x * shares[m]!, sum.y + place.y * shares[m]!, sum.z + place.z * shares[m]!),
       vec3(there.x * free, (there.y - AHEAD.lower) * free, there.z * free))
     const [yaw, pitch] = toward(eye, goal)

@@ -1,4 +1,4 @@
-import { add, clamp, dot, ease, length, lerp, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, dot, ease, length, lerp, levelLength, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import { STEP, type Item } from '../physics/physicsWorld'
 import { awayFrom } from '../player/bootOnRock'
 import { aheadOf } from '../player/head'
@@ -27,7 +27,7 @@ const STUCK = 0.03
 const STANDS = vec3(0, 0, 0)
 
 const halfOf = ({ shape, scale: size }: Item): number => (shape.kind === 'rock' ? shape.radii.y * size : 0)
-const speedOf = ({ body }: Item): number => { const { x, z } = body.linvel(); return Math.hypot(x, z) }
+const speedOf = ({ body }: Item): number => levelLength(body.linvel())
 
 /** Somebody who pushes a rock with a boot: again and again they set the sole against it, stretch the leg, take the foot off and step closer. */
 export class BootPush implements Effort {

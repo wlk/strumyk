@@ -7,10 +7,10 @@ import { encode, parse } from '../src/game/shared/messages'
 import { PACES } from '../src/game/shared/poseMessage'
 import type { HandDoing, WalkerPose } from '../src/game/walkerPose'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
+import { poseOf } from '../src/physics/touching'
 import { WALKED } from '../src/player/dirt'
 import { Figure } from '../src/player/figure'
 import type { FingerBends } from '../src/player/handPose'
-import { poseOf } from '../src/player/pickUp'
 
 beforeAll(loadRapier)
 

@@ -1,5 +1,6 @@
-import { add, clamp, clamp01, cross, dot, ease, length, lerp, lerp3, minimumJerk, normalize, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, dot, ease, length, lerp, lerp3, level, levelLength, minimumJerk, normalize, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import type { WoodShape } from '../world/itemShapes'
 import { placeOn, roomOn, type WoodPlace } from './alongWood'
 import { nearEndOf, passingOf, roomFor, turnAside, type NearEnd } from './besideBody'
@@ -9,7 +10,6 @@ import { holdEasily, holdFromAbove, holdWood, type Hold, type Thumb } from './ea
 import type { HandPose } from './handPose'
 import type { View } from './hands'
 import { aheadOf, rightOf } from './head'
-import { poseOf } from './pickUp'
 import { signOf, type BonePose, type Side } from './skeleton'
 import { canReach, levelEyes, shouldersOf, yawOf } from './stoop'
 
@@ -235,7 +235,7 @@ const holdLevel = ({ body, mass }: Item, pull: Pull, dt: number): void => {
   const spin = body.angvel()
   const rolling = scale(axis, dot(spin, axis))
   // Turns the axis toward its own shadow on level ground.
-  const wanted = sub(scale(cross(axis, normalize(vec3(axis.x, 0, axis.z))), WRISTS.level), scale(sub(spin, rolling), WRISTS.damping))
+  const wanted = sub(scale(cross(axis, normalize(level(axis))), WRISTS.level), scale(sub(spin, rolling), WRISTS.damping))
   const [torque, most] = [scale(wanted, mass), WRISTS.most * lerp(1, WRISTS.byEnd, pull.hanging.share)]
   body.applyTorqueImpulse(scale(length(torque) > most ? scale(normalize(torque), most) : torque, dt), true)
   body.setAngvel(sub(body.angvel(), scale(rolling, ease(lerp(WRISTS.roll, WRISTS.rollByEnd, pull.hanging.share), dt))), true)
@@ -244,7 +244,7 @@ const holdLevel = ({ body, mass }: Item, pull: Pull, dt: number): void => {
 /** Share of the speed that is left for somebody who walks along `way`: arms do not get longer, so nobody walks away from wood that stays where it is. */
 export const heldBack = (world: PhysicsWorld, item: Item, pull: Pull, view: View, way: Vec3): number => {
   const { stretch } = stretchOf(world, item, pull, view)
-  const flat = Math.hypot(stretch.x, stretch.z)
+  const flat = levelLength(stretch)
   const away = flat > 1e-6 ? (stretch.x * way.x + stretch.z * way.z) / flat : 0
   return away <= 0 ? 1 : 1 - away * clamp01((flat - TETHER.from) / (TETHER.to - TETHER.from))
 }

@@ -1,3 +1,4 @@
+import { levelDistance } from '../../core/math'
 import { isOnCliff } from '../../world/canyon'
 import type { FallenWood, Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
@@ -41,7 +42,7 @@ export class Habitat {
       ...layout.boulders.map(({ x, z, scale }) => ({ x, z, r: BOULDER * scale })),
       ...layout.wood.filter(isInTheWay).flatMap(({ nodes }) => nodes.slice(1).flatMap((b, n) => {
         const a = nodes[n]!
-        const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / LOG.every))
+        const parts = Math.max(1, Math.ceil(levelDistance(b, a) / LOG.every))
         return Array.from({ length: parts }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / parts, z: a.z + ((b.z - a.z) * i) / parts, r: a.r }))
       })),
     ]

@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import { clamp } from '../core/math'
 import type { Area, Ground } from '../world/ground'
 import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
@@ -42,7 +43,7 @@ export class DugMap {
     const { ground, columns } = this
     const middle = Math.round((x - ground.minX) / ground.cell)
     if (this.first >= 0 && Math.abs(middle - this.first - columns / 2) < columns / 4) return
-    const first = Math.max(0, Math.min(ground.nx - columns, middle - columns / 2))
+    const first = clamp(middle - columns / 2, 0, ground.nx - columns)
     if (first === this.first) return
     this.first = first
     this.takeOver()

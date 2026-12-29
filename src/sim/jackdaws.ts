@@ -1,4 +1,4 @@
-import { lerp, lerp3, smoothstep, vec3, type Vec3 } from '../core/math'
+import { lerp, lerp3, levelDistance, smoothstep, vec3, type Vec3 } from '../core/math'
 import { between, createRandom } from '../core/random'
 import { placeIn, TOWER, type Place } from '../world/site'
 import { SITE_LEVEL } from '../world/terrain'
@@ -62,7 +62,7 @@ export const jackdaw = (n: number, t: number | null): Bird => {
 const SCARE = { near: 7.5, away: 78 } as const
 /** When the jackdaws flew up, for somebody with the feet at this place. They come back when nobody is near. */
 export const startle = (since: number | null, feet: Vec3, clock: number): number | null => {
-  const distance = Math.hypot(feet.x - TOWER.x, feet.z - TOWER.z)
+  const distance = levelDistance(feet, TOWER)
   if (distance > SCARE.away) return null
   return since ?? (distance < SCARE.near ? clock : null)
 }

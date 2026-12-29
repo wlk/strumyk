@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, cross, dot, ease, length, lerp, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, dot, ease, length, lerp, level, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 
 /**
@@ -44,7 +44,7 @@ export interface PushOn {
 /** Pushes or pulls a loose rock for one step. Returns the force that it took, newtons. */
 export const pushOn = ({ body, mass }: Item, { way, ahead, into, up, strength, reach, half }: PushOn, dt: number): number => {
   const moving = body.linvel()
-  const missing = sub(scale(way, lerp(SPEED.light, SPEED.heavy, smoothstep(SPEED.from, SPEED.to, mass)) * reach), vec3(moving.x, 0, moving.z))
+  const missing = sub(scale(way, lerp(SPEED.light, SPEED.heavy, smoothstep(SPEED.from, SPEED.to, mass)) * reach), level(moving))
   // Nobody holds it back: what is faster than the hands are they let go. The ground takes its share all the time.
   const share = clamp01(dot(missing, way) * RESPONSE)
   const wanted = scale(add(scale(missing, RESPONSE), scale(way, GROUND)), mass * share)

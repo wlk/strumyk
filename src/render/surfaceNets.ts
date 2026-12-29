@@ -1,3 +1,5 @@
+import { clamp01 } from '../core/math'
+
 /** Distance to a surface, negative inside. Only the values close to the surface have to be exact. */
 export type Shape = (x: number, y: number, z: number) => number
 export interface Box { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] }
@@ -107,7 +109,7 @@ export const openness = ({ position: p, normal: n }: Surface, around: Shape): Fl
     const i = corner * 3
     return FEELERS.reduce((sum, [reach, weight]) => {
       const free = around(p[i]! + n[i]! * reach, p[i + 1]! + n[i + 1]! * reach, p[i + 2]! + n[i + 2]! * reach) / reach
-      return sum + weight * Math.min(1, Math.max(0, free))
+      return sum + weight * clamp01(free)
     }, 0)
   })
 
