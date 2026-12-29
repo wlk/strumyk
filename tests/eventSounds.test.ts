@@ -21,6 +21,12 @@ describe('sounds of events', () => {
     expect(heard({ type: 'plop', position, strength: 0.04, drops: [] })).toEqual([['plop', 0.04, 5]])
   })
 
+  it('of twigs know what is brushed against, and how much falls from all of them', () => {
+    const position = { x: 4, y: 7, z: 6 }
+    const sprinkles = [{ position, drops: 2 }, { position, drops: 3 }]
+    expect(heard({ type: 'brush', position, motion: { x: 1, y: 0, z: 0 }, sprinkles, leaves: 0.05, twigs: 0.01, face: null })).toEqual([['brush', 0.05, 0.01, 5], ['patter', 5, 5]])
+  })
+
   it('of a rock that is pushed know how hard it is', () => {
     expect(heard({ type: 'scrape', strength: 0.6, position: { x: 4, y: 7, z: 6 } })).toEqual([['scrape', 0.6, 5]])
   })

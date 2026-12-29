@@ -17,6 +17,7 @@ import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
+import { Bending } from './systems/bending'
 import { Boots } from './systems/boots'
 import { Building } from './systems/building'
 import { Frogs } from './systems/frogs'
@@ -57,6 +58,8 @@ export const createTestApi = (game: Game) => {
     /** The own body and the other players, as they are drawn. */
     body: () => seen(PlayerPart)?.body ?? null,
     others: () => seen(OthersPart)?.walkers ?? null,
+    /** Where twigs and plants give way to somebody right now. */
+    bends: () => sim().get(Bending).twigs.bendsAt(1),
     particles: (kind: ParticleKind) => seen(EffectsPart)?.particles.countOf(kind) ?? 0,
     /** Fallen leaves that move at the moment. They only do so in pictures, not while time passes without drawing. */
     leavesInMotion: () => seen(LitterPart)?.view.litter.flying ?? 0,

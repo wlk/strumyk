@@ -1,4 +1,5 @@
 import { AnimalsPart } from './animalsPart'
+import { BendingPart } from './bendingPart'
 import { BladeSoilPart } from './bladeSoilPart'
 import { BouldersPart } from './bouldersPart'
 import { CliffsPart } from './cliffsPart'
@@ -39,6 +40,7 @@ export const PARTS: readonly ViewPartType[] = [
   WoodPart,
   TreesPart,
   GroundCoverPart,
+  BendingPart,
   MushroomsPart,
   RuinsPart,
   MudPart,

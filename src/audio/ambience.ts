@@ -36,6 +36,15 @@ const UNHEARD = 0.05
  * seconds. More would sound like rain, and there is a limit for all short sounds together.
  */
 const PATTER = { heard: 0.22, level: [0.012, 0.055], tick: [1500, 4500], falls: [0.12, 0.6] } as const
+/**
+ * Twigs that somebody goes through: leaves rush softly, bare wood ticks. `often` to a metre along a twig, but at `most` this
+ * share of the steps of the simulation begins one: a hedge is dense, not loud. Tones in hertz, lengths in seconds.
+ */
+const BRUSH = {
+  leaves: { often: 3, hertz: [2100, 4600], q: 0.5, seconds: [0.12, 0.22], level: [0.012, 0.04], attack: 0.05 },
+  twigs: { often: 2.4, hertz: [1300, 3100], q: 2.6, seconds: [0.02, 0.05], level: [0.018, 0.06], attack: 0.002 },
+  most: 0.3,
+} as const
 /** Leaves of this depth rustle as loudly as they can, metres. */
 const LOUD_LEAVES = 0.12
 /**
@@ -79,6 +88,8 @@ export interface AmbienceState extends Pick<Around, 'land' | 'wetTrees' | 'insec
   /** 0..1: how long they have been sitting still, see `hearing.ts`. */
   readonly stillness: number
 }
+
+const between = ([low, high]: readonly [number, number]): number => lerp(low, high, Math.random())
 
 /** Forest sounds made from filtered noise and short tones. */
 export class Ambience {
@@ -309,7 +320,6 @@ export class Ambience {
     for (let i = 0; i < 5; i++) this.burst('bandpass', 1700 + Math.random() * 1900, 2.2, 0.03 + Math.random() * 0.03, 0.05 * level * Math.random(), 0.004, Math.random() * 0.3)
   }
 
-  /** Blade grinding into the soil, or a load sliding off it. */
   /**
    * Soil that is dug, thrown down or thrown at wood, where it slaps like wet clay. What falls off by itself is only a patter.
    * `distance` in metres: walls also come down when nobody is near.
@@ -386,6 +396,15 @@ export class Ambience {
     this.burst('highpass', 3200, 0.4, 0.7, 0.03 + leaves * 0.09, 0.1, 0.08)
     if (drops > 0.02) for (let i = 0; i < 26 * drops + 4; i++) this.burst('bandpass', 1500 + Math.random() * 3000, 2.2, 0.035, 0.05 * Math.random(), 0.002, 0.5 + Math.random() * 1.6)
     if (snow > 0.02) for (let i = 0; i < 9 * snow + 2; i++) this.burst('lowpass', 380, 0.5, 0.22, 0.2 * Math.random() * snow + 0.02, 0.02, 0.6 + Math.random() * 1.7)
+  }
+
+  /** Somebody moves along twigs, so many metres of them with `leaves` and so many of bare `twigs`, `distance` metres away. */
+  brush(leaves: number, twigs: number, distance = 0): void {
+    const level = 1 / (1 + distance * STEP_FADE)
+    if (level < UNHEARD) return
+    for (const [metres, { often, hertz, q, seconds, level: loud, attack }] of [[leaves, BRUSH.leaves], [twigs, BRUSH.twigs]] as const) {
+      if (Math.random() < Math.min(BRUSH.most, metres * often)) this.burst('bandpass', between(hertz), q, between(seconds), level * between(loud), attack)
+    }
   }
 
   /** `drops` let go of the twigs around somebody, `distance` metres away. */

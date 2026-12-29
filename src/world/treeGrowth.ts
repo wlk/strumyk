@@ -1,4 +1,4 @@
-import { add, cross, lerp, normalize, scale, smoothstep, vec3, type Vec3 } from '../core/math'
+import { add, clamp01, cross, lerp, normalize, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { between, type Random } from '../core/random'
 import type { Branch, BranchNode, Root, Species, TreeSkeleton, Twig, TwigTip } from './treeSkeleton'
 
@@ -30,6 +30,12 @@ const LEVELS = [
   { parts: 3, bare: 0.25, share: 0.4, flex: [0.7, 1] },
 ] as const
 type Level = 1 | 2 | 3
+/**
+ * How far wood goes along with somebody who pushes it. A branch begins with what the wood has on which it grows, or it would come off
+ * there: `freer` is the share of what is missing to a free twig that its end has gained, by level. Rods give way as soon as they are off
+ * the ground, by so much per metre. Trunks that are `thick` at the foot, metres, hold, and only their thin branches do not.
+ */
+const GIVES = { freer: [0, 0.42, 0.62, 1], rod: 0.72, thin: 0.031, thick: 0.05 } as const
 /** Limbs that carry on where the trunk parts are longer than others, so they have more branches, which are shorter in comparison. */
 const TOP = { more: 3, share: 0.8, parts: 10, spread: 0.82, first: 1.5 } as const
 /** Radius at the ends, metres. */
@@ -57,7 +63,7 @@ export const sample = (nodes: readonly BranchNode[], t: number): { readonly node
   const f = Math.min(t, 0.999) * (nodes.length - 1)
   const [a, b, u] = [nodes[Math.floor(f)]!, nodes[Math.floor(f) + 1]!, f % 1]
   return {
-    node: { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u), r: lerp(a.r, b.r, u) },
+    node: { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u), r: lerp(a.r, b.r, u), gives: lerp(a.gives ?? 0, b.gives ?? 0, u) },
     dir: normalize(vec3(b.x - a.x, b.y - a.y, b.z - a.z)),
   }
 }
@@ -128,6 +134,8 @@ export interface Limb {
   readonly level: Level
   readonly phase: number
   readonly isTop?: boolean
+  /** What the wood has on which it grows, see `BranchNode`. */
+  readonly gives?: number | undefined
 }
 /** A branch to the side, before it grows: where on its parent, how long, and which share of the area it takes. */
 interface Bud { readonly at: number; readonly length: number; readonly area: number }
@@ -144,11 +152,11 @@ const budsOn = ({ length, level, isTop }: Limb, count: number, random: Random): 
 }
 
 /** The way of a limb. Its area goes down by what every bud takes. */
-const growLimb = ({ start, dir: first, length, r, level, isTop }: Limb, buds: readonly Bud[], { gnarl, lift }: Habit, random: Random): readonly BranchNode[] => {
+const growLimb = ({ start, dir: first, length, r, level, isTop, gives }: Limb, buds: readonly Bud[], { gnarl, lift }: Habit, random: Random): readonly BranchNode[] => {
   const parts = isTop ? TOP.parts : LEVELS[level].parts
   const tip = Math.min(r, level === 3 ? TIP.twig : TIP.limb)
   const wander = lerp(0.07, 0.2, gnarl) * (level === 1 ? 1 : 1.25)
-  const nodes: BranchNode[] = [{ ...start, r: r * COLLAR }]
+  const nodes: BranchNode[] = [{ ...start, r: r * COLLAR, ...(gives !== undefined && { gives }) }]
   let [at, dir, bend] = [start, normalize(first), vec3(0, 0, 0)]
   for (let i = 1; i <= parts; i++) {
     const t = i / parts
@@ -158,7 +166,7 @@ const growLimb = ({ start, dir: first, length, r, level, isTop }: Limb, buds: re
     dir = normalize(add(add(dir, bend), add(anyWay(random, wander * gnarl), vec3(0, pull, 0))))
     at = add(at, scale(dir, length / parts))
     const left = 1 - buds.reduce((sum, bud) => sum + (bud.at < t ? bud.area : 0), 0)
-    nodes.push({ ...at, r: Math.max(tip, r * Math.sqrt(left) * lerp(1, 0.55, t * t) * (i === parts ? 0.2 : 1)) })
+    nodes.push({ ...at, r: Math.max(tip, r * Math.sqrt(left) * lerp(1, 0.55, t * t) * (i === parts ? 0.2 : 1)), ...(gives !== undefined && { gives: lerp(gives, 1, GIVES.freer[level] * t) }) })
   }
   return nodes
 }
@@ -184,7 +192,7 @@ const addLimb = (growing: Growing, limb: Limb, species: Habit, random: Random): 
       const { node, dir } = sample(nodes, t)
       const way = turnedBy(dir, t === 1 ? 0.2 : between(random, 0.5, 0.95), aroundAt(dir, n, turn, species.flat, random))
       const long = Math.min(between(random, ...FINE.long), length * 0.7)
-      growing.twigs.push({ from: vec3(node.x, node.y, node.z), to: add(node, scale(add(way, vec3(0, species.lift * 0.8, 0)), long)), r: Math.min(FINE.r, node.r), phase })
+      growing.twigs.push({ from: { x: node.x, y: node.y, z: node.z, ...(limb.gives !== undefined && { gives: node.gives }) }, to: add(node, scale(add(way, vec3(0, species.lift * 0.8, 0)), long)), r: Math.min(FINE.r, node.r), phase })
     }
     return
   }
@@ -194,7 +202,7 @@ const addLimb = (growing: Growing, limb: Limb, species: Habit, random: Random): 
     // Buds that look down get little light.
     const lit = lerp(0.55, 1, smoothstep(-0.7, 0.1, way.y))
     addLimb(growing, {
-      start: vec3(node.x, node.y, node.z), dir: way, length: bud.length * lit, r: Math.max(Math.min(THIN, limb.r), Math.min(limb.r * Math.sqrt(bud.area), node.r) * (level === 2 ? 0.72 : 0.9)), level: (level + 1) as Level, phase: phase + random() * 1.5,
+      start: vec3(node.x, node.y, node.z), dir: way, length: bud.length * lit, r: Math.max(Math.min(THIN, limb.r), Math.min(limb.r * Math.sqrt(bud.area), node.r) * (level === 2 ? 0.72 : 0.9)), level: (level + 1) as Level, phase: phase + random() * 1.5, ...(limb.gives !== undefined && { gives: node.gives }),
     }, species, random)
   })
 }
@@ -220,7 +228,7 @@ const addTops = (growing: Growing, stem: readonly BranchNode[], species: Species
     addLimb(growing, {
       // A little below the end, so that the cut of the trunk is hidden.
       start: add(end, scale(dir, -end.r * 0.5)), dir: turnedBy(dir, angle, turn + (n / species.tops) * Math.PI * 2 + between(random, -0.35, 0.35)),
-      length: ((species.height - end.y) / Math.cos(angle * 0.7)) * between(random, 0.86, 1.06), r, level: 1, phase: random() * 6.28, isTop: true,
+      length: ((species.height - end.y) / Math.cos(angle * 0.7)) * between(random, 0.86, 1.06), r, level: 1, phase: random() * 6.28, isTop: true, gives: end.gives,
     }, species, random)
   })
 }
@@ -239,7 +247,7 @@ const addSides = (growing: Growing, stem: readonly BranchNode[], species: Specie
     const reach = species.height * species.limbLength * lerp(1, 0.3, (height - species.clear) / (1 - species.clear)) * between(random, 0.7, 1.2)
     const angle = species.limbAngle * lerp(1.1, 0.6, u) * between(random, 0.85, 1.15)
     const lost = species.snapped ? node.r * 0.36 : Math.sqrt(Math.max(0, node.r ** 2 - above.r ** 2))
-    addLimb(growing, { start: vec3(node.x, node.y, node.z), dir: turnedBy(dir, angle, turn + n * GOLDEN), length: reach, r: Math.min(node.r * 0.7, Math.max(0.0035, lost * 0.95)), level: 1, phase: random() * 6.28 }, species, random)
+    addLimb(growing, { start: vec3(node.x, node.y, node.z), dir: turnedBy(dir, angle, turn + n * GOLDEN), length: reach, r: Math.min(node.r * 0.7, Math.max(0.0035, lost * 0.95)), level: 1, phase: random() * 6.28, gives: node.gives }, species, random)
   }
 }
 
@@ -288,10 +296,16 @@ const growRoots = (stems: readonly (readonly BranchNode[])[], species: Species, 
   })
 }
 
+/** Stems by their thickness: whoever walks through a hazel bends its rods aside, and nobody bends an oak. */
+const giving = (nodes: readonly BranchNode[], { radius }: Species): readonly BranchNode[] => {
+  const perMetre = GIVES.rod * (1 - smoothstep(GIVES.thin, GIVES.thick, radius))
+  return nodes.map((node) => ({ ...node, gives: clamp01(node.y * perMetre) }))
+}
+
 /** Grow a tree from trunk to twigs. Pure data: the renderer and the colliders both read it. */
 export const growTree = (species: Species, random: Random): TreeSkeleton => {
   const { arch } = species
-  const stems = Array.from({ length: species.stems }, (_, i) => (arch === undefined ? growStem(species, i, random) : growArch(species, arch, i, random)))
+  const stems = Array.from({ length: species.stems }, (_, i) => giving(arch === undefined ? growStem(species, i, random) : growArch(species, arch, i, random), species))
   const growing: Growing = { branches: stems.map((nodes) => ({ nodes, level: 0, phase: random() * 6.28, flex: LEVELS[0].flex })), twigs: [], tips: [] }
   for (const stem of stems) {
     addStubs(growing, stem, species, random)

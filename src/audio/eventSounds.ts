@@ -15,7 +15,10 @@ const silent = (): void => {}
 
 /** What every event sounds like. One entry each, by the alphabet: the compiler asks for the sound of a new one. */
 const SOUNDS: Required<Handlers<readonly [ambience: Ambience, ear: Ear]>> = {
-  brush: ({ sprinkles, position }, ambience, ear) => ambience.patter(sprinkles.reduce((sum, { drops }) => sum + drops, 0), apart(position, ear)),
+  brush: ({ leaves, twigs, sprinkles, position }, ambience, ear) => {
+    ambience.brush(leaves, twigs, apart(position, ear))
+    ambience.patter(sprinkles.reduce((sum, { drops }) => sum + drops, 0), apart(position, ear))
+  },
   call: ({ voice, position }, ambience, { listener }) => ambience.cry(voice, position, listener),
   discovery: silent,
   flush: (_event, ambience) => ambience.flush(),

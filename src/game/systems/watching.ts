@@ -2,7 +2,7 @@ import { Approach } from './approach'
 import type { Stage } from './stage'
 
 /** Somebody who looks at the forest without being in it: a camera on its flight. Yaw 0 looks toward -z. */
-export interface Onlooker { readonly x: number; readonly z: number; readonly yaw: number }
+export interface Onlooker { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 
 /** A camera that turns up further away than this has jumped: its place is made at once, metres. */
 const JUMP = 40

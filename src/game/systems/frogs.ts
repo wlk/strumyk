@@ -74,7 +74,7 @@ export class Frogs implements System {
   /** Where somebody looks at the forest. `ownYaw`: where the player looks. */
   private eyes(ownYaw: number): Onlooker {
     const { feet } = this.stage.player
-    return this.stage.get(Watching).onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
+    return this.stage.get(Watching).onlooker ?? { ...feet, yaw: ownYaw }
   }
 
   private gather(): void {

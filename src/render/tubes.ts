@@ -26,8 +26,17 @@ export interface Tube {
   readonly isFruit?: boolean
 }
 
-/** How a corner tells the wood shader that it shows another texture layer than the rest: in the place of its flex. */
+/** How a corner tells the wood shader that it shows another texture layer than the rest: in the place of how freely it moves. */
 export const faceOf = (layer: number): number => -1 - layer
+
+/** Steps in which a corner knows how far it gives way. */
+const GIVING_STEPS = 32
+/** How freely a corner moves, in one number: in the wind (`flex`, below 1) behind the point, and out of somebody's way before it. */
+export const freedomOf = (flex: number, gives = 0): number => Math.round(gives * GIVING_STEPS) + Math.min(flex, 0.99)
+/** `freedom.x` in the wind, `freedom.y` out of somebody's way, both 0..1. */
+export const GLSL_FREEDOM = /* glsl */ `
+vec2 freedomOf(float packed_){ float free = max(packed_, 0.0); return vec2(fract(free), floor(free) / ${GIVING_STEPS}.0); }
+`
 
 /**
  * A ribbon in one plane would vanish for whoever looks along that plane. So its corners lie on the middle line, and in place of the
@@ -48,7 +57,7 @@ const withFoot = (nodes: readonly BranchNode[]): readonly BranchNode[] => {
   const height = Math.max(0.01, b.y - a.y)
   const at = (y: number): BranchNode => {
     const t = y / height
-    return { x: lerp(a.x, b.x, t), y: a.y + y, z: lerp(a.z, b.z, t), r: lerp(a.r, b.r, Math.max(0, t)) }
+    return { x: lerp(a.x, b.x, t), y: a.y + y, z: lerp(a.z, b.z, t), r: lerp(a.r, b.r, Math.max(0, t)), gives: lerp(a.gives ?? 0, b.gives ?? 0, Math.max(0, t)) }
   }
   const foot = [-0.55, -0.12, 0.02, 0.12, 0.26, 0.48, 0.8].filter((y) => y < height * 0.9).map(at)
   return [...foot, ...nodes.slice(1)]
@@ -216,7 +225,7 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         position.push(at.x, at.y, at.z)
         normal.push(facing.x, facing.y, facing.z)
         uv.push(...(across?.(at) ?? [(s / sides) * repeats, along / TILE]))
-        twig.push(r, lerp(f0, f1, t), phase, tube.isFruit ? FRUIT : Math.max(0, rise))
+        twig.push(r, freedomOf(lerp(f0, f1, t), node.gives), phase, tube.isFruit ? FRUIT : Math.max(0, rise))
         if (tube.look) look.push(...tube.look)
       }
       if (i === 0) return
@@ -247,7 +256,7 @@ export const buildTubes = (tubes: readonly Tube[]): THREE.BufferGeometry => {
         position.push(node.x, node.y, node.z)
         normal.push(dir.x * facing, dir.y * facing, dir.z * facing)
         uv.push(...(across?.(node) ?? [0.5, along / TILE]))
-        twig.push(node.r, facing === 1 ? f1 : f0, phase, Math.max(0, node.y - tube.nodes[0]!.y))
+        twig.push(node.r, freedomOf(facing === 1 ? f1 : f0, node.gives), phase, Math.max(0, node.y - tube.nodes[0]!.y))
         if (tube.look) look.push(...tube.look)
         for (let s = 0; s < ring - 1; s++) index.push(...(facing === 1 ? [center, rim + s, rim + s + 1] : [center, rim + s + 1, rim + s]))
       }
