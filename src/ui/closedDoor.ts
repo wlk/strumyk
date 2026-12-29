@@ -1,5 +1,5 @@
-import { el, onTap, show } from './dom'
-import { useWithKeys } from './panelFocus'
+import { closePanel, el, isShown, onTap, openPanel } from './dom'
+import { listenToKeys } from './panelFocus'
 
 export interface DoorCallbacks {
   /** Knock once more at the same room. */
@@ -22,21 +22,15 @@ export class ClosedDoor {
       el('div', { class: 'door-box' }, this.reason, el('div', { class: 'door-answers' }, this.again, this.alone)))
     onTap(this.again, () => { if (this.isOpen) onAgain() })
     onTap(this.alone, () => { if (this.isOpen) onAlone() })
-    // On the window: a click beside the box takes the focus from the buttons, and the keys must still find them.
-    addEventListener('keydown', (event) => { if (this.isOpen) useWithKeys(this.root, event) })
+    listenToKeys(this.root)
   }
 
-  get isOpen(): boolean { return !this.root.hidden }
+  get isOpen(): boolean { return isShown(this.root) }
 
   open(reason: string): void {
     this.reason.textContent = reason
-    show(this.root, true)
-    this.again.focus({ preventScroll: true })
+    openPanel(this.root, this.again)
   }
 
-  close(): void {
-    this.again.blur()
-    this.alone.blur()
-    show(this.root, false)
-  }
+  close(): void { closePanel(this.root) }
 }

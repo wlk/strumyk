@@ -231,22 +231,26 @@ export class Gear {
     if (!same) this.takeOut(index)
   }
 
-  private takeOut(index: number): void {
+  /** The last thing of a slot. From here on it is no longer in the backpack. */
+  private lastOf(index: number): Item | null {
     const { pack, id } = takeFrom(this.pack, index)
     const item = id === null ? undefined : this.world.items.get(id)
-    if (!item) return
+    if (!item) return null
     this.pack = pack
+    return item
+  }
+
+  private takeOut(index: number): void {
+    const item = this.lastOf(index)
+    if (!item) return
     this.hands.take(item.id)
     this.slot = index
   }
 
   /** Take the last thing out of a slot and lay it down, whatever the hands hold. */
   dropFrom(index: number): void {
-    const { pack, id } = takeFrom(this.pack, index)
-    const item = id === null ? undefined : this.world.items.get(id)
-    if (!item) return
-    this.pack = pack
-    this.hands.setFree(item, this.view)
+    const item = this.lastOf(index)
+    if (item) this.hands.setFree(item, this.view)
   }
 
   /** Another player took the thing a moment earlier: it is neither in these hands nor in this backpack. */

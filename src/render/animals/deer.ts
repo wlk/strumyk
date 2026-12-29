@@ -1,7 +1,7 @@
 import { smoothstep } from '../../core/math'
 import { band, mix, NOSE, patchy, shade } from './coat'
 import { horn, quadruped, type LegRing, type Section } from './quadruped'
-import { mirrored, type Body, type Colour, type Paint, type Point, type Tube } from './shells'
+import { onSide, type Body, type Colour, type Paint, type Point, type Tube } from './shells'
 
 /** European roe deer, 68 cm at the shoulder: rump a little higher than the withers, slim upright neck, short face, large ears. */
 const SPINE: readonly Section[] = [
@@ -45,10 +45,9 @@ const bodyPaint = ({ back, belly, face, rump, throat, spots = false }: Coat): Pa
 }
 
 const antler = (isLeft: boolean): readonly Tube[] => {
-  const place = (points: readonly Point[]): readonly Point[] => (isLeft ? points.map(mirrored) : points)
   // Pearls along the beam, bright tips.
   const paint: Paint = ({ x, y, z }) => shade(mix(HORN, [0.55, 0.47, 0.36, 0.4], smoothstep(1.2, 1.255, y)), 0.8 + 0.4 * Math.abs(Math.sin(y * 260 + x * 140) * Math.sin(z * 300)))
-  const make = (points: readonly Point[], radii: readonly number[]): Tube => horn(place(points), radii, 'crown', paint, { melt: 0.008 })
+  const make = (points: readonly Point[], radii: readonly number[]): Tube => horn(points.map((point) => onSide(point, isLeft)), radii, 'crown', paint, { melt: 0.008 })
   return [
     make([[0.52, 1.03, 0.022], [0.517, 1.045, 0.026], [0.508, 1.1, 0.041], [0.512, 1.16, 0.055], [0.508, 1.21, 0.06], [0.488, 1.255, 0.056]], [0.0165, 0.0165, 0.0115, 0.0105, 0.008, 0.0015]),
     make([[0.51, 1.125, 0.046], [0.538, 1.16, 0.053], [0.562, 1.196, 0.053]], [0.009, 0.007, 0.0015]),

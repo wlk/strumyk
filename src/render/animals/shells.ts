@@ -271,6 +271,8 @@ export const buildBody = ({ joints, tubes, sheets = [], grain = 400 }: Body): TH
 
 /** The same thing on the other side. */
 export const mirrored = (point: Point): Point => [point[0], point[1], -(point[2] ?? 0)]
+/** Everything is described on the right side. */
+export const onSide = (point: Point, isLeft: boolean): Point => (isLeft ? mirrored(point) : point)
 
 /** Something round: eyes, noses; with `melt` also cheeks and brows. `stretch` makes it longer along x, higher and wider. */
 export const ball = (at: Point, radius: number, joint: string, paint: Paint, { sides = 10, stretch = [1, 1, 1], ...more }: { readonly sides?: number; readonly stretch?: readonly [number, number, number] } & Partial<Pick<Tube, 'melt' | 'part' | 'hair'>> = {}): Tube => ({

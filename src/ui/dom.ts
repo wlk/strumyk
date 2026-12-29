@@ -33,3 +33,17 @@ export const onTap = (element: HTMLElement, act: (target: EventTarget | null) =>
 }
 
 export const show = (element: HTMLElement, visible: boolean): void => { element.hidden = !visible }
+export const isShown = (element: HTMLElement): boolean => !element.hidden
+/** Opens a panel. Enter, the arrows and a controller begin with `first`. */
+export const openPanel = (panel: HTMLElement, first?: HTMLElement): void => {
+  show(panel, true)
+  // It may have been left further down.
+  panel.scrollTop = 0
+  first?.focus({ preventScroll: true })
+}
+/** Closes it, and nothing in it keeps the focus: keys belong to the walk again. */
+export const closePanel = (panel: HTMLElement): void => {
+  const { activeElement } = document
+  if (activeElement instanceof HTMLElement && panel.contains(activeElement)) activeElement.blur()
+  show(panel, false)
+}

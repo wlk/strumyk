@@ -156,6 +156,19 @@ export const layLeaf = (turns: Float32Array, at: number, riseX: number, riseZ: n
   turns[at + 3] = aw * bw - ax * bx - az * bz
 }
 
+/** Turns a leaf part of the way into another rotation, the short way round. Both stand in lists of quaternions, from `at` and from `to` on. */
+export const turnToward = (turns: Float32Array, at: number, others: Float32Array, to: number, part: number): void => {
+  let dot = 0
+  for (let a = 0; a < 4; a++) dot += turns[at + a]! * others[to + a]!
+  let sum = 0
+  for (let a = 0; a < 4; a++) {
+    const mixed = turns[at + a]! + ((dot < 0 ? -others[to + a]! : others[to + a]!) - turns[at + a]!) * part
+    turns[at + a] = mixed
+    sum += mixed * mixed
+  }
+  for (let a = 0; a < 4; a++) turns[at + a]! /= Math.sqrt(sum)
+}
+
 /** Where the tip of a leaf points, seen from above. */
 export const yawOf = (turns: Float32Array, at: number): number => {
   const [x, y, z, w] = [turns[at]!, turns[at + 1]!, turns[at + 2]!, turns[at + 3]!]

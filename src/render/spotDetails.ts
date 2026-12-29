@@ -75,24 +75,31 @@ const createBracketMaterial = (kind: BracketKind): THREE.MeshStandardMaterial =>
     sOcclusion = 0.55 + 0.45 * smoothstep(0.0, 0.6, t);`,
 })
 
-const createBrackets = (brackets: readonly Bracket[], kind: BracketKind): readonly THREE.InstancedMesh[] => {
-  const [shape, material, random] = [bracketGeometry(kind), createBracketMaterial(kind), createRandom(brackets.length)]
-  return grouped(brackets.filter((bracket) => bracket.kind === kind)).map((own) => {
-    const geometry = shape.clone()
-    const mesh = new THREE.InstancedMesh(geometry, material, own.length)
-    const pose = new THREE.Object3D()
-    own.forEach(({ x, y, z, out, size }, n) => {
-      // The pores always look down, however the trunk lies.
-      const flat = new THREE.Vector3(out.x, 0, out.z).normalize()
-      pose.position.set(x, y, z)
-      pose.quaternion.setFromAxisAngle(UP, Math.atan2(flat.x, flat.z))
-      pose.scale.setScalar(size)
-      pose.updateMatrix()
-      mesh.setMatrixAt(n, pose.matrix)
-    })
-    geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(Float32Array.from(own, () => random()), 1))
-    return mesh
+/** The same shape at many places, one mesh for every stretch of the stream. `put` lays one of them down, `numbers` are what the shader wants to know about it. */
+const meshesOf = <T extends { readonly x: number }>(
+  all: readonly T[], shape: THREE.BufferGeometry, material: THREE.Material, put: (pose: THREE.Object3D, one: T) => void, name: string, numbers: (one: T) => readonly number[],
+): readonly THREE.InstancedMesh[] => grouped(all).map((own) => {
+  const mesh = new THREE.InstancedMesh(shape.clone(), material, own.length)
+  const pose = new THREE.Object3D()
+  own.forEach((one, n) => {
+    put(pose, one)
+    pose.updateMatrix()
+    mesh.setMatrixAt(n, pose.matrix)
   })
+  const values = own.map(numbers)
+  mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(values.flat()), values[0]!.length))
+  return mesh
+})
+
+const createBrackets = (brackets: readonly Bracket[], kind: BracketKind): readonly THREE.InstancedMesh[] => {
+  const random = createRandom(brackets.length)
+  return meshesOf(brackets.filter((bracket) => bracket.kind === kind), bracketGeometry(kind), createBracketMaterial(kind), (pose, { x, y, z, out, size }) => {
+    // The pores always look down, however the trunk lies.
+    const flat = new THREE.Vector3(out.x, 0, out.z).normalize()
+    pose.position.set(x, y, z)
+    pose.quaternion.setFromAxisAngle(UP, Math.atan2(flat.x, flat.z))
+    pose.scale.setScalar(size)
+  }, 'aSeed', () => [random()])
 }
 
 const createCutMaterial = (): THREE.MeshStandardMaterial => patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'sawn', {
@@ -118,21 +125,12 @@ const createCutMaterial = (): THREE.MeshStandardMaterial => patchMaterial(new TH
 })
 
 const createCuts = (cuts: readonly CutFace[]): readonly THREE.InstancedMesh[] => {
-  const [shape, material, random] = [new THREE.CircleGeometry(1, 20), createCutMaterial(), createRandom(cuts.length)]
-  return grouped(cuts.map((cut) => ({ ...cut, x: cut.center.x }))).map((own) => {
-    const geometry = shape.clone()
-    const mesh = new THREE.InstancedMesh(geometry, material, own.length)
-    const pose = new THREE.Object3D()
-    own.forEach(({ center, normal, r }, n) => {
-      pose.position.set(center.x, center.y, center.z)
-      pose.quaternion.setFromUnitVectors(OUT, new THREE.Vector3(normal.x, normal.y, normal.z))
-      pose.scale.setScalar(r)
-      pose.updateMatrix()
-      mesh.setMatrixAt(n, pose.matrix)
-    })
-    geometry.setAttribute('aCut', new THREE.InstancedBufferAttribute(Float32Array.from(own.flatMap(({ age, r }) => [age, random(), r])), 3))
-    return mesh
-  })
+  const random = createRandom(cuts.length)
+  return meshesOf(cuts.map((cut) => ({ ...cut, x: cut.center.x })), new THREE.CircleGeometry(1, 20), createCutMaterial(), (pose, { center, normal, r }) => {
+    pose.position.set(center.x, center.y, center.z)
+    pose.quaternion.setFromUnitVectors(OUT, new THREE.Vector3(normal.x, normal.y, normal.z))
+    pose.scale.setScalar(r)
+  }, 'aCut', ({ age, r }) => [age, random(), r])
 }
 
 /** Bracket fungi and sawn ends of logs. */
