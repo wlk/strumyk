@@ -189,16 +189,16 @@ export class GameView {
     this.camera.position.copy(eye)
     this.camera.rotation.set(pitch, yaw, roll)
     this.camera.updateMatrixWorld()
-    const env = this.seenFrom(eye)
+    const env = this.seenFrom(eye, lerp(THIN.high, THIN.above, pose.above?.share ?? 0))
     this.mist = env.fogDensity
     return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN, unseen }
   }
 
   /** The mist lies low: from high up one looks over a part of it. */
-  private seenFrom(eye: THREE.Vector3): EnvironmentState {
+  private seenFrom(eye: THREE.Vector3, thin: number): EnvironmentState {
     const env = this.sim.environment
     const rise = riseAbove(eye.y - this.sim.ground.heightAt(eye.x, eye.z))
-    return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, THIN, rise) }
+    return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, thin, rise) }
   }
 
   private exposure({ pose, env, dt }: Frame): number {

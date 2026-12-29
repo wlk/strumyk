@@ -4,6 +4,7 @@ import type { Vec3 } from '../../core/math'
 import { Parts, type PartType } from '../../core/parts'
 import type { AnyRow } from '../../core/rolling'
 import type { GameEvent } from '../../game/events'
+import type { Gaze } from '../../game/ownPosture'
 import type { Simulation } from '../../game/simulation'
 import type { Layout } from '../../world/layout'
 import type { QualityPreset } from '../quality'
@@ -20,8 +21,21 @@ export interface Pose {
   readonly yaw: number
   readonly pitch: number
   readonly roll: number
-  /** The camera is not in the head of the player: it flies by itself. The body, which has no head, is not drawn then. */
+  /** The camera flies by itself over the forest, far away from the player. The body, which has no head, is not drawn then. */
   readonly apart?: boolean
+  /** The camera hangs over the player, or is on its way there. */
+  readonly above?: Above
+}
+export interface Above {
+  /** Where the player looks meanwhile. */
+  readonly gaze: Gaze
+  /** The camera has left their head: they are seen from outside, and have one. */
+  readonly outside: boolean
+  /** 0..1: how much of the way up it is. */
+  readonly share: number
+  /** What it looks at from up there, and how far the picture reaches around that, metres. */
+  readonly middle: Vec3
+  readonly reach: number
 }
 
 /** One picture, as all parts of it have to know it. */

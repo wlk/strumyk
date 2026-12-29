@@ -12,6 +12,7 @@ import { MudPart } from '../render/parts/mudPart'
 import { MushroomsPart } from '../render/parts/mushroomsPart'
 import { OthersPart } from '../render/parts/othersPart'
 import { PlayerPart } from '../render/parts/playerPart'
+import { SelfPart } from '../render/parts/selfPart'
 import type { ViewPart, ViewPartType } from '../render/parts/studio'
 import { birdAt, birdSpot } from '../sim/birds/flight'
 import { sightThrough } from '../sim/fauna/watcher'
@@ -48,7 +49,7 @@ export const createTestApi = (game: Game) => {
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
         room: game.room, look: s.companions.ownLook, dirt: s.get(Boots).dirt,
         /** The flight over the forest, and where the picture is taken from: the eyes of the player, or the camera of the flight. */
-        flight: game.flyover.state, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
+        flight: game.flyover.state, lookout: { on: game.lookout.on, height: game.lookout.height }, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
         companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
       }
     },
@@ -60,6 +61,8 @@ export const createTestApi = (game: Game) => {
     view: () => game.gameView,
     /** The own body and the other players, as they are drawn. */
     body: () => seen(PlayerPart)?.body ?? null,
+    /** The own figure is seen from outside, and has a head. */
+    seenWhole: () => seen(SelfPart)?.view.group.visible === true && seen(PlayerPart)?.body.group.visible === false,
     others: () => seen(OthersPart)?.walkers ?? null,
     /** Where twigs and plants give way to somebody right now. */
     bends: () => sim().get(Bending).twigs.bendsAt(1),

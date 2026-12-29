@@ -35,6 +35,7 @@ import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
 import { Introduction } from './shell/introduction'
 import { Lobby, visit } from './shell/lobby'
+import { Lookout } from './shell/lookout'
 import { Loop } from './shell/loop'
 import { Overlay } from './shell/overlay'
 import { Picture } from './shell/picture'
@@ -84,6 +85,8 @@ export class Game implements Commanded {
   private readonly closedDoor = new ClosedDoor({ onAgain: () => location.reload(), onAlone: () => this.play() })
   /** The flight over the forest that can be watched before the walk. */
   readonly flyover: Flyover
+  /** The view from above for whoever sits and does nothing. */
+  readonly lookout: Lookout
   private readonly picture: Picture
   private readonly pointer: PointerLock
   private readonly loop: Loop
@@ -112,6 +115,7 @@ export class Game implements Commanded {
     this.menu = this.createMenu()
     this.devices = this.createDevices()
     this.flyover = this.createFlyover()
+    this.lookout = new Lookout(ui)
     this.input.yaw = START.yaw
     this.picture = new Picture(canvas, this.handheld, {
       quality: () => this.settings.quality, onProgress: (text) => this.menu.progress(text),
@@ -121,13 +125,14 @@ export class Game implements Commanded {
         this.menu.fail(message)
       },
     })
-    this.pointer = new PointerLock(canvas, () => this.playing, () => this.pause())
+    // Browsers take Escape for themselves while they hold the mouse. As any other key it only brings the camera back.
+    this.pointer = new PointerLock(canvas, () => this.playing, () => { if (this.lookout.height > 0) this.lookout.stir(); else this.pause() })
     this.loop = new Loop(this.handheld, {
-      poll: (elapsed) => this.devices.poll(elapsed, this.playing ? 'forest' : this.openPanel ? 'panel' : 'nowhere'),
+      poll: (elapsed) => this.devices.poll(elapsed, this.lookout.on ? 'nowhere' : this.playing ? 'forest' : this.openPanel ? 'panel' : 'nowhere'),
       isReady: () => this.picture.shown !== null, step: () => this.advance(), draw: (alpha, elapsed) => this.draw(alpha, elapsed),
     })
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.terminal.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, ...this.flyover.roots, this.menu.root)
+    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.terminal.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, this.lookout.root, ...this.flyover.roots, this.menu.root)
     this.listen()
   }
 
@@ -474,6 +479,7 @@ export class Game implements Commanded {
   /** Called for every picture while a controller is in use. */
   private welcomePad(): void {
     void this.flyover.land()
+    this.lookout.stir()
     // Not every browser counts the buttons of a controller as somebody who may switch the sound on.
     const mayPlay = navigator.userActivation?.hasBeenActive ?? true
     if (this.started && mayPlay && !this.audio.running) this.audio.start(this.settings)
@@ -509,10 +515,11 @@ export class Game implements Commanded {
       if (ambience) soundOf(event, ambience, { listener: this.ears(sim, yaw), env: sim.environment })
     }
     this.rooms?.update(yaw, pitch, events)
+    this.lookout.step(sim, view, input, this.playing)
   }
 
-  /** In the head of the player, or with the camera on its flight. */
-  private ears(sim: Simulation, yaw: number): Listener { return this.flyover.cameraAt(1) ?? listenerOf(sim, yaw) }
+  /** In the head of the player, or with the camera. */
+  private ears(sim: Simulation, yaw: number): Listener { return this.flyover.cameraAt(1) ?? this.lookout.earsOf(sim, listenerOf(sim, yaw)) }
 
   private draw(alpha: number, elapsed: number): void {
     const { sim, playing, devices, input } = this
@@ -521,10 +528,10 @@ export class Game implements Commanded {
     this.turnToSeat.update(sim.get(Sitting).seat, sim.time - (1 - alpha) * STEP, input)
     const { yaw, pitch } = input
     const camera = this.flyover.cameraAt(alpha)
-    view.render(camera ? poseOfCamera(camera) : poseOf(sim, yaw, pitch, alpha), alpha, elapsed)
+    view.render(camera ? poseOfCamera(camera) : this.lookout.poseOf(poseOf(sim, yaw, pitch, alpha), alpha), alpha, elapsed)
     this.flyover.show()
-    // Three minutes without a key or a touch.
-    if (this.flyover.on) devices.keepAwake()
+    // Minutes without a key or a touch.
+    if (this.flyover.on || this.lookout.isWatched) devices.keepAwake()
     const [situation, belongings] = [situationOf(sim, yaw), this.album.show(belongingsOf(sim), view.get(PortraitsPart))]
     this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now, controller: devices.controller })
     devices.update(situation, playing)

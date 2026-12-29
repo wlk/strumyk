@@ -20,6 +20,7 @@ import { PlayerPart } from './playerPart'
 import { PortraitsPart } from './portraitsPart'
 import { PrecipitationPart } from './precipitationPart'
 import { RuinsPart } from './ruinsPart'
+import { SelfPart } from './selfPart'
 import type { ViewPartType } from './studio'
 import { TerrainPart } from './terrainPart'
 import { ThingsPart } from './thingsPart'
@@ -49,6 +50,7 @@ export const PARTS: readonly ViewPartType[] = [
   ThingsPart,
   PortraitsPart,
   PlayerPart,
+  SelfPart,
   OthersPart,
   BladeSoilPart,
   // Leaves, after the boots that go through them.

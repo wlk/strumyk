@@ -251,6 +251,30 @@ test('sits down where there is a seat, looks around there, and stands up again',
   await expect(page.getByTestId('touch-jump')).toBeVisible()
 })
 
+test('a tap brings the camera back that rose over somebody who sat there and did nothing', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await goToSeat(game)
+  await page.getByTestId('touch-sit').tap()
+  await untilSitting(game, true)
+  await expect.poll(async () => {
+    await game.advance(2)
+    return (await game.state()).lookout.on
+  }, { timeout: 40_000 }).toBe(true)
+  await game.advance(9)
+  await expect(page.getByTestId('lookout').getByText('Tap to go back')).toBeVisible()
+  // Where the button to stand up was, or that for the settings: they are not what the tap is for.
+  for (const button of ['touch-sit', 'touch-menu']) {
+    await expect.poll(async () => {
+      await game.advance(4)
+      return eyeHeight(game)
+    }, { timeout: 40_000 }).toBeGreaterThan(4)
+    await page.getByTestId(button).tap({ force: true })
+    await expect.poll(() => eyeHeight(game), { timeout: 10_000 }).toBeLessThan(1.5)
+    expect(await game.state()).toMatchObject({ sitting: true, playing: true })
+  }
+})
+
 test('settings and backpack open and close with a tap, and a held thumb does not walk on', async ({ game }) => {
   const { page } = game
   const fingers = new Fingers(page)

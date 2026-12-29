@@ -72,7 +72,8 @@ export class BladeSoilPart implements ViewPart {
     return hands.soilOnBlade > 0 || companions.all.some(({ now }) => now.body.onBlade > 0)
   }
 
-  private diggers({ alpha, pose: { eye, yaw } }: Frame): readonly Digger[] {
+  private diggers({ alpha, pose: camera }: Frame): readonly Digger[] {
+    const { eye, yaw } = camera.above?.gaze ?? camera
     const { hands, companions, physics } = this.studio.sim
     const drawn = this.studio.get(ThingsPart).drawnAt(alpha)
     const shovelIn = (things: readonly (Item | undefined)[]): BladeAt | null => { const shovel = things.find(isShovel); return shovel ? drawn(shovel) : null }

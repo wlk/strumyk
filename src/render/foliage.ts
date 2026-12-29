@@ -3,6 +3,7 @@ import { lerp, normalize, vec3 } from '../core/math'
 import { between, createRandom, pick } from '../core/random'
 import type { Species, TreeSkeleton } from '../world/treeSkeleton'
 import { GLSL_CLOSE } from './bending'
+import { GLSL_CROWN_GAP } from './crownGap'
 import { patchMaterial, type Patch } from './shaderKit'
 import { SPRAYS, TONES } from './sprays'
 import { freedomOf } from './tubes'
@@ -14,12 +15,14 @@ varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
 uniform float uTime, uWind; uniform vec2 uLeafing;
 ${SWAY}
 `
-const VERTEX_WORLD = /* glsl */ `
+/** `left`: the share of the leaves that the season has left, which the edge of a gap may lower. */
+const vertexWorld = (left: string): string => /* glsl */ `
   ${SWAY_ORIGIN}
   world.xyz += sway(world.xyz, vec2(1.0), aCard.y, aShake, aLook.z, root);
   float flutter = uWind * 0.05 + aShake.z * 0.1;
   world.xyz += vec3(sin(uTime * 5.0 + aCard.y * 9.0), sin(uTime * 6.3 + aCard.y * 5.0), cos(uTime * 4.6 + aCard.y * 7.0)) * flutter * aCard.x;
-  vCardUv = uv; vCard = vec4(aCard.zw, fract(root.x * 3.1 + root.z * 1.7), sqrt(aLook.w >= 2.0 ? uLeafing.y : uLeafing.x)); vLoad = aShake.w;
+  float leafing = aLook.w >= 2.0 ? uLeafing.y : uLeafing.x;
+  vCardUv = uv; vCard = vec4(aCard.zw, fract(root.x * 3.1 + root.z * 1.7), sqrt(${left})); vLoad = aShake.w;
 `
 
 /**
@@ -32,7 +35,8 @@ float isGone(vec4 tex, vec2 uv, vec4 card){
   // Bushes are looked at from close by, and against the snow the fainter leaves show as a pattern. Their pictures bear being smaller.
   vec2 blurs = uTurn > 0.0 ? vec2(0.022, 0.06) : vec2(0.008, 0.03);
   float left = mix(step(fract(tex.g * 7.9 + card.y * 11.3), card.w), smoothstep(0.2, 0.75, card.w), smoothstep(blurs.x, blurs.y, fwidth(uv.y)));
-  return (1.0 - left) * step(tex.b, 0.6 * max(tex.a, 0.01));
+  // Where a gap opens in the crowns the twig between the leaves goes last.
+  return max((1.0 - left) * step(tex.b, 0.6 * max(tex.a, 0.01)), step(card.w, 0.1));
 }
 `
 
@@ -82,7 +86,7 @@ const PLAIN = { uTurn: { value: 0 }, uStalk: { value: new THREE.Color(0.1, 0.075
 
 const patchFor = (sprays: THREE.Texture, tint?: LeafTint): Patch => ({
   uniforms: { uSprays: { value: sprays }, ...PLAIN, ...tint },
-  vertexHead: VERTEX_HEAD, vertexWorld: VERTEX_WORLD,
+  vertexHead: `${VERTEX_HEAD}${GLSL_CROWN_GAP}`, vertexWorld: vertexWorld('leafing * (1.0 - inTheWay(world.xyz))'),
   fragmentHead: /* glsl */ `
     uniform sampler2D uSprays; uniform vec3 uLeafA, uLeafB, uStalk, uSun; uniform float uSunPower, uWet, uTurn;
     varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
@@ -96,8 +100,9 @@ export const createFoliageMaterial = (sprays: THREE.Texture, tint?: LeafTint): T
   return patchMaterial(material, 'foliage', patchFor(sprays, tint))
 }
 
+/** Leaves that make way for a camera still throw their shadows: the light below stays as it is for whoever sits there. */
 export const createFoliageDepthMaterial = (sprays: THREE.Texture, tint?: LeafTint): THREE.MeshDepthMaterial => {
-  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', patchFor(sprays, tint))
+  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', { ...patchFor(sprays, tint), vertexHead: VERTEX_HEAD, vertexWorld: vertexWorld('leafing') })
   const compile = material.onBeforeCompile
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer)

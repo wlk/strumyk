@@ -1,3 +1,4 @@
+import { openCrowns } from '../crownGap'
 import { TreeRenderer } from '../treeRenderer'
 import type { Frame, Studio, ViewPart } from './studio'
 
@@ -16,6 +17,7 @@ export class TreesPart implements ViewPart {
 
   update({ pose, env, sunny }: Frame): void {
     const { forest } = this.studio.sim
+    openCrowns(pose.eye, pose.above)
     this.trees.assign(pose.eye, pose.yaw, sunny)
     this.trees.update((id) => forest.motion(id), (id) => forest.load(id), env)
   }

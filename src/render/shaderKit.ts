@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { bendUniforms } from './bending'
+import { gapUniforms } from './crownGap'
 import { GLSL_DAYLIGHT } from './daylightShader'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
@@ -53,6 +54,7 @@ export const shared = {
   uRoofMap: { value: null as THREE.DataTexture | null },
   uRoofCorner: { value: new THREE.Vector2() },
   ...bendUniforms,
+  ...gapUniforms,
   ...shadeUniforms,
   ...shadowUniforms,
 }

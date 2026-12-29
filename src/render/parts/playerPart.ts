@@ -7,7 +7,7 @@ export class PlayerPart implements ViewPart {
   readonly objects
   readonly hiddenInMirror
   readonly body: PlayerView
-  /** The camera flies by itself, away from the head of the player. */
+  /** The camera is not in the head of the player. */
   private apart = false
 
   constructor(private readonly studio: Studio) {
@@ -16,8 +16,9 @@ export class PlayerPart implements ViewPart {
   }
 
   update({ pose, alpha, dt, sunny }: Frame): void {
-    this.hide(pose.apart === true)
-    if (!this.apart) this.body.update(this.studio.sim, pose, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny)
+    this.hide(pose.apart === true || pose.above?.outside === true)
+    // Below a camera that hangs over them it goes on unseen: that comes back soon.
+    if (!pose.apart) this.body.update(this.studio.sim, pose.above?.gaze ?? pose, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny)
   }
 
   /** Only when the camera leaves the head or comes back: somebody else may have hidden the body for a reason of their own. */

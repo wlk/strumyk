@@ -40,6 +40,12 @@ export const FLIGHT_ENDS: Readonly<Record<Device, string>> = {
   touch: 'Tap to end the flight',
   pad: 'Press any button to end the flight',
 }
+/** While the camera hangs over somebody who sits and does nothing. */
+export const BACK_TO_GAME: Readonly<Record<Device, string>> = {
+  keys: 'Press any key or click to go back to the game',
+  touch: 'Tap to go back to the game',
+  pad: 'Press any button to go back to the game',
+}
 /** For somebody who asks for the flight while others walk in the same forest. */
 export const FLIGHT_ALONE = 'The flight over the forest is only for those who walk alone.'
 export const FLIGHT_FAILED = 'The flight over the forest could not begin.'

@@ -27,6 +27,7 @@ export default defineConfig(({ command }) => ({
         'src/core/**',
         'src/game/*.ts',
         'src/game/flyover/**',
+        'src/game/lookout/**',
         'src/game/shared/**',
         'src/game/shell/album.ts',
         'src/game/shell/choices.ts',
