@@ -59,7 +59,7 @@ export const deer = ({ random }: Scene, season: Season): Walkers => {
   return { looks, gap: 2.6 }
 }
 
-const boars = ({ random }: Scene, season: Season): Walkers => {
+export const boars = ({ random }: Scene, season: Season): Walkers => {
   const grown = Array.from({ length: count(random, 1, 3) }, () => ['boar', between(random, 0.88, 1.06)] as const)
   // The striped young ones are there from spring to summer; by autumn they look like small grown ones.
   const young = season === 'spring' || season === 'summer' ? Array.from({ length: count(random, 3, 5) }, () => ['piglet', between(random, 0.9, 1.15)] as const)

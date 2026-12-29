@@ -264,8 +264,8 @@ export class Game implements Commanded {
   }
 
   /**
-   * Shows the forest from the air before the walk begins: from the lake up to the spring, past the places worth a look.
-   * The player stays where the walk will begin, and the choices are back when the flight is over or was ended.
+   * Shows the forest from the air before the walk begins: from the lake up to the spring and back again, without end, past the places
+   * worth a look. The player stays where the walk will begin, and the choices are back when somebody ends the flight.
    */
   private fly(): void {
     const { sim } = this

@@ -151,19 +151,24 @@ describe('animals that see somebody come', () => {
   })
 
   it('mind no camera that flies over them', () => {
-    const { wildlife } = deerOnItsWay()
-    const { position, id } = wildlife.animals[0]!
-    for (let t = 0; t < 6; t += STEP) {
-      wildlife.step(STEP, { x: position.x - 30 + t * 10, z: position.z, yaw: -Math.PI / 2, range: 70, isCamera: true })
-      expect(wildlife.animals.find((one) => one.id === id)?.action).not.toBe('run')
+    /** Straight over the deer, or up to it on foot. Returns what it did until then. */
+    const comes = (speed: number, isCamera: boolean): ReadonlySet<string | undefined> => {
+      const { wildlife } = deerOnItsWay()
+      const { id } = wildlife.animals[0]!
+      const did = new Set<string | undefined>()
+      let x = wildlife.animals[0]!.position.x - 28
+      for (let t = 0; t < 28 / speed; t += STEP) {
+        const deer = wildlife.animals.find((one) => one.id === id)
+        x += speed * STEP
+        wildlife.step(STEP, { x, z: deer?.position.z ?? 0, yaw: -Math.PI / 2, range: 70, isCamera })
+        did.add(deer?.action)
+      }
+      return did
     }
-    // The same way on foot.
-    let ran = false
-    for (let t = 0; t < 3; t += STEP) {
-      wildlife.step(STEP, { x: position.x - 25 + t * 4, z: position.z, yaw: -Math.PI / 2, range: 70 })
-      ran ||= wildlife.animals.find((one) => one.id === id)?.action === 'run'
-    }
-    expect(ran).toBe(true)
+    const under = comes(10, true)
+    expect(under.has(undefined)).toBe(false)
+    expect(under.has('run')).toBe(false)
+    expect(comes(4, false).has('run')).toBe(true)
   })
 
   it('run again from somebody who goes after them', () => {

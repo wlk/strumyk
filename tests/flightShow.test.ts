@@ -86,7 +86,7 @@ describe('the show of the flight over the forest', () => {
     expect(log).toEqual(['dark', 'camera', 'pictures', 'caption', 'light'])
     expect(watched[0]!.x).toBeGreaterThan(600)
     expect(show.state).toMatchObject({ seconds: 0, place: 'The lake' })
-    expect(show.state!.lasts).toBeGreaterThan(160)
+    expect(show.state!.round).toBeGreaterThan(400)
   })
 
   it('takes the forest along with every step, and shows the way between two steps', async () => {
@@ -104,18 +104,15 @@ describe('the show of the flight over the forest', () => {
     expect(show.cameraAt(0.5)!.x).toBeCloseTo((before.x + now.x) / 2, 2)
   })
 
-  it('takes the year along from its beginning to its end, evenly', async () => {
+  it('takes the year along, evenly on each way', async () => {
     show.begin(forest, layout)
     await settled()
-    expect(shares).toEqual([0])
+    expect(shares).toHaveLength(1)
+    expect(shares[0]).toBeLessThan(0.1)
     fly(3)
     shares.slice(1).forEach((share, n) => expect(share).toBeGreaterThan(shares[n]!))
-    const { lasts } = show.state!
-    expect(shares.at(-1)).toBeCloseTo(3 / lasts, 3)
-    show.skip(lasts - 2)
-    fly(1)
-    expect(shares.at(-1)).toBeGreaterThan(0.99)
-    expect(shares.at(-1)).toBeLessThanOrEqual(1)
+    const { round: lasts } = show.state!
+    expect(shares.at(-1)! - shares[0]!).toBeCloseTo(3 / (lasts / 2), 2)
   })
 
   it('ends when asked: dark, the forest back around the player, then the choice how to begin', async () => {
@@ -136,16 +133,24 @@ describe('the show of the flight over the forest', () => {
     expect(watched.at(-1)).toBeNull()
   })
 
-  it('ends by itself while the camera still moves, and can be watched again from the lake', async () => {
+  it('goes on without end until somebody has seen enough, and can be watched again from the lake', async () => {
     show.begin(forest, layout)
     await settled()
-    const { lasts } = show.state!
-    show.skip(lasts - 2)
-    fly(1)
-    expect(show.state!.place).toBe('The spring')
-    expect(log).not.toContain('choice')
-    fly(1)
-    await settled()
+    const { round: lasts } = show.state!
+    log.length = 0
+    // At the spring, over the lake where the round begins anew, and in the twentieth round.
+    for (const round of [0.5, 1, 20]) {
+      show.skip(lasts * round - 18)
+      const before = show.cameraAt(1)!
+      fly(27)
+      await settled()
+      expect(show.on, `round ${round}`).toBe(true)
+      expect(show.state!.seconds).toBeCloseTo(lasts * round + 9, 1)
+      // It has turned round.
+      expect(Math.sin(before.yaw) * Math.sin(show.cameraAt(1)!.yaw), `round ${round}`).toBeLessThan(0)
+    }
+    expect(new Set(log)).toEqual(new Set(['camera']))
+    await show.land()
     expect(log.at(-2)).toBe('choice')
     expect(show.on).toBe(false)
     show.begin(forest, layout)

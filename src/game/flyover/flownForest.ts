@@ -30,10 +30,13 @@ export class FlownForest implements Watched {
     this.sim.get(Environment).guide(moment)
     this.sim.get(Watching).watch(onlooker)
     if (moment.season === this.season) return
-    // Nobody sees the first season come: the trees are ready for it at once.
-    if (this.season === null) this.sim.get(Woods).settle()
+    const isFirst = this.season === null
     this.season = moment.season
     this.remind()
+    if (!isFirst) return
+    // Nobody sees the first season come: the trees are ready for it at once, and the first animals are there.
+    this.sim.get(Woods).settle()
+    this.sim.get(Animals).greet(moment.season)
   }
 
   remind(): void {

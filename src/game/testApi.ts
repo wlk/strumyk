@@ -74,7 +74,7 @@ export const createTestApi = (game: Game) => {
     /** How high loose leaves lie at world x, z, metres. */
     leavesAt: (x: number, z: number) => seen(LitterPart)?.view.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
-    /** The flight over the forest goes on from so many seconds after its beginning: nobody waits three minutes for its end. */
+    /** The flight over the forest goes on from so many seconds after its beginning: nobody waits minutes for the spring. */
     skipFlight: (seconds: number) => game.flyover.skip(seconds),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     /** On top of whatever lies there and can be stood on, up to so many metres above the ground: a trunk, a floor of the tower. */
