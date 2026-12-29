@@ -1,6 +1,7 @@
 import type { Season, Settings } from '../../config/settings'
 import type { Simulation } from '../simulation'
 import { Animals } from '../systems/animals'
+import { Birdlife } from '../systems/birdlife'
 import { Environment } from '../systems/environment'
 import { Frogs } from '../systems/frogs'
 import { Watching, type Onlooker } from '../systems/watching'
@@ -50,6 +51,7 @@ export class FlownForest implements Watched {
   /** Animals and frogs come and go with the season, and what is heard changes. */
   private live(settings: Settings): void {
     this.sim.get(Animals).configure(settings)
+    this.sim.get(Birdlife).configure(settings)
     this.sim.get(Frogs).configure(settings)
     this.onSeason(settings)
   }

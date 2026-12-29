@@ -4,7 +4,7 @@ import { between, type Random } from '../core/random'
 
 /** Samples per second: enough for all but the very highest overtones. Deep voices need only half as many. */
 const RATE = { usual: 24000, deep: 12000 } as const
-const DEEP: ReadonlySet<Voice> = new Set(['cuckoo', 'woodPigeon', 'raven', 'crane', 'goose', 'mallard', 'boar', 'moorFrog', 'waterFrog'])
+const DEEP: ReadonlySet<Voice> = new Set(['cuckoo', 'woodPigeon', 'raven', 'crane', 'goose', 'mallard', 'boar', 'moorFrog', 'waterFrog', 'rook', 'heron'])
 export const rateOf = (voice: Voice): number => (DEEP.has(voice) ? RATE.deep : RATE.usual)
 
 export interface Note {
@@ -232,8 +232,53 @@ const waterFrog: Singer = (random) => {
   return { echo: 0.3, notes: random() < 0.45 ? [...croaks, end] : croaks }
 }
 
+/** Hurried chatter that ends in a little rattle, from birds that never stop to sing. */
+const swallow: Singer = (random) => {
+  let at = 0
+  const chatter = many(between(random, 7, 14), (): Note => {
+    const pitch = between(random, 3300, 5600)
+    const note: Note = { at, seconds: between(random, 0.035, 0.075), pitch: [pitch, pitch * between(random, 0.8, 1.35), pitch * between(random, 0.8, 1.1)], level: between(random, 0.4, 0.95), overtones: [0.08] }
+    at += note.seconds + between(random, 0.02, 0.06)
+    return note
+  })
+  const rattle: Note = { at, seconds: between(random, 0.16, 0.26), pitch: [2700, 2900, 2600], level: 0.55, overtones: [0.3], rattle: [between(random, 48, 62), 0.9], breath: 0.2, attack: 0.15 }
+  return { echo: 0.12, notes: random() < 0.6 ? [...chatter, rattle] : chatter }
+}
+
+/** "Kyow, kyow": it rises quickly and falls slowly. */
+const gull: Singer = (random) => {
+  const [pitch, beat] = [between(random, 880, 1060), between(random, 0.42, 0.56)]
+  return { echo: 0.45, notes: many(between(random, 2, 5), (n) => ({
+    at: n * beat, seconds: beat * 0.72, pitch: [pitch * 0.85, pitch * 1.38, pitch * 1.22, pitch * 0.95].map((hertz) => hertz * about(random, 0.03)), level: 1 - n * 0.09, overtones: [0.75, 0.5, 0.3, 0.14], breath: 0.07, attack: 0.16,
+  })) }
+}
+
+/** A hoarse "kaah", and others of the flock join in. */
+const rook: Singer = (random) => {
+  let at = 0
+  return { echo: 0.5, notes: many(between(random, 2, 6), (): Note => {
+    const [pitch, seconds] = [between(random, 520, 690), between(random, 0.26, 0.42)]
+    const note: Note = { at, seconds, pitch: [pitch * 0.95, pitch * 1.06, pitch * 0.9], level: between(random, 0.4, 1), overtones: [1, 0.85, 0.6, 0.4, 0.22], rattle: [between(random, 85, 120), 0.65], breath: 0.42, attack: 0.12 }
+    at += seconds + between(random, 0.04, 0.5)
+    return note
+  }) }
+}
+
+/** "Chack-chack-chack", dry and quick. */
+const fieldfare: Singer = (random) => ({ echo: 0.3, notes: many(between(random, 3, 6), (n) => {
+  const pitch = between(random, 1500, 1850)
+  return { at: n * between(random, 0.12, 0.16), seconds: 0.07, pitch: [pitch * 1.15, pitch, pitch * 0.8], level: between(random, 0.7, 1), overtones: [0.7, 0.45, 0.2], rattle: [between(random, 120, 150), 0.6] as const, breath: 0.5, attack: 0.08, decay: 1.6 }
+}) })
+
+/** One rough "kraak", as if a branch gave way. */
+const heron: Singer = (random) => {
+  const pitch = between(random, 400, 470)
+  return { echo: 0.6, notes: [{ at: 0, seconds: between(random, 0.34, 0.48), pitch: [pitch * 0.9, pitch * 1.12, pitch, pitch * 0.82], level: 1, overtones: [1, 0.9, 0.75, 0.5, 0.3, 0.18], rattle: [between(random, 58, 74), 0.7], breath: 0.32, attack: 0.08 }] }
+}
+
 const SINGERS: Readonly<Record<Voice, Singer>> = {
   greatTit, chaffinch, chiffchaff, blackbird, robin, cuckoo, woodPigeon, oriole, drumming, bullfinch, raven, jay, crane, goose, buzzard, mallard, grasshopper, boar, moorFrog, waterFrog,
+  swallow, gull, rook, fieldfare, heron,
 }
 
 /** One song, different every time. */

@@ -22,12 +22,15 @@ const FROZEN = 0.2
 /** Animals and insects around the player, or around a camera on its flight. */
 export class Animals implements System {
   readonly wildlife: Wildlife
+  /** The forest as animals know it. Whoever lives in it besides them shares it. */
+  readonly habitat: Habitat
   private flying: Readonly<Record<InsectKind, number>>
 
   constructor(private readonly stage: Stage) {
     const { layout, trees, ground, water, settings } = stage
     const surface = { heightAt: (x: number, z: number) => ground.heightAt(x, z), surfaceAt: (x: number, z: number) => water.sim.surfaceAt(x, z) }
-    this.wildlife = new Wildlife(new Habitat(layout, trees, surface), createRandom(WILDLIFE_SEED))
+    this.habitat = new Habitat(layout, trees, surface)
+    this.wildlife = new Wildlife(this.habitat, createRandom(WILDLIFE_SEED))
     this.wildlife.configure(settings)
     this.flying = insectsIn(settings)
   }

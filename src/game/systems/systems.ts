@@ -2,6 +2,7 @@ import { Adrift } from './adrift'
 import { Animals } from './animals'
 import { Approach } from './approach'
 import { Bending } from './bending'
+import { Birdlife } from './birdlife'
 import { Blows } from './blows'
 import { Boots } from './boots'
 import { Brushing } from './brushing'
@@ -74,6 +75,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Flock,
   Discoveries,
   Animals,
+  Birdlife,
   Frogs,
   // Out of sight.
   ShovelPlace,

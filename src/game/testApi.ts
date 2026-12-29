@@ -2,6 +2,7 @@ import { quatFromYaw, type Vec3 } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
 import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
+import type { Manner, SkyBird } from '../config/skyBirds'
 import type { ParticleKind } from '../render/particles'
 import { EffectsPart } from '../render/parts/effectsPart'
 import { InsectsPart } from '../render/parts/insectsPart'
@@ -12,12 +13,14 @@ import { MushroomsPart } from '../render/parts/mushroomsPart'
 import { OthersPart } from '../render/parts/othersPart'
 import { PlayerPart } from '../render/parts/playerPart'
 import type { ViewPart, ViewPartType } from '../render/parts/studio'
+import { birdAt, birdSpot } from '../sim/birds/flight'
 import { sightThrough } from '../sim/fauna/watcher'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
 import { Bending } from './systems/bending'
+import { Birdlife } from './systems/birdlife'
 import { Boots } from './systems/boots'
 import { Building } from './systems/building'
 import { Frogs } from './systems/frogs'
@@ -126,6 +129,16 @@ export const createTestApi = (game: Game) => {
       const { wildlife, player: { feet: { x, z } }, environment } = sim()
       return wildlife.summon(kind, game.settings.season, wildlife.sceneAt({ x, z, yaw: game.input.yaw, range: sightThrough(environment.fogDensity) }))
     },
+    /** Birds in the air at the moment. */
+    birds() {
+      const { sky } = sim().get(Birdlife)
+      return sky.passages.flatMap((passage) => passage.members.flatMap((member) => {
+        const spot = birdSpot()
+        return birdAt(passage, member, sky.time, null, spot) ? [{ bird: passage.bird, flock: passage.id, x: spot.x, y: spot.y, z: spot.z, size: spot.size }] : []
+      }))
+    },
+    /** The same for somebody who passes in the air. */
+    summonBirds: (bird: SkyBird, manner: Manner): boolean => sim().get(Birdlife).summon(bird, manner, game.input.yaw),
     trees: () => sim().layout.trees.map(({ id, x, y, z, species, scale, leanX, leanZ }) => ({ id, x, y, z, species, scale, leanX, leanZ })),
     /** Metres of soil taken (-) or added (+) at world x, z. */
     dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),
