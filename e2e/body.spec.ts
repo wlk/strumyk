@@ -2,6 +2,7 @@ import type { Mesh } from 'three'
 import type { Bone } from '../src/player/skeleton'
 import { CLOTH } from '../src/render/bodyShape'
 import { expect, test, type GamePage } from './game'
+import { brightnessOf } from './pixels'
 
 const HANDS: readonly Bone[] = ['left:hand', 'right:hand']
 const FEET: readonly Bone[] = ['left:foot', 'right:foot']
@@ -20,15 +21,7 @@ const hideBody = (game: GamePage) => game.page.evaluate(() => { window.__strumyk
 /** Average brightness, 0..1, of a part of the picture that is given in shares of its size. */
 const brightness = async ({ page }: GamePage, [left, top, right, bottom]: readonly [number, number, number, number]): Promise<number> => {
   const { width, height } = page.viewportSize()!
-  const clip = { x: left * width, y: top * height, width: (right - left) * width, height: (bottom - top) * height }
-  const picture = (await page.screenshot({ clip })).toString('base64')
-  return page.evaluate(async (data) => {
-    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
-    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
-    context.drawImage(bitmap, 0, 0)
-    const { data: pixels } = context.getImageData(0, 0, bitmap.width, bitmap.height)
-    return pixels.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0) / (pixels.length * 0.75 * 255)
-  }, picture)
+  return brightnessOf(page, { x: left * width, y: top * height, width: (right - left) * width, height: (bottom - top) * height })
 }
 
 const FINGERS: readonly Bone[] = ['left:finger10', 'right:finger10']

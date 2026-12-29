@@ -30,6 +30,8 @@ export class Picture {
   private building = false
   /** The graphics card was taken away, which phones do to pages in the background. */
   private blind = false
+  /** It has come back since the building began, without anything that was on it. */
+  private isEmptied = false
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly handheld: boolean, private readonly hooks: PictureHooks) {
     addEventListener('resize', () => this.resize())
@@ -55,30 +57,38 @@ export class Picture {
    */
   async begin(sim: Simulation, layout: Layout, pose: () => Pose, textures: TextureOrder): Promise<void> {
     this.scene = { sim, layout }
-    this.building = true
-    try {
-      await this.build(sim, layout, textures)
-      const draw = async (): Promise<void> => {
-        this.current?.render(pose(), 1, STEP, true)
-        await new Promise(requestAnimationFrame)
-      }
-      await warmUp(draw, () => this.current?.isReady !== false)
-    } finally {
-      this.building = false
+    const draw = async (): Promise<void> => {
+      if (!this.isEmptied) this.current?.render(pose(), 1, STEP, true)
+      await new Promise(requestAnimationFrame)
     }
+    await this.make(async () => {
+      await this.build(sim, layout, textures)
+      await warmUp(draw, () => this.isEmptied || this.current?.isReady !== false)
+    })
   }
 
   /** Once more from the beginning. */
   async rebuild(): Promise<void> {
     if (!this.scene || this.building) return
-    this.building = true
+    const { sim, layout } = this.scene
     try {
       this.hooks.onProgress('Changing picture quality…')
-      await this.build(this.scene.sim, this.scene.layout)
+      await this.make(() => this.build(sim, layout))
       this.hooks.onProgress('')
     } catch (error) {
       console.error(error)
       this.hooks.onTrouble('Changing the picture quality failed. Please reload the page.')
+    }
+  }
+
+  /** Nothing is shown meanwhile. If the graphics card goes and comes back before the work is done, all of it is done again. */
+  private async make(work: () => Promise<void>): Promise<void> {
+    this.building = true
+    try {
+      do {
+        this.isEmptied = false
+        await work()
+      } while (this.isEmptied)
     } finally {
       this.building = false
     }
@@ -111,9 +121,10 @@ export class Picture {
     }, PATIENCE)
   }
 
-  /** Everything on the graphics card is gone: build the picture again. */
+  /** Everything on the graphics card is gone: build the picture again. Whoever is building already begins again. */
   private regainSight(): void {
     this.blind = false
+    this.isEmptied = true
     void this.rebuild()
   }
 }

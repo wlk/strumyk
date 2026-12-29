@@ -3,6 +3,7 @@ import { Fingers } from './fingers'
 import { expect, GamePage, test, TEST_PAGE } from './game'
 import { besideIce, iceAt } from './ice'
 import { intoLeaves, leavesInMotion } from './leaves'
+import { brightnessOf } from './pixels'
 import { eyeHeight, goToSeat, untilSitting } from './seat'
 
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
@@ -514,6 +515,43 @@ test('the picture comes back after the phone took the graphics card away', async
   await expect.poll(async () => (await page.locator('#view').screenshot()).byteLength, { timeout: 15_000 }).toBeGreaterThan(before * 0.7)
   await expect.poll(async () => (await game.state()).draw?.triangles ?? 0).toBeGreaterThan(100_000)
   // The browser itself reports the loss as an error or a warning; nothing else may be wrong.
+  expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
+})
+
+test('no surface is missing if the phone took the graphics card away while the game was loading in the background', async ({ game }) => {
+  const { page } = game
+  /** How bright the ground is, which fills the picture then. */
+  const groundBelow = async (): Promise<number> => {
+    await page.evaluate(() => { const g = window.__strumyk!; const { x } = g.state().feet; g.standAt(x, g.zAt(x, -6)); g.look(0, -1.2); g.advance(0.5) })
+    await page.waitForTimeout(500)
+    return brightnessOf(page)
+  }
+  await game.open(LOOK)
+  const usual = await groundBelow()
+  await page.addInitScript(() => {
+    // Nobody asks a page in the background for pictures.
+    const ask = window.requestAnimationFrame.bind(window)
+    let isHidden = false
+    window.requestAnimationFrame = (draw) => ask(function later(time) { if (isHidden) ask(later); else draw(time) })
+    const loseIt = (): void => {
+      const view = window.__strumyk?.view()
+      // With the first picture behind the loading screen the surfaces are on the graphics card, and nowhere else any more.
+      if (!view || view.drawInfo.triangles === 0) { requestAnimationFrame(loseIt); return }
+      const canvas = document.querySelector<HTMLCanvasElement>('#view')!
+      const card = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+      isHidden = true
+      canvas.addEventListener('webglcontextlost', () => setTimeout(() => card.restoreContext()))
+      canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { isHidden = false; console.info('it is back') }, 50))
+      card.loseContext()
+    }
+    requestAnimationFrame(loseIt)
+  })
+  const back = page.waitForEvent('console', (message) => message.text() === 'it is back')
+  await page.reload()
+  await back
+  await game.started()
+  // Without its surfaces the ground is black.
+  await expect.poll(groundBelow, { timeout: 15_000 }).toBeGreaterThan(usual * 0.8)
   expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
 })
 
