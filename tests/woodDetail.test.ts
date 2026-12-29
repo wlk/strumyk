@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cross, dot, length, normalize, sub, vec3, type Vec3 } from '../src/core/math'
+import { cross, distance, dot, normalize, sub, vec3, type Vec3 } from '../src/core/math'
 import { createLayout, type FallenWood } from '../src/world/layout'
 import { fungiOnWood } from '../src/world/mushrooms'
 import { terrainHeight } from '../src/world/terrain'
@@ -15,7 +15,7 @@ const nearestOn = ({ nodes }: FallenWood, p: Vec3): { readonly at: Vec3; readonl
     const way = sub(b, a)
     const t = Math.min(1, Math.max(0, dot(sub(p, a), way) / dot(way, way)))
     return { at: vec3(a.x + way.x * t, a.y + way.y * t, a.z + way.z * t), r: a.r + (b.r - a.r) * t, along: normalize(way) }
-  }).toSorted((a, b) => length(sub(p, a.at)) - length(sub(p, b.at)))[0]!
+  }).toSorted((a, b) => distance(p, a.at) - distance(p, b.at))[0]!
 
 describe('what is left on fallen wood', () => {
   it('trunks still have stubs, and the younger ones limbs', () => {
@@ -29,7 +29,7 @@ describe('what is left on fallen wood', () => {
   it('everything begins in its trunk, is thinner than it, and only drawn', () => {
     for (const trunk of [...of('trunk'), ...of('bough')]) {
       const parts = grownOn(trunk)
-      const roots = parts.filter(({ nodes }) => length(sub(nodes[0]!, nearestOn(trunk, nodes[0]!).at)) < 1e-3)
+      const roots = parts.filter(({ nodes }) => distance(nodes[0]!, nearestOn(trunk, nodes[0]!).at) < 1e-3)
       expect(roots.length).toBeGreaterThan(0)
       for (const { nodes } of roots) expect(nodes[1]!.r).toBeLessThan(nearestOn(trunk, nodes[0]!).r)
       for (const part of parts) expect(part.solid).toBe(false)
@@ -54,7 +54,7 @@ describe('what is left on fallen wood', () => {
   it('leaves the top of a trunk free: people walk there', () => {
     for (const trunk of of('trunk')) for (const { nodes } of grownOn(trunk)) {
       const { at, along } = nearestOn(trunk, nodes[0]!)
-      if (length(sub(nodes[0]!, at)) > 1e-3) continue
+      if (distance(nodes[0]!, at) > 1e-3) continue
       // A stem that has sunk into the ground: what grows out of it lies beside it.
       const { x, y, z, r } = nodes[1]!
       if (y < terrainHeight(x, z) + r) continue
@@ -76,7 +76,7 @@ describe('what is left on fallen wood', () => {
       const a = piece.nodes[n]!
       const way = sub(b, a)
       const t = Math.min(1, Math.max(0, dot(sub(p, a), way) / dot(way, way)))
-      return length(sub(p, vec3(a.x + way.x * t, a.y + way.y * t, a.z + way.z * t))) < by + a.r
+      return distance(p, vec3(a.x + way.x * t, a.y + way.y * t, a.z + way.z * t)) < by + a.r
     })).length
     const covered = (taken: readonly Vec3[]): number => wood.flatMap((piece) => grownOn(piece, taken)).reduce((sum, part) => sum + near(part, 0.03), 0)
     expect(covered([])).toBeGreaterThan(0)

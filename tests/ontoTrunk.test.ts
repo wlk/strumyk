@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, clamp, length, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp, distance, rotate, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { pressingDuring, startClimb } from '../src/player/ontoTrunk'
 import { SIDES, TOES, type Side } from '../src/player/skeleton'
@@ -80,7 +80,7 @@ describe('onto a trunk', () => {
       climb(scene, (moment) => {
         for (const side of SIDES) {
           if (!before || below(scene, before, side) > 0.008) continue
-          const speed = length(sub(point(moment, 'toes', side), point(before, 'toes', side))) / STEP
+          const speed = distance(point(moment, 'toes', side), point(before, 'toes', side)) / STEP
           expect(speed, `${side} at ${moment.share?.toFixed(2)}, ${radius} m thick, after ${late} s`).toBeLessThan(below(scene, moment, side) > 0.008 ? 4 : 0.8)
         }
         before = moment
@@ -142,9 +142,9 @@ describe('onto a trunk', () => {
     const scene = climbScene({ top })
     let before: Climbed | null = null
     const watch = (moment: Climbed): void => {
-      const speedOf = (bone: 'pelvis' | 'chest' | `${Side}:${'foot' | 'hand'}`): number => (before ? length(sub(moment.pose.get(bone)!.position, before.pose.get(bone)!.position)) / STEP : 0)
+      const speedOf = (bone: 'pelvis' | 'chest' | `${Side}:${'foot' | 'hand'}`): number => (before ? distance(moment.pose.get(bone)!.position, before.pose.get(bone)!.position) / STEP : 0)
       const where = `at ${moment.share?.toFixed(2)}`
-      expect(before ? length(sub(moment.eye, before.eye)) / STEP : 0, `eyes ${where}`).toBeLessThan(3.2)
+      expect(before ? distance(moment.eye, before.eye) / STEP : 0, `eyes ${where}`).toBeLessThan(3.2)
       expect(speedOf('pelvis'), `hips ${where}`).toBeLessThan(3.4)
       expect(speedOf('chest'), `chest ${where}`).toBeLessThan(3.4)
       for (const side of SIDES) {
@@ -161,7 +161,7 @@ describe('onto a trunk', () => {
   const hurry = (scene: ClimbScene, go: (seen: (moment: Climbed) => void) => void): number => {
     let [before, fastest] = [null as Climbed | null, -1]
     go((moment) => {
-      if (moment.share !== null && before) for (const side of SIDES) fastest = Math.max(fastest, length(sub(point(moment, 'foot', side), point(before, 'foot', side))) / STEP)
+      if (moment.share !== null && before) for (const side of SIDES) fastest = Math.max(fastest, distance(point(moment, 'foot', side), point(before, 'foot', side)) / STEP)
       before = moment
     })
     expect(scene.player.feet.y).toBeGreaterThan(0.05)

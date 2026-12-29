@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, quatFromYaw, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, levelDistance, quatFromYaw, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { STEP, type Item } from '../src/physics/physicsWorld'
@@ -27,7 +27,7 @@ const layBetween = (rock: Item, thing: Item): { readonly rock: Vec3; readonly th
   thing.body.setLinvel(vec3(0, 0, 0), true)
   thing.body.setAngvel(vec3(0, 0, 0), true)
   const { eye, target } = { eye: sim.player.eye(), target: rock.body.worldCom() }
-  const pitch = Math.atan2(target.y - eye.y, Math.hypot(target.x - eye.x, target.z - eye.z))
+  const pitch = Math.atan2(target.y - eye.y, levelDistance(target, eye))
   look = (intent) => { sim.step({ ...IDLE, yaw: YAW, ...intent }, pitch) }
   for (let t = 0; t < 0.5; t += STEP) look({})
   sim.takeEvents()
@@ -64,7 +64,7 @@ describe('a twig between the boots and a rock that the walker looks at', () => {
     const before = layBetween(rock(), twig())
     const events = hold(0.1)
     expect(ofType(events, 'strike')).not.toHaveLength(0)
-    expect(length(sub(twig().body.translation(), before.thing))).toBeGreaterThan(0.2)
+    expect(distance(twig().body.translation(), before.thing)).toBeGreaterThan(0.2)
   })
 })
 

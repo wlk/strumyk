@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, dot, length, lerp3, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, lerp3, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf, eyesAt, rightOf } from '../src/player/head'
 import { HeadMotion, type Looking } from '../src/player/headPose'
@@ -34,7 +34,7 @@ describe('the head of a walker', () => {
       const pose = resting({ ...looking, yaw })
       const [left, right] = SIDES.map((side) => pose.get(`${side}:eye`)!.position) as [Vec3, Vec3]
       // An eye turns around its middle, and sees with its front.
-      expect(length(sub(add(lerp3(left, right, 0.5), scale(aheadOf(yaw), 0.1 - EYE.ahead)), eyesAt(level, yaw, 0)))).toBeLessThan(0.002)
+      expect(distance(add(lerp3(left, right, 0.5), scale(aheadOf(yaw), 0.1 - EYE.ahead)), eyesAt(level, yaw, 0))).toBeLessThan(0.002)
       expect(dot(sub(right, left), rightOf(yaw))).toBeCloseTo(2 * EYE.x, 3)
     }
   })
@@ -95,7 +95,7 @@ describe('the head of a walker', () => {
     const moved = steps.slice(1).map((pose, n) => angleBetween(gazeOf(pose, 'left'), gazeOf(steps[n]!, 'left')))
     // Still most of the time: they do not drift.
     expect(moved.filter((angle) => angle > 1e-3).length / moved.length).toBeLessThan(0.15)
-    for (const pose of steps) expect(length(sub(gazeOf(pose, 'left'), gazeOf(pose, 'right')))).toBeLessThan(1e-6)
+    for (const pose of steps) expect(distance(gazeOf(pose, 'left'), gazeOf(pose, 'right'))).toBeLessThan(1e-6)
   })
 
   it('blinks and glances at other moments than somebody else', () => {
@@ -113,8 +113,8 @@ describe('the head of a walker', () => {
       const joint = vec3(0, BODY.throat, 0)
       const [below, above] = [at(bent, vec3(0, BODY.waist, 0), joint), at(pose.get('head')!, vec3(0, BODY.head, 0), joint)]
       const { position } = pose.get('neck')!
-      expect(length(sub(position, below))).toBeCloseTo(length(sub(position, above)), 5)
-      expect(length(sub(position, below))).toBeLessThan(length(sub(above, below)))
+      expect(distance(position, below)).toBeCloseTo(distance(position, above), 5)
+      expect(distance(position, below)).toBeLessThan(distance(above, below))
     }
   })
 })

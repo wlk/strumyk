@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { levelDistance } from '../src/core/math'
 import { Fingers } from './fingers'
 import { expect, GamePage, test, TEST_PAGE } from './game'
 import { besideIce, iceAt } from './ice'
@@ -19,7 +20,6 @@ const at = (page: Page, across: number, down: number): readonly [number, number]
   const { width, height } = page.viewportSize()!
   return [width * across, height * down]
 }
-const distance = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 const takeShovel = async (game: GamePage): Promise<void> => {
   await game.page.evaluate(() => {
@@ -74,7 +74,7 @@ test('the left thumb walks and runs, the right one looks around at the same time
   await expect.poll(async () => (await game.state()).speed).toBeGreaterThan(2.6)
   await fingers.up(1)
   await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
-  expect(distance((await game.state()).feet, start.feet)).toBeGreaterThan(0.5)
+  expect(levelDistance((await game.state()).feet, start.feet)).toBeGreaterThan(0.5)
 })
 
 test('things are picked up, put away, taken again and thrown', async ({ game }) => {
@@ -98,7 +98,7 @@ test('things are picked up, put away, taken again and thrown', async ({ game }) 
   await fingers.up(1)
   await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', '')
   await game.advance(1.5)
-  expect(distance(await game.item(id), feet)).toBeGreaterThan(2)
+  expect(levelDistance(await game.item(id), feet)).toBeGreaterThan(2)
 })
 
 test('drags a branch while the button is held, and the same thumb turns the view', async ({ game }) => {
@@ -114,7 +114,7 @@ test('drags a branch while the button is held, and the same thumb turns the view
   const [walkX, walkY] = at(page, 0.2, 0.7)
   await fingers.down(2, walkX, walkY)
   await fingers.move(2, walkX, walkY + 50)
-  await expect.poll(async () => distance(await game.item(id), from), { timeout: 10_000 }).toBeGreaterThan(0.6)
+  await expect.poll(async () => levelDistance(await game.item(id), from), { timeout: 10_000 }).toBeGreaterThan(0.6)
   await fingers.move(1, x - 20, y)
   expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.05)
   expect((await game.state()).hands.mode).toBe('dragging')
@@ -143,7 +143,7 @@ test('pushes a rock while the button is held, and the same thumb says where to',
   await expect(page.getByTestId('touch-kick')).toHaveText('Kick / push')
   const { x, y } = await fingers.hold(1, 'touch-kick')
   await game.advance(2)
-  expect(distance(await game.item(id), from)).toBeGreaterThan(0.3)
+  expect(levelDistance(await game.item(id), from)).toBeGreaterThan(0.3)
   const { yaw } = await game.state()
   await fingers.move(1, x - 30, y)
   expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.05)
@@ -151,7 +151,7 @@ test('pushes a rock while the button is held, and the same thumb says where to',
   await game.advance(1)
   const left = await game.item(id)
   await game.advance(1)
-  expect(distance(await game.item(id), left)).toBeLessThan(0.05)
+  expect(levelDistance(await game.item(id), left)).toBeLessThan(0.05)
 })
 
 test('digs while the button is held, and the same thumb turns the view', async ({ game }) => {

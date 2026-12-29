@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { length, lerp3, sub, type Vec3 } from '../src/core/math'
+import { distance, lerp3, type Vec3 } from '../src/core/math'
 import { boneEnd, fingerJoints, LOOSE_FIST, RELAXED, type FingerBends } from '../src/player/handPose'
 import { HAND, SIDES, type Side } from '../src/player/skeleton'
 
@@ -14,7 +14,7 @@ const bones = (side: Side, n: number, bends: FingerBends): readonly Vec3[] => fi
 /** Free way between the thumb and another finger, metres: below 0 they are in each other. */
 const besideThumb = (side: Side, n: number, bends: FingerBends): number => {
   const [thumb, finger] = [bones(side, 0, bends), bones(side, n, bends)]
-  return Math.min(...thumb.flatMap((a) => finger.map((b) => length(sub(a, b))))) - HAND[0]!.radius - HAND[n]!.radius
+  return Math.min(...thumb.flatMap((a) => finger.map((b) => distance(a, b)))) - HAND[0]!.radius - HAND[n]!.radius
 }
 
 describe('hands that hold nothing', () => {

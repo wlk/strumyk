@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance, levelDistance } from '../src/core/math'
 import { readWalk, writeWalk } from '../src/game/savedWalk'
 import type { Simulation } from '../src/game/simulation'
 import { SpareStones } from '../src/game/systems/spareStones'
@@ -21,7 +22,6 @@ interface Place { readonly x: number; readonly z: number }
 const given = (sim: Simulation): readonly Item[] => [...sim.physics.items.values()].filter(({ id }) => isSpareStone(layout, id))
 const stonesOf = (sim: Simulation) => given(sim).filter(({ body }) => body.isEnabled()).map(({ body }) => body.translation())
 const middleOf = (places: readonly Place[]): Place => ({ x: places.reduce((sum, { x }) => sum + x, 0) / places.length, z: places.reduce((sum, { z }) => sum + z, 0) / places.length })
-const far = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 beforeAll(loadRapier)
 
@@ -39,7 +39,7 @@ describe('somebody who asks for stones', () => {
     wait(0.3)
     const eye = sim.eyeAt(1)
     const yaw = Math.atan2(-(at.x - eye.x), -(at.z - eye.z))
-    const pitch = Math.atan2((at.y ?? sim.ground.heightAt(at.x, at.z)) - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
+    const pitch = Math.atan2((at.y ?? sim.ground.heightAt(at.x, at.z)) - eye.y, levelDistance(at, eye))
     wait(0.1, yaw, pitch)
     const before = new Set(given(sim).map(({ id }) => id))
     const wish = sim.get(SpareStones).give()
@@ -53,8 +53,8 @@ describe('somebody who asks for stones', () => {
     expect(wish).toBe('given')
     expect(stones.length).toBeGreaterThanOrEqual(12)
     expect(stones.length).toBeLessThanOrEqual(20)
-    expect(far(middleOf(stones), at)).toBeLessThan(1)
-    for (const stone of stones) expect(far(stone, middleOf(stones))).toBeLessThan(0.95)
+    expect(levelDistance(middleOf(stones), at)).toBeLessThan(1)
+    for (const stone of stones) expect(levelDistance(stone, middleOf(stones))).toBeLessThan(0.95)
     const above = stones.map(({ x, y, z }) => y - sim.ground.heightAt(x, z))
     expect(Math.max(...above)).toBeGreaterThan(0.2)
     expect(Math.min(...above)).toBeGreaterThan(0)
@@ -68,8 +68,8 @@ describe('somebody who asks for stones', () => {
     const at = middleOf(stonesOf(sim))
     const { wish, stones } = ask({ x: 72, z: zAt(72, 8) }, at)
     expect(wish).toBe('given')
-    expect(far(middleOf(stones), at)).toBeGreaterThan(0.6)
-    expect(far(middleOf(stones), at)).toBeLessThan(3)
+    expect(levelDistance(middleOf(stones), at)).toBeGreaterThan(0.6)
+    expect(levelDistance(middleOf(stones), at)).toBeLessThan(3)
   })
 
   it('gets them at the foot of a tree that is in the way, on their own side', () => {
@@ -78,17 +78,17 @@ describe('somebody who asks for stones', () => {
     const from = { x: tree.x, z: tree.z + inward * 2.8 }
     const { wish, stones } = ask(from, { x: tree.x, z: tree.z, y: terrainHeight(tree.x, tree.z) + 1.5 })
     expect(wish).toBe('given')
-    expect(far(middleOf(stones), tree)).toBeLessThan(2.2)
+    expect(levelDistance(middleOf(stones), tree)).toBeLessThan(2.2)
     expect((middleOf(stones).z - tree.z) * inward).toBeGreaterThan(0)
     const [foot] = trunkPieces(tree)
-    for (const stone of stones) expect(far(stone, tree)).toBeGreaterThan(foot!.radius)
+    for (const stone of stones) expect(levelDistance(stone, tree)).toBeGreaterThan(foot!.radius)
   })
 
   it('gets them on the ground ahead when looking at the sky', () => {
     const from = { x: 80, z: zAt(80, 6) }
     const { wish, stones } = ask(from, { x: 86, z: zAt(86, 6), y: 60 })
     expect(wish).toBe('given')
-    expect(far(middleOf(stones), from)).toBeLessThan(5)
+    expect(levelDistance(middleOf(stones), from)).toBeLessThan(5)
     for (const { x, y, z } of stones) expect(y - sim.ground.heightAt(x, z)).toBeLessThan(0.7)
   })
 
@@ -142,7 +142,7 @@ describe('somebody who asks for stones', () => {
     for (const { id, position } of lying) {
       after.teleport(position.x, position.z + 2)
       const now = after.physics.items.get(id)!.body.translation()
-      expect(Math.hypot(now.x - position.x, now.y - position.y, now.z - position.z), `${id}`).toBeLessThan(0.05)
+      expect(distance(now, position), `${id}`).toBeLessThan(0.05)
     }
   }, 120_000)
 })

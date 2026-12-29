@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { HABITS, SKY_BIRDS, trafficIn, type SkyBird } from '../src/config/skyBirds'
 import { SEASONS, type Season, type Weather } from '../src/config/settings'
+import { distance, levelDistance } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { birdAt, birdSpot, type BirdSpot, type Passage } from '../src/sim/birds/flight'
 import { flockOf } from '../src/sim/birds/flocks'
@@ -158,7 +159,7 @@ describe('birds over a walk', () => {
     const [sky, known] = [skyIn('autumn'), new Map<string, number>()]
     watch(sky, 300, () => walkerAt(9), ({ passage: { id, track, members }, spot, eyes }) => {
       if (track.isRound) return
-      const near = Math.hypot(spot.x - eyes.x, spot.z - eyes.z)
+      const near = levelDistance(spot, eyes)
       if (near < 80) known.set(`${id} ${members.length}`, Math.max(known.get(`${id} ${members.length}`) ?? 0, spot.size))
       if (spot.size < 0.6) expect(near).toBeGreaterThan(80)
     })
@@ -171,10 +172,10 @@ describe('birds over a walk', () => {
       watch(skyIn('spring', 'clear', n + 3), 150, () => walkerAt(x), ({ passage, spot, eyes }) => {
         expect(spot.y).toBeGreaterThan(terrainHeight(spot.x, spot.z) + 0.15)
         // From further away nobody can tell.
-        if (Math.hypot(spot.x - eyes.x, spot.z - eyes.z) > 45) return
+        if (levelDistance(spot, eyes) > 45) return
         for (const tree of index.between(spot.x - 1, spot.x + 1)) {
           const { height, radius } = SPECIES[tree.species]!
-          if (spot.y < tree.y + height * tree.scale * 0.8) expect(Math.hypot(tree.x - spot.x, tree.z - spot.z), passage.bird).toBeGreaterThan(radius * tree.scale)
+          if (spot.y < tree.y + height * tree.scale * 0.8) expect(levelDistance(tree, spot), passage.bird).toBeGreaterThan(radius * tree.scale)
         }
       })
     }
@@ -256,9 +257,9 @@ describe('birds and faces', () => {
     let before: BirdSpot | null = null
     for (let t = 2; t < 4; t += 1 / 60) {
       birdAt(swallow, swallow.members[0]!, sky.time + t, face, polite)
-      expect(Math.hypot(polite.x - face.x, polite.y - face.y, polite.z - face.z)).toBeGreaterThan(2)
+      expect(distance(polite, face)).toBeGreaterThan(2)
       // About twice as fast as it flies.
-      if (before) expect(Math.hypot(polite.x - before.x, polite.y - before.y, polite.z - before.z)).toBeLessThan(0.33)
+      if (before) expect(distance(polite, before)).toBeLessThan(0.33)
       before = { ...polite }
     }
   })

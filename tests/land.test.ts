@@ -9,8 +9,8 @@ import { streamDistance, WORLD, zAt } from '../src/world/stream'
 import { terrainHeight, valleyGround } from '../src/world/terrain'
 import type { StripPoints } from '../src/world/terrainStrips'
 import { TreeIndex } from '../src/world/woods'
+import { steps } from './measures'
 
-const steps = (from: number, to: number, by: number): readonly number[] => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, n) => from + n * by)
 const finish = <T>(work: Generator<void, T>): T => {
   for (;;) {
     const step = work.next()

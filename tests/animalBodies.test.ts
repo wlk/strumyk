@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { LOOKS, type Look } from '../src/config/fauna'
+import { total } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { MODELS } from '../src/render/animals/models'
 import { disposeOwn, ownGeometry } from '../src/render/animals/ownGeometry'
@@ -29,7 +30,7 @@ describe('bodies of animals', () => {
     for (const name of ['position', 'normal', 'aCoat', 'aFur', 'skinWeight']) expect(Array.from(valuesOf(geometry, name)).every(Number.isFinite), name).toBe(true)
     const lowest = Math.min(...rows(valuesOf(geometry, 'position'), 3).map(([, y]) => y!))
     expect(Math.abs(lowest)).toBeLessThan(0.025)
-    for (const weights of rows(valuesOf(geometry, 'skinWeight'), 4)) expect(weights.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 2)
+    for (const weights of rows(valuesOf(geometry, 'skinWeight'), 4)) expect(total(weights)).toBeCloseTo(1, 2)
     const joints = MODELS[look].body().joints.length
     expect(Math.max(...Array.from(valuesOf(geometry, 'skinIndex')))).toBeLessThan(joints)
   })

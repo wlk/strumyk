@@ -42,7 +42,7 @@ Before you write a small helper, look here.
 
 | What | Where |
 | --- | --- |
-| Limits, mixing, vectors, distances seen from above, how steep a ground is, a point of a turned thing | `core/math.ts` |
+| Limits, mixing, sums and averages, vectors, distances in space and seen from above, how steep a ground is, a point of a turned thing | `core/math.ts` |
 | Numbers read out of a table, also between its entries | `core/tables.ts` |
 | What lies near a place along the stream | `core/cells.ts` |
 | Smooth lines, and lines in so many parts | `core/curve.ts` |
@@ -52,6 +52,9 @@ Before you write a small helper, look here.
 | Numbers that shaders read as a texture | `render/dataTextures.ts` |
 | Numbers in the text of a shader, and changes to materials | `render/glsl.ts`, `render/shaderKit.ts` |
 | Panels that open and close, and are used with keys | `ui/dom.ts`, `ui/panelFocus.ts` |
+| Work for another core, also where browsers have no workers | `render/hire.ts` |
+| For tests: numbers in steps and how far they are spread, a season with its weather, places beside the stream, bones of a body, somebody with a shovel | `tests/measures.ts`, `tests/weather.ts`, `tests/alongStream.ts`, `tests/bones.ts`, `tests/handScene.ts` |
+| For browser tests: the pixels of the picture | `e2e/pixels.ts` |
 
 What runs for every tree, thing or leaf in every step keeps its formulas written out:
 a function that gets objects of all kinds is slower there.

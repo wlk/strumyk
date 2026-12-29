@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, clamp, dot, length, normalize, quatInverse, quatMultiply, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp, distance, dot, length, normalize, quatInverse, quatMultiply, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { THROW } from '../src/player/hands'
-import { SIDES, type Bone, type BonePose } from '../src/player/skeleton'
+import { SIDES, type BonePose } from '../src/player/skeleton'
+import { place } from './bones'
 import { turningBetween } from './gearScene'
 import { handScene, type Lying, type Picture } from './handScene'
 
@@ -16,7 +17,6 @@ const CHARGE_SECONDS = 0.9
 /** The camera cuts off what is closer than this, metres. */
 const TOO_CLOSE = 0.08
 
-const place = ({ pose }: Picture, bone: Bone): Vec3 => pose.get(bone)!.position
 /** Somebody who holds a thing in front of the body and looks ahead. */
 const holding = (lying: Lying, pitch = 0) => {
   const scene = handScene(lying)
@@ -46,14 +46,14 @@ describe('getting ready to throw', () => {
     for (const lying of [SMALL, STICK]) {
       const scene = holding(lying)
       const [before, after] = [scene.step(), windUp(scene)]
-      expect(place(after, 'right:hand').z).toBeGreaterThan(place(before, 'right:hand').z + 0.2)
-      expect(place(after, 'right:hand').y).toBeGreaterThan(place(before, 'right:hand').y + 0.15)
+      expect(place(after.pose, 'right:hand').z).toBeGreaterThan(place(before.pose, 'right:hand').z + 0.2)
+      expect(place(after.pose, 'right:hand').y).toBeGreaterThan(place(before.pose, 'right:hand').y + 0.15)
       // Higher than the shoulder, and beside the head.
-      expect(place(after, 'right:hand').y).toBeGreaterThan(place(after, 'right:upperArm').y)
-      expect(place(after, 'left:hand').z).toBeLessThan(place(before, 'left:hand').z - 0.08)
-      expect(place(after, 'left:foot').z).toBeLessThan(place(after, 'right:foot').z - 0.2)
+      expect(place(after.pose, 'right:hand').y).toBeGreaterThan(place(after.pose, 'right:upperArm').y)
+      expect(place(after.pose, 'left:hand').z).toBeLessThan(place(before.pose, 'left:hand').z - 0.08)
+      expect(place(after.pose, 'left:foot').z).toBeLessThan(place(after.pose, 'right:foot').z - 0.2)
       // The right shoulder is drawn back.
-      expect(place(after, 'right:upperArm').z - place(after, 'left:upperArm').z).toBeGreaterThan(0.1)
+      expect(place(after.pose, 'right:upperArm').z - place(after.pose, 'left:upperArm').z).toBeGreaterThan(0.1)
     }
   })
 
@@ -62,7 +62,7 @@ describe('getting ready to throw', () => {
     const [before, after] = [scene.step(), windUp(scene)]
     for (const side of SIDES) expect(after.handling.grips[side]).not.toBeNull()
     expect(after.at.position.z).toBeGreaterThan(before.at.position.z + 0.08)
-    expect(place(after, 'chest').y).toBeLessThan(place(before, 'chest').y - 0.04)
+    expect(place(after.pose, 'chest').y).toBeLessThan(place(before.pose, 'chest').y - 0.04)
   })
 
   it('the hands stay on the thing, and the longer it takes the further it goes back', () => {
@@ -76,7 +76,7 @@ describe('getting ready to throw', () => {
         last = picture.at.position.z
         for (const side of SIDES) {
           const grip = picture.handling.grips[side]
-          if (grip) expect(length(sub(place(picture, `${side}:hand`), grip.position)), lying.kind).toBeLessThan(0.005)
+          if (grip) expect(distance(place(picture.pose, `${side}:hand`), grip.position), lying.kind).toBeLessThan(0.005)
         }
       }
     }
@@ -99,10 +99,10 @@ describe('the throw', () => {
         const now = scene.item.body.translation()
         if (scene.hands.work.launch) {
           held++
-          speeds.push(length(sub(now, before)) / STEP)
+          speeds.push(distance(now, before) / STEP)
           for (const side of SIDES) {
             const grip = picture.handling.grips[side]
-            if (grip) expect(length(sub(place(picture, `${side}:hand`), grip.position)), `${lying.kind} ${lying.size}`).toBeLessThan(0.03)
+            if (grip) expect(distance(place(picture.pose, `${side}:hand`), grip.position), `${lying.kind} ${lying.size}`).toBeLessThan(0.03)
           }
         } else flown = scale(sub(now, before), 1 / STEP)
         before = now
@@ -127,7 +127,7 @@ describe('the throw', () => {
       release(scene, charge)
       const { body } = scene.item
       scene.go(0.5, ({ view: { eye } }) => {
-        const nearest = Math.min(...Array.from({ length: body.numColliders() }, (_, i) => length(sub(body.collider(i).projectPoint(eye, false)!.point, eye))))
+        const nearest = Math.min(...Array.from({ length: body.numColliders() }, (_, i) => distance(body.collider(i).projectPoint(eye, false)!.point, eye)))
         expect(nearest, `${lying.kind} ${lying.size}, looking ${pitch}`).toBeGreaterThan(TOO_CLOSE)
       })
     }
@@ -201,17 +201,17 @@ describe('the throw', () => {
     const scene = holding(SMALL)
     windUp(scene)
     release(scene)
-    let opened = place(scene.step(), 'right:hand')
+    let opened = place(scene.step().pose, 'right:hand')
     while (scene.hands.work.launch) {
       const picture = scene.step()
-      if (scene.hands.work.launch) opened = place(picture, 'right:hand')
+      if (scene.hands.work.launch) opened = place(picture.pose, 'right:hand')
     }
-    const after = Array.from({ length: 24 }, () => place(scene.step(), 'right:hand'))
+    const after = Array.from({ length: 24 }, () => place(scene.step().pose, 'right:hand'))
     expect(Math.min(...after.slice(0, 10).map(({ z }) => z))).toBeLessThan(opened.z - 0.05)
     expect(Math.min(...after.map(({ x }) => x))).toBeLessThan(opened.x - 0.08)
     expect(after.at(-1)!.y).toBeLessThan(opened.y - 0.1)
     // It moves without a jump.
-    for (let i = 1; i < after.length; i++) expect(length(sub(after[i]!, after[i - 1]!))).toBeLessThan(0.12)
+    for (let i = 1; i < after.length; i++) expect(distance(after[i]!, after[i - 1]!)).toBeLessThan(0.12)
   })
 
   it('one that comes too early waits until the thing is in the hand', () => {
@@ -236,7 +236,7 @@ describe('the throw', () => {
     while (seen.length < 150 && (seen.at(-1)?.time ?? 0) < 0.05) {
       scene.player.pitch += clamp(pitch - scene.player.pitch, -0.07, 0.07)
       const picture = scene.step()
-      seen.push({ thing: picture.at, hands: SIDES.map((side) => place(picture, `${side}:hand`)), elbows: SIDES.map((side) => place(picture, `${side}:foreArm`)), time: scene.hands.work.launch?.time ?? null })
+      seen.push({ thing: picture.at, hands: SIDES.map((side) => place(picture.pose, `${side}:hand`)), elbows: SIDES.map((side) => place(picture.pose, `${side}:foreArm`)), time: scene.hands.work.launch?.time ?? null })
     }
     const begins = seen.findIndex(({ time }) => time !== null)
     expect(begins, `${lying.kind} ${lying.size}`).toBeGreaterThan(5)

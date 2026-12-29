@@ -4,8 +4,8 @@ import { vec3 } from '../src/core/math'
 import type { SplashEvent } from '../src/game/systems/splashes'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { Rainwater } from '../src/game/systems/rainwater'
-import { halfWidth, zAt } from '../src/world/stream'
 import { FOOTBRIDGE } from '../src/world/structures'
+import { deepestAt } from './alongStream'
 import { ofType, startSession, type Session } from './session'
 
 /** A natural hollow beside the stream, up to 9 cm deep and about 2 m wide, and a place without water. */
@@ -29,10 +29,6 @@ const standAt = ({ x, z }: { readonly x: number; readonly z: number }): void => 
 /** What boots splash. Rocks fall into the stream meanwhile, somewhere else. */
 const splashesOf = (events: readonly GameEvent[]): readonly SplashEvent[] => ofType(events, 'splash').filter(({ itemId }) => itemId === null)
 const jump = (): readonly SplashEvent[] => splashesOf([...session.run(1 / 60, { jump: true }), ...session.run(1)])
-const deepest = (x: number): number => {
-  const places = Array.from({ length: 21 }, (_, n) => zAt(x, ((n - 10) / 10) * halfWidth(x)))
-  return places.reduce((best, z) => (sim.water.sim.depthAt(x, z) > sim.water.sim.depthAt(x, best) ? z : best))
-}
 
 describe('boots in the water', () => {
   beforeAll(async () => {
@@ -88,7 +84,7 @@ describe('boots in the water', () => {
 
   it('whoever jumps into a deep pool splashes once, where they break the surface', () => {
     const x = -7.5
-    const z = deepest(x)
+    const z = deepestAt(sim.water.sim, x)
     standAt({ x, z })
     const depth = sim.water.sim.depthAt(x, z)
     expect(depth).toBeGreaterThan(0.1)
@@ -128,7 +124,7 @@ describe('boots in the water', () => {
     // The brook is shallow there: with more water a kick would find enough of it.
     sim.configure({ ...DEFAULT_SETTINGS, season: 'autumn', weather: 'clear', weatherChanges: false, flow: 6 })
     const { x } = FOOTBRIDGE
-    const z = deepest(x)
+    const z = deepestAt(sim.water.sim, x)
     sim.teleport(x, z)
     sim.player.resume(vec3(x, sim.ground.heightAt(x, z) + 1.4, z), false)
     session.run(3)

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, vec3, type Vec3 } from '../src/core/math'
 import { readWalk, writeWalk } from '../src/game/savedWalk'
 import { Building } from '../src/game/systems/building'
 import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
@@ -14,7 +14,7 @@ const FAR = 130
 const mudOf = ({ sim }: Walker): readonly Lump[] => [...sim.get(Building).daub.all].toSorted((a, b) => a.at.x - b.at.x || a.at.y - b.at.y || a.at.z - b.at.z)
 const throwMud = ({ sim }: Walker, at: Vec3, volume = LOAD): boolean => sim.get(Building).daub.put(at, vec3(0, 0, 1), volume)
 const thing = ({ sim }: Walker, id: number): Item => sim.physics.items.get(id)!
-const longOf = ({ shape, scale }: Item): number => shape.kind === 'rock' ? 0 : length(sub(shape.limbs[0]!.at(-1)!, shape.limbs[0]![0]!)) * scale
+const longOf = ({ shape, scale }: Item): number => shape.kind === 'rock' ? 0 : distance(shape.limbs[0]!.at(-1)!, shape.limbs[0]![0]!) * scale
 const soilOf = ({ sim }: Walker): number => sim.ground.volumeChange() + sim.get(Building).daub.volume()
 
 describe('building in a room', () => {
@@ -38,7 +38,7 @@ describe('building in a room', () => {
     pass(1)
     const { feet } = a.sim.player
     stick = [...a.sim.physics.nearby].filter((item) => item.kind === 'stick' && longOf(item) > 0.8)
-      .toSorted((one, other) => length(sub(one.body.translation(), feet)) - length(sub(other.body.translation(), feet)))[0]!.id
+      .toSorted((one, other) => distance(one.body.translation(), feet) - distance(other.body.translation(), feet))[0]!.id
   }, 300_000)
 
   it('a stick that one stands up stands for the other too', () => {
@@ -50,7 +50,7 @@ describe('building in a room', () => {
     a.sim.gear.standUp()
     pass(2)
     for (const one of [a, b]) expect(one.sim.physics.isFast(thing(one, stick))).toBe(true)
-    expect(length(sub(thing(b, stick).body.translation(), middle()))).toBeLessThan(0.02)
+    expect(distance(thing(b, stick).body.translation(), middle())).toBeLessThan(0.02)
     expect(b.sim.physics.isCarried(stick)).toBe(false)
   })
 
@@ -75,7 +75,7 @@ describe('building in a room', () => {
     expect(mudOf(third).map(({ at }) => at)).toEqual(mudOf(a).map(({ at }) => at))
     expect(mudOf(third)[0]!.volume).toBeCloseTo(mudOf(a)[0]!.volume, 6)
     expect(third.sim.physics.isFast(thing(third, stick))).toBe(true)
-    expect(length(sub(thing(third, stick).body.translation(), middle()))).toBeLessThan(0.02)
+    expect(distance(thing(third, stick).body.translation(), middle())).toBeLessThan(0.02)
     const kept = readWalk(writeWalk(third.sim.remember({ yaw: 0, pitch: 0 }, third.shared.farThings)), LAYOUT)!
     expect(kept.mud).toHaveLength(1)
     expect(kept.things.find(({ id }) => id === stick)!.fast).toBe(true)
@@ -86,7 +86,7 @@ describe('building in a room', () => {
   it('a stone that was taken away before mud was thrown where it lay is loose for those who come later, too', () => {
     const { feet } = a.sim.player
     const stone = [...a.sim.physics.nearby].filter((item) => item.kind === 'rock' && item.body.isSleeping() && !a.sim.physics.isFast(item))
-      .toSorted((one, two) => length(sub(one.body.translation(), feet)) - length(sub(two.body.translation(), feet)))[0]!
+      .toSorted((one, two) => distance(one.body.translation(), feet) - distance(two.body.translation(), feet))[0]!
     const lay = stone.body.translation()
     stone.body.setTranslation(add(lay, vec3(3, 0.5, 0)), true)
     pass(3)
@@ -99,7 +99,7 @@ describe('building in a room', () => {
     expect(third.said).toEqual(['arrived'])
     expect([a, b, third].map((one) => one.sim.physics.isFast(thing(one, stone.id)))).toEqual([false, false, false])
     third.leave()
-    for (const { at, volume } of mudOf(a)) if (length(sub(at, lay)) < 0.3) a.sim.get(Building).daub.take(lumpKey({ at }), volume)
+    for (const { at, volume } of mudOf(a)) if (distance(at, lay) < 0.3) a.sim.get(Building).daub.take(lumpKey({ at }), volume)
     pass(1)
     expect(mudOf(b)).toHaveLength(1)
   }, 180_000)
@@ -107,7 +107,7 @@ describe('building in a room', () => {
   it('a stick that loses its hold falls for both, no matter who stood it up', () => {
     const { feet } = b.sim.player
     const other = [...b.sim.physics.nearby].filter((item) => item.kind === 'stick' && item.id !== stick && longOf(item) > 0.5)
-      .toSorted((one, two) => length(sub(one.body.translation(), feet)) - length(sub(two.body.translation(), feet)))[0]!
+      .toSorted((one, two) => distance(one.body.translation(), feet) - distance(two.body.translation(), feet))[0]!
     const lay = other.body.translation()
     b.sim.player.teleport(lay.x, lay.z + 0.7)
     expect(b.sim.gear.hands.take(other.id, lay)).toBe('held')
@@ -120,13 +120,13 @@ describe('building in a room', () => {
     for (let n = 0; n < 3; n++) a.sim.ground.dig(x, z)
     pass(4)
     for (const one of [a, b]) expect(one.sim.physics.isFast(thing(one, other.id))).toBe(false)
-    expect(length(sub(thing(a, other.id).body.translation(), thing(b, other.id).body.translation()))).toBeLessThan(0.03)
+    expect(distance(thing(a, other.id).body.translation(), thing(b, other.id).body.translation())).toBeLessThan(0.03)
   }, 180_000)
 
   it('wood that hardly moves when it loses its hold is loose for both all the same', () => {
     const { feet } = b.sim.player
     const other = [...b.sim.physics.nearby].filter((item) => item.kind === 'stick' && item.id !== stick && item.body.isSleeping() && !b.sim.physics.isFast(item))
-      .toSorted((one, two) => length(sub(one.body.translation(), feet)) - length(sub(two.body.translation(), feet)))[0]!
+      .toSorted((one, two) => distance(one.body.translation(), feet) - distance(two.body.translation(), feet))[0]!
     throwMud(b, other.body.translation())
     pass(1)
     for (const one of [a, b]) expect(one.sim.physics.isFast(thing(one, other.id))).toBe(true)
@@ -166,7 +166,7 @@ describe('building far away from the others', () => {
     together(relay, [host, guest], 3)
     const { feet } = guest.sim.player
     const item = [...guest.sim.physics.nearby].filter((one) => one.kind === 'stick' && longOf(one) > 0.8 && one.body.isSleeping() && Math.abs(one.body.translation().x - x) > FAR - 25)
-      .toSorted((one, other) => length(sub(one.body.translation(), feet)) - length(sub(other.body.translation(), feet)))[0]!
+      .toSorted((one, other) => distance(one.body.translation(), feet) - distance(other.body.translation(), feet))[0]!
     // Nobody ever held it: mud alone makes it fast.
     const at = item.body.translation()
     throwMud(guest, at)
@@ -187,7 +187,7 @@ describe('what was built in an earlier walk', () => {
     const [relay, builder] = [new TestRelay(), walker()]
     const { sim } = builder
     const { feet } = sim.player
-    const item = [...sim.physics.nearby].filter(({ kind }) => kind === 'stick').toSorted((one, other) => length(sub(one.body.translation(), feet)) - length(sub(other.body.translation(), feet)))[0]!
+    const item = [...sim.physics.nearby].filter(({ kind }) => kind === 'stick').toSorted((one, other) => distance(one.body.translation(), feet) - distance(other.body.translation(), feet))[0]!
     const { x, z } = item.body.translation()
     item.body.setTranslation(vec3(x, sim.ground.heightAt(x, z) + 0.35, z), true)
     item.body.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true)
@@ -205,9 +205,9 @@ describe('what was built in an earlier walk', () => {
     together(relay, [host, guest], 1)
     for (const one of [host, guest]) {
       expect(one.sim.physics.isFast(thing(one, item.id))).toBe(true)
-      expect(length(sub(thing(one, item.id).body.translation(), place))).toBeLessThan(0.01)
+      expect(distance(thing(one, item.id).body.translation(), place)).toBeLessThan(0.01)
       expect(mudOf(one)).toHaveLength(1)
-      expect(length(sub(mudOf(one)[0]!.at, mud!.at))).toBeLessThan(0.002)
+      expect(distance(mudOf(one)[0]!.at, mud!.at)).toBeLessThan(0.002)
       expect(mudOf(one)[0]!.volume).toBeCloseTo(mud!.volume, 4)
     }
   }, 300_000)

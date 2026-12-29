@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, normalize, rotate, scale, sub, type Vec3 } from '../src/core/math'
+import { add, distance, normalize, rotate, scale, sub, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
 import { gearScene, handWatch, headWatch, palmsTo, palmTo, type GearScene } from './gearScene'
 
@@ -47,7 +47,7 @@ describe('standing a stick up', () => {
     expect(steepness(stick)).toBeGreaterThan(0.98)
     const before = stick.body.translation()
     go(1)
-    expect(length(sub(stick.body.translation(), before))).toBe(0)
+    expect(distance(stick.body.translation(), before)).toBe(0)
     expect(events.some(({ type }) => type === 'stood')).toBe(true)
   })
 
@@ -64,7 +64,7 @@ describe('standing a stick up', () => {
       head.seen(moment)
       hands.seen(moment)
       if (scene.gear.hands.work.raising) least = Math.max(least === Infinity ? 0 : least, palmTo(stick, moment))
-      expect(length(sub(stick.body.translation(), last)) / STEP).toBeLessThan(4)
+      expect(distance(stick.body.translation(), last) / STEP).toBeLessThan(4)
       last = stick.body.translation()
     }
     expect(least).toBeLessThan(0.06)

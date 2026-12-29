@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dot, length, sub } from '../src/core/math'
+import { distance, dot, sub } from '../src/core/math'
 import { forestMark } from '../src/game/savedWalk'
 import { earthWallGeometry } from '../src/render/earthWall'
 import { landShare } from '../src/world/land/land'
@@ -96,11 +96,11 @@ describe('a tree that was torn out with its roots', () => {
     const depthOf = (p: { readonly x: number; readonly y: number; readonly z: number }): number => terrainHeight(p.x, p.z) - p.y
     const inGround = roots.filter(({ nodes }) => depthOf(nodes[0]!) < 0 && depthOf(nodes.at(-1)!) > 0.03)
     expect(inGround.length).toBeGreaterThan(5)
-    const free = roots.filter(({ nodes }) => depthOf(nodes.at(-1)!) < -0.02 && length(sub(nodes.at(-1)!, wall.middle)) > wall.radius * 0.6)
+    const free = roots.filter(({ nodes }) => depthOf(nodes.at(-1)!) < -0.02 && distance(nodes.at(-1)!, wall.middle) > wall.radius * 0.6)
     expect(free.length).toBeGreaterThan(20)
     for (const { solid, nodes } of roots) {
       expect(solid).toBe(false)
-      expect(length(sub(nodes[0]!, wall.middle))).toBeLessThan(wall.radius * 1.6)
+      expect(distance(nodes[0]!, wall.middle)).toBeLessThan(wall.radius * 1.6)
     }
   })
 

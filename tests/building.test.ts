@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { add, length, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, length, vec3, type Vec3 } from '../src/core/math'
 import { readWalk, writeWalk } from '../src/game/savedWalk'
 import { Simulation, type GameEvent } from '../src/game/simulation'
 import { Building } from '../src/game/systems/building'
@@ -111,7 +111,7 @@ describe('building', () => {
     const before = stick.body.translation()
     run(1)
     expect(isFast(stick)).toBe(true)
-    expect(length(sub(stick.body.translation(), before))).toBe(0)
+    expect(distance(stick.body.translation(), before)).toBe(0)
   })
 
   it('a stick high up falls when what it lies on is taken away, and the mud on it falls with it', () => {

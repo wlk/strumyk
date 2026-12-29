@@ -5,15 +5,14 @@ import { readWalk, writeWalk } from '../src/game/savedWalk'
 import { Simulation, type GameEvent } from '../src/game/simulation'
 import { mireAt } from '../src/world/mires'
 import { placeIn } from '../src/world/site'
-import { halfWidth, zAt } from '../src/world/stream'
 import { WALLOWS } from '../src/world/wallow'
+import { spotAt } from './alongStream'
 import { layout, run as pass, thing, VIEW, WARM_UP } from './savedWalks'
 import { ofType, startSession, type Session } from './session'
 
 /** The way along the bend at 82.5 m, metres. Its bank is muddy; so far from the water there are only leaves. */
 const [FROM, TO] = [80.6, 84.2]
 const [MUD, LEAVES] = [0.6, 3.6]
-const spotAt = (x: number, fromWater: number): readonly [x: number, z: number] => [x, zAt(x, -(halfWidth(x) + fromWater))]
 /** Time between two looks at where the way goes, and how far ahead somebody looks: seconds and metres. */
 const LOOK = { every: 0.1, ahead: 0.4 } as const
 /** Nobody needs longer for this way, seconds. */

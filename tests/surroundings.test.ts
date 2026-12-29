@@ -6,7 +6,7 @@ import { MURMURS, type MurmurName } from '../src/audio/surroundings/murmurs'
 import type { Around } from '../src/audio/surroundings/around'
 import { targetEnvironment } from '../src/config/environment'
 import { DEFAULT_SETTINGS, SEASONS, weathersOf, type Season, type Settings, type Weather } from '../src/config/settings'
-import { clamp01 } from '../src/core/math'
+import { clamp01, mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { extentOf, PLACES, type PlaceName } from '../src/world/places'
 import { FALLS, halfWidth, zAt } from '../src/world/stream'
@@ -281,7 +281,6 @@ describe('wind', () => {
   })
 
   it('is as strong as the weather says, and still without wind', () => {
-    const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
     expect(mean(blow(0.8))).toBeGreaterThan(mean(blow(0.2)) * 3)
     expect(Math.max(...blow(0))).toBe(0)
   })

@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { vec3 } from '../src/core/math'
+import { levelDistance, vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { zAt } from '../src/world/stream'
@@ -59,7 +59,7 @@ describe('somebody who stands', () => {
     go(0.3)
     expect(player.isCrouching).toBe(false)
     go(3 * STEP, { forward: 1 })
-    expect(Math.hypot(player.feet.x - feet.x, player.feet.z - feet.z)).toBeGreaterThan(0.005)
+    expect(levelDistance(player.feet, feet)).toBeGreaterThan(0.005)
   })
 
   it('falls when the stone under the feet is taken away', () => {

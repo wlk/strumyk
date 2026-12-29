@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { smoothstep } from '../src/core/math'
+import { levelDistance, mean, smoothstep } from '../src/core/math'
 import type { WaterField } from '../src/physics/buoyancy'
 import type { Sole } from '../src/player/soles'
 import { LeafLitter, type LitterPlace, type LooseLeaf } from '../src/sim/litter/leafLitter'
@@ -43,9 +43,8 @@ const kickFrom = (x: number, z: number) => (t: number): Sole => {
 const KICK_SECONDS = 0.2
 
 const within = (leaves: readonly LooseLeaf[], x: number, z: number, radius: number) => leaves.filter((leaf) => Math.hypot(leaf.x - x, leaf.z - z) < radius)
-const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length
 /** How far every leaf is from where it lay before. Both lists are in the same order. */
-const ways = (before: readonly LooseLeaf[], after: readonly LooseLeaf[]) => before.map((leaf, n) => Math.hypot(after[n]!.x - leaf.x, after[n]!.z - leaf.z))
+const ways = (before: readonly LooseLeaf[], after: readonly LooseLeaf[]) => before.map((leaf, n) => levelDistance(after[n]!, leaf))
 const all = (litter: LeafLitter) => litter.leavesNear(0, 0, 50)
 
 describe('fallen leaves around the player', () => {
@@ -183,7 +182,7 @@ describe('a boot in the leaves', () => {
     const under = after.filter(({ x, z }) => Math.abs(x) < 0.035 && Math.abs(z) < 0.1)
     expect(under.length).toBeGreaterThan(3)
     for (const { lift } of under) expect(lift).toBeLessThan(0.02)
-    const moved = before.map((leaf, n) => ({ leaf, to: after[n]! })).filter(({ leaf, to }) => Math.hypot(to.x - leaf.x, to.z - leaf.z) > 0.02)
+    const moved = before.map((leaf, n) => ({ leaf, to: after[n]! })).filter(({ leaf, to }) => levelDistance(to, leaf) > 0.02)
     expect(moved.length).toBeGreaterThan(15)
     // Away from the boot: on average the leaves lie further from it than before.
     const further = moved.map(({ leaf, to }) => Math.hypot(to.x, to.z) - Math.hypot(leaf.x, leaf.z))
@@ -233,7 +232,7 @@ describe('a boot in the leaves', () => {
     expect(highest).toBeLessThan(1.8)
     wait(litter, 5, AWAY)
     const after = all(litter)
-    const thrown = before.map((leaf, n) => ({ leaf, to: after[n]! })).filter(({ leaf, to }) => Math.hypot(to.x - leaf.x, to.z - leaf.z) > 0.15)
+    const thrown = before.map((leaf, n) => ({ leaf, to: after[n]! })).filter(({ leaf, to }) => levelDistance(to, leaf) > 0.15)
     expect(thrown.length).toBeGreaterThan(40)
     expect(mean(thrown.map(({ leaf, to }) => leaf.z - to.z))).toBeGreaterThan(0.35)
     expect(Math.max(...thrown.map(({ leaf, to }) => leaf.z - to.z))).toBeGreaterThan(0.9)

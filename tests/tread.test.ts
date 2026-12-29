@@ -12,7 +12,7 @@ describe('a path that feet have made', () => {
 
   it('is level in its middle, and turns into the slope beside it', () => {
     expect(benched(TREAD, { distance: 0.3, y: 5, along: 0.5 }, 7)).toBe(5)
-    expect(benched(TREAD, { distance: 1.2, y: 5, along: 0.5 }, 7)).toBeCloseTo(6, 0)
+    expect(benched(TREAD, { distance: 1.2, y: 5, along: 0.5 }, 7)).toBeCloseTo(5.9001, 4)
     expect(benched(TREAD, { distance: 2, y: 5, along: 0.5 }, 7)).toBe(7)
     expect(benched(TREAD, null, 7)).toBe(7)
   })

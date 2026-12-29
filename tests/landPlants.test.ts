@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { targetEnvironment } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings, type Season } from '../src/config/settings'
+import type { Season } from '../src/config/settings'
 import { kindsOfPlants } from '../src/render/groundCover'
 import { LandPlants } from '../src/render/landPlants'
 import { fromSandPit, SAND_PIT } from '../src/world/land/forms'
@@ -9,8 +8,9 @@ import { MOUNTAIN_PATH } from '../src/world/land/trail'
 import { wornAt } from '../src/world/spots/path'
 import { streamDistance } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
+import { environmentWith } from './weather'
 
-const inSeason = (season: Season) => targetEnvironment(updateSettings(DEFAULT_SETTINGS, { season, weather: season === 'winter' ? 'snow' : 'clear' }))
+const inSeason = (season: Season) => environmentWith({ season, weather: season === 'winter' ? 'snow' : 'clear' })
 const kinds = kindsOfPlants(1)
 const reachOf = new Map(kinds.map(({ key, reach }) => [key, reach]))
 

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { visitsIn, type AnimalKind } from '../src/config/fauna'
 import type { Season } from '../src/config/settings'
+import { levelDistance, mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { Habitat } from '../src/sim/fauna/habitat'
 import type { Animal } from '../src/sim/fauna/route'
@@ -33,8 +34,6 @@ beforeAll(() => {
 type At = Pick<Watcher, 'x' | 'z' | 'yaw' | 'range' | 'stillness'>
 const [STANDS, SITS] = [0, 1]
 const at = (x: number, stillness: number, yaw = EAST): At => ({ x, z: zAt(x, -3), yaw, range: 70, stillness })
-const gap = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 /** Somebody of this kind comes to every place where there is a way for them. */
 const visits = (kind: AnimalKind, season: Season, stillness: number, seeds = 6): readonly { readonly wildlife: Wildlife; readonly watcher: At }[] =>
@@ -55,7 +54,7 @@ const meet = (kind: AnimalKind, season: Season, stillness: number): readonly Mee
   const inView: number[] = []
   let [first, least, seen] = [-1, Infinity, 0]
   live(wildlife, watcher, 60, ({ id, position }) => {
-    const distance = gap(position, watcher)
+    const distance = levelDistance(position, watcher)
     least = Math.min(least, Math.hypot(distance, position.y - head))
     if (first < 0) first = id
     if (id !== first || !canSee(eyes, position)) return
@@ -141,9 +140,9 @@ describe('somebody who sits still', () => {
 
   it('gets a visit from a hedgehog that walks up to them', () => {
     const ends = visits('hedgehog', 'autumn', SITS).map(({ wildlife, watcher }) => {
-      const from = gap(wildlife.animals[0]!.position, watcher)
+      const from = levelDistance(wildlife.animals[0]!.position, watcher)
       let least = from
-      live(wildlife, watcher, 80, ({ position }) => { least = Math.min(least, gap(position, watcher)) })
+      live(wildlife, watcher, 80, ({ position }) => { least = Math.min(least, levelDistance(position, watcher)) })
       return from - least
     })
     expect(mean(ends)).toBeGreaterThan(3)
@@ -154,7 +153,7 @@ describe('somebody who sits still', () => {
       for (const { position } of wildlife.animals) expect(canSee(watcher, position), kind).toBe(false)
     }
     // A hedgehog is so slow that it is there at once: far enough away not to be seen coming.
-    for (const { wildlife, watcher } of visits('hedgehog', 'autumn', SITS)) expect(gap(wildlife.animals[0]!.position, watcher)).toBeGreaterThan(14)
+    for (const { wildlife, watcher } of visits('hedgehog', 'autumn', SITS)) expect(levelDistance(wildlife.animals[0]!.position, watcher)).toBeGreaterThan(14)
   })
 
   it('does not hold up the picture with plans', () => {

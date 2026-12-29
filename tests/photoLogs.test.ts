@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import type { Item } from '../src/physics/physicsWorld'
 import { zAt } from '../src/world/stream'
 import { startSession, type Session } from './session'
@@ -28,7 +29,7 @@ describe('the logs of the photos', () => {
     run(WATCHED)
     logs.forEach(({ id, body }, n) => {
       const now = body.translation()
-      expect(Math.hypot(now.x - lay[n]!.x, now.z - lay[n]!.z), `log ${id}`).toBeLessThan(0.05)
+      expect(levelDistance(now, lay[n]!), `log ${id}`).toBeLessThan(0.05)
     })
   }, 300_000)
 })

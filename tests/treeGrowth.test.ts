@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { length, normalize, sub, type Vec3 } from '../src/core/math'
+import { distance, length, levelDistance, mean, normalize, sub, type Vec3 } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { growTree, speciesIndex, SPECIES, type Branch, type Species, type TreeSkeleton } from '../src/world/treeSkeleton'
 
@@ -12,7 +12,7 @@ const distanceTo = (nodes: Branch['nodes'], p: Vec3): number => Math.min(...node
   const a = nodes[i]!
   const way = sub(b, a)
   const t = Math.min(1, Math.max(0, ((p.x - a.x) * way.x + (p.y - a.y) * way.y + (p.z - a.z) * way.z) / length(way) ** 2))
-  return length(sub(p, { x: a.x + way.x * t, y: a.y + way.y * t, z: a.z + way.z * t }))
+  return distance(p, { x: a.x + way.x * t, y: a.y + way.y * t, z: a.z + way.z * t })
 }))
 const EVERY = SPECIES.map((species) => [species.name, species] as const)
 
@@ -21,7 +21,7 @@ describe('how trees grow', () => {
     if (fork >= 1) return
     for (const { stems, branches } of grown(name)) for (const stem of stems) {
       const end = stem.at(-1)!
-      const tops = branches.filter(({ level, nodes }) => level === 1 && length(sub(nodes[0]!, end)) < end.r && nodes.at(-1)!.y > end.y)
+      const tops = branches.filter(({ level, nodes }) => level === 1 && distance(nodes[0]!, end) < end.r && nodes.at(-1)!.y > end.y)
       expect(tops.length).toBeGreaterThan(1)
       const share = tops.reduce((sum, { nodes }) => sum + area(nodes, 1), 0) / end.r ** 2
       expect(share).toBeGreaterThan(0.55)
@@ -55,8 +55,8 @@ describe('how trees grow', () => {
       const below = branches.filter(({ level, nodes }) => level > 0 && nodes[0]!.y < crown - 0.5)
       expect(below.length).toBeGreaterThan(0)
       for (const { nodes } of below) {
-        expect(length(sub(nodes.at(-1)!, nodes[0]!))).toBeLessThan(1.3)
-        for (const { position } of tips) expect(length(sub(position, nodes.at(-1)!))).toBeGreaterThan(0.01)
+        expect(distance(nodes.at(-1)!, nodes[0]!)).toBeLessThan(1.3)
+        for (const { position } of tips) expect(distance(position, nodes.at(-1)!)).toBeGreaterThan(0.01)
         // Nobody walks into them.
         expect(nodes[0]!.y).toBeGreaterThan(2.5)
       }
@@ -66,7 +66,7 @@ describe('how trees grow', () => {
   it('young beeches spread their twigs flat toward the light, oaks to all sides', () => {
     const steepness = (name: string): number => {
       const twigs = grown(name).flatMap(({ branches }) => branches.filter(({ level }) => level === 3)).map((b) => Math.abs(rises(b)))
-      return twigs.reduce((sum, r) => sum + r, 0) / twigs.length
+      return mean(twigs)
     }
     expect(steepness('sapling')).toBeLessThan(steepness('oak') * 0.75)
   })
@@ -87,7 +87,7 @@ describe('how trees grow', () => {
       expect(roots.length).toBeGreaterThanOrEqual(3)
       for (const { nodes, stem } of roots) {
         const foot = stems[stem]![0]!
-        expect(Math.hypot(nodes[0]!.x - foot.x, nodes[0]!.z - foot.z)).toBeLessThan(foot.r * 1.2)
+        expect(levelDistance(nodes[0]!, foot)).toBeLessThan(foot.r * 1.2)
         expect(nodes[0]!.y).toBeGreaterThan(0)
         expect(nodes.at(-1)!.y + nodes.at(-1)!.r).toBeLessThan(-0.2)
       }

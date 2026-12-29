@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { distance } from '../src/core/math'
 import { forestMark, readWalk, writeWalk, type SavedWalk } from '../src/game/savedWalk'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { createLayout } from '../src/world/layout'
 import { halfWidth, zAt } from '../src/world/stream'
 import { UPROOTED } from '../src/world/uprooted'
-import { apart, layout, start, VIEW } from './savedWalks'
+import { layout, start, VIEW } from './savedWalks'
 
 describe('the text of a saved walk', () => {
   let walk: SavedWalk
@@ -20,7 +21,7 @@ describe('the text of a saved walk', () => {
     const back = readWalk(text, layout)!
     expect({ ...back, things: [] }).toEqual({ ...walk, things: [] })
     expect(back.things).toHaveLength(walk.things.length)
-    expect(apart(back.things[0]!.position, walk.things[0]!.position)).toBeLessThan(0.001)
+    expect(distance(back.things[0]!.position, walk.things[0]!.position)).toBeLessThan(0.001)
   })
 
   it('is refused if anything in it cannot be right', () => {

@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, dot, length, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp, clamp01, distance, dot, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
 import { findSeat } from '../src/player/seats'
@@ -24,7 +24,7 @@ export const sitScene = ({ top, radius = 0.18, away = 0.3, askew = 0 }: Log) => 
   /** From a point to the bark, metres; negative inside. */
   const toBark = (point: Vec3): number => {
     const along = sub(b, a)
-    return length(sub(point, add(a, scale(along, clamp01(dot(sub(point, a), along) / dot(along, along)))))) - radius
+    return distance(point, add(a, scale(along, clamp01(dot(sub(point, a), along) / dot(along, along))))) - radius
   }
   const scene = walkScene({ build: (world) => world.addCapsule(a, b, radius, { type: 'wood' }) })
   const { world, player, look, go } = scene

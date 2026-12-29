@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import type { SavedWalk } from '../src/game/savedWalk'
 import type { Simulation } from '../src/game/simulation'
 import { loadRapier } from '../src/physics/physicsWorld'
@@ -6,7 +7,7 @@ import { countOf } from '../src/player/backpack'
 import { OLD_SHAPES } from '../src/world/kinds'
 import { LANDMARKS } from '../src/world/landmarks'
 import { zAt } from '../src/world/stream'
-import { apart, at, buildDam, DAM, layout, level, reload, run, start, thing, VIEW, type Point } from './savedWalks'
+import { at, buildDam, DAM, layout, level, reload, run, start, thing, VIEW, type Point } from './savedWalks'
 
 describe('a walk that goes on after a reload', () => {
   let before: Simulation
@@ -47,9 +48,9 @@ describe('a walk that goes on after a reload', () => {
   }, 180_000)
 
   it('stands where the player stood', () => {
-    expect(apart(after.player.feet, before.player.feet)).toBeLessThan(0.1)
+    expect(distance(after.player.feet, before.player.feet)).toBeLessThan(0.1)
     run(after, 0.5)
-    expect(apart(after.player.feet, before.player.feet)).toBeLessThan(0.1)
+    expect(distance(after.player.feet, before.player.feet)).toBeLessThan(0.1)
     expect(walk.player).toMatchObject(VIEW)
     expect(after.time).toBeGreaterThan(8)
   })
@@ -72,8 +73,8 @@ describe('a walk that goes on after a reload', () => {
 
   it('things lie where they were left, also in a pile, and stay there', () => {
     run(after, 1)
-    for (const [id, place] of pile) expect(apart(at(after, id), place), `rock ${id}`).toBeLessThan(0.05)
-    expect(apart(at(after, after.shovelId), at(before, before.shovelId))).toBeLessThan(0.05)
+    for (const [id, place] of pile) expect(distance(at(after, id), place), `rock ${id}`).toBeLessThan(0.05)
+    expect(distance(at(after, after.shovelId), at(before, before.shovelId))).toBeLessThan(0.05)
   })
 
   it('things that lay still can be pushed again', () => {
@@ -81,7 +82,7 @@ describe('a walk that goes on after a reload', () => {
     const from = at(after, top.id)
     top.body.applyImpulse({ x: top.mass * 3, y: top.mass, z: 0 }, true)
     run(after, 1)
-    expect(apart(at(after, top.id), from)).toBeGreaterThan(0.3)
+    expect(distance(at(after, top.id), from)).toBeGreaterThan(0.3)
   })
 
   it('gives back the backpack and the thing in the hand', () => {
@@ -110,7 +111,7 @@ describe('a walk that goes on after a reload', () => {
     after.teleport(9, zAt(9, -2.5))
     run(after, 0.5)
     // The one that was pushed may have taken the others along a little.
-    for (const [id, place] of pile) if (id !== ids.pile.at(-1)) expect(apart(at(after, id), place)).toBeLessThan(0.3)
+    for (const [id, place] of pile) if (id !== ids.pile.at(-1)) expect(distance(at(after, id), place)).toBeLessThan(0.3)
     expect(new Set(after.remember(VIEW).things.map(({ id }) => id)).size).toBe(after.remember(VIEW).things.length)
   })
 })

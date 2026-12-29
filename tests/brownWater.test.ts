@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { total } from '../src/core/math'
 import { Building } from '../src/game/systems/building'
 import type { StepEvent } from '../src/game/systems/footsteps'
 import type { Simulation } from '../src/game/simulation'
@@ -6,6 +7,7 @@ import { loadRapier } from '../src/physics/physicsWorld'
 import { lumpKey } from '../src/world/daub'
 import { terrainMasks } from '../src/world/terrain'
 import { halfWidth, zAt } from '../src/world/stream'
+import { deepestAt } from './alongStream'
 import { TestRelay, together, walker, type Walker } from './roomRelay'
 import { ofType, startSession, type Session } from './session'
 
@@ -17,24 +19,19 @@ type Stretch = typeof SAND | typeof SILT
 let session: Session
 let sim: Simulation
 
-/** The deepest place between the banks: that is where somebody wades. */
-const middleAt = (x: number): number => {
-  const places = Array.from({ length: 21 }, (_, n) => zAt(x, ((n - 10) / 10) * halfWidth(x)))
-  return places.reduce((best, z) => (sim.water.sim.depthAt(x, z) > sim.water.sim.depthAt(x, best) ? z : best))
-}
 /** All the mud in the water at the moment. */
-const mud = (): number => sim.silt.cloud.reduce((sum, here) => sum + here, 0)
+const mud = (): number => total(sim.silt.cloud)
 const settle = (): void => { for (let t = 0; t < 240 && sim.silt.murky; t += 1 / 15) sim.silt.update(1 / 15) }
 
 /** Wades downstream and returns the steps that went into the water. */
 const wade = ({ from, to }: Stretch) => {
-  sim.player.teleport(from, middleAt(from))
+  sim.player.teleport(from, deepestAt(sim.water.sim, from))
   session.run(0.4)
   const events = []
   for (let n = 0; n < 40 && sim.player.feet.x < to; n++) {
     const { x, z } = sim.player.feet
     const ahead = x + 0.5
-    events.push(...session.run(0.1, { forward: 1, yaw: Math.atan2(x - ahead, z - middleAt(ahead)) }))
+    events.push(...session.run(0.1, { forward: 1, yaw: Math.atan2(x - ahead, z - deepestAt(sim.water.sim, ahead)) }))
   }
   return ofType(events, 'step').filter(({ surface }) => surface === 'water')
 }
@@ -52,12 +49,12 @@ describe('water that is stirred up', () => {
     const steps = wade(SILT)
     const { x, z } = steps.at(-1)!.position
     expect(sim.silt.at(x, z)).toBeGreaterThan(0.15)
-    expect(sim.silt.at(SILT.to + 6, middleAt(SILT.to + 6))).toBe(0)
+    expect(sim.silt.at(SILT.to + 6, deepestAt(sim.water.sim, SILT.to + 6))).toBe(0)
   })
 
   it('silt clouds it more than sand, and sand is seen as well', () => {
     const [sand, silt] = [SAND, SILT].map(({ from: x }) => {
-      const z = middleAt(x)
+      const z = deepestAt(sim.water.sim, x)
       settle()
       sim.hear(stepIn(x, z))
       return { mud: terrainMasks(x, z).mud, cloud: sim.silt.at(x, z) }
@@ -71,7 +68,7 @@ describe('water that is stirred up', () => {
     const { from: x } = SILT
     const [quiet, walk, run] = (['quiet', 'walk', 'run'] as const).map((pace) => {
       settle()
-      const z = middleAt(x)
+      const z = deepestAt(sim.water.sim, x)
       sim.hear(stepIn(x, z, { pace }))
       return sim.silt.at(x, z)
     })
@@ -80,7 +77,7 @@ describe('water that is stirred up', () => {
   })
 
   it('stays clear around somebody who stands in it', () => {
-    sim.player.teleport(SILT.from, middleAt(SILT.from))
+    sim.player.teleport(SILT.from, deepestAt(sim.water.sim, SILT.from))
     session.run(1)
     settle()
     session.run(1)
@@ -90,7 +87,7 @@ describe('water that is stirred up', () => {
   })
 
   it('the shovel makes it brown where it works in the bed, much more than a boot', () => {
-    const z = middleAt(SAND.from)
+    const z = deepestAt(sim.water.sim, SAND.from)
     sim.hear(stepIn(SAND.from, z))
     const step = mud()
     settle()
@@ -107,14 +104,14 @@ describe('water that is stirred up', () => {
     const bank = zAt(x, halfWidth(x) + 1.5)
     sim.hear({ type: 'soil', action: 'dig', position: { x, y: sim.ground.heightAt(x, bank), z: bank }, volume: 0.012 })
     expect(sim.silt.murky).toBe(false)
-    const z = middleAt(x)
+    const z = deepestAt(sim.water.sim, x)
     sim.hear({ type: 'soil', action: 'heap', position: { x, y: sim.ground.heightAt(x, z) + 0.9, z }, volume: 0.012 })
     expect(sim.silt.murky).toBe(false)
   })
 
   it('others in the room are seen to stir it up as well', () => {
     const { from: x } = SILT
-    const z = middleAt(x)
+    const z = deepestAt(sim.water.sim, x)
     sim.hear(stepIn(x, z, { pace: 'run' }))
     expect(sim.silt.at(x, z)).toBeGreaterThan(0.2)
     settle()

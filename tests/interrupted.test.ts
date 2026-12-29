@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, quatFromYaw, rotate, sub, vec3 } from '../src/core/math'
+import { add, distance, dot, length, quatFromYaw, rotate, sub, vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import { SIDES } from '../src/player/skeleton'
@@ -86,7 +86,7 @@ describe('a tree that is shaken', () => {
     for (let t = 0; t < 1 && !scene.events.some(({ type }) => type === 'shakeTree'); t += STEP) scene.step()
     const { grips } = scene.step().handling
     const { pose } = scene.step()
-    for (const side of SIDES) expect(length(sub(pose.get(`${side}:hand`)!.position, grips[side]!.position)), side).toBeLessThan(0.05)
+    for (const side of SIDES) expect(distance(pose.get(`${side}:hand`)!.position, grips[side]!.position), side).toBeLessThan(0.05)
   })
 
   it('is let go by somebody who walks away', () => {
@@ -173,8 +173,8 @@ describe('what was asked for too early', () => {
       return { at: body.translation(), speed: body.linvel() }
     }
     const [usual, hurried] = [thrown(false), thrown(true)]
-    expect(length(sub(hurried.at, usual.at))).toBeLessThan(0.05)
-    expect(length(sub(hurried.speed, usual.speed))).toBeLessThan(0.5)
+    expect(distance(hurried.at, usual.at)).toBeLessThan(0.05)
+    expect(distance(hurried.speed, usual.speed)).toBeLessThan(0.5)
   })
 })
 
@@ -194,7 +194,7 @@ describe('hands', () => {
       for (const id of [1, 2]) {
         const item = scene.world.items.get(id)!
         const now = item.body.translation()
-        if (item.body.isEnabled() && item.body.isKinematic() && length(sub(now, places.get(id)!)) > 0.004) expect(palmTo(item, moment), `${item.kind}`).toBeLessThan(0.1)
+        if (item.body.isEnabled() && item.body.isKinematic() && distance(now, places.get(id)!) > 0.004) expect(palmTo(item, moment), `${item.kind}`).toBeLessThan(0.1)
         places.set(id, now)
       }
     })
@@ -254,7 +254,7 @@ describe('hands', () => {
       scene.go(1.5)
       const { eye } = scene.view()
       expect(scene.gear.hands.isReady, `after ${after} s`).toBe(true)
-      expect(length(sub(scene.world.items.get(1)!.body.translation(), eye)), `after ${after} s`).toBeLessThan(1)
+      expect(distance(scene.world.items.get(1)!.body.translation(), eye), `after ${after} s`).toBeLessThan(1)
     }
   })
 
@@ -322,7 +322,7 @@ describe('hands', () => {
     const { body } = world.items.get(2)!
     expect(gear.backpack.slots).toEqual(gear.backpack.slots.map(() => null))
     expect([body.isEnabled(), body.isDynamic()]).toEqual([true, true])
-    expect(length(sub(body.translation(), vec3(x, y, z)))).toBeLessThan(0.02)
+    expect(distance(body.translation(), vec3(x, y, z))).toBeLessThan(0.02)
     expect(gear.hands.item?.id).toBe(1)
   })
 

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
@@ -141,7 +142,7 @@ describe('in the fallen leaves of late autumn', () => {
     const { feet } = sim.player
     expect(ofType(events, 'leaves')).toHaveLength(1)
     // Far away something may still roll until it lies still.
-    expect(ofType(events, 'impact').filter(({ position }) => Math.hypot(position.x - feet.x, position.z - feet.z) < 3)).toHaveLength(0)
+    expect(ofType(events, 'impact').filter(({ position }) => levelDistance(position, feet) < 3)).toHaveLength(0)
   })
 
   it('a kick in the leaves can be heard, and breaks nothing', () => {

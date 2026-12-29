@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dot, length, scale, sub } from '../src/core/math'
+import { distance, dot, scale, sub } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import type { MoveIntent } from '../src/player/player'
 import { SIDES, type Side } from '../src/player/skeleton'
+import { place } from './bones'
 import { growForest, kicked, landing, LAST_STEP, otherThan, PACES, slidingOf, YAW, type Moment } from './kickScene'
 import { solePoints } from './walkScene'
-import { place } from './weight'
 
 let sim: Simulation
 beforeAll(async () => { sim = await growForest() }, 60_000)
@@ -66,7 +66,7 @@ describe('kicks on the way', () => {
           time: now.time, speed: scale(sub(sub(place(now.pose, `${side}:foot`), now.feet), sub(place(moments[i]!.pose, `${side}:foot`), moments[i]!.feet)), 1 / STEP),
         }))
         speeds.slice(1).forEach(({ time, speed }, i) => {
-          expect(length(sub(speed, speeds[i]!.speed)), `${side} foot after ${before} s, ${time.toFixed(2)} s into the kick`).toBeLessThan(SUDDEN)
+          expect(distance(speed, speeds[i]!.speed), `${side} foot after ${before} s, ${time.toFixed(2)} s into the kick`).toBeLessThan(SUDDEN)
         })
       }
     }

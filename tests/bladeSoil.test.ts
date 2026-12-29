@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, length, quatFromAxis, quatFromYaw, quatInverse, quatMultiply, rotate, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, distance, levelDistance, quatFromAxis, quatFromYaw, quatInverse, quatMultiply, rotate, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { BladeSoil, MOST, type BladeAt } from '../src/render/clods/bladeSoil'
 import { NUMBERS } from '../src/render/clods/clodNumbers'
@@ -73,7 +73,7 @@ describe('soil on the blade', () => {
       if (n === 8) {
         // All of it is on its way, close together, and hardly any has touched the ground.
         const all = places()
-        widest = Math.max(...all.map((a) => Math.max(...all.map((b) => Math.hypot(a.x - b.x, a.z - b.z)))))
+        widest = Math.max(...all.map((a) => Math.max(...all.map((b) => levelDistance(a, b)))))
         expect(all.length).toBeGreaterThan(20)
       }
       if (soil.clods.length === 0 && landed === 0) landed = n * PICTURE
@@ -100,7 +100,7 @@ describe('soil on the blade', () => {
     let closest = Infinity
     for (let n = 1; n <= 40; n++) {
       step(held(at), Math.max(0, 1 - n / 5))
-      if (n > 6) for (const place of places()) closest = Math.min(closest, length(sub(place, BAG)))
+      if (n > 6) for (const place of places()) closest = Math.min(closest, distance(place, BAG))
     }
     expect(closest).toBeLessThan(0.15)
     expect(soil.clods).toHaveLength(0)
@@ -115,7 +115,7 @@ describe('soil on the blade', () => {
       const now = new Map(soil.clods.map(({ id, at: place }) => [id, place] as const))
       for (const [id, place] of now) {
         const last = before.get(id)
-        if (last) expect(length(sub(place, last))).toBeLessThan(0.12)
+        if (last) expect(distance(place, last)).toBeLessThan(0.12)
       }
       before = now
     }
@@ -153,14 +153,14 @@ describe('soil on the blade', () => {
     }
     const [one, other] = [fallen(), fallen()]
     expect(one).toHaveLength(other.length)
-    expect(one.filter((place, n) => length(sub(place, other[n]!)) > 0.01).length).toBeGreaterThan(one.length / 2)
+    expect(one.filter((place, n) => distance(place, other[n]!) > 0.01).length).toBeGreaterThan(one.length / 2)
   })
 
   it('is a smaller pile when there is less soil', () => {
     const wide = [1, 0.3].map((amount) => {
       const { step, onBlade, middle } = scene()
       for (let n = 0; n < 30; n++) step(held(vec3(0, 1, 0)), amount)
-      return Math.max(...onBlade().map((place) => length(sub(place, middle()))))
+      return Math.max(...onBlade().map((place) => distance(place, middle())))
     })
     expect(wide[1]!).toBeLessThan(wide[0]! * 0.8)
     expect(wide[1]!).toBeGreaterThan(0.05)

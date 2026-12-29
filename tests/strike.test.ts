@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { normalize, sub, vec3 } from '../src/core/math'
+import { distance, normalize, sub, vec3 } from '../src/core/math'
 import { Gear, type GearEvent } from '../src/game/gear'
 import { branchOnRay } from '../src/world/branches'
 import { createLayout } from '../src/world/layout'
@@ -119,7 +119,7 @@ describe('branches of living trees', () => {
     const from = vec3(hazel!.x - 1.6, hazel!.y + 1.6, hazel!.z)
     const hit = branchOnRay(trees, from, normalize(vec3(1.2, 0.35, 0)), 2.4)!
     expect(hit.distance).toBeLessThanOrEqual(2.4)
-    expect(Math.hypot(hit.point.x - from.x, hit.point.y - from.y, hit.point.z - from.z)).toBeLessThan(2.6)
+    expect(distance(hit.point, from)).toBeLessThan(2.6)
     expect(branchOnRay([hazel!], from, vec3(-1, 0, 0), 2.4)).toBeNull()
   })
 })

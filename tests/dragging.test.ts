@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, cross, dot, length, lerp3, normalize, quatFromYaw, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, cross, distance, dot, length, lerp3, normalize, quatFromYaw, rotate, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { roomOn } from '../src/player/alongWood'
 import { SIDES, type Bone } from '../src/player/skeleton'
@@ -46,13 +46,13 @@ describe('dragging wood', () => {
         const { grips, reaching } = picture.handling
         if (!arrived && (reaching.right?.hand ?? 1) < 1) {
           // A round log may still roll a little by itself.
-          expect(length(sub(scene.item.body.translation(), start)), name).toBeLessThan(0.03)
+          expect(distance(scene.item.body.translation(), start), name).toBeLessThan(0.03)
           return
         }
         arrived = true
         const bark = barkOf(scene.item, picture.at)
         for (const side of SIDES) {
-          expect(length(sub(picture.pose.get(`${side}:hand`)!.position, grips[side]!.position)), `${name}, ${side}`).toBeLessThan(0.01)
+          expect(distance(picture.pose.get(`${side}:hand`)!.position, grips[side]!.position), `${name}, ${side}`).toBeLessThan(0.01)
           const room = fingerEnds(side, grips[side]!).map(({ at, glove }) => bark(at) - glove)
           expect(Math.min(...room), `${name}, ${side}`).toBeGreaterThan(-0.02)
           expect(Math.min(...room), `${name}, ${side}`).toBeLessThan(0.01)
@@ -168,7 +168,7 @@ describe('dragging wood', () => {
     expect(scene.hands.state.mode).toBe('dragging')
     expect(scene.hands.slowdown(vec3(0, 0, 1))).toBeLessThan(0.1)
     const { pose, handling } = scene.step()
-    for (const side of SIDES) expect(length(sub(pose.get(`${side}:hand`)!.position, handling.grips[side]!.position))).toBeLessThan(0.02)
+    for (const side of SIDES) expect(distance(pose.get(`${side}:hand`)!.position, handling.grips[side]!.position)).toBeLessThan(0.02)
   })
 
   it('is taken from above or from both sides, however it lies, with the thumbs ahead or to the middle of the body', () => {

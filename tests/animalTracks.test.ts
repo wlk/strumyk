@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { levelDistance, mean } from '../src/core/math'
 import { createTracks, TRACKS, WALKS, type Print, type TrackKind, type Trail } from '../src/world/animalTracks'
 import { createLayout } from '../src/world/layout'
 import { mireAt, MIRES } from '../src/world/mires'
@@ -13,7 +14,6 @@ const mireOf = ({ x }: Print) => MIRES.find((mire) => Math.abs(x - mire.x) < mir
 const inWallow = ({ x, z }: Print): boolean => wallowAt(x, z) > 0
 /** How far a print is from where the bank begins, metres. */
 const fromWater = ({ x, z }: Print): number => Math.abs(streamDistance(x, z)) - halfWidth(x)
-const mean = (all: readonly number[]): number => all.reduce((sum, one) => sum + one, 0) / all.length
 
 /**
  * The gait as a tracker measures it: from one foot to the next of the other side, and how far a print lies beside the line between
@@ -69,7 +69,7 @@ describe('tracks of animals', () => {
   it('alternate: left, right, left', () => {
     for (const { kind, prints: all } of TRACKS) for (const [n, print] of all.slice(1).entries()) {
       const before = all[n]!
-      if (Math.hypot(print.x - before.x, print.z - before.z) < WALKS[kind].step * 1.4) expect(print.side).not.toBe(before.side)
+      if (levelDistance(print, before) < WALKS[kind].step * 1.4) expect(print.side).not.toBe(before.side)
     }
   })
 
@@ -99,13 +99,13 @@ describe('roe deer', () => {
     for (const [n, { prints: all }] of down!.entries()) {
       const [one, other] = [all.at(-2)!, all.at(-1)!]
       const toWater = Math.sign(zAt(one.x, 0) - one.z)
-      expect(Math.hypot(one.x - other.x, one.z - other.z)).toBeLessThan(0.15)
+      expect(levelDistance(one, other)).toBeLessThan(0.15)
       expect(-Math.cos(one.yaw) * toWater).toBeGreaterThan(0.5)
       // The neck reaches over what is left.
       expect(terrainHeight(other.x, other.z) - bedHeight(other.x) - mireOf(other)!.level).toBeLessThan(0.07)
       const [first, last] = [away![n]!.prints[0]!, away![n]!.prints.at(-1)!]
-      expect(Math.hypot(first.x - one.x, first.z - one.z)).toBeLessThan(1)
-      expect(Math.hypot(last.x - one.x, last.z - one.z)).toBeGreaterThan(Math.hypot(first.x - one.x, first.z - one.z) + 0.5)
+      expect(levelDistance(first, one)).toBeLessThan(1)
+      expect(levelDistance(last, one)).toBeGreaterThan(levelDistance(first, one) + 0.5)
     }
   })
 })

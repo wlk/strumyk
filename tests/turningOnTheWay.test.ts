@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, clamp, length, rotate, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp, distance, rotate, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
-import { SIDES, TOES, type Bone, type FigurePose, type Side } from '../src/player/skeleton'
+import { SIDES, TOES, type Side } from '../src/player/skeleton'
+import { directionOf } from './bones'
 import { EAST, solePoints, walkScene, type Moment, type WalkScene } from './walkScene'
 
 beforeAll(loadRapier)
@@ -18,7 +19,6 @@ const HANGING = { 5: 0.04, 15: 0.08 } as const satisfies Record<(typeof RATES)[n
 /** Thighs turn in the hip and feet against the shin, together about this far: radians. */
 const TWISTED = 1.2
 
-const directionOf = (pose: FigurePose, bone: Bone): number => { const ahead = rotate(pose.get(bone)!.rotation, vec3(0, 0, -1)); return Math.atan2(-ahead.x, -ahead.z) }
 /** The joint of the toes on the ground: a foot turns around it. */
 const ballOf = ({ pose }: Moment, side: Side): Vec3 => { const { position, rotation } = pose.get(`${side}:foot`)!; return add(position, rotate(rotation, vec3(0, -0.1, -TOES.ahead))) }
 
@@ -47,7 +47,7 @@ describe.each(PACES)('somebody who %s and turns at once', (_, intent) => {
     turnAround(intent, (scene, moment, before, when, rate) => {
       for (const side of SIDES) {
         const [ball, was] = [ballOf(moment, side), ballOf(before, side)]
-        const speed = length(sub(ball, was)) / STEP
+        const speed = distance(ball, was) / STEP
         // Both on the ground: then the foot is not on its way. That of a runner is still quick when it comes down, and turns with hips
         // that faced the way they still ran while the view was round already.
         if (scene.gapBelow(ball) < 0.004 && scene.gapBelow(was) < 0.004) expect(speed, `${side} slides, ${when}`).toBeLessThan(intent.run ? 1.7 : 1)

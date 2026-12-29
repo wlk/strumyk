@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { countOf } from '../src/player/backpack'
@@ -6,7 +7,7 @@ import { IDLE } from '../src/player/player'
 import { placeIn, TOWER } from '../src/world/site'
 import { zAt } from '../src/world/stream'
 import { SITE_LEVEL } from '../src/world/terrain'
-import { apart, at, buildDam, DAM, level, reload, run, start, thing, VIEW } from './savedWalks'
+import { at, buildDam, DAM, level, reload, run, start, thing, VIEW } from './savedWalks'
 
 describe('places the player has not come back to yet', () => {
   beforeAll(loadRapier)
@@ -26,7 +27,7 @@ describe('places the player has not come back to yet', () => {
     expect(second.physics.items.has(rock.id), 'too far away').toBe(false)
     const third = reload(second.remember(VIEW))
     third.teleport(DAM, zAt(DAM, 4))
-    expect(apart(at(third, rock.id), place)).toBeLessThan(0.05)
+    expect(distance(at(third, rock.id), place)).toBeLessThan(0.05)
     expect(third.ground.changeAt(DAM, zAt(DAM, 0))).toBeCloseTo(first.ground.changeAt(DAM, zAt(DAM, 0)), 2)
     expect(Math.abs(level(third, DAM - 1.5) - high)).toBeLessThan(0.03)
   }, 180_000)
@@ -56,7 +57,7 @@ describe('awkward moments to stop', () => {
 
   it('an untouched shovel stays in its hiding place', () => {
     const next = reload(sim.remember(VIEW))
-    expect(apart(at(next, next.shovelId), at(sim, sim.shovelId))).toBeLessThan(0.001)
+    expect(distance(at(next, next.shovelId), at(sim, sim.shovelId))).toBeLessThan(0.001)
     expect(thing(next, next.shovelId).body.isFixed()).toBe(true)
   })
 
@@ -66,7 +67,7 @@ describe('awkward moments to stop', () => {
     sim.step({ ...IDLE, jump: true }, 0)
     run(sim, 0.15)
     expect(sim.player.feet.y).toBeGreaterThan(feet.y + 0.2)
-    expect(apart(sim.remember(VIEW).player, feet)).toBeLessThan(0.1)
+    expect(distance(sim.remember(VIEW).player, feet)).toBeLessThan(0.1)
     run(sim, 1)
   })
 
@@ -107,7 +108,7 @@ describe('awkward moments to stop', () => {
     run(next, 1.5)
     expect(next.hands.item?.id).toBe(id)
     expect(next.hands.isReady).toBe(true)
-    expect(apart(at(next, id), next.player.eye())).toBeLessThan(0.9)
+    expect(distance(at(next, id), next.player.eye())).toBeLessThan(0.9)
     look(1.5)
   })
 
@@ -134,7 +135,7 @@ describe('awkward moments to stop', () => {
     expect(sim.hands.work.launch).not.toBeNull()
     const next = reload(sim.remember(VIEW))
     expect(next.hands.item).toBeNull()
-    expect(apart(at(next, id), from)).toBeLessThan(1)
+    expect(distance(at(next, id), from)).toBeLessThan(1)
     run(next, 1.5)
     expect(at(next, id).y).toBeLessThan(from.y - 0.5)
     run(sim, 1)

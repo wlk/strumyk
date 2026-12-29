@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, lerp3, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, lerp3, levelDistance, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import { IDLE } from '../src/player/player'
 import { BODY, SIDES, type Bone, type FigurePose } from '../src/player/skeleton'
+import { place } from './bones'
 import { sitScene, START, type Log, type SitScene } from './sitScene'
 import { solePoints, type Moment } from './walkScene'
 
@@ -14,7 +15,6 @@ const LOGS: readonly (readonly [string, Log])[] = [
   ['a trunk behind the back', { top: 0.45, radius: 0.18, away: -0.3 }],
 ]
 const HIGH: readonly [string, Log] = ['a thick trunk', { top: 0.7, radius: 0.35 }]
-const place = (pose: FigurePose, bone: Bone): Vec3 => pose.get(bone)!.position
 /** Points of a leg from the middle of the thigh down to the ankle. */
 const legOf = (pose: FigurePose, side: 'left' | 'right'): readonly Vec3[] => {
   const [hip, knee, ankle] = [place(pose, `${side}:thigh`), place(pose, `${side}:shin`), place(pose, `${side}:foot`)]
@@ -37,7 +37,7 @@ describe.each([...LOGS, HIGH])('on %s', (_, log) => {
     expect(scene.toBark(hips)).toBeLessThan(0.14)
     expect(eye.y - at.y).toBeGreaterThan(0.76)
     expect(eye.y - at.y).toBeLessThan(0.88)
-    expect(Math.hypot(eye.x - hips.x, eye.z - hips.z)).toBeLessThan(0.16)
+    expect(levelDistance(eye, hips)).toBeLessThan(0.16)
   })
 
   it('the knees are bent ahead, and no leg is in the wood', () => {
@@ -61,7 +61,7 @@ describe.each([...LOGS, HIGH])('on %s', (_, log) => {
     for (const side of SIDES) {
       const [hip, knee, wrist, middle] = [place(pose, `${side}:thigh`), place(pose, `${side}:shin`), place(pose, `${side}:hand`), place(pose, `${side}:finger20`)]
       const along = sub(knee, hip)
-      const off = (point: Vec3): number => length(sub(point, add(hip, scale(along, dot(sub(point, hip), along) / dot(along, along)))))
+      const off = (point: Vec3): number => distance(point, add(hip, scale(along, dot(sub(point, hip), along) / dot(along, along))))
       for (const [name, point] of [['wrist', wrist], ['fingers', middle]] as const) {
         expect(point.y, `${side} ${name}`).toBeGreaterThan(Math.min(hip.y, knee.y))
         expect(off(point), `${side} ${name}`).toBeGreaterThan(0.07)
@@ -113,7 +113,7 @@ describe('the way down and up again', () => {
     let last = go(STEP)
     go(1.5, {}, (moment) => { last = moment })
     expect(player.isSitting).toBe(false)
-    expect(length(sub(player.feet, before))).toBeLessThan(0.002)
+    expect(distance(player.feet, before)).toBeLessThan(0.002)
     expect(last.eye.y).toBeCloseTo(1.64, 1)
   })
 
@@ -142,11 +142,11 @@ describe('the way down and up again', () => {
         if (before) {
           const now = scale(sub(eye, before), 1 / STEP)
           expect(length(now), `eyes ${name} at ${time.toFixed(2)}`).toBeLessThan(2)
-          if (speed) expect(length(sub(now, speed)), `eyes ${name} at ${time.toFixed(2)}`).toBeLessThan(0.45)
+          if (speed) expect(distance(now, speed), `eyes ${name} at ${time.toFixed(2)}`).toBeLessThan(0.45)
           speed = now
         }
         for (const [bone, most] of [['pelvis', 2.2], ['chest', 2.2], ['left:shin', 5], ['right:shin', 5], ['left:foot', 5], ['right:foot', 5], ['left:hand', 6], ['right:hand', 6]] as const) {
-          if (last) expect(length(sub(place(pose, bone), place(last, bone))) / STEP, `${bone} ${name} at ${time.toFixed(2)}`).toBeLessThan(most)
+          if (last) expect(distance(place(pose, bone), place(last, bone)) / STEP, `${bone} ${name} at ${time.toFixed(2)}`).toBeLessThan(most)
         }
         before = eye
         last = pose
@@ -211,8 +211,8 @@ describe('whoever sits', () => {
       most = Math.max(most, Math.abs(turnBetween(yaw, chest)))
       expect(Math.abs(turnBetween(last, chest))).toBeLessThan(0.2)
       last = chest
-      expect(length(sub(moment.eye, eye))).toBeLessThan(0.01)
-      expect(length(sub(place(moment.pose, 'pelvis'), place(pose, 'pelvis')))).toBeLessThan(0.02)
+      expect(distance(moment.eye, eye)).toBeLessThan(0.01)
+      expect(distance(place(moment.pose, 'pelvis'), place(pose, 'pelvis'))).toBeLessThan(0.02)
       expect(Math.abs(turnBetween(yaw, facing(moment.pose, 'head')))).toBeLessThan(2)
     })
     expect(most).toBeGreaterThan(0.5)
@@ -242,7 +242,7 @@ describe('whoever sits', () => {
     for (const side of SIDES) {
       const ankle = place(pose, `${side}:foot`)
       expect(ankle.y).toBeCloseTo(BODY.ankle, 1)
-      expect(Math.hypot(ankle.x - player.feet.x, ankle.z - player.feet.z)).toBeLessThan(0.25)
+      expect(levelDistance(ankle, player.feet)).toBeLessThan(0.25)
     }
   })
 })

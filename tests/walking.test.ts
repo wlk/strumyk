@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, lerp3, normalize, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, lerp3, levelDistance, mean, normalize, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
 import { eyesAt } from '../src/player/head'
@@ -7,6 +7,7 @@ import { eyesOnTheMove } from '../src/player/player'
 import { BODY, signOf, SIDES, TOES, type Bone, type FigurePose, type Side } from '../src/player/skeleton'
 import { stepLength, swayOf, swingingAt } from '../src/player/sway'
 import { CLOTH, legParts, type Part } from '../src/render/bodyShape'
+import { place } from './bones'
 import { HANDS_FREE } from './handScene'
 
 /** Metres per second: sneaking, walking and running. */
@@ -44,19 +45,17 @@ const walk = (speed: number, way: 1 | -1 = 1): readonly Picture[] => {
   return pictures
 }
 
-const place = ({ pose }: Picture, bone: Bone): Vec3 => pose.get(bone)!.position
 /** Degrees: toes down (+) or up (-). */
 const pitchOf = ({ pose }: Picture, bone: Bone): number => -Math.asin(rotate(pose.get(bone)!.rotation, vec3(0, 0, -1)).y) * DEGREES
 /** Degrees that a knee is bent: 0 for a straight leg. */
 const kneeOf = (picture: Picture, side: Side): number => {
-  const [hip, knee, ankle] = (['thigh', 'shin', 'foot'] as const).map((bone) => place(picture, `${side}:${bone}`))
+  const [hip, knee, ankle] = (['thigh', 'shin', 'foot'] as const).map((bone) => place(picture.pose, `${side}:${bone}`))
   return 180 - Math.acos(dot(normalize(sub(hip!, knee!)), normalize(sub(ankle!, knee!)))) * DEGREES
 }
 /** Pictures of the right leg between two moments, counted in steps from its landing. */
 const between = (pictures: readonly Picture[], from: number, to: number): readonly Picture[] => pictures.filter(({ phase }) => phase >= from && phase < to)
 const most = (numbers: readonly number[]): number => Math.max(...numbers)
 const least = (numbers: readonly number[]): number => Math.min(...numbers)
-const mean = (numbers: readonly number[]): number => numbers.reduce((sum, n) => sum + n, 0) / numbers.length
 /** 1 when two things go up and down together, -1 when one goes up while the other goes down. */
 const together = (a: readonly number[], b: readonly number[]): number => {
   const [ma, mb] = [mean(a), mean(b)]
@@ -138,7 +137,7 @@ describe('a walker', () => {
 
   it('has the hips lowest with both feet on the ground, and carries the head more steadily than the hips', () => {
     const pictures = walk(PACES.walk)
-    const heights = pictures.map((picture) => place(picture, 'pelvis').y)
+    const heights = pictures.map((picture) => place(picture.pose, 'pelvis').y)
     const rise = most(heights) - least(heights)
     expect(rise).toBeGreaterThan(0.035)
     expect(rise).toBeLessThan(0.065)
@@ -151,7 +150,7 @@ describe('a walker', () => {
   it('swings each arm with the leg of the other side, and turns the shoulders against the hips', () => {
     for (const speed of [PACES.walk, PACES.run]) {
       const pictures = walk(speed)
-      const ahead = (bone: Bone): readonly number[] => pictures.map((picture) => picture.at.z - place(picture, bone).z)
+      const ahead = (bone: Bone): readonly number[] => pictures.map((picture) => picture.at.z - place(picture.pose, bone).z)
       const turned = (bone: Bone): readonly number[] => pictures.map(({ pose }) => { const { x, z } = rotate(pose.get(bone)!.rotation, vec3(1, 0, 0)); return Math.atan2(-z, x) * DEGREES })
       for (const side of SIDES) {
         expect(together(ahead(`${side}:foreArm`), ahead(`${side}:foot`)), `${side} at ${speed}`).toBeLessThan(-0.75)
@@ -205,7 +204,7 @@ describe('boots', () => {
         expect(lowest, name).toBeLessThan(0.008)
         const moved = corners.flatMap((corner, n) => {
           const before = drawn(pictures[i]!.pose, soles[side][n]!)
-          return corner.y < lowest + 0.0015 ? [Math.hypot(corner.x - before.x, corner.z - before.z)] : []
+          return corner.y < lowest + 0.0015 ? [levelDistance(corner, before)] : []
         })
         expect(least(moved), name).toBeLessThan(0.004)
       })
@@ -214,7 +213,7 @@ describe('boots', () => {
 
   it('do not jerk the hips when they land or leave the ground', () => {
     for (const [speed, way] of WALKS) {
-      const hips = walk(speed, way).map((picture) => place(picture, 'pelvis'))
+      const hips = walk(speed, way).map((picture) => place(picture.pose, 'pelvis'))
       const jolts = hips.slice(2).map((now, i) => length(add(sub(now, hips[i + 1]!), sub(hips[i]!, hips[i + 1]!))) / STEP ** 2)
       // Metres per second squared: walkers land with one and a half times their weight, runners with two or three.
       expect(most(jolts), `at ${speed * way}`).toBeLessThan(speed === PACES.run ? 28 : 15)
@@ -226,7 +225,7 @@ describe('boots', () => {
       const pictures = walk(speed, way)
       for (const bone of ['right:foot', 'right:shin', 'left:foot', 'left:shin'] as const) pictures.slice(1).forEach((picture, i) => {
         // A foot in the air is about three times as fast as the walker.
-        expect(length(sub(place(picture, bone), place(pictures[i]!, bone))) / STEP, `${bone} at ${speed * way}`).toBeLessThan(speed * 3.6 + 1)
+        expect(distance(place(picture.pose, bone), place(pictures[i]!.pose, bone)) / STEP, `${bone} at ${speed * way}`).toBeLessThan(speed * 3.6 + 1)
       })
     }
   })
@@ -240,7 +239,7 @@ describe('the own hands of somebody on the way who looks ahead', () => {
     const sway = swayOf({ count: Math.floor(picture.phase), progress: picture.phase % 1, length: stepLength(speed) }, swingingAt(speed))
     const eyes = eyesAt(vec3(sway.aside, eyesOnTheMove(speed) + sway.up, picture.at.z), 0, 0)
     return most(SIDES.flatMap((side) => (['finger10', 'finger22'] as const).map((bone) => {
-      const way = sub(place(picture, `${side}:${bone}`), eyes)
+      const way = sub(place(picture.pose, `${side}:${bone}`), eyes)
       return way.z < -0.05 ? way.y / -way.z / HALF : -Infinity
     })))
   })

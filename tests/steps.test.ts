@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { total } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { landingAt } from '../src/player/gait'
 import { SIDES } from '../src/player/skeleton'
@@ -36,7 +37,7 @@ describe('steps', () => {
     expect(lengths.length).toBeGreaterThan(5)
     for (const length of lengths) expect(Math.abs(length - stepLength(speed))).toBeLessThan(speed * STEP + 1e-6)
     // Whatever a movement does beyond the end of a step belongs to the next one.
-    expect(Math.abs(lengths.reduce((sum, length) => sum + length, 0) - lengths.length * stepLength(speed))).toBeLessThan(speed * STEP + 1e-6)
+    expect(Math.abs(total(lengths) - lengths.length * stepLength(speed))).toBeLessThan(speed * STEP + 1e-6)
   })
 
   it('begin with half a one after a rest', () => {

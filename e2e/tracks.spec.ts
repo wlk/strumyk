@@ -1,3 +1,4 @@
+import { mean } from '../src/core/math'
 import { TRACKS } from '../src/world/animalTracks'
 import { rubbedTrees, WALLOWS } from '../src/world/wallow'
 import { expect, test, type GamePage } from './game'
@@ -23,7 +24,6 @@ const middle = async (game: GamePage, size: number): Promise<readonly Pixel[]> =
     return { red, green, light: (red + green + blue) / 3 }
   }))
 }
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 test('a boar has left prints in deep mud, and they are gone where soil is heaped up', async ({ game }) => {
   await game.open('&season=lateAutumn&weather=fog&wind=0')

@@ -1,12 +1,11 @@
 import { add, lerp3, rotate, scale, vec3, type Vec3 } from '../src/core/math'
 import { SIDES, type Bone, type FigurePose } from '../src/player/skeleton'
+import { place } from './bones'
 
 /** A person of this weight is drawn, kilograms. */
 const PERSON = 75
 /** How far a boot goes behind the ankle and ahead of it, metres. */
 const BOOT = { heel: 0.07, toes: 0.19 } as const
-
-export const place = (pose: FigurePose, bone: Bone): Vec3 => pose.get(bone)!.position
 
 /**
  * Centre of mass of the body: shares of its weight in trunk, head, thighs, lower legs and arms, each in the middle of its part.

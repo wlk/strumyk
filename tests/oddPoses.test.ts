@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { distance, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { between, createRandom, pick, type Random } from '../src/core/random'
 import { postureOf } from '../src/game/companionPosture'
 import { Companions } from '../src/game/companions'
@@ -76,7 +76,7 @@ describe('players who say about themselves what nobody can do', () => {
       const posture = postureOf(companion, world, poseOf, random())
       for (const [bone, { position, rotation }] of figure.update(posture, STEP)) {
         expect([position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w].every(Number.isFinite), `${bone} after ${n} steps`).toBe(true)
-        expect(length(sub(position, posture.feet)), `${bone} after ${n} steps`).toBeLessThan(12)
+        expect(distance(position, posture.feet), `${bone} after ${n} steps`).toBeLessThan(12)
       }
     }
     expect(told).toBeGreaterThan(400)
@@ -99,7 +99,7 @@ describe('players who say about themselves what nobody can do', () => {
         companions.receive(SOMEBODY, message.pose, n * STEP)
         companions.step(n * STEP)
         const posture = postureOf(companions.get(SOMEBODY)!, world, poseOf, 1)
-        for (const { position } of figure.update(posture, STEP).values()) farthest = Math.max(farthest, length(sub(position, posture.feet)))
+        for (const { position } of figure.update(posture, STEP).values()) farthest = Math.max(farthest, distance(position, posture.feet))
       }
       expect(farthest, `${way.x} ${way.y} ${way.z}`).toBeLessThan(2.4)
     }

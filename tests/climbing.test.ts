@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { centerZ } from '../src/world/stream'
@@ -88,7 +89,7 @@ describe('fallen trunks', () => {
     walk(0.5)
     const { feet } = player
     walk(2)
-    expect(Math.hypot(player.feet.x - feet.x, player.feet.z - feet.z)).toBeLessThan(0.1)
+    expect(levelDistance(player.feet, feet)).toBeLessThan(0.1)
     // Walking off to the side is still possible.
     walk(1.2, { forward: 1, yaw: 0 })
     expect(player.feet.y).toBeLessThan(0.1)

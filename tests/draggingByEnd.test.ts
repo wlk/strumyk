@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, normalize, quatFromYaw, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, normalize, quatFromYaw, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { SIDES } from '../src/player/skeleton'
 import { ITEM_SHAPES } from '../src/world/itemShapes'
@@ -142,7 +142,7 @@ describe('a log that is dragged by its end', () => {
       let fastest = 0
       log.go(1.5, ({ pose, handling }) => {
         fastest = Math.max(fastest, length(log.item.body.angvel()))
-        for (const side of SIDES) expect(length(sub(pose.get(`${side}:hand`)!.position, handling.grips[side]!.position)), `${log.name}, ${side}`).toBeLessThan(0.03)
+        for (const side of SIDES) expect(distance(pose.get(`${side}:hand`)!.position, handling.grips[side]!.position), `${log.name}, ${side}`).toBeLessThan(0.03)
       })
       expect(fastest, log.name).toBeLessThan(0.12)
     }

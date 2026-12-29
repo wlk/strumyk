@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import type { Sole } from '../src/player/soles'
 import { FallingLeaves, type Air, type Below, type LeafNow } from '../src/sim/leafFall/fallingLeaves'
@@ -20,7 +21,6 @@ const wait = (falling: FallingLeaves, seconds: number, air = STILL, each: () => 
     each()
   }
 }
-const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length
 
 describe('a leaf in the air', () => {
   it('sinks slowly, not faster than somebody walks, and in the end it lies on the ground', () => {

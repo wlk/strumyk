@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { CLEAR, Lens, MOST_MARKS, type Mark, type Sky } from '../src/sim/lens'
 
@@ -102,7 +103,7 @@ describe('the lens', () => {
         wait(on, 20, DRY, (marks) => { seconds += marks.length * STEP })
         return seconds
       })
-      return times.reduce((sum, time) => sum + time, 0) / times.length
+      return mean(times)
     })
     expect(stays[1]!).toBeGreaterThan(stays[0]! * 1.3)
     expect(stays[2]!).toBeLessThan(4)

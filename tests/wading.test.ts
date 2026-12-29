@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { Walking } from '../src/game/systems/walking'
 import { STEP } from '../src/physics/physicsWorld'
@@ -89,7 +90,7 @@ describe('somebody who walks through the lake', () => {
       for (let t = 0; t < 1; t += STEP) sim.step(IDLE, 0)
       const from = sim.player.feet
       for (let t = 0; t < 7; t += STEP) sim.step({ ...IDLE, forward: 1, yaw }, 0)
-      expect(Math.hypot(sim.player.feet.x - from.x, sim.player.feet.z - from.z), `${x}`).toBeGreaterThan(1.8)
+      expect(levelDistance(sim.player.feet, from), `${x}`).toBeGreaterThan(1.8)
     }
   })
 

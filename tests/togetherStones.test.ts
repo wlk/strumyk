@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import { CLAIM_AFTER } from '../src/game/shared/things'
 import type { Simulation } from '../src/game/simulation'
 import { SpareStones } from '../src/game/systems/spareStones'
@@ -20,7 +21,7 @@ const lyingIn = (sim: Simulation): readonly Item[] => stonesIn(sim).filter(({ bo
 const ids = (items: readonly Item[]): readonly number[] => items.map(({ id }) => id).sort((a, b) => a - b)
 const apart = (a: Simulation, b: Simulation, id: number): number => {
   const [p, q] = [a, b].map((sim) => sim.physics.items.get(id)!.body.translation()) as [{ x: number; y: number; z: number }, { x: number; y: number; z: number }]
-  return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
+  return distance(p, q)
 }
 
 describe('stones that somebody in a room asks for', () => {

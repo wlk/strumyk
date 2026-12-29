@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { cross, dot, length, normalize, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { cross, distance, dot, length, mean, normalize, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, type Item } from '../src/physics/physicsWorld'
 import { carriedBy } from '../src/player/carrying'
 import { graspOf, onThing } from '../src/player/grasp'
@@ -60,7 +60,7 @@ describe('hands on a stone', () => {
       const hand = grasped(rock(variant, size))(1).right!
       return Math.max(...palmPoints('right', hand).map(rockSurface(shape, size)))
     })
-    expect(steep.reduce((sum, gap) => sum + gap, 0) / steep.length).toBeLessThan(0.02)
+    expect(mean(steep)).toBeLessThan(0.02)
   })
 
   it('a light one takes the right hand, a heavy one both, from opposite sides', () => {
@@ -108,7 +108,7 @@ describe('a hand on a stick', () => {
         const hand = grasp(lifted).right!
         const name = `stick ${variant} turned ${turn}, lifted ${lifted}`
         // The wood below the hand, as a straight piece.
-        const near = [...nodes].sort((a, b) => length(sub(a, hand.position)) - length(sub(b, hand.position))).slice(0, 2)
+        const near = [...nodes].sort((a, b) => distance(a, hand.position) - distance(b, hand.position)).slice(0, 2)
         const axis = normalize(sub(near[1]!, near[0]!))
         const from = (point: Vec3) => length(cross(sub(point, near[0]!), axis))
         const wood = (near[0]!.r + near[1]!.r) / 2
@@ -139,7 +139,7 @@ it('hands stay where they are on a thing that moves and turns', () => {
   const at = { position: vec3(3, 1, -2), rotation: ASKEW }
   const there = onThing(grasp, at)
   for (const side of SIDES) {
-    expect(length(sub(there[side]!.position, at.position))).toBeCloseTo(length(grasp[side]!.position), 6)
+    expect(distance(there[side]!.position, at.position)).toBeCloseTo(length(grasp[side]!.position), 6)
     expect(facingOf(side, there[side]!)).toEqual(expect.objectContaining({ x: expect.closeTo(rotate(ASKEW, facingOf(side, grasp[side]!)).x, 5) }))
   }
 })

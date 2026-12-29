@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import type { SavedWalk } from '../src/game/savedWalk'
 import type { Simulation } from '../src/game/simulation'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { zAt } from '../src/world/stream'
-import { apart, at, reload, run, start, VIEW } from './savedWalks'
+import { at, reload, run, start, VIEW } from './savedWalks'
 
 /** Metres along the stream: where the walk goes on, and a place too far away to exist by then. */
 const [HERE, THERE] = [300, 180]
@@ -12,7 +13,7 @@ const CALM = 6
 
 /** Things that lay still when the walk was saved, and that are somewhere else now. */
 const missing = (sim: Simulation, walk: SavedWalk, ids: ReadonlySet<number>): readonly string[] => walk.things
-  .filter(({ id, awake, position }) => ids.has(id) && !awake && sim.physics.items.has(id) && apart(at(sim, id), position) > 0.05)
+  .filter(({ id, awake, position }) => ids.has(id) && !awake && sim.physics.items.has(id) && distance(at(sim, id), position) > 0.05)
   .map(({ id }) => `${sim.physics.items.get(id)!.kind} ${id}`)
 
 describe('a walk that goes on far away from what the player has seen', () => {
@@ -57,7 +58,7 @@ describe('a walk that goes on far away from what the player has seen', () => {
     expect(Math.abs(lay.x - THERE)).toBeLessThan(2)
     sim.teleport(THERE, zAt(THERE, 5))
     run(sim, 2)
-    expect(apart(at(sim, sim.shovelId), lay)).toBeLessThan(0.05)
+    expect(distance(at(sim, sim.shovelId), lay)).toBeLessThan(0.05)
   })
 
   it('does not lose what is touched there later', () => {

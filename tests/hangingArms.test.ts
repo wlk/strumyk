@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { dot, normalize, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { dot, mean, normalize, rotate, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { HALF_CLOSED } from '../src/player/handPose'
 import { eyesOnTheMove } from '../src/player/player'
-import { signOf, SIDES, type Bone, type FigurePose, type Side } from '../src/player/skeleton'
+import { signOf, SIDES, type FigurePose, type Side } from '../src/player/skeleton'
 import { stepLength, swayOf, swingingAt } from '../src/player/sway'
+import { place } from './bones'
 import { HANDS_FREE } from './handScene'
+import { range } from './measures'
 
 const DEGREES = 180 / Math.PI
 const standing: Posture = {
@@ -31,7 +33,6 @@ const walk = (speed: number, figure = new Figure(1, 'hanging')): readonly Figure
   }
   return pictures.slice(pictures.length / 2)
 }
-const place = (pose: FigurePose, bone: Bone): Vec3 => pose.get(bone)!.position
 /** Seen from the shoulder. */
 const handOf = (pose: FigurePose, side: Side): Vec3 => sub(place(pose, `${side}:hand`), place(pose, `${side}:upperArm`))
 /** Degrees that an elbow is bent. */
@@ -44,8 +45,6 @@ const raisedOf = (pose: FigurePose, side: Side): number => {
   const way = sub(place(pose, `${side}:foreArm`), place(pose, `${side}:upperArm`))
   return Math.atan2(-way.z, -way.y) * DEGREES
 }
-const range = (values: readonly number[]): number => Math.max(...values) - Math.min(...values)
-const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length
 
 describe('the arms of somebody who is seen by others', () => {
   it('hang beside the body, a little bent, with the palms toward it, wherever their owner looks', () => {

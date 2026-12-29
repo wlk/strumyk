@@ -11,9 +11,9 @@ import { halfWidth, streamDistance, zAt } from '../src/world/stream'
 import { terrainHeight, valleyGround } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 import { TreeIndex } from '../src/world/woods'
+import { steps } from './measures'
 import { streamScene } from './streamScene'
 
-const steps = (from: number, to: number, by: number): readonly number[] => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, n) => from + n * by)
 const SIDES = [-1, 1] as const
 /** Where both walls stand in their full height. */
 const INNER = steps(CANYON.from + 15, CANYON.to - 15, 0.5)

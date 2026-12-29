@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance, levelDistance } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { MOST_AT_ONCE } from '../src/game/shared/things'
 import { encode, parseAll, together as inFrames, type Message } from '../src/game/shared/messages'
@@ -6,12 +7,10 @@ import type { RoomEvents } from '../src/net/room'
 import { loadRapier, type Item } from '../src/physics/physicsWorld'
 import { zAt } from '../src/world/stream'
 import { countOfThings, isSpareStone, spareStones } from '../src/world/thingNumbers'
-import { TestRelay, together, walker, type Seat, type Walker } from './roomRelay'
+import { placeOf, take, TestRelay, together, walker, type Seat, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
 
-const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-const placeOf = (sim: Simulation, id: number) => sim.physics.items.get(id)!.body.translation()
 const used = new Set<number>()
 const rockNear = (sim: Simulation): Item => {
   const { feet } = sim.player
@@ -19,11 +18,6 @@ const rockNear = (sim: Simulation): Item => {
     .sort((a, b) => distance(a.body.translation(), feet) - distance(b.body.translation(), feet))[0]!
   used.add(rock.id)
   return rock
-}
-const take = ({ sim }: Walker, id: number) => {
-  const { x, z } = placeOf(sim, id)
-  sim.player.teleport(x, z + 0.7)
-  return sim.gear.hands.take(id, placeOf(sim, id))
 }
 const CREATE = { build: 'test', key: null, create: true } as const
 
@@ -357,7 +351,7 @@ describe('walkers who leave', () => {
     a.leave()
     together(relay, [c], 4)
     const found = placeOf(c.sim, moved.id)
-    expect(Math.hypot(found.x - carried.x, found.z - carried.z)).toBeLessThan(2)
+    expect(levelDistance(found, carried)).toBeLessThan(2)
     expect(distance(found, lay)).toBeGreaterThan(2)
     // Their soil is back on the ground, heaped by the one who stays.
     expect(c.sim.ground.volumeChange() - before).toBeCloseTo(0, 3)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { BENDS, bentAside, BentTwigs, MOST_BENDS, yields, type Bend, type Mover } from '../src/sim/bentTwigs'
 import { SPECIES } from '../src/world/treeSkeleton'
 import { TREE_SHAPES } from '../src/world/treeShapes'
@@ -113,7 +114,7 @@ describe('twigs that give way', () => {
     for (let n = 0; n < 1 / STEP; n++) twigs.step(STEP, [at(0.0002 * Math.sin(n))])
     const after = shown(0.3, 0.1, twigs.bendsAt(1))
     expect(before.moved).toBeGreaterThan(0.2)
-    expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.002)
+    expect(levelDistance(after, before)).toBeLessThan(0.002)
   })
 
   it('never jump, neither when somebody turns up among them nor when they turn round', () => {

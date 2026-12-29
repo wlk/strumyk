@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, normalize, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, length, normalize, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import type { View } from '../src/player/hands'
 import { gearScene } from './gearScene'
@@ -28,7 +28,7 @@ describe('a thing that is let go', () => {
       if (pitch !== null) player.pitch = pitch
       const [before, held] = [body.translation(), body.isKinematic()]
       gear.putDown()
-      expect(length(sub(body.translation(), before)), `${after} s, pitch ${pitch}`).toBeLessThan(0.001)
+      expect(distance(body.translation(), before), `${after} s, pitch ${pitch}`).toBeLessThan(0.001)
       step()
       // It keeps none of the speed of the hands: only the little that takes it toward the crosshair, and it falls.
       if (held) expect(length(body.linvel())).toBeLessThan(1.5)
@@ -106,7 +106,7 @@ describe('a thing that is put down', () => {
       expect(Math.abs(wayFrom(view.eye, body.translation(), view).aside), `yaw ${yaw}, pitch ${pitch}`).toBeLessThan(Math.abs(beside) + 0.005)
       scene.go(2)
       // A stone rolls a little, and a stick tips over.
-      expect(length(sub(body.translation(), vec3(from.x, body.translation().y, from.z))), `yaw ${yaw}, pitch ${pitch}`).toBeLessThan(1.4)
+      expect(distance(body.translation(), vec3(from.x, body.translation().y, from.z)), `yaw ${yaw}, pitch ${pitch}`).toBeLessThan(1.4)
     }
   })
 

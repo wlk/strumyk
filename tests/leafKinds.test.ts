@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEAF_KINDS } from '../src/config/leafAtlas'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { DriftingLeaves } from '../src/sim/drift'
 import { kindOf } from '../src/sim/leafKinds'
@@ -25,7 +26,7 @@ describe('kinds of leaves', () => {
     const { poses } = new DriftingLeaves(400, () => ({ x: 0, z: 0 }), createRandom(3))
     expect(new Set(poses.map(({ variant }) => variant)).size).toBe(LEAF_KINDS)
     const turns = poses.map(({ spin }) => spin)
-    expect(Math.abs(turns.reduce((sum, turn) => sum + turn, 0) / turns.length)).toBeLessThan(0.1)
+    expect(Math.abs(mean(turns))).toBeLessThan(0.1)
     expect(Math.max(...turns)).toBeLessThan(1)
     expect(Math.min(...turns)).toBeGreaterThan(-1)
   })

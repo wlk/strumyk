@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import type { ItemKind } from '../src/world/layout'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { footingAround } from '../src/player/footing'
@@ -51,7 +52,7 @@ const push = (kind: ItemKind, scale: number, options: Options = {}) => {
   }
   const to = item.body.translation()
   return {
-    moved: to.x - from.x, shifted: Math.hypot(to.x - from.x, to.z - from.z), fastest, highest, movedAfter, mass: item.mass, walked: player.feet.x - X, height: to.y,
+    moved: to.x - from.x, shifted: levelDistance(to, from), fastest, highest, movedAfter, mass: item.mass, walked: player.feet.x - X, height: to.y,
     /** The walker has left the thing behind. */
     passed: player.feet.x > to.x,
     /** A boot can stand on top of it. */
