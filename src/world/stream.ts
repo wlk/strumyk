@@ -72,15 +72,21 @@ export const BEAVER_DAM: Bar = { x: -168, height: 0.72, half: 0.75, gap: 0, reac
 export const WEIR: Bar = { x: 302, height: 0.5, half: 0.3, gap: 0.36, reach: 3 }
 export const BARS: readonly Bar[] = [BEAVER_DAM, WEIR]
 
-/** Height of dams and weirs above the bed. */
-export const barHeight = (x: number, distance: number): number => BARS.reduce((sum, { x: at, height, half, gap, reach }) => {
-  const t = Math.abs(x - at) / half
-  if (t >= 1.6) return sum
+/** Height of dams and weirs above the bed. A plain loop: it is asked for with every height of the ground, and nearly everywhere there is none. */
+export const barHeight = (x: number, distance: number): number => {
+  let sum = 0
+  for (const bar of BARS) {
+    const t = Math.abs(x - bar.x) / bar.half
+    if (t < 1.6) sum += barAt(bar, t, distance)
+  }
+  return sum
+}
+const barAt = ({ x: at, height, gap, reach }: Bar, t: number, distance: number): number => {
   const a = Math.abs(distance)
   // The top is uneven: the water finds its own places to run over.
   const uneven = 1 + 0.07 * noise2(distance * 1.7, at)
-  return sum + height * uneven * (1 - smoothstep(0.35, 1.6, t)) * (gap > 0 ? smoothstep(gap, gap + 0.14, a) : 1) * (1 - smoothstep(reach, reach + 1.5, a))
-}, 0)
+  return height * uneven * (1 - smoothstep(0.35, 1.6, t)) * (gap > 0 ? smoothstep(gap, gap + 0.14, a) : 1) * (1 - smoothstep(reach, reach + 1.5, a))
+}
 
 interface Island { readonly x: number; readonly distance: number; readonly length: number; readonly width: number }
 export const ISLANDS: readonly Island[] = [
@@ -90,13 +96,19 @@ export const ISLANDS: readonly Island[] = [
   { x: -205, distance: -1.4, length: 4.2, width: 2.05 },
 ]
 const ISLAND_HEIGHT = 0.5
-/** Height of the islands above the bed: flat on top, with a rounded shore. */
-export const islandHeight = (x: number, distance: number): number => ISLANDS.reduce((most, island) => {
-  const along = (x - island.x) / (island.length / 2)
-  if (Math.abs(along) >= 1.2) return most
+/** Height of the islands above the bed: flat on top, with a rounded shore. A plain loop, like for the bars. */
+export const islandHeight = (x: number, distance: number): number => {
+  let most = 0
+  for (const island of ISLANDS) {
+    const along = (x - island.x) / (island.length / 2)
+    if (Math.abs(along) < 1.2) most = Math.max(most, islandAt(island, along, x, distance))
+  }
+  return most
+}
+const islandAt = (island: Island, along: number, x: number, distance: number): number => {
   const r = Math.hypot(along, (distance - island.distance) / island.width) + 0.12 * noise2(x * 0.9, distance * 0.9)
-  return Math.max(most, (ISLAND_HEIGHT + (island.width > 2 ? 0.75 : 0)) * (1 - smoothstep(0.62, 1.08, r)))
-}, 0)
+  return (ISLAND_HEIGHT + (island.width > 2 ? 0.75 : 0)) * (1 - smoothstep(0.62, 1.08, r))
+}
 
 const rawCenter = (x: number): number => {
   const ravine = 1.9 * Math.sin(x * 0.27 + 0.4) + 0.45 * Math.sin(x * 0.61 + 2)

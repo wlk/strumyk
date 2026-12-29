@@ -1,3 +1,4 @@
+import { constants } from '../../core/constants'
 import { clamp, lerp, smoothstep } from '../../core/math'
 import { fbm2, noise2 } from '../../core/noise'
 import { headwall, hillside } from '../naturalGround'
@@ -38,13 +39,13 @@ const [level, banks, middle] = [evened(valleyHeight), evened(bankHeight), evened
  * slopes would be folded. It winds outward by up to `winding`, so that no straight edge runs along the valley. Where a bend comes
  * close to it, it keeps away from the stream itself, over `bend` metres.
  */
-const BORDER = { outside: 0.5, soft: 8, winding: 3.5, long: 21, bend: 4 } as const
+const BORDER = constants({ outside: 0.5, soft: 8, winding: 3.5, long: 21, bend: 4 })
 /** What the slopes are like changes from place to place along a winding line, not straight across the valley: metres. */
-const WINDING = { by: 16, size: 27, from: 12, full: 36 } as const
+const WINDING = constants({ by: 16, size: 27, from: 12, full: 36 })
 /** Swells of the land: their size and height, metres, and from which distance on they are there. */
-const SWELLS = { wide: 52, high: 6.5, small: 19, low: 1.5, from: 12, full: 34 } as const
+const SWELLS = constants({ wide: 52, high: 6.5, small: 19, low: 1.5, from: 12, full: 34 })
 /** Far out the land rises to ridges, so that nobody sees where it ends: from and to which distance, and how high, metres. */
-const RIM = { from: 50, to: 112, height: 11 } as const
+const RIM = constants({ from: 50, to: 112, height: 11 })
 /** The land is dry: it lies at least so high above the stream, metres. */
 const DRY = 0.7
 const softMax = (a: number, b: number, soft: number): number => {

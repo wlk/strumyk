@@ -36,6 +36,17 @@ Two features that are written at the same time then seldom change the same lines
 - **What does not change is not worked out again** (dirty flag, sleeping).
   See [water](water.md), [things](things.md) and [body](body.md) for who may rest and what wakes them.
 
+## Speed
+
+- **Measure in the game itself**, before and after, and in turns with the other version.
+  Alone in a benchmark the heights of the ground once took half the time, while in the game they took twice as long.
+- **Numbers that are read millions of times are made with `constants`** (`core/constants.ts`), above all those behind the heights of the ground.
+  V8 gives objects that are written alike one hidden layout.
+  As soon as one of them gets a fraction where another has a whole number, it throws away what it had compiled for the layout, and then does so for ever: in every start the slopes of the land were thrown away 279 times, and took twice as long as they have to.
+  To find such places start Chrome with `--no-sandbox --js-flags="--log-deopt --no-logfile-per-isolate --logfile=/tmp/v8.log"`, or a script with `node --log-deopt`.
+  The same place dozens of times with *Insufficient type feedback for generic named access* is one.
+- **What only depends on the way down the stream is worked out once for a whole row** across it (`core/remembered.ts`).
+
 ## Adding something
 
 | What | Where |
