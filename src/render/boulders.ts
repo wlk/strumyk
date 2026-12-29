@@ -3,6 +3,7 @@ import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement } from '../world/layout'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { atRest, ballOf } from './geometry'
+import { float, vec } from './glsl'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 import { isInSight, type Sight } from './sight'
@@ -26,7 +27,7 @@ export const rockGeometry = (shape: RockShape, detail: number): THREE.BufferGeom
 const STONE_TILE = 0.5
 /** Stones of the ravine: grey-green slate, dark speckled ones, and buff sandstone. Tints for the picture, from the photos of locations 1 and 9. */
 const STONE_TINTS = { slate: [0.92, 0.94, 0.88], dark: [0.56, 0.52, 0.47], buff: [1.32, 1.02, 0.7] } as const
-const tint = (name: keyof typeof STONE_TINTS): string => `vec3(${STONE_TINTS[name].map((v) => v.toFixed(2)).join()})`
+const tint = (name: keyof typeof STONE_TINTS): string => vec(...STONE_TINTS[name])
 
 export const createRockMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'rock', {
@@ -48,7 +49,7 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
     surface: /* glsl */ `
       vec3 upright = normalize(vLocalN);
       // Whole pictures are left out: far from zero the numbers are too coarse to choose the right level of detail.
-      vec3 q = vLocal / ${STONE_TILE.toFixed(2)} + fract(vLook.z * vec3(1.0, 1.7, 2.9));
+      vec3 q = vLocal / ${float(STONE_TILE)} + fract(vLook.z * vec3(1.0, 1.7, 2.9));
       Cover stone = coverAt(q, upright, ROCK);
       float pick = fract(vLook.z * 3.7);
       vec3 color = stone.color * (pick < 0.5 ? ${tint('slate')} : pick < 0.82 ? ${tint('dark')} : ${tint('buff')}) * (0.8 + 0.4 * fract(vLook.z * 11.3));

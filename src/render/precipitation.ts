@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { SHELTERED } from '../world/daylight'
 import { GLSL_DAYLIGHT } from './daylightShader'
 import { manyOf, square } from './geometry'
+import { vec } from './glsl'
 import { GLSL_ROOF } from './mud/roofMap'
 import { shared } from './shaderKit'
 
@@ -19,7 +20,7 @@ ${GLSL_ROOF}
 #include <fog_pars_vertex>
 void main(){
   vUv = uv;
-  vec3 box = vec3(${BOX.x}.0, ${BOX.y}.0, ${BOX.z}.0);
+  vec3 box = ${vec(BOX.x, BOX.y, BOX.z)};
   #ifdef RAIN
     vec3 fall = vec3(uWind * 2.2, -8.6 - aSeed.w * 1.6, uWind * 1.1);
   #else

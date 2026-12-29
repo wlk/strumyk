@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { GLSL_DUG_EARTH, GLSL_PIT } from './dugShader'
+import { float } from './glsl'
 import { GLSL_GROUND } from './groundShader'
 import { GLSL_UNDER_LEAVES } from './litterMap'
 import { GLSL_DUG, GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
@@ -29,7 +30,7 @@ const MIRE = {
 } as const
 
 const CONSTANTS = Object.entries({
-  SNOW_DEPTH: PRINT_DEPTH.snow, EARTH_DEPTH: PRINT_DEPTH.earth, SPILL_SOAKED: SOAK.soaked, SPILL_RAGGED: SOAK.ragged, SPILL_GRAIN: SOAK.grain.toFixed(1),
+  SNOW_DEPTH: PRINT_DEPTH.snow, EARTH_DEPTH: PRINT_DEPTH.earth, SPILL_SOAKED: SOAK.soaked, SPILL_RAGGED: SOAK.ragged, SPILL_GRAIN: float(SOAK.grain),
   SHALLOW_MUD, MIRE_PRINT: MIRE.print, MIRE_POOLS: MIRE.pools.join(), MIRE_SIZE: MIRE.size, MIRE_DARK: MIRE.dark, MIRE_ROUGH: MIRE.rough, MIRE_FILM: MIRE.film, MIRE_RELIEF: MIRE.relief, MIRE_MURKY: MIRE.murky.join(),
   MIRE_FROST: MIRE.frost.join(), MIRE_MILKY: MIRE.milky.join(), MIRE_FROZEN: MIRE.frozen,
   TRACK_DEPTH: PRINT_DEPTH.earth * MIRE.print,

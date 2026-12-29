@@ -3,8 +3,9 @@ import type { Look } from '../../player/look'
 import { EYE } from '../../player/skeleton'
 import { GLSL_CLOTH, GLSL_PARTS, type Clothes } from '../bodyMaterial'
 import { CLOTH } from '../bodyShape'
+import { float } from '../glsl'
 import { patchMaterial } from '../shaderKit'
-import { GLSL_FACE, number, type OnHead } from './faceShader'
+import { GLSL_FACE, type OnHead } from './faceShader'
 
 /** Radians from the front of an eye to the rim of the iris (a circle of 11.8 mm in everybody) and to that of the pupil, which is wide in the dusk of a forest. */
 const IRIS = Math.asin(0.0059 / EYE.r)
@@ -14,8 +15,8 @@ const PUPIL = 0.42
 const EYES = /* glsl */ `
 uniform vec3 uEyes;
 Cloth eye(){
-  vec3 e = (onFace() - vec3(${number(EYE.x)}, 0.0, ${number(EYE.ahead)})) / ${number(EYE.r)};
-  float out_ = acos(clamp(e.z / length(e), -1.0, 1.0)) / ${number(IRIS)};
+  vec3 e = (onFace() - vec3(${float(EYE.x)}, 0.0, ${float(EYE.ahead)})) / ${float(EYE.r)};
+  float out_ = acos(clamp(e.z / length(e), -1.0, 1.0)) / ${float(IRIS)};
   vec2 way = normalize(e.xy + 1e-5);
   // Threads run to the middle. The iris is lighter and warmer around the pupil, and ends in a dark, soft ring.
   float threads = vnoise(way * 10.0 + out_ * 0.5) * 0.55 + vnoise(way * 27.0 - out_ * 0.8 + 5.0) * 0.45;
@@ -25,7 +26,7 @@ Cloth eye(){
   vec3 color = mix(iris, ball, smoothstep(0.92, 1.12, out_));
   // The clear front stands out like a watch glass: it catches the light of the sky on its own.
   float glass = 0.0011 * (1.0 - smoothstep(0.0, 1.15, out_));
-  return Cloth(mix(vec3(0.004), color, smoothstep(${number(PUPIL - 0.05)}, ${number(PUPIL + 0.05)}, out_)), 0.09, glass);
+  return Cloth(mix(vec3(0.004), color, smoothstep(${float(PUPIL - 0.05)}, ${float(PUPIL + 0.05)}, out_)), 0.09, glass);
 }`
 
 /** The scarf is wound around the hood: only what of it is nearer to the middle of the neck than this, metres, lies in the shade of the hood. */
@@ -51,8 +52,8 @@ vec3 fluffy(vec3 color, vec3 n){ return color * (1.0 + 0.55 * pow(max(0.0, 1.0 -
 float around(){ return atan(vRest.x, -vRest.z) / 6.28319; }
 Cloth hat(){
   // The ribs meet at the top, and the rows are counted along the wool: down the sides, and then level toward the middle.
-  float out_ = max(length(vRest.xz), 0.0001), down = atan(out_, vRest.y - ${number(EYE.y + 0.045)}) * 0.098;
-  return knitted(uHat, vec2(around() * ${KNIT.ribs}.0, (down + 0.2 * vRest.z * smoothstep(0.05, 0.09, out_)) / ${number(KNIT.row)}), min(${number(KNIT.row)}, out_ * ${number((2 * Math.PI) / KNIT.ribs)}));
+  float out_ = max(length(vRest.xz), 0.0001), down = atan(out_, vRest.y - ${float(EYE.y + 0.045)}) * 0.098;
+  return knitted(uHat, vec2(around() * ${float(KNIT.ribs)}, (down + 0.2 * vRest.z * smoothstep(0.05, 0.09, out_)) / ${float(KNIT.row)}), min(${float(KNIT.row)}, out_ * ${float((2 * Math.PI) / KNIT.ribs)}));
 }
 /** Six pieces of cotton that meet below a button, and a peak with rows of stitches that follow its edge. */
 Cloth cap(){
@@ -67,7 +68,7 @@ Cloth cap(){
   c.color *= 1.0 - 0.25 * min(thread, 1.0) * near(0.002);
   return c;
 }
-Cloth scarf(){ return knitted(uScarf, vec2((vRest.y - 0.25 * vRest.z) / ${number(KNIT.rib)}, around() * ${KNIT.rows}.0), 0.0058); }`
+Cloth scarf(){ return knitted(uScarf, vec2((vRest.y - 0.25 * vRest.z) / ${float(KNIT.rib)}, around() * ${float(KNIT.rows)}), 0.0058); }`
 
 /** Hat or cap, scarf and eyes: what others see of a walker above the collar besides the skin. As with the clothes, everybody has a material of their own. */
 export const createFace = (onHead: OnHead): Clothes => {
@@ -87,7 +88,7 @@ export const createFace = (onHead: OnHead): Clothes => {
       else c = eye();
       bool isEye = vCloth > ${CLOTH.scarf}.5, isScarf = !isEye && vCloth > ${CLOTH.cap}.5;
       vec3 place = onFace();
-      float shade = isScarf ? mix(hooded(place), 1.0, smoothstep(${number(SCARF.inside)}, ${number(SCARF.outside)}, length(place.xz))) : hooded(place);
+      float shade = isScarf ? mix(hooded(place), 1.0, smoothstep(${float(SCARF.inside)}, ${float(SCARF.outside)}, length(place.xz))) : hooded(place);
       sNormal = relief(gNormal, c.height);
       float open = smoothstep(0.1, 0.95, vOpen);
       // Brows and lids keep the light of the sky away from the upper half of an eye.

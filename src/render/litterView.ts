@@ -8,6 +8,7 @@ import { MOVED, TILE, type LeafTile } from '../sim/litter/leafTile'
 import { OthersInLeaves, type Booted } from '../sim/litter/othersInLeaves'
 import { ThingsInLeaves } from '../sim/litter/thingsInLeaves'
 import { litterDepth } from '../world/litter'
+import { float } from './glsl'
 import { LitterMap } from './litterMap'
 import { createLeafMaterial, leafGeometry, SNOWED_UNDER, type LeafPlacing } from './looseLeaves'
 import { shared } from './shaderKit'
@@ -28,12 +29,12 @@ const MOVABLE: LeafPlacing = {
 attribute vec4 aSpot, aTurn; attribute float aSize, aRank;`,
   vertexLocal: /* glsl */ `
       float away = distance(cameraPosition.xz, aSpot.xz) / uReach;
-      bool moved = aSpot.w > ${MOVED.toFixed(1)};
-      float gone = mix(${FADE.lowest.toFixed(3)}, ${FADE.highest.toFixed(3)}, moved ? 0.0 : aRank);
-      transformed = aSpot.xyz + turnedBy(aTurn, transformed * aSize * (1.0 - smoothstep(gone - ${FADE.over.toFixed(3)}, gone, away)));
+      bool moved = aSpot.w > ${float(MOVED)};
+      float gone = mix(${float(FADE.lowest)}, ${float(FADE.highest)}, moved ? 0.0 : aRank);
+      transformed = aSpot.xyz + turnedBy(aTurn, transformed * aSize * (1.0 - smoothstep(gone - ${float(FADE.over)}, gone, away)));
       transformedNormal = normalMatrix * turnedBy(aTurn, leafNormal(position.xz, curl, aLeaf.w));
       // Where the higher ones are missing, the lower ones are what one sees.
-      light = mix(moved ? aSpot.w - ${MOVED.toFixed(1)} : aSpot.w, 1.0, smoothstep(0.3, 0.8, away));`,
+      light = mix(moved ? aSpot.w - ${float(MOVED)} : aSpot.w, 1.0, smoothstep(0.3, 0.8, away));`,
 }
 
 interface Drawn {

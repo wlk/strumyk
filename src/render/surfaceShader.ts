@@ -1,3 +1,4 @@
+import { float } from './glsl'
 import { FLAT } from './reliefMaps'
 import { layerIndex, type Layer } from './surfaces'
 
@@ -9,7 +10,7 @@ import { layerIndex, type Layer } from './surfaces'
 export const GLSL_SKIN = /* glsl */ `
 uniform sampler2DArray uAlbedo, uRelief;
 struct Skin { vec3 color; float height; vec2 lean; };
-vec2 leanOf(vec2 stored){ return stored * ${(255 / (255 - FLAT)).toFixed(6)} - ${(FLAT / (255 - FLAT)).toFixed(6)}; }
+vec2 leanOf(vec2 stored){ return stored * ${float(255 / (255 - FLAT))} - ${float(FLAT / (255 - FLAT))}; }
 Skin skinAt(vec2 uv, float layer){
   vec4 seen = texture(uAlbedo, vec3(uv, layer));
   return Skin(seen.rgb, seen.a, leanOf(texture(uRelief, vec3(uv, layer)).rg));

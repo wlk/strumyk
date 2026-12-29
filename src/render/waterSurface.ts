@@ -9,6 +9,7 @@ import type { IceSheet } from '../sim/iceSheet'
 import type { RainPools } from '../sim/rainPools'
 import type { Silt } from '../sim/silt'
 import { mapOf, tileOf } from './dataTextures'
+import { float, vec } from './glsl'
 import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 import { SiltMap } from './siltMap'
@@ -121,9 +122,9 @@ vec2 rainRings(vec2 p){
   return sum;
 }
 vec3 mirrored(vec3 bounce, float busy, float ice){
-  if (uFromAbove < 0.5) return textureLod(uReflection, vPos - uProbe + bounce * ${MIRRORS.walking.away.toFixed(1)}, ${MIRRORS.walking.still.toFixed(1)} + busy * ${MIRRORS.walking.busy.toFixed(1)} + ice * ${MIRRORS.walking.ice.toFixed(1)}).rgb;
-  vec4 at = uStillView * vec4(vPos + bounce * ${MIRRORS.flying.away.toFixed(1)}, 1.0);
-  return textureLod(uStill, clamp(at.xy / at.w * 0.5 + 0.5, 0.005, 0.995), ${MIRRORS.flying.still.toFixed(1)} + busy * ${MIRRORS.flying.busy.toFixed(1)} + ice * ${MIRRORS.flying.ice.toFixed(1)}).rgb;
+  if (uFromAbove < 0.5) return textureLod(uReflection, vPos - uProbe + bounce * ${float(MIRRORS.walking.away)}, ${float(MIRRORS.walking.still)} + busy * ${float(MIRRORS.walking.busy)} + ice * ${float(MIRRORS.walking.ice)}).rgb;
+  vec4 at = uStillView * vec4(vPos + bounce * ${float(MIRRORS.flying.away)}, 1.0);
+  return textureLod(uStill, clamp(at.xy / at.w * 0.5 + 0.5, 0.005, 0.995), ${float(MIRRORS.flying.still)} + busy * ${float(MIRRORS.flying.busy)} + ice * ${float(MIRRORS.flying.ice)}).rgb;
 }
 void main(){
   float depth = vEta - vBed;
@@ -139,19 +140,19 @@ void main(){
   float busy = smoothstep(0.02, 0.75, speed);
   float steep = length(vGrad);
   float far = smoothstep(5.0, 30.0, vFogDepth);
-  float moves = smoothstep(0.0, ${WAVES.moves.toFixed(3)}, speed);
-  vec2 slope = waves.xy * (mix(${WAVES.resting.toFixed(3)}, ${WAVES.slow.toFixed(3)}, moves) + ${WAVES.fast.toFixed(2)} * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
+  float moves = smoothstep(0.0, ${float(WAVES.moves)}, speed);
+  vec2 slope = waves.xy * (mix(${float(WAVES.resting)}, ${float(WAVES.slow)}, moves) + ${float(WAVES.fast)} * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
   slope += clamp(vGrad, vec2(-0.9), vec2(0.9)) * 0.85;
   float churned = 0.0;
   for (int i = 0; i < ${RINGS}; i++) {
     float age = uTime - uRings[i].z;
-    if (age < 0.0 || age > ${RING.seconds.toFixed(1)}) continue;
+    if (age < 0.0 || age > ${float(RING.seconds)}) continue;
     vec2 d = q - uRings[i].xy;
     float r = length(d);
     float front = age * 0.6;
-    slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * ${RING.fade.toFixed(2)}) * uRings[i].w;
+    slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * ${float(RING.fade)}) * uRings[i].w;
     // Air that went under with the thing comes up as froth, which spreads and breaks up.
-    churned = max(churned, smoothstep(${FROTH.from.toFixed(2)}, 1.0, uRings[i].w) * exp(-age * ${FROTH.fade.toFixed(2)}) * (1.0 - smoothstep(0.0, ${FROTH.radius.toFixed(2)} + age * ${FROTH.spread.toFixed(2)}, r)));
+    churned = max(churned, smoothstep(${float(FROTH.from)}, 1.0, uRings[i].w) * exp(-age * ${float(FROTH.fade)}) * (1.0 - smoothstep(0.0, ${float(FROTH.radius)} + age * ${float(FROTH.spread)}, r)));
   }
   if (uRain > 0.01) slope += rainRings(q) * 0.55 * (1.0 - far);
   float ragged = 0.0, cloudy = 0.0;
@@ -176,12 +177,12 @@ void main(){
   float path = depth * (1.0 + 0.6 / max(view.y, 0.25));
   float clear = exp(-path * mix(2.6, 3.8, plain) * (1.0 + uRain * 0.8));
   // Silt that something stirred up from the bed: pale billows that hide what lies below them.
-  float silt = uRunoff * moves * ${SILT.runoff.toFixed(3)};
+  float silt = uRunoff * moves * ${float(SILT.runoff)};
   if (uMuddy > 0.0) silt = max(silt, texture2D(uSiltMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r);
   if (silt > 0.0) {
-    silt *= 1.0 - ${SILT.billows.toFixed(2)} * vnoise(q * 9.0 + uTime * 0.15);
-    murk = mix(murk, vec3(${SILT.colour.map((part) => part.toFixed(3)).join(', ')}) * uLight, min(1.0, silt * 2.0));
-    clear *= exp(-path * ${SILT.dense.toFixed(1)} * silt);
+    silt *= 1.0 - ${float(SILT.billows)} * vnoise(q * 9.0 + uTime * 0.15);
+    murk = mix(murk, ${vec(...SILT.colour)} * uLight, min(1.0, silt * 2.0));
+    clear *= exp(-path * ${float(SILT.dense)} * silt);
   }
 
   // Falling water tears into white strands and mirrors nothing.
@@ -221,7 +222,7 @@ void main(){
 
   color *= edge; alpha *= edge;
   float fog = 1.0 - exp(-pow(fogDensity * max(vFogDepth, 0.0), 1.5));
-  float ends = 1.0 - smoothstep(${ENDS.from.toFixed(1)}, ${ENDS.until.toFixed(1)}, abs(vPos.x - uMiddle));
+  float ends = 1.0 - smoothstep(${float(ENDS.from)}, ${float(ENDS.until)}, abs(vPos.x - uMiddle));
   gl_FragColor = vec4(mix(color, fogColor * alpha, fog), alpha) * ends;
 }`
 

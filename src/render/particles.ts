@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { DROP } from '../sim/spatter'
 import { changing, manyOf, square } from './geometry'
+import { float } from './glsl'
 import { shared } from './shaderKit'
 
 /** `spray` is the water of a splash: drops like those from the trees, but seen from close by, where they are no streaks. */
@@ -14,7 +15,7 @@ const STREAK = { drop: 0.011, spray: 0.0045 } as const
  * and takes `sun` of the light of the sun on top of the colour of the sky.
  */
 const GLINT = { wider: 1.6, pixels: 2, sun: 0.9 } as const
-const [WIDER, PIXELS, SUN] = [GLINT.wider.toFixed(2), GLINT.pixels.toFixed(2), GLINT.sun.toFixed(2)]
+const [WIDER, PIXELS, SUN] = [float(GLINT.wider), float(GLINT.pixels), float(GLINT.sun)]
 
 export interface ParticleSpawn {
   readonly kind: ParticleKind

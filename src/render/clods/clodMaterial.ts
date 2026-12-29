@@ -3,6 +3,7 @@ import { fbm2 } from '../../core/noise'
 import { WORLD } from '../../world/stream'
 import { FRESH, GLSL_DUG_EARTH, GLSL_PIT } from '../dugShader'
 import { ballOf, manyOf } from '../geometry'
+import { float, vec } from '../glsl'
 import { GLSL_GROUND } from '../groundShader'
 import { GROUND_TILES } from '../groundTiles'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial, shared } from '../shaderKit'
@@ -49,9 +50,9 @@ const LYING_VERTEX = {
   head: 'varying float vChange, vSky;',
   local: /* glsl */ `
   float change = dugAt(place.xz), sky = 1.0;
-  float grown = smoothstep(aAt.w, aAt.w + 0.012, abs(change)) * (1.0 - smoothstep(${LYING.fades.toFixed(2)}, 1.0, distance(cameraPosition.xz, place.xz) / uReach));
+  float grown = smoothstep(aAt.w, aAt.w + 0.012, abs(change)) * (1.0 - smoothstep(${float(LYING.fades)}, 1.0, distance(cameraPosition.xz, place.xz) / uReach));
   if (grown > 0.0) {
-    place.y += dugOnNet(place.xz) + aSize.y * mix(${LYING.above.map((v) => v.toFixed(2)).join()}, fract(aTurn.x * 17.0));
+    place.y += dugOnNet(place.xz) + aSize.y * mix(${LYING.above.map(float).join()}, fract(aTurn.x * 17.0));
     sky = skyIn(pitAt(place.xz, change));
     vec2 wuv = vec2((place.z - uWaterRect.y) / uWaterRect.w, (place.x - uWaterRect.x) / uWaterRect.z);
     vec4 water = all(lessThan(abs(wuv - 0.5), vec2(0.5))) ? smoothTexel(uWaterMap, wuv) : vec4(0.0);
@@ -66,7 +67,7 @@ uniform float uNet, uReach;
 uniform sampler2D uWaterMap;
 uniform vec4 uWaterRect;
 float dugOnNet(vec2 p){
-  const vec2 corner = vec2(${WORLD.farMinX.toFixed(1)}, ${(-WORLD.halfZ).toFixed(1)});
+  const vec2 corner = vec2(${float(WORLD.farMinX)}, ${float(-WORLD.halfZ)});
   vec2 at = (p - corner) / uNet, cell = floor(at), f = at - cell, a = corner + cell * uNet, d = a + uNet;
   float b = dugAt(vec2(a.x, d.y)), c = dugAt(vec2(d.x, a.y));
   if (f.x + f.y <= 1.0) { float here = dugAt(a); return here + (c - here) * f.x + (b - here) * f.y; }
@@ -76,7 +77,7 @@ float dugOnNet(vec2 p){
 `
 /** Like the ground does it, or they would not belong together: `color`, `height` and `lean` of the earth, and `sky`, the share of light that gets there. */
 const LIKE_THE_GROUND = /* glsl */ `
-  color *= mix(1.0, ${(1 - FRESH.porous).toFixed(2)}, uWet);
+  color *= mix(1.0, ${float(1 - FRESH.porous)}, uWet);
   float cavity = mix(1.0, 0.55 + 0.6 * height, 0.75);
   sAlbedo = color * mix(1.0, cavity, 0.6);
   sRough = mix(0.88, 0.36 + 0.3 * (1.0 - height), uWet * 0.8);
@@ -96,14 +97,14 @@ ${GLSL_DUG_EARTH}`,
   Soil earth = dugEarthAt(spot, gNormal, vChange, (fbm(vWorldPos.xz * 3.0) - 0.47) * 0.9);
   vec3 color = earth.color, lean = earth.lean; float height = earth.height;
   // They stand in their own shade where they touch the ground.
-  float sky = vSky * mix(${LYING.shade.toFixed(2)}, 1.0, smoothstep(-0.4, 0.4, vHigh));
+  float sky = vSky * mix(${float(LYING.shade)}, 1.0, smoothstep(-0.4, 0.4, vHigh));
   ${LIKE_THE_GROUND}`,
 } as const
 
 const LOOSE_VERTEX = {
   head: 'varying vec3 vOn, vOnN; varying float vOchre; flat varying vec4 vTurn;',
   local: /* glsl */ `
-  vOn = position * aSize.xyz + aAt.w * vec3(${PIECES.join()});
+  vOn = position * aSize.xyz + aAt.w * ${vec(...PIECES)};
   vOnN = normal / aSize.xyz; vTurn = aTurn; vOchre = aSize.w;
   transformed = place + lump;`,
 } as const
@@ -117,10 +118,10 @@ ${GLSL_COVER}
 vec3 turnedBy(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 `,
   surface: /* glsl */ `
-  vec3 at = vOn / ${GROUND_TILES.SOIL.metres.toFixed(2)};
+  vec3 at = vOn / ${float(GROUND_TILES.SOIL.metres)};
   Cover earth = coverAt(at, dFdx(at), dFdy(at), normalize(vOnN), vOchre > 0.5 ? OCHRE : DARK);
-  vec3 color = earth.color * (vOchre > 0.5 ? vec3(${FRESH.ochre.join()}) : vec3(${FRESH.dark.join()})), lean = turnedBy(vTurn, earth.lean);
-  float height = earth.height, sky = mix(${LOOSE_SHADE.toFixed(2)}, 1.0, smoothstep(-0.7, 0.3, vHigh));
+  vec3 color = earth.color * (vOchre > 0.5 ? ${vec(...FRESH.ochre)} : ${vec(...FRESH.dark)}), lean = turnedBy(vTurn, earth.lean);
+  float height = earth.height, sky = mix(${float(LOOSE_SHADE)}, 1.0, smoothstep(-0.7, 0.3, vHigh));
   ${LIKE_THE_GROUND}`,
 } as const
 

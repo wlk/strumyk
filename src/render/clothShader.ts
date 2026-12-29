@@ -1,8 +1,8 @@
 import { BODY } from '../player/skeleton'
 import { HEM } from './bodyShape'
+import { float } from './glsl'
 import { CAP_FROM, QUILT, SHIRT_CUT } from './topShape'
 
-const number = (value: number): string => value.toFixed(4)
 /** Cloth is this much darker in its folds than where it is worn. */
 export const IN_FOLDS = 0.44
 
@@ -26,7 +26,7 @@ float beads(){
 float gSewnUpTo = 10.0;
 /** x: height between the seams of a quilted jacket, 0..1; y: 1 on a seam. */
 vec2 quilt(){
-  float off = abs(fract((min(vRest.y, gSewnUpTo) - ${number(QUILT.from)}) / ${number(QUILT.each)}) - 0.5) * 2.0;
+  float off = abs(fract((min(vRest.y, gSewnUpTo) - ${float(QUILT.from)}) / ${float(QUILT.each)}) - 0.5) * 2.0;
   return vec2(sqrt(max(0.0, 1.0 - off * off * off)), smoothstep(0.955, 0.985, off));
 }
 /** Smooth nylon that shines a little, with small wrinkles beside the seams. */
@@ -39,7 +39,7 @@ Cloth nylon(float worn){
 /** The cloth of a jacket without its seams. */
 Cloth coat(float worn){
   float crumpled = cloth(52.0), fine = cloth(150.0);
-  Cloth c = Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
+  Cloth c = Cloth(mix(uJacket * ${float(IN_FOLDS)}, uJacket, worn * 0.7 + crumpled * 0.3), 0.7, crumpled * 0.0017 + fine * 0.0005);
   if (uCoat.x > 0.5) c = Cloth((uJacket * 1.5 + 0.015) * (0.84 + 0.16 * crumpled), 0.34, crumpled * 0.0011 + cloth(23.0) * 0.0026);
   if (uCoat.y > 0.5) c = nylon(worn);
   float wet = beads() * smoothstep(0.02, 0.3, uRain);
@@ -61,17 +61,17 @@ Cloth shirt(float worn){
   float crumpled = cloth(48.0);
   vec3 color = uJacket * 1.55 + 0.055;
   bool isSleeve = vDetail.x > 0.5 && vDetail.x < 1.5, isCollar = vDetail.x > 1.5;
-  vec2 middle = isSleeve ? vec2(abs(vRest.x) - ${number(BODY.shoulder.x)}, vRest.z) : vec2(-vRest.z, vRest.x);
-  float each = isSleeve ? ${number(CHECKS.sleeve / (2 * Math.PI))} : ${number(CHECKS.chest / (2 * Math.PI))};
+  vec2 middle = isSleeve ? vec2(abs(vRest.x) - ${float(BODY.shoulder.x)}, vRest.z) : vec2(-vRest.z, vRest.x);
+  float each = isSleeve ? ${float(CHECKS.sleeve / (2 * Math.PI))} : ${float(CHECKS.chest / (2 * Math.PI))};
   // Taken from the place and not from the angle: that jumps where it has gone around, and a line would show there.
   float pixel = length(fwidth(vRest));
-  float along = striped(vRest.y * ${number(CHECKS.rows)}, pixel * ${number(CHECKS.rows)}), across = striped(atan(middle.y, middle.x) * each, pixel * each / max(length(middle), 0.01));
+  float along = striped(vRest.y * ${float(CHECKS.rows)}, pixel * ${float(CHECKS.rows)}), across = striped(atan(middle.y, middle.x) * each, pixel * each / max(length(middle), 0.01));
   color *= (1.0 - 0.3 * along) * (1.0 - 0.3 * across);
   Cloth c = Cloth(color * mix(0.66, 1.0, worn * 0.6 + crumpled * 0.4), 0.92, crumpled * 0.0015 + cloth(120.0) * 0.0004);
   float stitch = 0.0036, thread = 0.0;
-  if (isSleeve) thread = stitches(vRest.y - ${number(SHIRT_CUT.sleeveEnd + 0.018)}, vRest.z + vRest.x, stitch);
+  if (isSleeve) thread = stitches(vRest.y - ${float(SHIRT_CUT.sleeveEnd + 0.018)}, vRest.z + vRest.x, stitch);
   else if (!isCollar) {
-    thread = stitches(vRest.y - ${number(HEM + 0.018)}, vRest.x + vRest.z, stitch);
+    thread = stitches(vRest.y - ${float(HEM + 0.018)}, vRest.x + vRest.z, stitch);
     if (vRest.z < 0.0) {
       // The strip with the buttons.
       thread += stitches(abs(vRest.x) - 0.0135, vRest.y, stitch);
@@ -92,7 +92,7 @@ Cloth shirt(float worn){
 export const DOWN = /* glsl */ `
 Cloth down(float worn){
   bool isSleeve = vDetail.x > 0.5;
-  if (isSleeve) gSewnUpTo = ${number(CAP_FROM)};
+  if (isSleeve) gSewnUpTo = ${float(CAP_FROM)};
   Cloth c = coat(worn);
   if (vRest.z < 0.0 && abs(vRest.x) < 0.03) {
     float zip = abs(vRest.x), teeth = step(0.5, fract(vRest.y * 260.0));

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { bendUniforms } from './bending'
 import { gapUniforms } from './crownGap'
 import { GLSL_DAYLIGHT } from './daylightShader'
+import { float } from './glsl'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
 import { GLSL_SUN_SHADOW, shadowUniforms } from './sunShadow'
@@ -71,9 +72,9 @@ export const GLSL_NOISE = /* glsl */ `
 uniform sampler2D uNoise, uFbm;
 float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
-float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise, (i+f+0.5)*${(1 / NOISE_CELLS).toFixed(8)}, 0.0).r; }
-float fbm(vec2 p){ return texture2D(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}).r; }
-float fbm(vec2 p, vec2 dx, vec2 dy){ return textureGrad(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}, dx*${(1 / FBM_CELLS).toFixed(8)}, dy*${(1 / FBM_CELLS).toFixed(8)}).r; }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise, (i+f+0.5)*${float(1 / NOISE_CELLS)}, 0.0).r; }
+float fbm(vec2 p){ return texture2D(uFbm, p*${float(1 / FBM_CELLS)}).r; }
+float fbm(vec2 p, vec2 dx, vec2 dy){ return textureGrad(uFbm, p*${float(1 / FBM_CELLS)}, dx*${float(1 / FBM_CELLS)}, dy*${float(1 / FBM_CELLS)}).r; }
 `
 
 /** Mud that boots carry around, as it is while it is damp. Linear. */

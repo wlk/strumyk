@@ -1,10 +1,10 @@
 import * as THREE from 'three'
+import { float } from './glsl'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 
 /** Metres of rock that one picture covers: once for what one sees from close by, and once so large that nobody sees it repeat itself. */
 const TILES = { close: 0.62, broad: 3.7, moss: 0.55, leaves: 0.7 } as const
-const f = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value))
 
 /**
  * Sandstone: buff where it broke off not long ago, grey where it is old, green and black where water runs down. Moss grows on whatever
@@ -25,8 +25,8 @@ export const createCliffMaterial = (): THREE.MeshStandardMaterial =>
       ${GLSL_NOISE}`,
     surface: /* glsl */ `
       vec3 p = vWorldPos, dx = dFdx(vFromEye), dy = dFdy(vFromEye);
-      Cover close = coverAt(p / ${f(TILES.close)}, dx / ${f(TILES.close)}, dy / ${f(TILES.close)}, gNormal, ROCK);
-      Cover broad = coverAt(p / ${f(TILES.broad)} + 0.37, dx / ${f(TILES.broad)}, dy / ${f(TILES.broad)}, gNormal, ROCK);
+      Cover close = coverAt(p / ${float(TILES.close)}, dx / ${float(TILES.close)}, dy / ${float(TILES.close)}, gNormal, ROCK);
+      Cover broad = coverAt(p / ${float(TILES.broad)} + 0.37, dx / ${float(TILES.broad)}, dy / ${float(TILES.broad)}, gNormal, ROCK);
       // Along the wall, whichever way it runs.
       float along = p.x + p.z * 0.7;
       float patches = fbm(vec2(along * 0.27, p.y * 0.36)), grain = fbm(vec2(along * 2.3, p.y * 2.9) + 11.0);
@@ -49,12 +49,12 @@ export const createCliffMaterial = (): THREE.MeshStandardMaterial =>
       float up = gNormal.y;
       float moss = smoothstep(0.4, 0.62, up * 0.85 + damp * 0.34 + (grain - 0.47) * 1.2 + (close.height - 0.5) * 0.3 - 0.04);
       if (moss > 0.0) {
-        Cover green = coverAt(p / ${f(TILES.moss)}, dx / ${f(TILES.moss)}, dy / ${f(TILES.moss)}, gNormal, MOSS);
+        Cover green = coverAt(p / ${float(TILES.moss)}, dx / ${float(TILES.moss)}, dy / ${float(TILES.moss)}, gNormal, MOSS);
         color = mix(color, green.color * vec3(0.92, 0.96, 0.74), moss * 0.94);
         close.lean = mix(close.lean, green.lean, moss);
       }
       float leaves = smoothstep(0.7, 0.86, up + (grain - 0.47) * 0.5) * smoothstep(0.42, 0.66, vnoise(p.xz * 1.7) + (vnoise(p.xz * 9.0) - 0.5) * 0.5);
-      if (leaves > 0.0) color = mix(color, textureGrad(uAlbedo, vec3(p.xz / ${f(TILES.leaves)}, LEAVES), dx.xz / ${f(TILES.leaves)}, dy.xz / ${f(TILES.leaves)}).rgb * uLitterTint, leaves);
+      if (leaves > 0.0) color = mix(color, textureGrad(uAlbedo, vec3(p.xz / ${float(TILES.leaves)}, LEAVES), dx.xz / ${float(TILES.leaves)}, dy.xz / ${float(TILES.leaves)}).rgb * uLitterTint, leaves);
 
       float wet = max(uWet, 0.55 * run + 0.35 * damp);
       color *= mix(1.0, 0.7, wet * (1.0 - 0.5 * moss));

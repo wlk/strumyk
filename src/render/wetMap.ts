@@ -2,6 +2,7 @@ import type * as THREE from 'three'
 import { clamp } from '../core/math'
 import type { WetMark, WetMarks } from '../sim/wetMarks'
 import { mapOf } from './dataTextures'
+import { float } from './glsl'
 import { shared } from './shaderKit'
 
 /**
@@ -38,16 +39,16 @@ uniform sampler2D uWetMap;
 uniform vec2 uWetCorner;
 uniform float uWetDried;
 float spilledAt(vec2 p){
-  if (uWetDried > ${SPAN.toFixed(1)}) return 0.0;
-  vec2 at = vec2(p.y - uWetCorner.y, p.x - uWetCorner.x) * ${(1 / TEXEL).toFixed(1)} - 0.5;
+  if (uWetDried > ${float(SPAN)}) return 0.0;
+  vec2 at = vec2(p.y - uWetCorner.y, p.x - uWetCorner.x) * ${float(1 / TEXEL)} - 0.5;
   ivec2 cell = ivec2(floor(at));
   if (min(cell.x, cell.y) < 0 || max(cell.x, cell.y) > ${TEXELS - 2}) return 0.0;
   vec2 f = at - vec2(cell);
   vec4 until = vec4(texelFetch(uWetMap, cell, 0).r, texelFetch(uWetMap, cell + ivec2(1, 0), 0).r, texelFetch(uWetMap, cell + ivec2(0, 1), 0).r, texelFetch(uWetMap, cell + ivec2(1, 1), 0).r);
-  vec4 film = max(until * ${SPAN.toFixed(1)} - uWetDried, 0.0);
+  vec4 film = max(until * ${float(SPAN)} - uWetDried, 0.0);
   return mix(mix(film.x, film.y, f.x), mix(film.z, film.w, f.x), f.y);
 }
-#define soakedBy(spill, p) smoothstep(0.0, ${SOAK.soaked.toFixed(3)}, (spill) - ${SOAK.ragged.toFixed(3)} * vnoise((p) * ${SOAK.grain.toFixed(1)}))
+#define soakedBy(spill, p) smoothstep(0.0, ${float(SOAK.soaked)}, (spill) - ${float(SOAK.ragged)} * vnoise((p) * ${float(SOAK.grain)}))
 `
 
 /**

@@ -1,10 +1,11 @@
+import { float } from './glsl'
 import { GROUND_TILES } from './groundTiles'
 import { layerIndex } from './surfaces'
 import { GLSL_SKIN } from './surfaceShader'
 
 type Tile = keyof typeof GROUND_TILES
 /** `SOIL` in the shader: the layer, and the metres of ground that it covers. */
-const TILES = Object.entries(GROUND_TILES).map(([name, { layer, metres }]) => `#define ${name} vec2(${layerIndex(layer)}.0, ${metres.toFixed(2)})\n`).join('')
+const TILES = Object.entries(GROUND_TILES).map(([name, { layer, metres }]) => `#define ${name} vec2(${layerIndex(layer)}.0, ${float(metres)})\n`).join('')
 /** Kinds of litter in the order of litterKinds.ts, each up to this value. */
 const LITTERS: readonly (readonly [tile: Tile, until: number])[] = [['LITTER_HORNBEAM', 0.17], ['LITTER_MIXED', 0.5], ['LITTER_ORANGE', 0.83], ['LITTER_PALE', Infinity]]
 const CHOICE = LITTERS.map(([tile, until]) => (until === Infinity ? tile : `kind < ${until} ? ${tile} : `)).join('')

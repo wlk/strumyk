@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { LOOSE, PATCHES, type IceSheet } from '../sim/iceSheet'
 import type { WaterSim } from '../sim/waterSim'
 import { mapOf } from './dataTextures'
+import { float } from './glsl'
 import { shared } from './shaderKit'
 
 /** Plates of broken ice per metre. */
@@ -19,9 +20,9 @@ uniform vec4 uWaterRect, uIceGrid;
 /** How thick the ice is at q next to the ice elsewhere: 0 the thinnest, 1 the thickest. The simulation breaks it by the same patches. */
 float icePatch(vec2 q){ return texture2D(uIcePatches, vec2((q.y - uIceGrid.y) / uIceGrid.w, (q.x - uIceGrid.x) / uIceGrid.z)).r; }
 float iceDamage(vec2 q){ return texture2D(uIceMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r; }
-#define PLATES ${PLATES.toFixed(1)}
+#define PLATES ${float(PLATES)}
 /** Damage at which a piece gives way: each has its own. */
-float looseAt(vec2 piece){ return mix(${LOOSE.from.toFixed(2)}, ${LOOSE.to.toFixed(2)}, hash12(piece + 3.7)); }
+float looseAt(vec2 piece){ return mix(${float(LOOSE.from)}, ${float(LOOSE.to)}, hash12(piece + 3.7)); }
 struct BrokenIce { float left; float crack; float rim; vec2 tilt; };
 BrokenIce brokenIce(vec2 q){
   BrokenIce b = BrokenIce(1.0, 0.0, 0.0, vec2(0.0));

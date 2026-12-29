@@ -9,6 +9,7 @@ import { LeafFall, type LeafFallPlan } from '../sim/leafFall/leafFall'
 import type { Booted } from '../sim/litter/othersInLeaves'
 import { shelterHeight } from '../world/ruins'
 import { manyOf } from './geometry'
+import { float } from './glsl'
 import { GLSL_LEAF } from './leafShader'
 import { leafGeometry } from './looseLeaves'
 import { patchMaterial } from './shaderKit'
@@ -34,7 +35,7 @@ const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
     vertexHead: `attribute vec4 aSpot, aTurn, aLook; varying vec2 vLeafUv; varying vec2 vLeaf; uniform float uPixel;\n${GLSL_LEAF}`,
     vertexLocal: /* glsl */ `
       transformed.y += leafBend(position.xz, aLook.y, aLook.z);
-      float size = max(aLook.w, distance(cameraPosition, aSpot.xyz) * uPixel * ${((2 * LEAST_WIDTH) / WIDTH).toFixed(3)});
+      float size = max(aLook.w, distance(cameraPosition, aSpot.xyz) * uPixel * ${float((2 * LEAST_WIDTH) / WIDTH)});
       transformed = aSpot.xyz + turnedBy(aTurn, transformed * size);
       transformedNormal = normalMatrix * turnedBy(aTurn, leafNormal(position.xz, aLook.y, aLook.z));`,
     vertexWorld: 'vLeafUv = leafUv(aLook.x, uv); vLeaf = vec2(aLook.z, aSpot.w);',
@@ -53,7 +54,7 @@ const createMaterial = (texture: THREE.Texture): THREE.MeshStandardMaterial => {
       sRough = mix(0.8, 0.36, uWet);
       vec3 toEye = normalize(cameraPosition - vWorldPos);
       float back = pow(max(dot(-toEye, normalize(uSun)), 0.0), 3.0);
-      sGlow = color * color * 0.9 * uSunPower * (0.12 + back) * pow(vLeaf.y, ${DULLS.toFixed(1)});`,
+      sGlow = color * color * 0.9 * uSunPower * (0.12 + back) * pow(vLeaf.y, ${float(DULLS)});`,
   })
 }
 

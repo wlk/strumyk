@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { smoothstep, type Vec3 } from '../core/math'
+import { float } from './glsl'
 import type { Above } from './parts/studio'
 
 /**
@@ -28,9 +29,9 @@ float inTheWay(vec3 p){
   if (uGapOpen <= 0.0) return 0.0;
   vec3 way = uGapMiddle.xyz - uGapEye, from = p - uGapEye;
   float along = dot(from, way) / max(dot(way, way), 0.01);
-  float wide = mix(${CONE.eye.toFixed(2)}, uGapMiddle.w, clamp(along, 0.0, 1.0));
+  float wide = mix(${float(CONE.eye)}, uGapMiddle.w, clamp(along, 0.0, 1.0));
   float aside = length(from - way * clamp(along, 0.0, 1.0));
-  return uGapOpen * (1.0 - smoothstep(wide * ${(1 - EDGE).toFixed(2)}, wide, aside)) * (1.0 - smoothstep(${STAY.from.toFixed(2)}, ${STAY.all.toFixed(2)}, along));
+  return uGapOpen * (1.0 - smoothstep(wide * ${float(1 - EDGE)}, wide, aside)) * (1.0 - smoothstep(${float(STAY.from)}, ${float(STAY.all)}, along));
 }
 `
 

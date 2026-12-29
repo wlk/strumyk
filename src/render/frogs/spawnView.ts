@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { ease } from '../../core/math'
 import type { Clump } from '../../sim/frogs/spawn'
+import { float } from '../glsl'
 import { GLSL_NOISE, patchMaterial } from '../shaderKit'
 
 /** So many clumps are drawn at most, those within this distance, and they fade over the last metres. */
@@ -52,13 +53,13 @@ const SURFACE = /* glsl */ `
   float facing = max(0.0, -away.y);
   // Light bends at the surface: from the side one still looks down into it.
   vec2 slant = away.xz / sqrt(1.78 - dot(away.xz, away.xz));
-  vec2 p = vEgg.xz / ${EGG.wide.toFixed(5)} + vSeed * vec2(37.0, 91.0);
+  vec2 p = vEgg.xz / ${float(EGG.wide)} + vSeed * vec2(37.0, 91.0);
   float soft = length(fwidth(p));
   vec3 upper = egg(p + slant * 0.4), lower = egg(p * 0.94 + 11.0 + slant * 1.5);
   // Too far away for single dots: their average.
-  float far = smoothstep(0.35, 1.1, soft), few = 3.14 * ${(EGG.dot / 2).toFixed(4)} * ${(EGG.dot / 2).toFixed(4)};
-  float top = mix(1.0 - smoothstep(${(EGG.dot / 2).toFixed(4)} - soft * 0.5, ${(EGG.dot / 2).toFixed(4)} + soft, upper.z), few, far);
-  float deep = mix(1.0 - smoothstep(${(EGG.dot / 2).toFixed(4)} - soft * 0.5, ${(EGG.dot / 2 + 0.06).toFixed(4)} + soft, lower.z), few, far);
+  float far = smoothstep(0.35, 1.1, soft), few = 3.14 * ${float(EGG.dot / 2)} * ${float(EGG.dot / 2)};
+  float top = mix(1.0 - smoothstep(${float(EGG.dot / 2)} - soft * 0.5, ${float(EGG.dot / 2)} + soft, upper.z), few, far);
+  float deep = mix(1.0 - smoothstep(${float(EGG.dot / 2)} - soft * 0.5, ${float(EGG.dot / 2 + 0.06)} + soft, lower.z), few, far);
   float rim = smoothstep(0.34, 0.6, upper.z) * (1.0 - far);
   // Eggs stick out at the edge of a clump, more on one side than on the other.
   float uneven = vnoise(vEgg.xz * 38.0 + vSeed * 50.0) * 0.34 + upper.z * 0.2;
@@ -69,7 +70,7 @@ const SURFACE = /* glsl */ `
   sNormal = normalize(gNormal - vec3(upper.x, 0.0, upper.y) * 0.7 * (1.0 - far));
   sRough = 0.16;
   float mirrors = 0.06 + 0.94 * pow(1.0 - facing, 3.2);
-  sAlpha = mix(0.3 + 0.1 * rim, 0.92, dots) * edge * (1.0 - mirrors) * uGrown * smoothstep(${SHOWN.within.toFixed(1)}, ${(SHOWN.within - SHOWN.fades).toFixed(1)}, length(vFromEye));
+  sAlpha = mix(0.3 + 0.1 * rim, 0.92, dots) * edge * (1.0 - mirrors) * uGrown * smoothstep(${float(SHOWN.within)}, ${float(SHOWN.within - SHOWN.fades)}, length(vFromEye));
 `
 
 /** Clumps of spawn: clear jelly with dark dots, just below the surface. */
