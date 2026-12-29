@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { add, dot, length, quatFromYaw, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import type { GameEvent, Simulation } from '../src/game/simulation'
@@ -78,10 +78,16 @@ it('a log at the boots is meant itself: nobody takes a rock from behind it', () 
 })
 
 describe.each(['stick', 'bark', 'fungus', 'moss'] as const)('a big %s at the foot of a boulder', (kind) => {
+  // Whatever stayed in front of the boulder would send the next walker on through half of the forest, to look for another one.
+  let putBack: () => void = () => undefined
+  afterEach(() => { putBack() })
+
   /** Somebody stands in front of a boulder that belongs to the ground, and the thing lies between it and the tips of the boots. */
   const atBoulder = (): Item => {
     const yaw = inFrontOfBoulder(sim)
     const thing = stoneOf(99, kind)
+    const home = thing.body.translation()
+    putBack = () => { thing.body.setTranslation(home, true) }
     const { x, z } = add(sim.player.feet, scale(aheadOf(yaw), TIPS))
     thing.body.setTranslation({ x, y: sim.ground.heightAt(x, z) + thing.floats[0]!.radius + 0.01, z }, true)
     // It points at the boulder: across the slope it would roll away.
