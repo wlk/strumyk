@@ -3,7 +3,7 @@ import { add, clamp, clamp01, cross, length, lerp, lerp3, normalize, scale, sub,
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
 import { distanceToWalls } from '../site'
-import { bedHeight, corridorWidth, halfWidth, streamDistance } from '../stream'
+import { bedHeight, valleyWidth, halfWidth, streamDistance } from '../stream'
 import { STRUCTURES } from '../structures'
 import { terrainHeight } from '../terrain'
 import type { BranchNode } from '../treeSkeleton'
@@ -85,7 +85,7 @@ const isHost = ({ solid, nodes, wall }: FallenWood): boolean => {
 
 const isDry = ({ x, y, z }: Vec3, above: number): boolean => {
   const distance = streamDistance(x, z)
-  if (Math.abs(distance) > corridorWidth(x, Math.sign(distance)) || distanceToWalls(x, z) < 0.3) return false
+  if (Math.abs(distance) > valleyWidth(x, Math.sign(distance)) || distanceToWalls(x, z) < 0.3) return false
   return y > terrainHeight(x, z) + above && (Math.abs(distance) > halfWidth(x) + 0.3 || y > bedHeight(x) + OVER_WATER)
 }
 

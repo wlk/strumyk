@@ -84,4 +84,20 @@ describe('pieces of the world around the player', () => {
     expect(row.pieces.size).toBe(0)
     expect(log.filter((line) => line.startsWith('drop')).length).toBe(5)
   })
+
+  it('beside the stream count as far away as they lie aside', () => {
+    const row = new Rolling<string>({ from: 100, size: 10, count: 50, aside: [30, 40], reach: 25, keep: 40, *make(n) { return `piece ${n}` } })
+    const at = (x: number, z: number) => { row.follow(x, z); row.work(never); return numbers(row) }
+    expect(at(305, 0)).toEqual([])
+    // Twenty metres away from the row only fifteen along it are within reach.
+    expect(at(305, 10)).toEqual([19, 20, 21])
+    expect(row.distance(20)).toBe(20)
+    expect(row.distance(21)).toBeCloseTo(Math.hypot(20, 5), 9)
+    expect(at(305, 35)).toEqual([18, 19, 20, 21, 22])
+    expect(row.distance(20)).toBe(0)
+    // Behind it as before it, and all of them are given up again.
+    expect(at(305, 60)).toEqual([18, 19, 20, 21, 22])
+    expect(at(305, 90)).toEqual([])
+    expect(row.isComplete).toBe(true)
+  })
 })

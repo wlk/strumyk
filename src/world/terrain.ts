@@ -1,18 +1,24 @@
 import { fbm2, noise2 } from '../core/noise'
 import { clamp01, lerp, smoothstep } from '../core/math'
+import { landShare } from './land/land'
+import { Net } from './land/net'
+import { landHeight } from './land/trail'
 import { flattened, mireAt } from './mires'
 import { naturalHeight } from './naturalGround'
 import { createSite, isIndoors, onTrail } from './site'
+import type { Area } from './spots/way'
 import { bareSandAt, shapeGround } from './spots/ground'
 import { brookAt } from './spots/brook'
 import { wornAt } from './spots/path'
-import { fenWeight, halfWidth, islandHeight, meadowWeight, outerBank, pondWeight, ravineWeight, SOURCE_X, streamDistance } from './stream'
+import { fenWeight, halfWidth, islandHeight, meadowWeight, outerBank, pondWeight, ravineWeight, SOURCE_X, streamDistance, WORLD } from './stream'
 import { fallenEarthAt, hollowDepth } from './uprooted'
 
 /** The ground with the places of the photos, before deep mud wore some banks down and torn-out trees left hollows. */
 const unwornHeight = (x: number, z: number): number => shapeGround(x, z, naturalHeight(x, z))
 const wornHeight = (x: number, z: number, unworn: number): number => flattened(x, z, unworn) - hollowDepth(x, z)
 const site = createSite((x, z) => wornHeight(x, z, unwornHeight(x, z)))
+/** The ground as it was laid out along the stream. Whatever lies there was strewn over it before there was any land beside the valley, so that the land changes nothing. */
+export const valleyGround = site.height
 /** How far the ground came down at a place since the first walks were saved, by deep mud or below a torn-out tree, metres. */
 export const wornDownAt = (x: number, z: number): number => {
   const height = unwornHeight(x, z)
@@ -22,8 +28,23 @@ export const wornDownAt = (x: number, z: number): number => {
 export const unshapedHeight = createSite(naturalHeight).height
 /** Height of the ground in the tower. */
 export const SITE_LEVEL = site.level
+/** The ground in the valley, and the land that goes on beside it, before it became a net of triangles. Three times quicker for slopes, but nothing may stand on it. */
+export const wholeHeight = (x: number, z: number): number => {
+  const share = landShare(x, z)
+  if (share === 1) return landHeight(x, z)
+  return share === 0 ? site.height(x, z) : lerp(site.height(x, z), landHeight(x, z), share)
+}
+const net = new Net(wholeHeight)
+/** So far from the axis of the world the ground turns into the net of the land, metres: outside of the grid for water and digging there is nothing else. */
+const JOIN = { from: 11, to: WORLD.halfZ } as const
 /** The one source of truth for the ground: mesh, collider and water bed all sample it. */
-export const terrainHeight = site.height
+export const terrainHeight = (x: number, z: number): number => {
+  const share = smoothstep(JOIN.from, JOIN.to, Math.abs(z))
+  if (share === 1) return net.heightAt(x, z)
+  return share === 0 ? wholeHeight(x, z) : lerp(wholeHeight(x, z), net.heightAt(x, z), share)
+}
+/** Work out the heights of a part of the land before many of them are asked for, in small portions. */
+export const prepareLand = (area: Area): Generator<void> => net.prepare(area)
 
 export const terrainNormal = (x: number, z: number, e = 0.12): readonly [number, number, number] => {
   const dx = terrainHeight(x + e, z) - terrainHeight(x - e, z)

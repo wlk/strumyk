@@ -69,7 +69,8 @@ export const readSnapshot = (text: string): Snapshot | null => {
   const things = row.next()
   const [cells, deltas] = [unpackCells(row.next()), unpackFloats(row.next())]
   const birds = row.number(NOBODY, 1e7)
-  const spot = { x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.halfZ, WORLD.halfZ) }
+  // Whoever answers may stand anywhere, also far away from the stream.
+  const spot = { x: row.number(WORLD.minX, WORLD.maxX), z: row.number(-WORLD.farHalfZ, WORLD.farHalfZ) }
   const mud = parseLumps(row.next(), MOST_LUMPS)
   const [rain, byItself] = [row.number(0, AT_MOST.rain), row.flag()]
   if (!mud) return null

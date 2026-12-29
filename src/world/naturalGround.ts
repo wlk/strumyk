@@ -9,7 +9,8 @@ const ramp = (t: number, softness: number): number => (t <= 0 ? 0 : (t * t) / (t
 /** Straight slope that rounds off into a hill top. */
 const crest = (rise: number, top: number): number => top * (1 - Math.exp(-rise / top))
 
-const hillside = (x: number, distance: number, ravine: number): number => {
+/** How the slopes rise from the bank on. `distance` is that from the stream, + on the right bank. */
+export const hillside = (x: number, distance: number, ravine: number): number => {
   const a = Math.abs(distance)
   const wobble = noise2(x * 0.07, distance > 0 ? 3 : 60)
   const wide = openWeight(x) * 15
@@ -27,7 +28,7 @@ const hillside = (x: number, distance: number, ravine: number): number => {
 }
 
 /** The valley ends in a rocky slope above the source. */
-const headwall = (x: number, z: number): number => crest(ramp(SOURCE_X - 0.7 - x + noise2(z * 0.35, 5) * 0.8, 1.1) * 0.72, 10)
+export const headwall = (x: number, z: number): number => crest(ramp(SOURCE_X - 0.7 - x + noise2(z * 0.35, 5) * 0.8, 1.1) * 0.72, 10)
 
 /** The ground before anybody built on it, dug in it or walked a path into it. */
 export const naturalHeight = (x: number, z: number): number => {

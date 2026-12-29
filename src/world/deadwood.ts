@@ -4,15 +4,16 @@ import { between, type Random } from '../core/random'
 import { makeStructures, STRUCTURES } from './structures'
 import type { FallenWood, WoodSkin } from './layout'
 import { rootWallOf } from './rootWall'
+import type { Spot } from './site'
 import { zAt } from './stream'
 import { terrainHeight } from './terrain'
 import type { BranchNode } from './treeSkeleton'
 import { OLD_GIANTS, UPROOTED, type Uprooted } from './uprooted'
 import type { Occupied } from './woods'
 
-interface LogSpec {
-  readonly from: readonly [x: number, distance: number]
-  readonly to: readonly [x: number, distance: number]
+export interface TrunkSpec {
+  readonly from: Spot
+  readonly to: Spot
   readonly r: readonly [number, number]
   readonly moss: number
   /** Lift above the ground at both ends. */
@@ -25,6 +26,8 @@ interface LogSpec {
   /** The roots that were torn out of the ground stand upright at the thick end. */
   readonly uprooted?: Uprooted
 }
+/** Along the stream: the second number of both ends is the distance from its middle. */
+type LogSpec = Omit<TrunkSpec, 'from' | 'to'> & Readonly<Record<'from' | 'to', readonly [x: number, distance: number]>>
 
 export const LOGS: readonly LogSpec[] = [
   { from: [31.0, 4.6], to: [33.6, -1.75], r: [0.21, 0.15], moss: 0.25, bridge: true, lift: [0.1, 0.06] },
@@ -72,13 +75,17 @@ export const crossings = (): Occupied => (x, z, size) =>
     return Math.hypot(x - ax - dx * t, z - az - dz * t) < CLEARANCE + size
   })
 
-const makeLog = (spec: LogSpec, random: Random): FallenWood => {
-  const [x0, d0] = spec.from
-  const [x1, d1] = spec.to
+/** A trunk that fell, with its torn roots if they came out of the ground. */
+export const layTrunk = (spec: TrunkSpec, random: Random): readonly FallenWood[] => {
+  const log = makeLog(spec, random)
+  return spec.uprooted ? [log, ...makeRootPlate([log.nodes[0]!, log.nodes[1]!], spec.uprooted, random)] : [log]
+}
+
+const makeLog = (spec: TrunkSpec, random: Random): FallenWood => {
   const lift = spec.lift ?? [0, 0]
   const segments = 12
-  const start = vec3(x0, 0, zAt(x0, d0))
-  const end = vec3(x1, 0, zAt(x1, d1))
+  const start = vec3(spec.from[0], 0, spec.from[1])
+  const end = vec3(spec.to[0], 0, spec.to[1])
   const y0 = terrainHeight(start.x, start.z)
   const y1 = terrainHeight(end.x, end.z)
   const side = between(random, -1, 1) < 0 ? -1 : 1
@@ -132,8 +139,10 @@ const makeRootPlate = ([foot, next]: readonly [BranchNode, BranchNode], spec: Up
 
 /** People saw trees off lower than this, storms break them higher, metres. */
 const SNAG_FROM = 1.3
-export const makeStump = (x: number, distance: number, r: number, height: number, moss: number, lean = 0): FallenWood => {
-  const z = zAt(x, distance)
+export const makeStump = (x: number, distance: number, r: number, height: number, moss: number, lean = 0): FallenWood =>
+  stumpAt([x, zAt(x, distance)], r, height, moss, lean)
+
+export const stumpAt = ([x, z]: Spot, r: number, height: number, moss: number, lean = 0): FallenWood => {
   const y = terrainHeight(x, z)
   const segments = 6
   const isStanding = height > SNAG_FROM
@@ -199,10 +208,7 @@ const SNAGS: readonly (readonly [number, number, number, number, number])[] = [
 ]
 
 export const makeWood = (random: Random): readonly FallenWood[] => [
-  ...LOGS.flatMap((spec) => {
-    const log = makeLog(spec, random)
-    return spec.uprooted ? [log, ...makeRootPlate([log.nodes[0]!, log.nodes[1]!], spec.uprooted, random)] : [log]
-  }),
+  ...LOGS.flatMap(({ from, to, ...rest }) => layTrunk({ ...rest, from: [from[0], zAt(...from)], to: [to[0], zAt(...to)] }, random)),
   ...makeStructures(random),
   ...SNAGS.map(([x, distance, r, height, lean]) => makeStump(x, distance, r, height, 0.15, lean)),
   makeStump(66.4, 1.25, 0.085, 0.42, 0, 0.06),

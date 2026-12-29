@@ -48,7 +48,7 @@ const MIX: Record<'ravine' | 'plain' | 'fen' | 'old', Mix> = {
 }
 const OLD_FOREST: PlaceName = 'oldForest'
 
-const chooseSpecies = (mix: Mix, roll: number): string => {
+export const chooseSpecies = (mix: Mix, roll: number): string => {
   let left = roll * mix.reduce((sum, [, share]) => sum + share, 0)
   for (const [name, share] of mix) if ((left -= share) <= 0) return name
   return mix[0]![0]
@@ -102,12 +102,13 @@ export class TreeIndex {
 
 /** Nothing grows right in front of the player's eyes at the start, metres. */
 const FREE_START = 2.6
-const SECTION = 16
+export const SECTION = 16
 const PER_SECTION = 72
 /** Clearings are bare up to this far from the stream; behind that the forest goes on. */
 const CLEARING = { near: 14, open: 12 } as const
 
-const mixAt = (x: number, random: Random): Mix => {
+/** What grows together at a place along the stream. */
+export const mixAt = (x: number, random: Random): Mix => {
   const [from, to] = extentOf(OLD_FOREST)
   if (x > from && x < to) return MIX.old
   if (random() < fenWeight(x) * 0.8) return MIX.fen

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dot, length, sub } from '../src/core/math'
 import { forestMark } from '../src/game/savedWalk'
 import { earthWallGeometry } from '../src/render/earthWall'
+import { landShare } from '../src/world/land/land'
 import { createLayout } from '../src/world/layout'
 import { edgeAt, wallPoint } from '../src/world/rootWall'
 import { terrainHeight, terrainMasks, wornDownAt } from '../src/world/terrain'
@@ -22,9 +23,23 @@ const wallOf = ({ foot }: Uprooted) => walls.find(({ wall }) => Math.hypot(wall.
 const surfaceOf = (tree: Uprooted) => Array.from({ length: 72 }, (_, n) => (n / 72) * Math.PI * 2).flatMap((angle) => [[1, 0], [0.7, 1], [0.7, -1]].map(([out, face]) => wallPoint(wallOf(tree).wall, angle, out!, face!)))
 
 describe('a tree that was torn out with its roots', () => {
-  it('has its wall of earth where the hollow is, everywhere in the forest', () => {
-    expect(walls).toHaveLength(trees.length)
+  it('has its wall of earth where the hollow is, everywhere along the stream', () => {
+    expect(walls.filter(({ wall }) => landShare(wall.middle.x, wall.middle.z) === 0)).toHaveLength(trees.length)
     for (const [name, tree] of trees) expect(wallOf(tree), name).toBeDefined()
+  })
+
+  it('has a wall on the land beside the valley too, which sticks in the ground without a hollow', () => {
+    const onLand = walls.filter(({ wall }) => landShare(wall.middle.x, wall.middle.z) > 0)
+    expect(onLand.length).toBeGreaterThan(5)
+    for (const { wall } of onLand) {
+      const { x, y, z } = wall.middle
+      expect(hollowDepth(x, z)).toBe(0)
+      expect(y - terrainHeight(x, z)).toBeGreaterThan(0)
+      for (let angle = Math.PI; angle < Math.PI * 2; angle += 0.1) for (const face of [-1, 0, 1]) {
+        const p = wallPoint(wall, angle, 1, face)
+        if (Math.abs(Math.cos(angle)) * edgeAt(wall, angle) < wall.radius * 0.85) expect(p.y, `at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBeLessThan(terrainHeight(p.x, p.z))
+      }
+    }
   })
 
   it.each(trees)('left a small hollow where it stood: %s', (_, tree) => {
@@ -103,7 +118,7 @@ describe('a tree that was torn out with its roots', () => {
   })
 
   it('changes nothing that saved walks count on', () => {
-    // The mark of the forest as it was before the trees got their walls and hollows. Another one ends every walk of the players.
-    expect(forestMark(layout)).toBe('1772esc')
+    // The mark of the forest since there is land beside the valley. Another one ends every walk of the players.
+    expect(forestMark(layout)).toBe('1ezldw4')
   })
 })

@@ -17,6 +17,8 @@ export type DaubListener = (edits: readonly LumpEdit[], by: DaubBy) => void
 
 /** Cubic metres: less crumbles away, and more goes to the lump beside it. */
 export const LUMP = { least: 0.0012, most: 0.045 } as const
+/** A lump of less than this falls off at once. */
+const CRUMBLES = LUMP.least / 2
 /** Mud thrown on something spreads: so thick it is compared with how wide. */
 const FLAT = 0.3
 /** Soil that lands this close to the middle of a lump joins it: share of how wide that is. */
@@ -59,11 +61,11 @@ export class Daub {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** Throw soil at a surface that faces `out`. It joins a lump that is there already. Returns false where there is no room for more. */
+  /** Throw soil at a surface that faces `out`. It joins a lump that is there already. Returns false if none of it sticks: there is no room for more, or it is too little. */
   put(point: Vec3, out: Vec3, volume: number): boolean {
     const facing = normalize(out)
     const old = this.joining(point, volume)
-    if (!old && this.lumps.size >= MOST_LUMPS - SPARE) return false
+    if (!old && (volume < CRUMBLES || this.lumps.size >= MOST_LUMPS - SPARE)) return false
     this.edit([{ ...(old ?? { at: this.freeAt(point, facing, sizeOf({ volume }).thick), out: facing }), volume }])
     return true
   }
@@ -113,7 +115,7 @@ export class Daub {
       const key = lumpKey({ at })
       const before = this.lumps.get(key) ?? null
       const left = clamp((before?.volume ?? 0) + volume, 0, 2 * LUMP.most)
-      const after = left < LUMP.least * 0.5 ? null : { at: before?.at ?? inMillimetres(at), out: before?.out ?? normalize(out), volume: left }
+      const after = left < CRUMBLES ? null : { at: before?.at ?? inMillimetres(at), out: before?.out ?? normalize(out), volume: left }
       if (!before && (!after || this.lumps.size >= MOST_LUMPS)) return []
       if (after) this.lumps.set(key, after)
       else this.lumps.delete(key)

@@ -4,7 +4,7 @@ import { localOf, type Frame } from '../site'
 import { streamDistance } from '../stream'
 import { SPECIES } from '../treeSkeleton'
 import { barrenAt, scarpEdge } from './ground'
-import { wornAt } from './path'
+import { wornInValley } from './path'
 import { FRAMES } from './places'
 import { SPOT_TREES } from './trees'
 
@@ -54,7 +54,7 @@ const besideTree = (x: number, z: number, size: number): boolean => SPOT_TREES.s
 
 const onWay = (x: number, z: number, size: number): boolean => {
   const reach = size + ROOM.way
-  return [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]].some(([dx, dz]) => Math.max(wornAt(x + dx!, z + dz!), barrenAt(x + dx!, z + dz!)) > WORN)
+  return [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]].some(([dx, dz]) => Math.max(wornInValley(x + dx!, z + dz!), barrenAt(x + dx!, z + dz!)) > WORN)
 }
 
 const atEdge = (x: number, z: number, size: number): boolean => {

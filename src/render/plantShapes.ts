@@ -2,12 +2,42 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { between, type Random } from '../core/random'
 
-interface Blade { readonly angle: number; readonly length: number; readonly width: number; readonly rise: number; readonly droop: number; readonly tone: number; readonly from?: number }
+/**
+ * What a part of a plant is, for the shader in plants.ts. 0..1 is green from dark to light, and below 0 green that turns to straw when the
+ * herbs die back. Where a whole number follows, the fraction makes parts differ, and tells which of them come and go first.
+ */
+export const TONE = {
+  white: 2, yellow: 3, purple: 4,
+  /** Leaves in the colours of the season. Young beeches and oaks keep most of the dead ones until spring. */
+  leaf: 5,
+  /** Thin leaves of sedge: yellow-green, also in winter. */
+  pale: 6,
+  wood: 7,
+  /** White, and there only while the woods are in flower. */
+  bell: 8,
+  /** Small leaves that turn red and fall in autumn. */
+  berryLeaf: 9,
+  /** Evergreen leaves with lobes. */
+  ivy: 10,
+} as const
 
-/** Leaves of a small plant as bent strips that start at the root. */
-const bladesGeometry = (blades: readonly Blade[], segments = 3): THREE.BufferGeometry => {
+export interface Blade {
+  readonly angle: number
+  readonly length: number
+  /** To each side of its middle, metres. */
+  readonly width: number
+  readonly rise: number
+  readonly droop: number
+  readonly tone: number
+  readonly from?: number
+  /** As wide at both ends as in the middle, for the picture of a leaf. */
+  readonly isSheet?: boolean
+}
+
+/** Leaves of a small plant as bent strips that start at the root. `uv` runs across them from -1 to 1, and along them from the foot to the tip. */
+export const bladesGeometry = (blades: readonly Blade[], segments = 3): THREE.BufferGeometry => {
   const position: number[] = []
-  const tone: number[] = []
+  const [tone, uv]: readonly [number[], number[]] = [[], []]
   const index: number[] = []
   for (const b of blades) {
     const [c, s] = [Math.cos(b.angle), Math.sin(b.angle)]
@@ -16,10 +46,11 @@ const bladesGeometry = (blades: readonly Blade[], segments = 3): THREE.BufferGeo
       const t = i / segments
       const out = (b.from ?? 0) + b.length * t
       const y = b.rise * t - b.droop * t * t
-      const w = b.width * Math.sin(Math.PI * Math.min(0.97, 0.12 + t * 0.86))
+      const w = b.width * (b.isSheet ? 1 : Math.sin(Math.PI * Math.min(0.97, 0.12 + t * 0.86)))
       for (const side of [-1, 1]) {
         position.push(c * out - s * w * side, y, s * out + c * w * side)
         tone.push(b.tone)
+        uv.push(side, t)
       }
       if (i > 0) {
         const a = start + (i - 1) * 2
@@ -30,6 +61,7 @@ const bladesGeometry = (blades: readonly Blade[], segments = 3): THREE.BufferGeo
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
   return geometry
@@ -79,6 +111,8 @@ export const fern = (random: Random): THREE.BufferGeometry => {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1))
+  // Leaflets are too small for a rib: the shader sees their middle everywhere.
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(tone.flatMap(() => [0.5, 0.5]), 2))
   geometry.computeVertexNormals()
   return geometry
 }

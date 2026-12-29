@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { add, clamp, clamp01, dot, length, lerp3, normalize, quatFromYaw, scale, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, solidOf, type Owner, type PhysicsWorld, type RayHit, type Segment } from '../physics/physicsWorld'
-import { limitToCorridor } from '../world/stream'
+import { limitToRange } from '../world/land/range'
 import { aheadOf } from './head'
 import { aroundPlace, ledgeAhead } from './ledge'
 import type { Carrying } from './player'
@@ -290,7 +290,7 @@ class Search {
   /** `above`: from the hips up to where the room for the back begins, metres. */
   private hasRoom(seat: Seat, dome: number, above: number = ROOM.above): boolean {
     const { from, boots, top, yaw } = seat
-    if (Math.hypot(boots.x - from.x, boots.z - from.z) > REACH || limitToCorridor(boots.x, boots.z).limited) return false
+    if (Math.hypot(boots.x - from.x, boots.z - from.z) > REACH || limitToRange(boots.x, boots.z).limited) return false
     const [hips, out, chest] = [add(top, vec3(0, HIPS_ABOVE, 0)), aheadOf(yaw), add(from, vec3(0, ROOM.chest, 0))]
     // Nothing on the lap, and nothing between the player and the seat.
     if (this.world.castRay(add(hips, scale(out, LEGS.ahead)), scale(out, -1), LEGS.ahead - Math.max(dome, ROOM.radius), FILTER.world)) return false

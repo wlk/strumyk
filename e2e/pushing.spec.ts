@@ -31,7 +31,7 @@ test.beforeEach(async ({ game }) => { await game.open(QUIET) })
 
 test('the key for kicking, held down, pushes a rock ahead until it is let go', async ({ game }) => {
   const id = await layRock(game, 14)
-  await expect(game.page.getByTestId('prompt')).toContainText('Hold to push it')
+  await expect(game.page.getByTestId('prompt')).toContainText('Hold to push or pull it')
   const { feet } = await game.state()
   expect(await wayPushed(game, id, 3)).toBeGreaterThan(0.7)
   expect((await game.state()).feet.x - feet.x).toBeGreaterThan(0.4)
@@ -56,9 +56,26 @@ test('with a stick in the hand a boot pushes the rock, and the hand keeps the st
   expect((await game.state()).hands).toEqual(hands)
 })
 
-test('the heaviest rock does not move, and the player reads why', async ({ game }) => {
-  const id = await layRock(game, 99)
-  expect(await wayPushed(game, id, 3.5)).toBeLessThan(0.03)
-  await expect(game.page.getByText('too heavy')).toBeVisible()
+test('somebody who walks back with the key held down pulls the rock along', async ({ game }) => {
+  const id = await layRock(game, 14)
+  const before = await game.item(id)
+  await game.page.keyboard.down('KeyX')
+  await game.advance(1)
+  await game.page.keyboard.down('KeyS')
+  await game.advance(4)
+  await game.page.keyboard.up('KeyS')
   await game.page.keyboard.up('KeyX')
+  await game.advance(0.5)
+  const [{ feet }, after] = [await game.state(), await game.item(id)]
+  // The player looks toward +x.
+  expect(after.x).toBeLessThan(before.x - 0.5)
+  expect(Math.hypot(after.x - feet.x, after.z - feet.z)).toBeLessThan(1.5)
+})
+
+test('the heaviest rock moves as well, only slowly', async ({ game }) => {
+  const id = await layRock(game, 99)
+  const way = await wayPushed(game, id, 4)
+  await game.page.keyboard.up('KeyX')
+  expect(way).toBeGreaterThan(0.4)
+  expect(way).toBeLessThan(2.2)
 })

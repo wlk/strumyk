@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { length, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { situationOf } from '../src/game/shell/situation'
 import { FILTER } from '../src/physics/physicsWorld'
-import { halfWidth, limitToCorridor, zAt } from '../src/world/stream'
+import { limitToRange } from '../src/world/land/range'
+import { halfWidth, zAt } from '../src/world/stream'
 import { FOOTBRIDGE, JETTY } from '../src/world/structures'
 import { placeIn, TOWER } from '../src/world/site'
 import { seatSession, type SeatSession } from './seatSession'
@@ -39,7 +40,7 @@ const sitAndRise = (where: string): void => {
     sim.physics.rapier.intersectionsWithPoint(eye, () => { inside = true; return false }, undefined, FILTER.world)
     expect(inside, `eyes in something: ${where}`).toBe(false)
     expect(eye.y, where).toBeGreaterThan(sim.ground.heightAt(eye.x, eye.z) + 0.5)
-    expect(limitToCorridor(now.x, now.z).limited, where).toBe(false)
+    expect(limitToRange(now.x, now.z).limited, where).toBe(false)
   }
   sitting.switch()
   go(2.2, {}, watch)

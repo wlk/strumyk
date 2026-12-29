@@ -7,7 +7,7 @@ import { START } from '../src/world/places'
 import { isIndoors, onTrail, TOWER } from '../src/world/site'
 import { wornAt } from '../src/world/spots/path'
 import { FRAMES } from '../src/world/spots/places'
-import { corridorWidth, halfWidth, streamDistance } from '../src/world/stream'
+import { halfWidth, streamDistance, valleyWidth } from '../src/world/stream'
 import { terrainHeight, terrainMasks, wornDownAt } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 import { rubbedTrees, wallowAt, WALLOWS } from '../src/world/wallow'
@@ -49,7 +49,7 @@ describe('a wallow of the boars', () => {
   it('is within reach, away from the water, the first steps, paths, the tower and the places of the photos', () => {
     for (const { places } of muddy) for (const { x, z } of places) {
       const distance = streamDistance(x, z)
-      expect(Math.abs(distance)).toBeLessThan(corridorWidth(x, Math.sign(distance)))
+      expect(Math.abs(distance)).toBeLessThan(valleyWidth(x, Math.sign(distance)))
       expect(Math.abs(distance) - halfWidth(x)).toBeGreaterThan(1.5)
       expect(Math.abs(x - START.x)).toBeGreaterThan(30)
       expect(onTrail(x, z) + wornAt(x, z)).toBe(0)

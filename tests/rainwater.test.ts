@@ -67,7 +67,8 @@ describe('rain on the ground', () => {
     expect(deepest(sim, HOLLOW)).toBeGreaterThan(0.05)
     // Rain does not get into the tower, whatever the ground is like in there.
     expect(deepest(sim, TOWER, 2)).toBe(0)
-    const steps = ofType(session.run(1.8, { forward: 1, yaw: Math.PI / 2 }), 'step')
+    // In to the far side, which is too steep to walk up, and out again.
+    const steps = [1, -1].flatMap((forward) => ofType(session.run(1.2, { forward, yaw: Math.PI / 2 }), 'step'))
     expect(steps.some(({ surface }) => surface === 'water')).toBe(true)
   })
 

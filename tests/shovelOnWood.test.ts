@@ -26,7 +26,7 @@ const scene = () => {
   for (let n = 0; n < 6; n++) {
     gear.primaryStart()
     gear.primaryEnd(vec3(0, 0, 0))
-    go(1.2)
+    go(1.7)
   }
   const stick = put(1, 'stick', 1.2, 0)
   world.setFast(stick, true)
@@ -50,7 +50,7 @@ describe('soil from the shovel', () => {
     expect(gear.mudSpot('heap')).not.toBeNull()
     const heaped = ground.volumeChange()
     gear.secondary()
-    go(1.2)
+    go(1.7)
     expect(daub.count).toBe(1)
     const [first] = [...daub.all]
     expect(Math.hypot(first!.at.x - high.x, first!.at.y - high.y, first!.at.z - high.z)).toBeLessThan(0.15)
@@ -58,10 +58,25 @@ describe('soil from the shovel', () => {
     expect(gear.backpack.soil).toBeCloseTo(soil - first!.volume, 6)
     expect(ground.volumeChange()).toBeCloseTo(heaped, 6)
     gear.secondary()
-    go(1.2)
+    go(1.7)
     expect(daub.volume()).toBeGreaterThan(first!.volume * 1.5)
     expect(total()).toBeCloseTo(0, 5)
     expect(events.filter((event) => event.type === 'soil').at(-1)).toMatchObject({ action: 'daub' })
+  })
+
+  it('the last bit from the bag sticks as well, and none of it gets lost on the way', () => {
+    for (const rest of [0.0009, 0.0015, 0.0023, 0.004]) {
+      const { gear, daub, go, lookAt, high, total } = scene()
+      lookAt(high)
+      go(0.1)
+      Object.assign(gear, { pack: { ...gear.backpack, soil: rest } })
+      const before = total()
+      gear.secondary()
+      go(1.7)
+      expect(gear.backpack.soil, `${rest * 1000} l`).toBeCloseTo(0, 6)
+      expect(daub.volume(), `${rest * 1000} l`).toBeCloseTo(rest, 6)
+      expect(total(), `${rest * 1000} l`).toBeCloseTo(before, 6)
+    }
   })
 
   it('it can be scraped off again and goes back into the bag', () => {
@@ -69,13 +84,13 @@ describe('soil from the shovel', () => {
     lookAt(high)
     go(0.1)
     gear.secondary()
-    go(1.2)
+    go(1.7)
     const soil = gear.backpack.soil
     lookAt([...daub.all][0]!.at)
     go(0.1)
     gear.primaryStart()
     gear.primaryEnd(vec3(0, 0, 0))
-    go(1.2)
+    go(1.7)
     expect(daub.count).toBe(0)
     expect(gear.backpack.soil).toBeGreaterThan(soil + 0.01)
     expect(events.filter((event) => event.type === 'soil').at(-1)).toMatchObject({ action: 'scrape' })
@@ -88,7 +103,7 @@ describe('soil from the shovel', () => {
     go(0.1)
     expect(gear.mudSpot('heap')).toBeNull()
     gear.secondary()
-    go(1.2)
+    go(1.7)
     expect(daub.count).toBe(0)
     expect(total()).toBeCloseTo(0, 5)
   })

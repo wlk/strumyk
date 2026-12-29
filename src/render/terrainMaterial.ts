@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { GLSL_DUG_EARTH, GLSL_PIT } from './dugShader'
 import { GLSL_GROUND } from './groundShader'
 import { GLSL_UNDER_LEAVES } from './litterMap'
 import { GLSL_DUG, GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
@@ -38,6 +39,7 @@ const CONSTANTS = Object.entries({
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec4 vMask, vCover;
 varying float vShade, vLevel;
+varying vec2 vTilt;
 uniform float uTime, uSnow, uWet, uSunPower, uRain, uHerbs, uIce;
 uniform vec3 uLitterTint;
 uniform sampler2D uWaterMap;
@@ -49,6 +51,7 @@ ${GLSL_UNDER_LEAVES}
 ${GLSL_SPILLED}
 ${GLSL_GROUND}
 ${GLSL_TRACKS}
+${GLSL_PIT}${GLSL_DUG_EARTH}
 `
 
 const SURFACE = /* glsl */ `
@@ -65,6 +68,13 @@ const SURFACE = /* glsl */ `
   vec2 bend = vec2(0.0);
   if (under > 0.0) bend = under * min(depth, 0.25) * 0.35 * vec2(vnoise(p.xz * 9.0 - uTime * 1.3) - 0.5, vnoise(p.zx * 8.0 + uTime * 1.1) - 0.5);
   vec3 px = dFdx(vFromEye), py = dFdy(vFromEye);
+  // The net of the ground is too coarse for what a shovel does.
+  float change = dugAt(p.xz);
+  Pit pit = Pit(vec2(0.0), 0.0);
+  if (change != 0.0 || dot(vTilt, vTilt) > 0.0) {
+    pit = pitAt(p.xz, change);
+    gNormal = leaning(gNormal, vTilt, pit.slope);
+  }
   Spot spot = Spot(p + vec3(bend.x, 0.0, bend.y), px, py, viewDistance > 45.0);
 
   float ragged = (fbm(p.xz * 3.0) - 0.47) * 0.9;
@@ -82,8 +92,7 @@ const SURFACE = /* glsl */ `
   sand *= 1.0 - wall;
   moss *= 1.0 - 0.6 * cut;
   // Where somebody dug, the leaves are gone and fresh earth shows.
-  float change = dugAt(p.xz);
-  float dug = smoothstep(0.006, 0.03, abs(change) + ragged * 0.012);
+  float dug = change == 0.0 ? 0.0 : dugShare(p.xz, change, ragged);
   // Mud that lies there is mixed into it.
   float mud = min(1.0, vCover.x / SHALLOW_MUD), deep = smoothstep(SHALLOW_MUD, 1.0, vCover.x) * (1.0 - dug);
   sand *= 1.0 - dug * (change > 0.0 ? 1.0 : 0.35);
@@ -123,8 +132,9 @@ const SURFACE = /* glsl */ `
     }
     if (soil > 0.01) {
       Soil earth;
-      if (cut > 0.5) earth = cutAt(spot, gNormal, vCover.w);
-      else earth = earthAt(spot, mud, deep, vCover.y, dug > 0.0 ? abs(change) : 0.0, ragged);
+      if (dug > 0.0) earth = dugEarthAt(spot, gNormal, change, ragged);
+      else if (cut > 0.5) earth = cutAt(spot, gNormal, vCover.w);
+      else earth = earthAt(spot, mud, deep, vCover.y, ragged);
       float t = covering(soil, top, earth);
       top = mixSoils(top, earth, t); porous = mix(porous, 0.6, t);
     }
@@ -200,7 +210,8 @@ const SURFACE = /* glsl */ `
   float snow = 0.0, hollow = 0.0;
   if (uSnow > 0.0) {
     float drift = lying - top.height * bumpy;
-    snow = open * (1.0 - dug * 0.92) * smoothstep(0.02, 0.22, drift) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
+    // None lies on fresh earth. Between the two there is an edge: a veil of snow would look like a smear.
+    snow = open * (1.0 - smoothstep(0.4, 0.65, dug)) * smoothstep(0.02, 0.22, drift) * (1.0 - smoothstep(0.0, 0.006, depth)) * (1.0 - damp * 0.8);
     snow *= 1.0 - 0.85 * trodden.snow * (1.0 - smoothstep(0.25, 0.6, drift));
     float grain = vnoise(p.xz * 60.0) * 0.5 + vnoise(p.xz * 23.0) * 0.5;
     color = mix(color, vec3(0.8, 0.835, 0.89) * (0.92 + 0.1 * grain), snow);
@@ -225,15 +236,16 @@ const SURFACE = /* glsl */ `
   sAlbedo = color;
   sRough = rough;
   sNormal = bumped;
-  sOcclusion = vShade * mix(cavity, 1.0, 0.45 + 0.55 * snow) * (1.0 - 0.3 * max(hollow, max(pressed, flattened) * 0.6 * (1.0 - snow)));
+  sOcclusion = vShade * skyIn(pit) * mix(cavity, 1.0, 0.45 + 0.55 * snow) * (1.0 - 0.3 * max(hollow, max(pressed, flattened) * 0.6 * (1.0 - snow)));
 `
 
 export const createTerrainMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'terrain', {
-    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; varying vec4 vMask, vCover; varying float vShade, vLevel;\n${GLSL_DUG}`,
+    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; varying vec4 vMask, vCover; varying float vShade, vLevel; varying vec2 vTilt;\n${GLSL_DUG}`,
     vertexLocal: 'vMask = aMask; vCover = aCover; vShade = aShade; vLevel = aLevel; transformed.y += dugAt(position.xz);',
     vertexWorld: /* glsl */ `
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;
+      vTilt = tilt;
       if (dot(tilt, tilt) > 0.0) transformedNormal = (viewMatrix * vec4(normalize(vec3(objectNormal.xz / objectNormal.y - tilt, 1.0).xzy), 0.0)).xyz;`,
     fragmentHead: FRAGMENT_HEAD,
     surface: SURFACE,

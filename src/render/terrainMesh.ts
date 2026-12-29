@@ -1,8 +1,10 @@
 import * as THREE from 'three'
-import { Rolling } from '../core/rolling'
+import { Rolling, type AnyRow } from '../core/rolling'
 import { levelAt, LEVELS, stripIndex } from '../world/gridLevels'
-import { makeStrip, terrainGrid, type StripPoints, type TerrainGrid } from '../world/terrainStrips'
+import { makeStrip, terrainGrid, type TerrainGrid } from '../world/terrainStrips'
 import type { TreeIndex } from '../world/woods'
+import { LandMesh } from './landMesh'
+import { geometryOf } from './terrainGeometry'
 import { createTerrainDepthMaterial, createTerrainMaterial } from './terrainMaterial'
 
 /** From here on only every 4th point is used, and coarse strips will do. */
@@ -13,23 +15,13 @@ const COARSE = { reach: 195, keep: 225 } as const
 
 interface Strip { readonly mesh: THREE.Mesh; readonly rows: number; readonly columns: number; readonly even: readonly [number, number] }
 
-const geometryOf = ({ position, normal, mask, cover, shade, level }: StripPoints): THREE.BufferGeometry => {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-  geometry.setAttribute('aMask', new THREE.BufferAttribute(mask, 4, true))
-  geometry.setAttribute('aCover', new THREE.BufferAttribute(cover, 4, true))
-  geometry.setAttribute('aShade', new THREE.BufferAttribute(shade, 1))
-  geometry.setAttribute('aLevel', new THREE.BufferAttribute(level, 1))
-  geometry.computeBoundingSphere()
-  return geometry
-}
-
-/** The ground in strips across the stream, made while the player walks. Far strips are drawn with fewer points. */
+/** The ground in strips across the stream, made while the player walks. Far strips are drawn with fewer points. Beside them lies the land. */
 export class Terrain {
   readonly group = new THREE.Group()
-  /** Rows of pieces to work on, the more important one first. */
-  readonly rows: readonly [Rolling<Strip>, Rolling<Strip>]
+  /** Rows of pieces to work on, the more important ones first. */
+  readonly rows: readonly AnyRow[]
+  private readonly strips: readonly [fine: Rolling<Strip>, coarse: Rolling<Strip>]
+  private readonly land: LandMesh
   private readonly grid: TerrainGrid
   private readonly material = createTerrainMaterial()
   private readonly depthMaterial = createTerrainDepthMaterial()
@@ -40,7 +32,10 @@ export class Terrain {
     const { from, length: size, strips: count } = this.grid
     const row = (reach: { readonly reach: number; readonly keep: number }, coarse: boolean) =>
       new Rolling<Strip>({ from, size, count, ...reach, make: (n) => this.make(n, coarse), drop: ({ mesh }) => this.drop(mesh) })
-    this.rows = [row(FINE, false), row(COARSE, true)]
+    this.strips = [row(FINE, false), row(COARSE, true)]
+    this.land = new LandMesh(trees, this.material, this.depthMaterial)
+    this.rows = [...this.strips, ...this.land.making]
+    this.group.add(this.land.group)
   }
 
   private *make(n: number, coarse: boolean): Generator<void, Strip> {
@@ -65,7 +60,8 @@ export class Terrain {
 
   /** Choose how finely each strip is drawn. */
   update(): void {
-    const [fine, coarse] = this.rows
+    this.land.update()
+    const [fine, coarse] = this.strips
     const last = LEVELS.length
     const levelOf = (n: number): number => (fine.pieces.has(n) ? levelAt(fine.distance(n)) : last)
     for (const [n, { mesh, rows, columns, even }] of fine.pieces) {

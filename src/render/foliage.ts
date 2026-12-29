@@ -3,7 +3,7 @@ import { lerp, normalize, vec3 } from '../core/math'
 import { between, createRandom, pick } from '../core/random'
 import type { Species, TreeSkeleton } from '../world/treeSkeleton'
 import { patchMaterial, type Patch } from './shaderKit'
-import { SPRAYS } from './sprays'
+import { SPRAYS, TONES } from './sprays'
 import { SWAY, SWAY_ORIGIN } from './woodMaterial'
 
 const VERTEX_HEAD = /* glsl */ `
@@ -27,48 +27,73 @@ const VERTEX_WORLD = /* glsl */ `
  */
 const LEAVES = /* glsl */ `
 float isGone(vec4 tex, vec2 uv, vec4 card){
-  float left = mix(step(fract(tex.g * 7.9 + card.y * 11.3), card.w), smoothstep(0.2, 0.75, card.w), smoothstep(0.008, 0.03, fwidth(uv.y)));
+  // Bushes are looked at from close by, and against the snow the fainter leaves show as a pattern. Their pictures bear being smaller.
+  vec2 blurs = uTurn > 0.0 ? vec2(0.022, 0.06) : vec2(0.008, 0.03);
+  float left = mix(step(fract(tex.g * 7.9 + card.y * 11.3), card.w), smoothstep(0.2, 0.75, card.w), smoothstep(blurs.x, blurs.y, fwidth(uv.y)));
   return (1.0 - left) * step(tex.b, 0.6 * max(tex.a, 0.01));
 }
 `
 
 const SURFACE = /* glsl */ `
   vec4 tex = texture2D(uSprays, vCardUv);
+  // Mipmaps also darken the edges of a leaf. Its number has to be the same all over it, or it would shine like a tube.
+  if (uTurn > 0.0) tex.g = floor(tex.g / max(tex.a, 0.01) * ${TONES - 1}.0 + 0.5) / ${TONES - 1}.0;
   // Mipmaps thin out alpha: push it back so distant crowns do not dissolve.
   float a = clamp((tex.a - 0.42) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0) * (1.0 - isGone(tex, vCardUv, vCard));
   if (a < 0.1) discard;
   float leaf = fract(tex.g * 3.7 + vCard.y * 5.3 + vCard.z);
   vec3 color = mix(uLeafA, uLeafB, leaf) * (0.45 + tex.r * 1.15) * (0.75 + 0.5 * vCard.x);
-  if (tex.b > 0.6 * max(tex.a, 0.01)) color = vec3(0.1, 0.075, 0.06);
-  color = mix(color, vec3(0.83, 0.86, 0.91), smoothstep(0.25, 0.9, vLoad) * smoothstep(0.1, 0.7, abs(gNormal.y)) * 0.8);
-  sAlbedo = color * mix(1.0, 0.8, uWet);
-  sRough = mix(0.75, 0.42, uWet);
-  // Light shining through against the sun.
+  bool isWood = tex.b > 0.6 * max(tex.a, 0.01);
+  if (isWood) color = uStalk;
+  sOcclusion = 0.55 + 0.45 * vCard.x;
   vec3 toEye = normalize(cameraPosition - vWorldPos);
+  if (uTurn > 0.0 && !isWood) {
+    // Between needles it is dark. No leaf is that dark in the picture.
+    sOcclusion *= smoothstep(0.02, 0.36, tex.r);
+    float own = tex.g * ${TONES - 1}.0 + vCard.y * 5.3 + vCard.z;
+    sNormal = normalize(gNormal + uTurn * (fract(own * vec3(0.731, 0.317, 0.593)) - 0.5));
+    // A leaf that would face away from the eye mirrors the sky at the flattest angle, and dark leaves turn grey.
+    sNormal = normalize(sNormal + toEye * max(0.0, 0.45 - dot(sNormal, toEye)));
+  }
+  color = mix(color, vec3(0.83, 0.86, 0.91), smoothstep(0.25, 0.9, vLoad) * smoothstep(0.1, 0.7, abs(sNormal.y)) * 0.8);
+  sAlbedo = color * mix(1.0, 0.8, uWet);
+  sRough = mix(0.75, uTurn > 0.0 ? 0.62 : 0.42, uWet);
+  // Light shining through against the sun.
   float back = pow(max(dot(-toEye, normalize(uSun)), 0.0), 3.0);
   sGlow = color * color * 0.9 * uSunPower * (0.12 + back);
-  sOcclusion = 0.55 + 0.45 * vCard.x;
   sAlpha = a;
 `
 
-const patchFor = (sprays: THREE.Texture): Patch => ({
-  uniforms: { uSprays: { value: sprays } },
+export interface LeafTint {
+  /** Colours and a season of their own: the same names as those that all trees share, see `shared` in shaderKit.ts. */
+  readonly uLeafA: THREE.IUniform<THREE.Color>
+  readonly uLeafB: THREE.IUniform<THREE.Color>
+  readonly uLeafing: THREE.IUniform<THREE.Vector2>
+  /** How far each leaf turns away from the others of its twig, as a slope. Dark leaves mirror the sky, and a whole twig that does so at once looks like paper. */
+  readonly uTurn: THREE.IUniform<number>
+  /** The twigs between the leaves. */
+  readonly uStalk: THREE.IUniform<THREE.Color>
+}
+const PLAIN = { uTurn: { value: 0 }, uStalk: { value: new THREE.Color(0.1, 0.075, 0.06) } } as const
+
+const patchFor = (sprays: THREE.Texture, tint?: LeafTint): Patch => ({
+  uniforms: { uSprays: { value: sprays }, ...PLAIN, ...tint },
   vertexHead: VERTEX_HEAD, vertexWorld: VERTEX_WORLD,
   fragmentHead: /* glsl */ `
-    uniform sampler2D uSprays; uniform vec3 uLeafA, uLeafB, uSun; uniform float uSunPower, uWet;
+    uniform sampler2D uSprays; uniform vec3 uLeafA, uLeafB, uStalk, uSun; uniform float uSunPower, uWet, uTurn;
     varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
     ${LEAVES}`,
   surface: SURFACE,
 })
 
-export const createFoliageMaterial = (sprays: THREE.Texture): THREE.MeshStandardMaterial => {
+export const createFoliageMaterial = (sprays: THREE.Texture, tint?: LeafTint): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
   material.alphaToCoverage = true
-  return patchMaterial(material, 'foliage', patchFor(sprays))
+  return patchMaterial(material, 'foliage', patchFor(sprays, tint))
 }
 
-export const createFoliageDepthMaterial = (sprays: THREE.Texture): THREE.MeshDepthMaterial => {
-  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', patchFor(sprays))
+export const createFoliageDepthMaterial = (sprays: THREE.Texture, tint?: LeafTint): THREE.MeshDepthMaterial => {
+  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', patchFor(sprays, tint))
   const compile = material.onBeforeCompile
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer)
@@ -78,16 +103,26 @@ export const createFoliageDepthMaterial = (sprays: THREE.Texture): THREE.MeshDep
   return material
 }
 
-const CARDS_PER_TIP = 2.7
-/** Length of a twig with leaves, metres. */
-const CARD = { crown: [0.55, 0.95], young: [0.28, 0.46] } as const
-/** Leaves turn their faces to the light: twigs lie level, those that hang or rise do so only a little. How far they stray, as a slope. */
-const LEVEL = { along: 0.45, stray: [0.12, 0.6] } as const
+/** Pictures of twigs with leaves that hang on the last twigs of a tree. */
+export interface CardPlan {
+  readonly perTip: number
+  /** Length of a twig with leaves, metres. */
+  readonly size: readonly [number, number]
+  readonly cells: readonly number[]
+  /** Leaves turn their faces to the light: twigs lie level, and those that hang or rise do so only this much. */
+  readonly rise: number
+  /** How much a plant is lit from the side rather than from above: a column more, a low mound less. */
+  readonly side: number
+}
+const CROWN_CARDS: CardPlan = { perTip: 2.7, size: [0.55, 0.95], cells: SPRAYS.crown, rise: 0.45, side: 0.6 }
+const YOUNG_CARDS: CardPlan = { ...CROWN_CARDS, perTip: 1, size: [0.28, 0.46], cells: SPRAYS.young }
+/** How far leaves stray from the level, as a slope. */
+const STRAY = [0.12, 0.6] as const
 
 /** Leaf cards at the twig tips, in random order: drawing the first n gives any density. */
-export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share: number): { readonly geometry: THREE.BufferGeometry; readonly cards: number } => {
+export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share: number, plan = species.understorey ? YOUNG_CARDS : CROWN_CARDS): { readonly geometry: THREE.BufferGeometry; readonly cards: number } => {
   const random = createRandom(species.name.length * 97 + skeleton.tips.length)
-  const perTip = species.understorey ? 1 : CARDS_PER_TIP
+  const { perTip, size: [least, most], cells, rise, side } = plan
   const cards = Math.max(8, Math.floor(skeleton.tips.length * perTip * share))
   const grow = share < 0.2 ? 2.6 : share < 1 ? 1.75 : 1
   const position = new Float32Array(cards * 12)
@@ -100,10 +135,9 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
   const across = new THREE.Vector3()
   for (let n = 0; n < cards; n++) {
     const tip = skeleton.tips[Math.floor(random() * skeleton.tips.length)]!
-    const [least, most] = species.understorey ? CARD.young : CARD.crown
     const size = grow * between(random, least, most)
-    const stray = lerp(LEVEL.stray[1], LEVEL.stray[0], species.flat)
-    direction.set(tip.direction.x + between(random, -0.6, 0.6), tip.direction.y * LEVEL.along + between(random, -1, 0.6) * stray, tip.direction.z + between(random, -0.6, 0.6)).normalize()
+    const stray = lerp(STRAY[1], STRAY[0], species.flat)
+    direction.set(tip.direction.x + between(random, -0.6, 0.6), tip.direction.y * rise + between(random, -1, 0.6) * stray, tip.direction.z + between(random, -0.6, 0.6)).normalize()
     // Straight up, but for a tilt of its own.
     across.set(between(random, -1, 1) * stray, 1, between(random, -1, 1) * stray).cross(direction)
     if (across.lengthSq() < 0.01) across.set(1, 0, 0)
@@ -111,8 +145,8 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
     const { x, y, z } = tip.position
     const base = [x - direction.x * size * 0.35, y - direction.y * size * 0.35, z - direction.z * size * 0.35]
     // Rounded crown lighting instead of the flat card normal.
-    const n3 = normalize(vec3(x * 0.6, (y - crown) * 0.35 + skeleton.height * 0.12, z * 0.6))
-    const cell = pick(random, species.understorey ? SPRAYS.young : SPRAYS.crown)
+    const n3 = normalize(vec3(x * side, (y - crown) * 0.35 + skeleton.height * 0.12, z * side))
+    const cell = pick(random, cells)
     const phase = random() * 6.28
     const shade = 0.35 + 0.65 * Math.min(1, Math.hypot(x, y - crown, z) / (skeleton.height * 0.36))
     for (let c = 0; c < 4; c++) {

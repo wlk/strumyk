@@ -6,7 +6,7 @@ import { KICK, kickTimes } from '../src/player/kick'
 import type { Swing } from '../src/player/kickPose'
 import { IDLE, type MoveIntent } from '../src/player/player'
 import { SIDES, TOES, type FigurePose, type Side } from '../src/player/skeleton'
-import { zAt } from '../src/world/stream'
+import { streamDistance, WORLD, zAt } from '../src/world/stream'
 import { drawnPlayer } from './drawnPlayer'
 import { startSession } from './session'
 import { solePoints } from './walkScene'
@@ -46,11 +46,16 @@ const HELD = 30
 /** A kick that nothing stops takes so long. */
 export const SECONDS = kickTimes(1).seconds
 
+/** Only what lies along the stream: other shapes and sizes of the same mass are kicked a little further or less far. */
+const alongStream = (): readonly Item[] => [...sim.physics.items.values()].filter(({ id }) => {
+  const spawn = sim.layout.items[id]
+  return spawn !== undefined && Math.abs(streamDistance(spawn.x, spawn.z)) < WORLD.valley
+})
 /** The stone, or other thing, whose mass is closest to this one, kilograms. */
-export const stoneOf = (mass: number, wanted: Item['kind'] = 'rock'): Item => [...sim.physics.items.values()].filter(({ kind }) => kind === wanted).reduce((best, now) => (Math.abs(now.mass - mass) < Math.abs(best.mass - mass) ? now : best))
+export const stoneOf = (mass: number, wanted: Item['kind'] = 'rock'): Item => alongStream().filter(({ kind }) => kind === wanted).reduce((best, now) => (Math.abs(now.mass - mass) < Math.abs(best.mass - mass) ? now : best))
 
 /** The log of this shape that is closest to its usual size. */
-export const logOf = (variant: number): Item => [...sim.physics.items.values()].filter((item) => item.kind === 'log' && item.variant === variant).reduce((best, now) => (Math.abs(now.scale - 1) < Math.abs(best.scale - 1) ? now : best))
+export const logOf = (variant: number): Item => alongStream().filter((item) => item.kind === 'log' && item.variant === variant).reduce((best, now) => (Math.abs(now.scale - 1) < Math.abs(best.scale - 1) ? now : best))
 
 /** One picture after a step. `lying`: where the thing was before the kick could move it in this step. */
 interface Motion { readonly speed: Vec3; readonly turning: Vec3 }

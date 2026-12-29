@@ -11,9 +11,9 @@
   Only the finest part of what the stream carries is gone for good.
 - What sleeps costs nothing, and one stone that is awake costs more than hundreds that sleep.
   So whatever keeps things awake, or wakes them, needs a good reason.
-- A push has a limited strength (`player/pushForce.ts`): 300 N, with both hands or with a leg.
-  So weight, slope, water and whatever lies in the way decide how fast a rock goes, up to 0.7 m/s for a light one.
-  What the strength cannot break loose on level ground does not move at all: 36 kg, and one in twenty loose rocks weighs more.
+- A push or a pull has a limited strength (`player/pushForce.ts`): 400 N, with both hands or with a leg.
+  So weight, slope, water and whatever lies in the way decide how fast a rock goes, up to 0.9 m/s for a light one.
+  What the strength cannot break loose on level ground does not move at all: that is 48 kg, more than any loose rock of the forest weighs.
 - Put things to sleep with `PhysicsWorld.rest` and `layStill`, never with `body.sleep()`: see the risks below.
   `tools/check_rules.sh` looks for it.
 

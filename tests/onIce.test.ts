@@ -136,7 +136,7 @@ describe('a deep pool under the ice', () => {
     pool = frozenSpots((depth) => depth > WET).toSorted((a, b) => b.strength - a.strength)[0]!
     level = surfaceAt(pool)
     // Knee-deep: water that is deeper than that stays open in the middle.
-    for (let n = 0; n < 2; n++) for (let dx = -PIT; dx <= PIT; dx += 0.25) for (let dz = -PIT; dz <= PIT; dz += 0.25) sim.ground.dig(pool.x + dx, pool.z + dz)
+    for (let dx = -PIT; dx <= PIT; dx += 0.25) for (let dz = -PIT; dz <= PIT; dz += 0.25) sim.ground.dig(pool.x + dx, pool.z + dz)
     run(0.2)
     // The stream would need minutes to fill it.
     const { sim: water } = sim.water

@@ -17,7 +17,7 @@ export interface Scene {
 }
 
 export interface Place { readonly x: number; readonly z: number }
-type Range = readonly [from: number, to: number]
+export type Range = readonly [from: number, to: number]
 type Pace = readonly [gait: Gait, speed: number]
 
 /** How somebody moves about on the ground. Lengths in metres, times in seconds. */
@@ -167,7 +167,7 @@ export const strollAcross = ({ points, toFocus }: Crossing, walker: Walker, stop
 
 /** Directions tried one after the other to get away, radians. */
 const ESCAPES = [0, 0.6, -0.6, 1.2, -1.2] as const
-const FAR_ENOUGH = 16
+const FAR_ENOUGH = 30
 
 /** Away from the player, as far as the forest allows. */
 export const runAway = (scene: Scene, walker: Walker, from: Place, pace: Pace): Leg | null => {

@@ -18,20 +18,28 @@ const nobody = new TreeIndex()
 const at = ({ position, columns }: StripPoints, row: number, k: number) => [...position.slice((row * columns + k) * 3, (row * columns + k) * 3 + 3)]
 
 describe('strips of the ground', () => {
-  it('reach from one end of the world to the other and as far as one can see to the sides', () => {
+  it('reach from one end of the world to the other, and as wide as the water and the digging', () => {
     expect(grid.from).toBe(WORLD.farMinX)
     expect(grid.from + grid.strips * grid.length).toBeGreaterThanOrEqual(WORLD.farMaxX)
-    expect(grid.across[0]).toBeLessThanOrEqual(-WORLD.farHalfZ)
-    expect(grid.across.at(-1)).toBeGreaterThanOrEqual(WORLD.farHalfZ)
+    expect(grid.across[0]).toBeLessThan(-WORLD.halfZ)
+    expect(grid.across.at(-1)).toBeGreaterThan(WORLD.halfZ)
     expect(grid.across.every((z, k) => k === 0 || z > grid.across[k - 1]!)).toBe(true)
     expect(grid.across[grid.even[0]]).toBeCloseTo(-WORLD.halfZ, 9)
     expect(grid.across[grid.even[1]]).toBeCloseTo(WORLD.halfZ, 9)
   })
 
+  it('hang down at both sides: no crack may open beside the tiles of the land, which have other meshes', () => {
+    const { points } = finish(makeStrip(grid, nobody, n, false))
+    for (const k of [0, points.columns - 1]) {
+      const [x, y, z] = at(points, 50, k) as [number, number, number]
+      expect(y).toBeLessThan(terrainHeight(x, z) - 0.2)
+    }
+  })
+
   it('follow the terrain, and neighbours share their border exactly', () => {
     const [a, b] = [n, n + 1].map((strip) => finish(makeStrip(grid, nobody, strip, false)).points) as [StripPoints, StripPoints]
     expect(a.rows).toBe(STRIP_STEPS + 1)
-    for (let k = 0; k < a.columns; k += 7) {
+    for (let k = 1; k < a.columns - 1; k += 7) {
       expect(at(a, a.rows - 1, k)).toEqual(at(b, 0, k))
       const [x, y, z] = at(a, 50, k) as [number, number, number]
       expect(y).toBeCloseTo(terrainHeight(x, z), 3)

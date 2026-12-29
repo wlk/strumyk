@@ -18,10 +18,10 @@ export class Digging {
   constructor(private readonly stage: Stage) { stage.events.on('soil', ({ action, position }, own) => { if (action !== 'daub' && action !== 'scrape') this.turnOver(position, own) }) }
 
   /** Why nobody can dig here. */
-  obstacleAt(x: number, z: number): 'roots' | 'masonry' | 'thicket' | null {
+  obstacleAt(x: number, z: number): 'roots' | 'masonry' | 'stony' | null {
     const { ground, trees } = this.stage
     if (distanceToWalls(x, z) < FOUNDATION) return 'masonry'
-    if (!ground.canChange(x, z)) return 'thicket'
+    if (!ground.canChange(x, z)) return 'stony'
     const blocked = trees.between(x - ROOTS_AT_MOST, x + ROOTS_AT_MOST).some((t) => {
       const reach = SPECIES[t.species]!.radius * t.scale * 1.5 + SPECIES[t.species]!.footprint * t.scale + ROOT_REACH
       return Math.abs(t.x - x) < reach && Math.hypot(t.x - x, t.z - z) < reach

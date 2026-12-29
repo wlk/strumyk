@@ -74,6 +74,10 @@ export interface Species {
   readonly understorey: boolean
   /** A storm broke the top off: thickness of the trunk there, as a share of its foot. */
   readonly snapped?: number
+  /** Long shoots and canes bend under their own weight: so much further than their foot the end of a stem leans, radians. */
+  readonly arch?: number
+  /** The least share of its leaves that it ever has: 1 stays green the whole year. */
+  readonly evergreen?: number
 }
 
 const base: Omit<Species, 'name' | 'bark' | 'height' | 'radius'> = {
@@ -98,6 +102,12 @@ export const SPECIES: readonly Species[] = [
   { ...base, name: 'twinBeech', bark: 'smooth', height: 21, radius: 0.27, stems: 2, spread: 0.055, footprint: 0.3, clear: 0.34, fork: 0.56, tops: 2, limbs: 4, limbLength: 0.24, gnarl: 0.25, flat: 0.85, stubs: 2, flare: 1.7 },
   { ...base, name: 'bentBeech', bark: 'smooth', height: 15, radius: 0.17, clear: 0.32, fork: 0.61, tops: 2, limbs: 5, limbLength: 0.26, bend: 0.34, gnarl: 0.4, flat: 0.8, stubs: 2, flare: 1.4 },
   { ...base, name: 'twinOak', bark: 'furrowed', height: 19, radius: 0.23, stems: 2, spread: 0.13, footprint: 0.26, clear: 0.4, fork: 0.56, tops: 2, limbs: 4, limbLength: 0.24, gnarl: 0.9, flat: 0.15, stubs: 3, flare: 1.3 },
+  // Bushes, see bushes.ts. Each has an outline of its own: a fountain of coarse shoots, a dense dome, a broom of rods, a mound of canes, a column.
+  { ...base, name: 'elder', bark: 'furrowed', height: 3.1, radius: 0.023, stems: 6, spread: 0.16, footprint: 0.17, arch: 0.95, bend: 0.1, clear: 0.26, fork: 0.62, tops: 2, limbs: 2, limbLength: 0.24, limbAngle: 0.75, forks: [2, 2], lift: 0.04, gnarl: 0.35, flat: 0.3, flare: 0.1 },
+  { ...base, name: 'hawthorn', bark: 'furrowed', height: 2.7, radius: 0.024, stems: 5, spread: 0.4, footprint: 0.12, clear: 0.12, fork: 0.5, tops: 2, limbs: 4, limbLength: 0.3, limbAngle: 1.15, bend: 0.22, forks: [3, 3], lift: 0.02, gnarl: 1, flat: 0.1, flare: 0.1 },
+  { ...base, name: 'dogwood', bark: 'smooth', height: 1.8, radius: 0.007, stems: 15, spread: 0.2, footprint: 0.2, arch: 0.16, bend: 0.08, clear: 0.42, limbs: 4, limbLength: 0.17, limbAngle: 0.55, forks: [2, 1], lift: 0.16, gnarl: 0.25, flat: 0.3, flare: 0.1 },
+  { ...base, name: 'bramble', bark: 'smooth', height: 0.85, radius: 0.0072, stems: 11, spread: 0.45, footprint: 0.22, arch: 2.25, bend: 0.2, clear: 0.12, limbs: 7, limbLength: 0.42, limbAngle: 1, forks: [1, 1], lift: 0.1, gnarl: 0.5, flat: 0.6, flare: 0.1, evergreen: 0.35 },
+  { ...base, name: 'juniper', bark: 'furrowed', height: 2.3, radius: 0.026, stems: 3, spread: 0.05, footprint: 0.1, clear: 0.03, limbs: 15, limbLength: 0.17, limbAngle: 0.75, bend: 0.12, forks: [3, 2], lift: 0.3, gnarl: 0.4, flat: 0, flare: 0.1, evergreen: 1 },
 ]
 
 /** Every species grows in so many different shapes. */

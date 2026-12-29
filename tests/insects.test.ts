@@ -3,6 +3,7 @@ import { insectsIn } from '../src/config/fauna'
 import { createRandom } from '../src/core/random'
 import { Insects, SWARMS, swarmsNear } from '../src/sim/insects'
 import { distanceToWalls, TOWER } from '../src/world/site'
+import { MOUNTAIN } from '../src/world/land/mountain'
 import { halfWidth, streamDistance, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 
@@ -46,6 +47,18 @@ describe('insects', () => {
 
   it('demoiselles stay at the water', () => {
     for (const { kind, x, z } of there(flying(40))) if (kind === 'demoiselle') expect(Math.abs(streamDistance(x, z))).toBeLessThan(halfWidth(x) * 1.2 + 2.5)
+  })
+
+  it('fly around somebody far away from the stream as well, except for the demoiselles', () => {
+    const insects = new Insects(SUMMER, terrainHeight, createRandom(4))
+    for (let t = 0; t < 30; t += 1 / 60) insects.update(1 / 60, MOUNTAIN, SUMMER)
+    const kinds = there(insects).map(({ kind }) => kind)
+    expect(kinds.filter((kind) => kind !== 'demoiselle').length).toBeGreaterThan(3)
+    expect(kinds).not.toContain('demoiselle')
+    for (const { x, y, z } of there(insects)) {
+      expect(Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z)).toBeLessThan(15)
+      expect(y - terrainHeight(x, z)).toBeGreaterThan(-0.05)
+    }
   })
 
   it('disappear when the season is over', () => {

@@ -35,6 +35,16 @@ describe('mud on wood and stones', () => {
     expect(daub.take(lumpKey(lump!), LOAD)).toBe(0)
   })
 
+  it('too little of it does not stick, and says so, but makes a lump thicker that is there already', () => {
+    const daub = new Daub()
+    expect(daub.put(vec3(60, 1, 0), OUT, LUMP.least / 4)).toBe(false)
+    expect(daub.count).toBe(0)
+    expect(daub.takeChanges()).toHaveLength(0)
+    daub.put(vec3(60, 1, 0), OUT, LOAD)
+    expect(daub.put(vec3(60, 1, 0), OUT, LUMP.least / 4)).toBe(true)
+    expect(daub.volume()).toBeCloseTo(LOAD + LUMP.least / 4, 6)
+  })
+
   it('lies flat on the surface: wider than it is thick', () => {
     const { wide, thick } = sizeOf({ volume: LOAD })
     expect(wide).toBeGreaterThan(1.5 * thick)

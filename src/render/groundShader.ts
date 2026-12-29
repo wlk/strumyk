@@ -92,12 +92,8 @@ Soil cutAt(Spot s, vec3 normal, float place){
   return cut;
 }
 
-/**
- * Bare earth on level ground. "dug" is how deep somebody has dug here, metres: below the black earth comes the ochre one.
- * "deep" is mud into which boots sink.
- */
-Soil earthAt(Spot s, float mud, float deep, float trodden, float dug, float ragged){
-  if (dug > 0.0) return fromAbove(s, dug + ragged * 0.05 > 0.17 ? CLAY : dug + ragged * 0.03 > 0.06 ? SOIL : HUMUS);
+/** Bare earth on level ground. "deep" is mud into which boots sink. */
+Soil earthAt(Spot s, float mud, float deep, float trodden, float ragged){
   if (deep + ragged * 0.5 > 0.4) return fromAbove(s, MIRE);
   return fromAbove(s, trodden + ragged * 0.35 > 0.4 ? TRODDEN : mud + ragged * 0.4 > 0.5 ? MUD : SOIL);
 }

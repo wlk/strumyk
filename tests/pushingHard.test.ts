@@ -7,7 +7,7 @@ import { IDLE } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
 import { beyondHuman } from './handScene'
 import { growForest, stoneOf, YAW } from './kickScene'
-import { holding, layAhead, pushed, type Pushed } from './pushScene'
+import { holding, hugeRock, inFrontOfBoulder, layAhead, pushed, wayOf, type Pushed } from './pushScene'
 import { ofType } from './session'
 
 let sim: Simulation
@@ -15,21 +15,25 @@ beforeAll(async () => { sim = await growForest() }, 60_000)
 
 const noticesOf = (moments: readonly Pushed[]): readonly string[] => ofType(moments.flatMap(({ events }) => events), 'notice').map(({ notice }) => notice)
 const between = (moments: readonly Pushed[], from: number, to = Infinity): readonly Pushed[] => moments.filter(({ time }) => time > from && time < to)
-/** Walks up to boulders until there is one that is high enough for the hands. Returns where the player looks then. */
-const inFrontOfBoulder = (): number => {
-  for (const [n, { x, z, scale }] of sim.layout.boulders.filter(({ scale }) => scale > 0.35 && scale < 3).entries()) {
-    const yaw = ((n % 4) * Math.PI) / 2
-    sim.teleport(x + Math.sin(yaw) * (scale + 1.6), z + Math.cos(yaw) * (scale + 1.6))
-    for (let t = 0; t < 2; t += STEP) sim.step({ ...IDLE, yaw, forward: t < 1.6 ? 1 : 0 }, -0.5)
-    if (!sim.footwork.kickTarget() && sim.hands.meetsBoulder(sim.player.feet.y)) return yaw
-  }
-  throw new Error('No boulder that is high enough')
-}
+
+describe('the strength of somebody who pushes', () => {
+  it('is enough for the heaviest rock that lies in the forest by itself', () => {
+    const stone = stoneOf(99)
+    expect(stone.mass).toBeGreaterThan(38)
+    const moments = pushed(sim, { stone, holds: 5 })
+    expect(wayOf(moments)).toBeGreaterThan(0.6)
+    expect(noticesOf(moments)).toEqual([])
+  })
+
+  it('takes a rock of 30 kg along by a good step in three seconds', () => {
+    expect(wayOf(pushed(sim, { stone: stoneOf(30), holds: 3 }))).toBeGreaterThan(0.65)
+  })
+})
 
 describe('a rock that is too heavy', () => {
   it('stays where it is, however long somebody strains against it, and the player is told so once', () => {
-    const stone = stoneOf(99)
-    expect(stone.mass).toBeGreaterThan(38)
+    const stone = hugeRock(sim)
+    expect(stone.mass).toBeGreaterThan(50)
     const moments = pushed(sim, { stone, holds: 5 })
     expect(length(sub(moments.at(-1)!.stone, moments[0]!.stone))).toBeLessThan(0.01)
     expect(moments.at(-1)!.pressing).toBe(true)
@@ -40,7 +44,7 @@ describe('a rock that is too heavy', () => {
   })
 
   it('sleeps on when the hands let go of it', () => {
-    const stone = stoneOf(99)
+    const stone = hugeRock(sim)
     layAhead(sim, stone)
     for (let t = 0; t < 3; t += STEP) sim.step({ ...IDLE, yaw: YAW }, -0.7)
     expect(stone.body.isSleeping()).toBe(true)
@@ -109,7 +113,8 @@ describe('somebody who pushes', () => {
       const at = stone.body.translation()
       for (let t = 0; t < 1; t += STEP) sim.step({ ...IDLE, yaw: YAW }, -0.7)
       expect(sim.hands.shoving).toBeNull()
-      expect(length(sub(stone.body.translation(), at)), `after ${after} s, from ${from.x}`).toBeLessThan(0.03)
+      // It still rolls a little, on some ground up to 4 cm. A stone that is pushed on goes 70 cm in this time.
+      expect(length(sub(stone.body.translation(), at)), `after ${after} s, from ${from.x}`).toBeLessThan(0.08)
       expect(ofType(sim.takeEvents(), 'strike')).toEqual([])
     }
   })
@@ -117,7 +122,7 @@ describe('somebody who pushes', () => {
 
 describe('a rock that belongs to the ground', () => {
   it('is pushed in vain, with flat hands on it', () => {
-    const yaw = inFrontOfBoulder()
+    const yaw = inFrontOfBoulder(sim)
     const go = (seconds: number): void => { for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw }, -0.5) }
     sim.get(Pushing).press('kick')
     go(3.5)
@@ -133,7 +138,7 @@ describe('a rock that belongs to the ground', () => {
 
   it('with something in the hand they set a boot against it, also in vain', () => {
     holding(sim, stoneOf(3), () => {
-      const yaw = inFrontOfBoulder()
+      const yaw = inFrontOfBoulder(sim)
       const go = (seconds: number): void => { for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, yaw }, -0.5) }
       sim.takeEvents()
       sim.get(Pushing).press('kick')

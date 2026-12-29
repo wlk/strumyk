@@ -25,7 +25,7 @@ beforeAll(loadRapier)
 describe('finds', () => {
   it('lie at both locations, within reach', () => {
     for (const [from, to] of [[2, 40], [52, 92]] as const) for (const kind of FINDS) {
-      const near = layout.items.filter((i) => i.kind === kind && i.x > from && i.x < to && Math.abs(streamDistance(i.x, i.z)) < WORLD.corridor)
+      const near = layout.items.filter((i) => i.kind === kind && i.x > from && i.x < to && Math.abs(streamDistance(i.x, i.z)) < WORLD.valley)
       expect(near.length, `${kind} between ${from} and ${to}`).toBeGreaterThanOrEqual(2)
     }
   })
@@ -42,10 +42,11 @@ describe('finds', () => {
     }
   })
 
+  // The land beside the valley begins under some of them, so it may be a little steeper than where they were put.
   it('lie where they stay: on level ground, and not on top of other things', () => {
     const others = layout.items.filter(({ kind }) => !isFind(kind))
     for (const { kind, x, z } of layout.items.filter((item) => isFind(item.kind))) {
-      expect(slopeAt(terrainHeight, x, z), `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0.25)
+      expect(slopeAt(terrainHeight, x, z), `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0.35)
       expect(Math.min(...others.map((other) => Math.hypot(other.x - x, other.z - z))), `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(0.35)
     }
   })
@@ -83,7 +84,11 @@ describe('finds', () => {
     const others = scatterItems(plantTrees(7, crossings()), createRandom(7 + 3))
     const same = ({ id, kind, variant, scale }: ItemSpawn) => ({ id, kind, variant, scale })
     expect(layout.items.slice(0, others.length).map(same)).toEqual(others.map(same))
-    expect(layout.items.slice(others.length).every(({ kind }) => isFind(kind))).toBe(true)
+    // The finds come next, and last what lies on the land beside the valley.
+    const added = layout.items.slice(others.length)
+    const aside = added.findIndex(({ kind }) => !isFind(kind))
+    expect(aside).toBeGreaterThan(100)
+    for (const { x, z } of added.slice(aside)) expect(Math.abs(z), `${x}, ${z}`).toBeGreaterThan(WORLD.valley)
     layout.items.forEach(({ id }, n) => expect(id).toBe(n))
   })
 })

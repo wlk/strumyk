@@ -4,6 +4,7 @@ import { Simulation, type GameEvent } from '../src/game/simulation'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { NOTICES } from '../src/ui/messages'
+import { MOUNTAIN } from '../src/world/land/mountain'
 import { createLayout } from '../src/world/layout'
 import { START } from '../src/world/places'
 import { NO_SIGHTS, seeSights } from '../src/world/sights'
@@ -104,5 +105,19 @@ describe('exploring the ruins', () => {
     expect(notices(events)).toContain('masonry')
     expect(events.some((event) => event.type === 'soil')).toBe(false)
     sim.gear.putDown()
+  })
+
+  it('nobody digs far away from the stream either, and the shovel says why', () => {
+    expect(sim.gear.hands.take(sim.shovelId)).toBe('held')
+    sim.teleport(MOUNTAIN.x + 2, MOUNTAIN.z + 2)
+    run(0.4, IDLE, -1.1)
+    sim.gear.primaryStart()
+    const events = run(1, IDLE, -1.1)
+    sim.gear.primaryEnd({ x: 0, y: 0, z: 0 })
+    expect(notices(events)).toEqual(['stony'])
+    // The top of the mountain is bare: no word about brambles.
+    expect(NOTICES.stony).toMatch(/stones.*Dig closer to the stream/)
+    sim.gear.putDown()
+    stand(START_FRAME, 0, 0)
   })
 })

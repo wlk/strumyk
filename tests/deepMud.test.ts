@@ -83,7 +83,8 @@ describe('deep mud on the bank', () => {
       sim.player.teleport(x, z)
       run(0.5)
       const begun = sim.player.distanceWalked
-      const seconds = (2 * long) / 1.5
+      // To its far end and not beyond, where there are leaves again.
+      const seconds = (2 * long) / 2.1
       const events = run(seconds, { yaw: frame.yaw - Math.PI / 2, forward: 1 })
       expect((sim.player.distanceWalked - begun) / seconds).toBeGreaterThan(1.2)
       expect(sim.player.feet.x - x).toBeGreaterThan(long)

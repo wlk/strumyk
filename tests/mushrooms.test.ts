@@ -10,7 +10,7 @@ import { START } from '../src/world/places'
 import { isIndoors, onTrail } from '../src/world/site'
 import { brookAt } from '../src/world/spots/brook'
 import { wornAt } from '../src/world/spots/path'
-import { bedHeight, corridorWidth, halfWidth, streamDistance, WORLD, zAt } from '../src/world/stream'
+import { bedHeight, valleyWidth, halfWidth, streamDistance, WORLD, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 
@@ -86,7 +86,7 @@ describe('where mushrooms grow', () => {
     for (const { kind, at: { x, y, z } } of mushrooms) {
       const distance = streamDistance(x, z)
       const place = `${kind} at ${x.toFixed(1)}, ${distance.toFixed(1)}`
-      expect(Math.abs(distance), place).toBeLessThan(corridorWidth(x, Math.sign(distance)) + 2)
+      expect(Math.abs(distance), place).toBeLessThan(valleyWidth(x, Math.sign(distance)) + 2)
       expect(isIndoors(x, z), place).toBe(false)
       expect(onTrail(x, z), place).toBeLessThan(0.5)
       if (Math.abs(distance) < halfWidth(x) + 0.2) expect(y - bedHeight(x), place).toBeGreaterThan(0.4)

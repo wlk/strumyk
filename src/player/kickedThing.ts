@@ -6,7 +6,7 @@ import type { Item } from '../physics/physicsWorld'
  * boot weighs. No thing gets faster than `most`. In a film of somebody who kicks a piece of wood the boot stays on it for `seconds`:
  * the `first` part of the push comes at once, the rest meanwhile. The way leads up by `lift` for each metre ahead.
  */
-export const PUSH = { speed: 7, leg: 4, most: 5, lift: 0.4, first: 0.5, seconds: 0.1 } as const
+export const PUSH = { speed: 7, leg: 5.5, most: 5.6, lift: 0.4, first: 0.5, seconds: 0.1 } as const
 
 /** A push that is going on. */
 export interface Push {
