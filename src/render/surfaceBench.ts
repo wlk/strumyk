@@ -1,3 +1,4 @@
+import { hire } from './hire'
 import { unpackSurfaces, type SurfaceOrder, type SurfacePixels } from './surfacePixels'
 
 /** What a worker says in the end: the pixels, or why there are none. */
@@ -8,7 +9,7 @@ export type SurfaceHand = Pick<Worker, 'postMessage' | 'terminate'> & {
   onerror: ((event: ErrorEvent) => void) | null
 }
 
-const hire = (): SurfaceHand | null => (typeof Worker === 'undefined' ? null : new Worker(new URL('./surfaceWorker.ts', import.meta.url), { type: 'module' }))
+const unpacker = (): SurfaceHand | null => hire(() => new Worker(new URL('./surfaceWorker.ts', import.meta.url), { type: 'module' }))
 
 /**
  * Where the surfaces are loaded and unpacked, on another core and once for each bench. While the forest grows the page stands still for
@@ -18,8 +19,7 @@ export class SurfaceBench {
   private readonly hand: SurfaceHand | null
   private readonly work: Promise<SurfacePixels>
 
-  /** `open` gives null where there are no workers, as in the tests. */
-  constructor(open: () => SurfaceHand | null = hire) {
+  constructor(open = unpacker) {
     const hand = open()
     this.hand = hand
     this.work = new Promise((resolve, reject) => {

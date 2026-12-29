@@ -17,7 +17,7 @@ export class Tailor {
   private isClosed = false
   private readonly orders = new Map<Garment, (numbers: Numbers) => void>()
 
-  /** `open` gives null where there are no workers, as in the tests. */
+  /** `open` gives null where nobody can be hired. */
   constructor(private readonly open: () => Bench | null) {}
 
   /** True if the garment will come. False if nobody works here: whoever wants it has to make it themselves. */

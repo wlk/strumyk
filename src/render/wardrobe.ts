@@ -3,6 +3,7 @@ import { hasHood, type Clothing } from '../player/clothing'
 import { FACES } from '../player/face'
 import { geometryOf } from './geometry'
 import type { Skins } from './head/skinGeometry'
+import { hire } from './hire'
 import { GARMENTS, sew, type Garment, type Numbers } from './patterns'
 import { Tailor } from './tailor'
 
@@ -24,7 +25,7 @@ export class Lasting {
   order(): boolean { return this.tailor.order(this.garment, (numbers) => { this.geometry ??= garmentOf(numbers) }) }
 }
 
-const TAILOR = new Tailor(() => (typeof Worker === 'undefined' ? null : new Worker(new URL('./tailorWorker.ts', import.meta.url), { type: 'module' })))
+const TAILOR = new Tailor(() => hire(() => new Worker(new URL('./tailorWorker.ts', import.meta.url), { type: 'module' })))
 const SHAPES = Object.fromEntries(GARMENTS.map((garment) => [garment, new Lasting(garment, TAILOR)])) as Readonly<Record<Garment, Lasting>>
 
 /** A place on the body, and what is there in some clothes. Null: nothing. */
