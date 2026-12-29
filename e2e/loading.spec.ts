@@ -88,3 +88,11 @@ test('the graphics card has the programs for whatever comes later from the begin
   })
   expect(await programs()).toBe(before)
 })
+
+test('the game starts where the browser refuses to start a worker', async ({ game }) => {
+  await game.page.addInitScript(() => {
+    window.Worker = class { constructor() { throw new DOMException('Not on this page', 'SecurityError') } } as unknown as typeof Worker
+  })
+  await game.open()
+  expect((await game.state()).draw?.triangles ?? 0).toBeGreaterThan(100_000)
+})
