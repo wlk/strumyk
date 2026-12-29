@@ -163,7 +163,7 @@ export class GameView {
     shareEnvironment(env)
     this.sky.apply(env, dt)
     this.shadow.follow(pose.eye, pose.yaw, this.sim.ground.heightAt(pose.eye.x, pose.eye.z))
-    if (!this.hasPrograms) this.askForPrograms()
+    if (!this.hasPrograms) this.askForPrograms(pose)
     const arrived = this.making.follow(pose.eye.x, pose.eye.z)
     for (const part of this.parts) part.update?.(frame)
     const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun })
@@ -177,10 +177,12 @@ export class GameView {
 
   /**
    * The graphics card builds its programs while the page makes the surroundings of the first picture, instead of afterwards. Also those of
-   * whatever is not there yet: nothing has to stop later when the first frog comes. They depend on sky and light, so not any earlier.
+   * animals and things that are not there yet: nothing has to stop later when the first frog comes. They depend on sky and light, so not any
+   * earlier. Only what draws shadows and the finished picture is asked for when it is needed: these programs are small.
    */
-  private askForPrograms(): void {
+  private askForPrograms({ eye }: Pose): void {
     this.hasPrograms = true
+    this.making.begin(eye.x, eye.z)
     this.asDrawn(() => this.renderer.compile(this.scene, this.camera))
   }
 
