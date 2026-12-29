@@ -151,6 +151,18 @@ describe('the sounds around the player', () => {
     })
   })
 
+  it('keeps no more noises after a long walk than after a short one', () => {
+    const { audio, ambience } = setUp()
+    for (let n = 0; n < 3000; n++) {
+      audio.currentTime += 0.5
+      ambience.step('leaves', 'walk', 0.1)
+      ambience.brush(1, 1)
+      ambience.scrape(0.5, 0)
+    }
+    const lengths = new Set(audio.nodes.flatMap(({ buffer }) => (buffer ? [buffer] : [])))
+    expect(lengths.size).toBeLessThan(200)
+  })
+
   it('sounds come from both sides of the head', () => {
     const { audio, run } = setUp()
     run(240, { weather: 'fog' })

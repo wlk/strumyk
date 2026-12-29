@@ -27,6 +27,8 @@ const SOUNDS = { perSecond: 150, most: 300 } as const
 /** Bubbles are written ahead of time, so an uneven picture does not make the stream stutter. */
 const LOOKAHEAD = 0.3
 const VARIANTS = 4
+/** Noises are kept to be played again. Without steps in their length (seconds) no two were alike, and an hour in the leaves filled hundreds of megabytes. */
+const GRAIN_STEP = 0.005
 const STEP_LEVEL: Readonly<Record<Pace, number>> = { quiet: 0.45, walk: 1, run: 1.35 }
 /** Steps of others get quieter with every metre. What is as quiet as `UNHEARD`, steps or kicks into leaves, nobody hears. */
 const STEP_FADE = 0.3
@@ -183,7 +185,8 @@ export class Ambience {
   }
 
   /** A few variants of every length are enough: the filters make them different. */
-  private grain(seconds: number, attack: number): AudioBuffer {
+  private grain(about: number, attack: number): AudioBuffer {
+    const seconds = Math.max(1, Math.round(about / GRAIN_STEP)) * GRAIN_STEP
     const key = `${seconds}:${attack}`
     const known = this.grains.get(key) ?? []
     if (known.length === VARIANTS) return known[Math.floor(Math.random() * VARIANTS)]!
