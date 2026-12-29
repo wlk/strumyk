@@ -113,6 +113,42 @@ test('Tab opens the panel, stops the walk and continues afterwards', async ({ ga
   await expect(game.page.getByTestId('play')).toBeHidden()
 })
 
+test('a click anywhere on the picture goes on, too, also from the backpack', async ({ game }) => {
+  const { page } = game
+  await game.open()
+  const { width, height } = page.viewportSize()!
+  // Beside the settings, below the map in the corner, and where the bar with the backpack is.
+  for (const [x, y] of [[0.7, 0.5], [0.97, 0.06], [0.6, 0.95]] as const) {
+    await game.menu()
+    expect((await game.state()).playing).toBe(false)
+    await page.mouse.click(width * x, height * y)
+    await expect(page.getByTestId('play'), `${x}, ${y}`).toBeHidden()
+    expect((await game.state()).playing).toBe(true)
+  }
+  await page.keyboard.press('KeyI')
+  await expect(page.getByTestId('backpack')).toBeVisible()
+  await page.mouse.click(width * 0.05, height * 0.5)
+  await expect(page.getByTestId('backpack')).toBeHidden()
+  expect((await game.state()).playing).toBe(true)
+})
+
+test('a press that began before the settings opened, or on a slider, does not close them', async ({ game }) => {
+  const { page } = game
+  await game.open()
+  const { width, height } = page.viewportSize()!
+  await page.mouse.move(width * 0.7, height * 0.5)
+  await page.mouse.down()
+  await game.menu()
+  await page.mouse.up()
+  await expect(page.getByTestId('play')).toBeVisible()
+  const slider = (await page.getByTestId('wind').boundingBox())!
+  await page.mouse.move(slider.x + slider.width / 2, slider.y + slider.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(width * 0.7, height * 0.5, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.getByTestId('play')).toBeVisible()
+})
+
 test('picture quality can be changed during the game', async ({ game }) => {
   await game.open()
   const before = (await game.state()).draw!.triangles

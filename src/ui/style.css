@@ -127,6 +127,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin-right: 
 .menu :focus-visible, .bag :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
 .menu button[aria-pressed='true'] { background: var(--ink); color: #1d1b18; border-color: var(--ink); }
 .menu button:disabled { opacity: 0.3; cursor: not-allowed; text-decoration: line-through; }
+/* Beside an open panel the picture is a way back into the forest. */
+body:has(.menu:not([hidden]), .bag:not([hidden]), .terminal:not([hidden])) #view { cursor: pointer; }
 .menu .play { width: 100%; padding: 11px; font-size: 17px; font-weight: 600; background: var(--leaf); border-color: var(--leaf); color: #22180d; }
 .menu .play:hover { background: #e59a57; }
 .walks { margin-top: 18px; }

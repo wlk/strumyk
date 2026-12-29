@@ -276,6 +276,25 @@ test('settings and backpack open and close with a tap, and a held thumb does not
   await expect(page.getByTestId('keyboard')).not.toBeFocused()
 })
 
+test('a tap on the picture beside the settings goes on, but not the thumb that still walks when they open', async ({ game }) => {
+  const { page } = game
+  // Upright, the settings cover the whole screen of a phone.
+  await page.setViewportSize({ width: 844, height: 390 })
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  const [x, y] = at(page, 0.44, 0.7)
+  await fingers.down(1, x, y)
+  await page.getByTestId('touch-menu').tap()
+  await expect(page.getByTestId('play')).toBeVisible()
+  await fingers.up(1, x, y)
+  await expect(page.getByTestId('play')).toBeVisible()
+  await fingers.down(2, x, y)
+  await fingers.up(2, x, y)
+  await expect(page.getByTestId('play')).toBeHidden()
+  expect((await game.state()).playing).toBe(true)
+  await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
+})
+
 test('a room is opened, shown as a code, locked and left again with taps alone', async ({ game }) => {
   const { page } = game
   await game.open(LOOK)

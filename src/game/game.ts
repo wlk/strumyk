@@ -17,6 +17,7 @@ import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { FLIGHT_ALONE, FLIGHT_FAILED, NO_SOUND_YET, ROOM_EVENTS, ROOM_PROBLEMS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { useWithPad } from '../ui/panelFocus'
+import { onPressBeside } from '../ui/pressBeside'
 import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
 import { Terminal } from '../ui/terminal'
@@ -184,6 +185,7 @@ export class Game implements Commanded {
 
   private listen(): void {
     this.canvas.addEventListener('click', () => { if (this.playing) this.capturePointer() })
+    onPressBeside(this.canvas, () => this.paused, () => this.goOn())
     // Browsers allow sound only after the first key or click. Touching counts when the finger leaves the screen.
     for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.heard) }, { capture: true })
     // On a phone nobody expects a page to go on playing after switching to something else.
@@ -199,6 +201,8 @@ export class Game implements Commanded {
   get roomActions(): Pick<Rooms, 'start' | 'join' | 'leave' | 'lock'> | null { return this.rooms }
   get gameView(): GameView | null { return this.picture.view }
   get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen && !this.terminal.isOpen }
+  /** The walk waits behind the settings, the backpack or the terminal. */
+  private get paused(): boolean { return this.started && !this.playing }
   private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.terminal, this.startScreen, this.closedDoor].find(({ isOpen }) => isOpen)?.root ?? null }
   get piece(): Audio['piece'] { return this.audio.piece }
   get sound(): Audio['levels'] { return this.audio.levels }
