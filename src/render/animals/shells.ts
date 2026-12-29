@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { add, clamp01, cross, dot, length, lerp, normalize, scale, smoothstep, sub, vec3, type Vec3 } from '../../core/math'
+import { geometryOf, manyOf } from '../geometry'
 
 /*
  * Animals look along +x, y is up, +z is their right side. Bodies are tubes and thin sheets around joints, in metres.
@@ -264,16 +265,9 @@ export const buildBody = ({ joints, tubes, sheets = [], grain = 400 }: Body): TH
   const skin = new Skin(grain)
   melt(tubes.map((tube) => addTube(tube, skin, numberOf)), skin)
   for (const sheet of sheets) addSheet(sheet, skin, numberOf)
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.instanceCount = 1
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(skin.position, 3))
-  geometry.setAttribute('aCoat', new THREE.Float32BufferAttribute(skin.coat, 4))
-  geometry.setAttribute('aFur', new THREE.Float32BufferAttribute(skin.fur, 2))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skin.joints, 4))
-  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skin.weights, 4))
-  geometry.setIndex(skin.index)
+  const geometry = geometryOf({ position: [skin.position, 3], aCoat: [skin.coat, 4], aFur: [skin.fur, 2], skinIndex: [new Uint16Array(skin.joints), 4], skinWeight: [skin.weights, 4] }, skin.index)
   geometry.computeVertexNormals()
-  return geometry
+  return manyOf(geometry, {}, 1)
 }
 
 /** The same thing on the other side. */

@@ -5,7 +5,7 @@ import { LAND_LEVELS, LAND_ROWS, LAND_TILE, makeLandTile } from '../world/land/t
 import { WORLD } from '../world/stream'
 import type { StripPoints } from '../world/terrainStrips'
 import type { TreeIndex } from '../world/woods'
-import { geometryOf } from './terrainGeometry'
+import { stripGeometry } from './terrainGeometry'
 
 /** Tiles are made and given up a little outside of where they are drawn, metres. */
 const MARGIN = { reach: 8, keep: 40 } as const
@@ -35,7 +35,7 @@ export class LandMesh {
 
   private *make(work: Generator<void, StripPoints>, level: number): Generator<void, THREE.Mesh> {
     const points = yield* work
-    const tile = new THREE.Mesh(geometryOf(points), this.material)
+    const tile = new THREE.Mesh(stripGeometry(points), this.material)
     tile.geometry.setIndex(this.indexFor(points))
     tile.receiveShadow = true
     tile.castShadow = level <= LAST_SHADOW

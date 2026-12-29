@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement } from '../world/layout'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { atRest, ballOf } from './geometry'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 import { isInSight, type Sight } from './sight'
@@ -20,21 +20,7 @@ const ALWAYS = 20
 const REASSIGN_DISTANCE = 0.8
 const REASSIGN_ANGLE = 0.1
 
-export const rockGeometry = (shape: RockShape, detail: number): THREE.BufferGeometry => {
-  const raw = new THREE.IcosahedronGeometry(1, detail)
-  raw.deleteAttribute('normal')
-  raw.deleteAttribute('uv')
-  // Shared corners: smooth light over the whole stone, and far fewer of them.
-  const geometry = mergeVertices(raw, 1e-5)
-  const position = geometry.getAttribute('position')
-  for (let i = 0; i < position.count; i++) {
-    const d = { x: position.getX(i), y: position.getY(i), z: position.getZ(i) }
-    const r = shape.surface(d)
-    position.setXYZ(i, d.x * r, d.y * r, d.z * r)
-  }
-  geometry.computeVertexNormals()
-  return geometry
-}
+export const rockGeometry = (shape: RockShape, detail: number): THREE.BufferGeometry => ballOf(detail, (x, y, z) => shape.surface({ x, y, z }))
 
 /** Metres of stone that one picture covers. */
 const STONE_TILE = 0.5
@@ -118,8 +104,7 @@ export class Boulders {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     const look = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4)
     geometry.setAttribute('aLook', look)
-    // A negative load: snow settles on them like on the ground, see the shader.
-    geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 3 ? -1 : 0)), 4))
+    geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(atRest(count), 4))
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
     this.group.add(mesh)

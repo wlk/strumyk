@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { add, cross, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { RockShape, WoodShape } from '../world/shapes'
+import { geometryOf } from './geometry'
 import { layerIndex } from './textures'
 import { faceOf } from './tubes'
 
@@ -29,11 +30,7 @@ class Mesh {
   quad(a: number, b: number, c: number, d: number): void { this.index.push(a, b, c, c, b, d) }
 
   build(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
-    geometry.setAttribute('aTwig', new THREE.Float32BufferAttribute(this.twig, 4))
-    geometry.setIndex(this.index)
+    const geometry = geometryOf({ position: [this.position, 3], uv: [this.uv, 2], aTwig: [this.twig, 4] }, this.index)
     geometry.computeVertexNormals()
     return geometry
   }

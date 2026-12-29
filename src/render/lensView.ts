@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { MOST_MARKS, type Mark, type MarkKind } from '../sim/lens'
+import { changing, manyOf, square } from './geometry'
 import { GLSL_DEVELOPED, PICTURE } from './post'
 import { shared } from './shaderKit'
 
@@ -70,18 +71,11 @@ void main(){
 /** Drops, specks, flakes and bits of leaves on the lens. They lie on the finished picture, and only cost the few pixels that they cover. */
 export class LensView {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
-  private readonly place = new THREE.InstancedBufferAttribute(new Float32Array(MOST_MARKS * 4), 4).setUsage(THREE.DynamicDrawUsage)
-  private readonly look = new THREE.InstancedBufferAttribute(new Float32Array(MOST_MARKS * 4), 4).setUsage(THREE.DynamicDrawUsage)
+  private readonly place = changing(MOST_MARKS, 4)
+  private readonly look = changing(MOST_MARKS, 4)
 
   constructor() {
-    const square = new THREE.PlaneGeometry(2, 2)
-    const geometry = new THREE.InstancedBufferGeometry()
-    geometry.setIndex(square.getIndex())
-    geometry.setAttribute('position', square.getAttribute('position'))
-    geometry.setAttribute('aPlace', this.place)
-    geometry.setAttribute('aLook', this.look)
-    geometry.instanceCount = 0
-    this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    this.mesh = new THREE.Mesh(manyOf(square(2), { aPlace: this.place, aLook: this.look }), new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: { ...PICTURE, uAspect: { value: 1 }, uLeafA: shared.uLeafA, uLeafB: shared.uLeafB },
     }))

@@ -6,6 +6,7 @@ import { lookOf, type Look } from '../player/look'
 import { BODY, BONES, SIDES, type Bone, type BonePose, type FigurePose, type Side } from '../player/skeleton'
 import { createClothes, type WornClothes } from './bodyMaterial'
 import { ARM_JOINTS } from './bodyShape'
+import { geometryOf } from './geometry'
 import { createFace } from './head/faceMaterial'
 import { NAPE } from './head/hoodShape'
 import type { Skins } from './head/skinGeometry'
@@ -62,7 +63,7 @@ const outfitOf = (hasFace: boolean): Outfit => {
   }
 }
 /** Drawn where somebody wears nothing. */
-const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3))
+const NOTHING = geometryOf({ position: [[], 3] })
 
 /** While it lies behind the neck, the hood is turned back so far (radians), and that small. */
 const HOOD_BACK = { turned: 1.75, size: 0.62 } as const

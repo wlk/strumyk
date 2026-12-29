@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Daub, Lump, LumpEdit } from '../../world/daub'
+import { geometryOf } from '../geometry'
 import type { Sight } from '../sight'
 import type { Surface } from '../surfaceNets'
 import { createMudMaterial } from './mudMaterial'
@@ -10,11 +11,8 @@ const BUDGET = 3
 /** Further away nobody sees it, metres. */
 const VISIBLE = 90
 
-const geometryOf = ({ position, normal, index }: Surface): THREE.BufferGeometry => {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
+const mudGeometry = ({ position, normal, index }: Surface): THREE.BufferGeometry => {
+  const geometry = geometryOf({ position: [position, 3], normal: [normal, 3] }, index)
   geometry.computeBoundingSphere()
   return geometry
 }
@@ -70,7 +68,7 @@ export class MudView {
       this.meshes.delete(key)
       return
     }
-    const geometry = geometryOf(surface)
+    const geometry = mudGeometry(surface)
     if (before) { before.geometry = geometry; return }
     const mesh = new THREE.Mesh(geometry, this.material)
     const { x, y, z } = cornerOf(key)

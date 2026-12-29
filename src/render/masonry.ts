@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Stone, StoneKind } from '../world/ruins'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { geometryOf } from './geometry'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 
@@ -47,11 +48,7 @@ const stoneGeometry = (): THREE.BufferGeometry => {
     quad(vertex(corner(-1), u), vertex(corner(1), u), vertex(corner(1), v), vertex(corner(-1), v))
   }
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) face(vertex([x, y, z], 0), vertex([x, y, z], 1), vertex([x, y, z], 2))
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
-  geometry.setIndex(index)
-  return geometry
+  return geometryOf({ position: [position, 3], normal: [normal, 3] }, index)
 }
 
 /** Moves the corners of a stone about, each in its own way. Mortar and bricks stay straight. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { createRandom } from '../core/random'
 import type { Bracket, BracketKind, CutFace, Spots } from '../world/spots'
+import { geometryOf } from './geometry'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 /** Details of one place are drawn together, metres along the stream. */
@@ -37,10 +38,7 @@ const bracketGeometry = (kind: BracketKind): THREE.BufferGeometry => {
     const [a, b, c, d] = [first + i * row + k, first + i * row + k + 1, first + (i + 1) * row + k, first + (i + 1) * row + k + 1]
     index.push(...(flip ? [a, b, c, b, d, c] : [a, c, b, b, c, d]))
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('aBand', new THREE.Float32BufferAttribute(band, 1))
-  geometry.setIndex(index)
+  const geometry = geometryOf({ position: [position, 3], aBand: [band, 1] }, index)
   geometry.computeVertexNormals()
   return geometry
 }

@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { fbm2 } from '../../core/noise'
 import { WORLD } from '../../world/stream'
 import { FRESH, GLSL_DUG_EARTH, GLSL_PIT } from '../dugShader'
+import { ballOf, manyOf } from '../geometry'
 import { GLSL_GROUND } from '../groundShader'
 import { GROUND_TILES } from '../groundTiles'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial, shared } from '../shaderKit'
@@ -21,31 +21,14 @@ const LOOSE_SHADE = 0.5
 /** How finely a clod is drawn: crumbs of some pixels, clods on the ground, and those on the blade right in front of the eyes. */
 export type Detail = 0 | 1 | 2
 /** A lump of earth, about 1 in radius. */
-export const clodGeometry = (detail: Detail): THREE.BufferGeometry => {
-  const raw = new THREE.IcosahedronGeometry(1, detail)
-  raw.deleteAttribute('normal')
-  raw.deleteAttribute('uv')
-  const geometry = mergeVertices(raw, 1e-5)
-  const position = geometry.getAttribute('position')
-  for (let n = 0; n < position.count; n++) {
-    const [x, y, z] = [position.getX(n), position.getY(n), position.getZ(n)]
-    const far = 1 + BUMPS.deep[detail]! * fbm2((x + y * 0.8) * BUMPS.along + 3.1, (z - y * 0.7) * BUMPS.along - 5.7, 3)
-    position.setXYZ(n, x * far, y * far, z * far)
-  }
-  geometry.computeVertexNormals()
-  return geometry
-}
+export const clodGeometry = (detail: Detail): THREE.BufferGeometry =>
+  ballOf(detail, (x, y, z) => 1 + BUMPS.deep[detail]! * fbm2((x + y * 0.8) * BUMPS.along + 3.1, (z - y * 0.7) * BUMPS.along - 5.7, 3))
 
 /** Many clods of one shape. `rows`: their numbers, `NUMBERS` for each. */
 export const clodMesh = (detail: Detail, material: THREE.Material, most: number): { readonly mesh: THREE.Mesh; readonly rows: THREE.InstancedInterleavedBuffer } => {
-  const shape = clodGeometry(detail)
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setIndex(shape.index)
-  for (const name of ['position', 'normal']) geometry.setAttribute(name, shape.getAttribute(name))
   const rows = new THREE.InstancedInterleavedBuffer(new Float32Array(most * NUMBERS), NUMBERS, 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer
-  ;['aAt', 'aTurn', 'aSize'].forEach((name, n) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(rows, 4, n * 4)))
-  geometry.instanceCount = 0
-  const mesh = new THREE.Mesh(geometry, material)
+  const [aAt, aTurn, aSize] = [0, 4, 8].map((offset) => new THREE.InterleavedBufferAttribute(rows, 4, offset)) as [THREE.InterleavedBufferAttribute, THREE.InterleavedBufferAttribute, THREE.InterleavedBufferAttribute]
+  const mesh = new THREE.Mesh(manyOf(clodGeometry(detail), { aAt, aTurn, aSize }), material)
   mesh.frustumCulled = false
   mesh.receiveShadow = true
   return { mesh, rows }

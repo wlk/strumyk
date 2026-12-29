@@ -10,6 +10,7 @@ import { grownOn, twigletsOn } from '../world/woodDetail'
 import { createRockMaterial, rockGeometry } from './boulders'
 import { barkGeometry, fungusGeometry, mossGeometry } from './findMeshes'
 import { earthWallGeometry } from './earthWall'
+import { changing } from './geometry'
 import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
 import { mossOn, skinOf } from './skins'
@@ -148,7 +149,7 @@ export class ItemRenderer {
   private createVersion(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, depth?: THREE.Material): Version {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     if (depth) mesh.customDepthMaterial = depth
-    const [look, shake] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage)) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute]
+    const [look, shake] = [changing(count, 4), changing(count, 4)]
     geometry.setAttribute('aLook', look)
     geometry.setAttribute('aShake', shake)
     mesh.castShadow = mesh.receiveShadow = true

@@ -8,6 +8,7 @@ import type { Below } from '../sim/leafFall/fallingLeaves'
 import { LeafFall, type LeafFallPlan } from '../sim/leafFall/leafFall'
 import type { Booted } from '../sim/litter/othersInLeaves'
 import { shelterHeight } from '../world/ruins'
+import { manyOf } from './geometry'
 import { GLSL_LEAF } from './leafShader'
 import { leafGeometry } from './looseLeaves'
 import { patchMaterial } from './shaderKit'
@@ -88,18 +89,10 @@ export class LeafFallView {
   /** `loftSeen` is how high the leaves on the ground look at a place, `onWater` hears where one touches the water. */
   constructor(texture: THREE.Texture, sim: Simulation, plan: LeafFallPlan, loftSeen: (x: number, z: number) => number, onWater: (x: number, z: number) => void) {
     this.fall = new LeafFall(sim.trees, forestBelow(sim, loftSeen), plan, onWater)
-    const shape = leafGeometry(2, 2)
-    const geometry = new THREE.InstancedBufferGeometry()
-    geometry.setIndex(shape.index)
-    for (const name of ['position', 'normal', 'uv']) geometry.setAttribute(name, shape.getAttribute(name))
     const { spots, turns, looks } = this.fall.leaves
-    this.buffers = Object.entries({ aSpot: spots, aTurn: turns, aLook: looks }).map(([name, values]) => {
-      const buffer = new THREE.InstancedBufferAttribute(values, 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute
-      geometry.setAttribute(name, buffer)
-      return buffer
-    })
-    geometry.instanceCount = 0
-    this.mesh = new THREE.Mesh(geometry, createMaterial(texture))
+    const [aSpot, aTurn, aLook] = [spots, turns, looks].map((values) => new THREE.InstancedBufferAttribute(values, 4).setUsage(THREE.DynamicDrawUsage)) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute]
+    this.buffers = [aSpot, aTurn, aLook]
+    this.mesh = new THREE.Mesh(manyOf(leafGeometry(2, 2), { aSpot, aTurn, aLook }), createMaterial(texture))
     this.mesh.frustumCulled = false
     this.mesh.matrixAutoUpdate = false
     this.mesh.receiveShadow = true

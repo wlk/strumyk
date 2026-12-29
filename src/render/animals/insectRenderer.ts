@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { InsectKind } from '../../config/fauna'
 import { createRandom } from '../../core/random'
 import { FLIERS, Insects, SWARMS, swarmsNear, type Flier } from '../../sim/insects'
+import { changing, geometryOf, manyOf, square } from '../geometry'
 import { patchMaterial, shared } from '../shaderKit'
 
 /** So many of a kind at most, more than any season has. */
@@ -38,13 +39,7 @@ const insectGeometry = (): THREE.BufferGeometry => {
     }
     index.push(start, start + 1, start + 2, start, start + 2, start + 3)
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(position.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1))
-  geometry.setIndex(index)
-  return geometry
+  return geometryOf({ position: [position, 3], normal: [position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3], uv: [uv, 2], aPart: [part, 1] }, index)
 }
 
 /** Kinds by number, in the order of FLIERS: brimstone, orange tip, peacock, red admiral, demoiselle, bumblebee. */
@@ -147,14 +142,8 @@ const createInsectMaterial = (): THREE.MeshStandardMaterial =>
 
 /** Clouds of midges, moved entirely on the graphics card. */
 const createMidges = (): THREE.Mesh => {
-  const quad = new THREE.PlaneGeometry(1, 1)
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setAttribute('position', quad.getAttribute('position'))
-  geometry.setAttribute('uv', quad.getAttribute('uv'))
-  geometry.setIndex(quad.getIndex())
   const random = createRandom(77)
-  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: MIDGES * 4 }, (_, i) => (i % 4 === 3 ? Math.floor(i / 4) % SWARMS : random())), 4))
-  geometry.instanceCount = 0
+  const seeds = Float32Array.from({ length: MIDGES * 4 }, (_, i) => (i % 4 === 3 ? Math.floor(i / 4) % SWARMS : random()))
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { uTime: shared.uTime, uPixel: shared.uPixel, uSunPower: shared.uSunPower, uSwarm: { value: Array.from({ length: SWARMS }, () => new THREE.Vector3()) } },
@@ -185,7 +174,7 @@ const createMidges = (): THREE.Mesh => {
         gl_FragColor = vec4(mix(vec3(0.035), vec3(0.75, 0.68, 0.5), smoothstep(0.3, 0.9, uSunPower) * 0.6), a);
       }`,
   })
-  const mesh = new THREE.Mesh(geometry, material)
+  const mesh = new THREE.Mesh(manyOf(square(), { aSeed: new THREE.InstancedBufferAttribute(seeds, 4) }), material)
   mesh.frustumCulled = false
   mesh.renderOrder = 7
   return mesh
@@ -208,7 +197,7 @@ export class InsectRenderer {
   constructor(private readonly levelAt: (x: number, z: number) => number) {
     this.insects = new Insects(MOST, levelAt, createRandom(31))
     const [geometry, count] = [insectGeometry(), this.insects.poses.length]
-    this.look = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute
+    this.look = changing(count, 3)
     geometry.setAttribute('aInsect', this.look)
     this.mesh = new THREE.InstancedMesh(geometry, createInsectMaterial(), count)
     this.mesh.frustumCulled = false
