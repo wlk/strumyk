@@ -1,5 +1,6 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import type { Area, Ground } from '../world/ground'
+import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
 
 /** Columns of the ground grid in the texture, 205 m. The player stays in the middle half. */
@@ -30,8 +31,7 @@ export class DugMap {
   constructor(private readonly ground: Ground) {
     this.columns = Math.min(WINDOW, ground.nx)
     this.texels = new Float32Array(this.columns * ground.nz)
-    this.texture = new THREE.DataTexture(this.texels, ground.nz, this.columns, THREE.RedFormat, THREE.FloatType)
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
+    this.texture = mapOf(this.texels, ground.nz, 'mixed')
     this.texture.onUpdate = () => { this.isNew = false }
     this.unsubscribe = ground.onChange((area) => this.hear(area))
     shared.uDugMap.value = this.texture

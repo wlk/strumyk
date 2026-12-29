@@ -1,5 +1,6 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import type { Trail, TrackKind } from '../world/animalTracks'
+import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
 import { FEET, reachOf } from './trackShapes'
 
@@ -154,10 +155,7 @@ export class TrackMap {
   private readonly texture: THREE.DataTexture
 
   constructor(trails: readonly Trail[]) {
-    const map = layTracks(trails)
-    this.texture = new THREE.DataTexture(map, TRACK_CELLS.alongZ, map.length / 4 / TRACK_CELLS.alongZ, THREE.RGBAFormat, THREE.FloatType)
-    this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter
-    this.texture.needsUpdate = true
+    this.texture = mapOf(layTracks(trails), TRACK_CELLS.alongZ, 'nearest', 4)
     shared.uTracks.value = this.texture
   }
 

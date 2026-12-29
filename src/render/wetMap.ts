@@ -1,5 +1,6 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import type { WetMark, WetMarks } from '../sim/wetMarks'
+import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
 
 /**
@@ -54,7 +55,7 @@ float spilledAt(vec2 p){
  */
 export class WetMap {
   private readonly data = new Uint8Array(TEXELS * TEXELS)
-  private readonly texture: THREE.DataTexture
+  private readonly texture: THREE.DataTexture = mapOf(this.data, TEXELS, 'nearest')
   /** World position of the first cell, and the reading of `dried` that the cells count from. */
   private corner = { x: 0, z: 0 }
   private base = 0
@@ -66,10 +67,6 @@ export class WetMap {
   private changed = false
 
   constructor(private readonly marks: WetMarks) {
-    this.texture = new THREE.DataTexture(this.data, TEXELS, TEXELS, THREE.RedFormat, THREE.UnsignedByteType)
-    this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter
-    this.texture.unpackAlignment = 1
-    this.texture.needsUpdate = true
     shared.uWetMap.value = this.texture
     shared.uWetDried.value = NOTHING
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BOOT, MARKS_KEPT, type BootMarks } from '../sim/bootMarks'
 import { CELLS, CellStamps } from './bootMarkCells'
+import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
 
 /** Marks further away than this are not in the map, metres. Less than half of its length. */
@@ -121,8 +122,8 @@ float mudOnTop(vec3 p, float away){
 export class BootMarkMap {
   private readonly cells: THREE.DataTexture
   private readonly stamps = new CellStamps()
-  private readonly table: THREE.DataTexture
   private readonly numbers = new Float32Array(MARKS_KEPT * NUMBERS)
+  private readonly table = mapOf(this.numbers, NUMBERS / 4, 'nearest', 4)
   private version = -1
   private stamped = 0
   private x = Infinity
@@ -130,11 +131,8 @@ export class BootMarkMap {
   constructor(private readonly marks: BootMarks) {
     this.cells = new THREE.DataTexture(this.stamps.touching, CELLS.alongZ, CELLS.alongX, THREE.RGBAIntegerFormat, THREE.UnsignedByteType)
     this.cells.internalFormat = 'RGBA8UI'
-    this.table = new THREE.DataTexture(this.numbers, NUMBERS / 4, MARKS_KEPT, THREE.RGBAFormat, THREE.FloatType)
-    for (const texture of [this.cells, this.table]) {
-      texture.minFilter = texture.magFilter = THREE.NearestFilter
-      texture.needsUpdate = true
-    }
+    this.cells.minFilter = this.cells.magFilter = THREE.NearestFilter
+    this.cells.needsUpdate = true
     shared.uMarkCells.value = this.cells
     shared.uMarks.value = this.table
   }

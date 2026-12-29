@@ -1,6 +1,6 @@
-import * as THREE from 'three'
 import type { Daub } from '../../world/daub'
 import type { MudRoof } from '../../world/mudRoof'
+import { mapOf } from '../dataTextures'
 import { shared } from '../shaderKit'
 
 /** The map covers so many cells on each side, of so many metres. */
@@ -26,12 +26,11 @@ float roofAt(vec2 p){
 /** The mud above the surroundings of the camera, for the rain. */
 export class RoofMap {
   private readonly heights = new Float32Array(CELLS * CELLS).fill(OPEN)
-  private readonly texture = new THREE.DataTexture(this.heights, CELLS, CELLS, THREE.RedFormat, THREE.FloatType)
+  private readonly texture = mapOf(this.heights, CELLS, 'nearest')
   private middle: { readonly x: number; readonly z: number } | null = null
   private readonly unsubscribe: () => void
 
   constructor(private readonly daub: Daub, private readonly roof: MudRoof) {
-    this.texture.needsUpdate = true
     shared.uRoofMap.value = this.texture
     this.unsubscribe = daub.onChange(() => { this.middle = null })
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { LOOSE, PATCHES, type IceSheet } from '../sim/iceSheet'
 import type { WaterSim } from '../sim/waterSim'
+import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
 
 /** Plates of broken ice per metre. */
@@ -59,11 +60,7 @@ const patchesOf = (sheet: IceSheet, { minX, minZ, nx, nz, cell }: WaterSim): { r
   for (let i = 0; i < columns; i++) for (let k = 0; k < rows; k++) {
     data[i * rows + k] = Math.round(sheet.patchAt(minX + (i + 0.5) * PATCH_TEXEL, minZ + (k + 0.5) * PATCH_TEXEL) * 255)
   }
-  const texture = new THREE.DataTexture(data, rows, columns, THREE.RedFormat, THREE.UnsignedByteType)
-  texture.minFilter = texture.magFilter = THREE.LinearFilter
-  texture.unpackAlignment = 1
-  texture.needsUpdate = true
-  return { texture, grid: new THREE.Vector4(minX, minZ, columns * PATCH_TEXEL, rows * PATCH_TEXEL) }
+  return { texture: mapOf(data, rows, 'mixed'), grid: new THREE.Vector4(minX, minZ, columns * PATCH_TEXEL, rows * PATCH_TEXEL) }
 }
 
 /** The holes in the ice as a texture, for the same part of the grid as the water map, and its thin and thick patches. */
@@ -77,10 +74,7 @@ export class IceMap {
   constructor(private readonly sheet: IceSheet, water: WaterSim, columns: number, private readonly rows: number) {
     this.patches = patchesOf(sheet, water)
     this.data = new Uint8Array(columns * rows)
-    this.texture = new THREE.DataTexture(this.data, rows, columns, THREE.RedFormat, THREE.UnsignedByteType)
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
-    this.texture.unpackAlignment = 1
-    this.texture.needsUpdate = true
+    this.texture = mapOf(this.data, rows, 'mixed')
     shared.uIceMap.value = this.texture
   }
 

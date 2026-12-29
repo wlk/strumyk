@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { NODES, TILE, type LeafTile } from '../sim/litter/leafTile'
 import { DEEPEST } from '../world/litter'
+import { mapOf } from './dataTextures'
 import { shared } from './shaderKit'
 
 /** Places along each side of the map. It repeats after 32 m, which is more than leaves reach in both directions. */
@@ -24,12 +25,10 @@ float underLeaves(vec2 p){
 
 /** How deep leaves lie around the player, as a small texture for the ground below them. */
 export class LitterMap {
-  private readonly texture = new THREE.DataTexture(new Uint8Array(SIZE * SIZE), SIZE, SIZE, THREE.RedFormat)
+  private readonly texture = mapOf(new Uint8Array(SIZE * SIZE), SIZE, 'mixed')
 
   constructor() {
     this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
-    this.texture.needsUpdate = true
     shared.uLitterMap.value = this.texture
   }
 

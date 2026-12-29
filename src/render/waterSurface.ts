@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import type { WaterSim } from '../sim/waterSim'
 import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
+import { rippleTile } from '../core/rippleTile'
 import { ICE_GLSL } from '../sim/ice'
 import type { IceSheet } from '../sim/iceSheet'
 import type { RainPools } from '../sim/rainPools'
 import type { Silt } from '../sim/silt'
+import { mapOf, tileOf } from './dataTextures'
 import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 import { SiltMap } from './siltMap'
@@ -46,36 +48,14 @@ const MIRRORS = { walking: { away: 13, still: 0.6, busy: 1.6, ice: 3 }, flying: 
 /** The height of the water is written so many rows beyond it, where the shore is drawn. */
 const SHORE = 2
 
-/** Tiling slope map of small waves, made from a few hundred random directions. */
-const makeRippleTexture = (): THREE.DataTexture => {
-  const size = 256
-  let seed = 9
-  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  const waves = Array.from({ length: 46 }, () => {
-    const [fx, fz] = [Math.round((random() - 0.5) * 26), Math.round((random() - 0.5) * 26)]
-    const k = Math.max(1, Math.hypot(fx, fz))
-    return { fx, fz, phase: random() * 6.28, amplitude: 1 / k ** 0.9 }
-  })
-  const data = new Float32Array(size * size * 4)
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let [sx, sz, h] = [0, 0, 0]
-    for (const w of waves) {
-      const a = ((w.fx * x + w.fz * y) / size) * Math.PI * 2 + w.phase
-      h += Math.sin(a) * w.amplitude
-      sx += Math.cos(a) * w.amplitude * w.fx
-      sz += Math.cos(a) * w.amplitude * w.fz
-    }
-    data.set([sx * 0.06, sz * 0.06, h * 0.25 + 0.5, 1], (y * size + x) * 4)
-  }
-  const half = Uint16Array.from(data, THREE.DataUtils.toHalfFloat)
-  const texture = new THREE.DataTexture(half, size, size, THREE.RGBAFormat, THREE.HalfFloatType)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.generateMipmaps = true
-  texture.anisotropy = 8
-  texture.needsUpdate = true
-  return texture
+/** Texels per side of the tile of small waves. */
+const RIPPLE_SIZE = 256
+
+/** Mostly seen at a slant. */
+const ripples = (): THREE.DataTexture => {
+  const tile = tileOf(rippleTile(RIPPLE_SIZE), RIPPLE_SIZE, true)
+  tile.anisotropy = 8
+  return tile
 }
 
 const VERTEX = /* glsl */ `
@@ -253,7 +233,7 @@ export class WaterSurface {
   readonly probe: THREE.WebGLCubeRenderTarget
   /** What it mirrors for a camera that flies. */
   readonly still: StillMirror
-  private readonly data: Float32Array
+  private readonly data: Float32Array<ArrayBuffer>
   private readonly index: THREE.BufferAttribute
   /** Where there is water in the map, and where there was when it was written last. */
   private bands: Bands
@@ -276,8 +256,7 @@ export class WaterSurface {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
-    this.texture = new THREE.DataTexture(this.data, nz, this.columns, THREE.RGBAFormat, THREE.FloatType)
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
+    this.texture = mapOf(this.data, nz, 'mixed', 4)
     this.holes = new IceMap(ice, sim, this.columns, nz)
     this.mud = new SiltMap(silt, this.columns, nz)
     this.velocity = new Float32Array(nz * 2)
@@ -287,7 +266,7 @@ export class WaterSurface {
       type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
     this.still = new StillMirror(reflectionSize)
-    this.bed = new THREE.DataTexture(this.bedFrom(0), nz, this.columns, THREE.RedFormat, THREE.FloatType)
+    this.bed = mapOf(this.bedFrom(0), nz, 'nearest')
     const geometry = new THREE.BufferGeometry()
     // Room for water from one side to the other: only the part in use goes to the graphics card.
     this.index = new THREE.BufferAttribute(new Uint32Array(this.columns * nz * 6), 1)
@@ -298,7 +277,7 @@ export class WaterSurface {
       vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
-        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture }, uStill: { value: this.still.target.texture }, uStillView: { value: this.still.view }, uFromAbove: { value: 0 },
+        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: ripples() }, uReflection: { value: this.probe.texture }, uStill: { value: this.still.target.texture }, uStillView: { value: this.still.view }, uFromAbove: { value: 0 },
         uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
         uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 }, uRunoff: { value: 0 }, uMiddle: { value: 0 }, ...shadowUniforms, ...sunUniforms,
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
