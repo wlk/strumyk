@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, dot, ease, length, lerp, lerp3, level, levelDistance, pulled, scale, smoothstep, steepness, sub, vec3, type Moving, type Vec3 } from '../core/math'
+import { add, clamp, distance, dot, ease, length, lerp, lerp3, level, levelDistance, pulled, scale, smoothstep, steepness, sub, vec3, type Moving, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { isOnFallenTree } from '../world/ruins'
 import { isIndoors } from '../world/site'
@@ -458,7 +458,7 @@ export class Player {
   private takeAlong(dt: number): void {
     const [before, { x, z }] = [this.moved, sub(this.position, this.previous)]
     const by = vec3(x / dt, 0, z / dt)
-    const freely = length(sub(by, this.push)) <= TURNED_ASIDE.share * this.wantedSpeed
+    const freely = distance(by, this.push) <= TURNED_ASIDE.share * this.wantedSpeed
     const from = freely && before.freely ? add(this.going, sub(by, before.by)) : this.going
     this.going = lerp3(from, by, ease(TURNED_ASIDE.rate, dt))
     this.moved = { by, freely }

@@ -1,4 +1,4 @@
-import { add, clamp, dot, length, lerp3, level, levelLength, normalize, scale, softMin, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, dot, length, lerp3, level, levelLength, normalize, scale, softMin, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
 import type { View } from './hands'
 import { eyesAt, rightOf } from './head'
@@ -87,13 +87,13 @@ export const withRoom = (world: PhysicsWorld, eye: Vec3, shift: Vec3): Vec3 => {
 /** Whether the hands get to their places when the body is bent like this, with `spare` metres left. */
 export const getThere = (view: View, bend: Vec3, grips: Places, spare = 0): boolean => {
   const shoulders = shouldersOf(view)
-  return SIDES.every((side) => !grips[side] || length(sub(grips[side].position, add(shoulders[side], bend))) < ARM.one + ARM.slack - spare)
+  return SIDES.every((side) => !grips[side] || distance(grips[side].position, add(shoulders[side], bend)) < ARM.one + ARM.slack - spare)
 }
 /** Whether a hand gets to this point, with everything that is in the way of the head. */
 export const hasRoomFor = (world: PhysicsWorld, view: View, position: Vec3): boolean => {
   const { middle } = shouldersOf(view)
   const bend = withRoom(world, view.eye, bendTo(view, { left: null, right: { position } }))
-  return length(sub(position, add(middle, bend))) < ARM.one + ARM.slack + BODY.shoulder.x
+  return distance(position, add(middle, bend)) < ARM.one + ARM.slack + BODY.shoulder.x
 }
 
 /** Two ways to bend at once, for example with a hand each: mostly the further one, without a jump between them. */

@@ -1,4 +1,4 @@
-import { add, clamp, dot, length, lerp, lerp3, minimumJerk, normalize, quatMix, rotate, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, dot, length, lerp, lerp3, minimumJerk, normalize, quatMix, rotate, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
 import { poseOf } from '../physics/touching'
 import { placeOn } from './alongWood'
@@ -44,7 +44,7 @@ const handsOn = ({ shape, scale: size }: Item, { position, rotation }: Prop, vie
   const nodes = shape.limbs[0]!
   const [least, most] = [nodes[0]!.x * size + HANDS.end, nodes.at(-1)!.x * size - HANDS.end]
   const wished = add(shouldersOf(view).middle, add(scale(aheadOf(yawOf(view)), HANDS.ahead), vec3(0, -HANDS.below, 0)))
-  const far = (x: number): number => length(sub(add(position, rotate(rotation, placeOn(shape, size, x).middle)), wished))
+  const far = (x: number): number => distance(add(position, rotate(rotation, placeOn(shape, size, x).middle)), wished)
   const places = Array.from({ length: Math.max(1, Math.ceil((most - least) / HANDS.step)) }, (_, n) => least + n * HANDS.step)
   return places.reduce((best, x) => (far(x) < far(best) ? x : best))
 }
@@ -52,7 +52,7 @@ const handsOn = ({ shape, scale: size }: Item, { position, rotation }: Prop, vie
 /** `bend`: how far the body goes down for it, metres. */
 const secondsFor = ({ kind }: Item, from: BonePose, to: Prop, bend: number): number => {
   const { least, perMetre } = kind === 'branch' ? SECONDS.branch : SECONDS.stick
-  return Math.min(SECONDS.most, Math.max(least + perMetre * length(sub(to.position, from.position)), BENDING.least + BENDING.perMetre * bend))
+  return Math.min(SECONDS.most, Math.max(least + perMetre * distance(to.position, from.position), BENDING.least + BENDING.perMetre * bend))
 }
 
 /** Begin with a stick in the hand (`grasp`) or a branch in both (`pull`). */
@@ -65,7 +65,7 @@ export const beginRaising = (item: Item, to: Prop, held: Grasp | Pull, view: Vie
 
 export const isRaised = ({ time, seconds }: Raising): boolean => time >= seconds
 /** The player has gone away from it. */
-export const isLeft = ({ item }: Raising, view: View): boolean => length(sub(gripPoint(item, view), shouldersOf(view).middle)) > LEFT_BEHIND
+export const isLeft = ({ item }: Raising, view: View): boolean => distance(gripPoint(item, view), shouldersOf(view).middle) > LEFT_BEHIND
 /** The point of the wood that is closest to the shoulders. */
 const gripPoint = ({ shape, scale: size, body }: Item, view: View): Vec3 => {
   if (shape.kind === 'rock') return body.translation()

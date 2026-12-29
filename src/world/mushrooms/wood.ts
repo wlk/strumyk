@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, cross, length, lerp, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, clamp, clamp01, cross, distance, lerp, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
 import { distanceToWalls } from '../site'
@@ -46,14 +46,14 @@ const TRIES = 10
 
 interface Spot { readonly middle: Vec3; readonly r: number; readonly along: Vec3 }
 
-const lengthOf = (nodes: readonly BranchNode[]): number => nodes.slice(1).reduce((sum, node, n) => sum + length(sub(node, nodes[n]!)), 0)
+const lengthOf = (nodes: readonly BranchNode[]): number => nodes.slice(1).reduce((sum, node, n) => sum + distance(node, nodes[n]!), 0)
 
 /** A place in the middle of the wood, `way` metres from its first end. */
 const spotAt = (nodes: readonly BranchNode[], way: number): Spot => {
   let left = way
   for (let n = 1; n < nodes.length; n++) {
     const [a, b] = [nodes[n - 1]!, nodes[n]!]
-    const step = length(sub(b, a))
+    const step = distance(b, a)
     if (left <= step || n === nodes.length - 1) {
       const t = clamp01(left / step)
       return { middle: lerp3(a, b, t), r: lerp(a.r, b.r, t), along: normalize(sub(b, a)) }
@@ -111,7 +111,7 @@ const growFamily = (plan: WoodPlan, nodes: readonly BranchNode[], total: number,
     const angle = isStanding(spot) ? random() * Math.PI * 2 : between(random, ...plan.side) * (random() < 0.5 ? -1 : 1)
     if (spot.r < plan.thick || !isDry(add(spot.middle, scale(outward(spot.along, angle), spot.r)), plan.above)) continue
     const grown = growMembers(plan, nodes, total, { way, angle }, random)
-    if (grown.every(({ at }) => others.every((other) => length(sub(other.at, at)) > APART))) return grown
+    if (grown.every(({ at }) => others.every((other) => distance(other.at, at) > APART))) return grown
   }
   return []
 }

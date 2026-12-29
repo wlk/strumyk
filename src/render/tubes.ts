@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { cross, dot, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { cross, distance, dot, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import { swellAt, type Flare } from '../world/treeFoot'
 import type { BranchNode } from '../world/treeSkeleton'
 import { atRest, geometryOf } from './geometry'
@@ -118,7 +118,7 @@ const addRings = (mesh: Growing, course: Course): number => {
     const dir = normalize(sub(nodes[Math.min(i + 1, nodes.length - 1)]!, before))
     side = sideOf(side, dir)
     const up = cross(dir, side)
-    along += Math.hypot(node.x - before.x, node.y - before.y, node.z - before.z)
+    along += distance(node, before)
     const rise = node.y - foot!.y
     const freedom = freedomOf(lerp(f0, f1, i / (nodes.length - 1)), node.gives)
     const height = isFruit ? FRUIT : Math.max(0, rise)

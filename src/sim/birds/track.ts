@@ -1,4 +1,4 @@
-import { lerp, type Vec3 } from '../../core/math'
+import { distance, lerp, type Vec3 } from '../../core/math'
 
 /** Where somebody is on a track. Written in place: it is asked for every bird in every picture. */
 export interface TrackPoint {
@@ -66,7 +66,7 @@ const evenly = (corners: readonly Vec3[], isRound: boolean): Rows & { readonly l
   let length = 0
   const passed = fine.map((place, n) => {
     const before = fine[Math.max(0, n - 1)]!
-    length += Math.hypot(place.x - before.x, place.y - before.y, place.z - before.z)
+    length += distance(place, before)
     return length
   })
   const count = Math.max(4, Math.round(length / GRAIN))

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, distance, length, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import type { Daub } from '../world/daub'
 import type { Ground } from '../world/ground'
@@ -52,7 +52,7 @@ export class MudWork implements Works {
     if (!hit) return null
     const { x, y, z } = hit.witness1
     const point = vec3(x, y, z)
-    if (length(sub(point, eye)) > reach || !ground.canChange(x, z) || y - ground.heightAt(x, z) < LOW) return null
+    if (distance(point, eye) > reach || !ground.canChange(x, z) || y - ground.heightAt(x, z) < LOW) return null
     const away = normalize(sub(add(eye, scale(direction, hit.time_of_impact)), point))
     return { point, out: normalize(lerp3(away, scale(direction, -1), TOWARD_PLAYER)), lump: hit.collider ? this.lumpAt(hit.collider.handle) : null }
   }

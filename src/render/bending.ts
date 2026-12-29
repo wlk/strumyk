@@ -18,7 +18,6 @@ export const bendUniforms = {
  */
 const PLANTS = { reach: 0.62, lean: 1.15, along: 0.7, step: 0.6 } as const
 
-
 /**
  * Nearly every corner in the forest is far away from everybody: one comparison has to be enough for those.
  * - `bentAside(p, trunk, flex)`: how far wood or a leaf moves. The same as in `sim/bentTwigs.ts`, where the tests are.

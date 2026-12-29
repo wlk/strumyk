@@ -1,5 +1,5 @@
 import type { BlockedCell, Obstacle } from './blockage'
-import { length, vec3, type Vec3 } from '../core/math'
+import { distance, length, vec3, type Vec3 } from '../core/math'
 import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { solidOf, type Item } from '../physics/physicsWorld'
 import type { FallenWood } from '../world/layout'
@@ -346,7 +346,7 @@ export class StreamWater {
       if (cell < 0 || item.body.isKinematic() || !nearWater(p.x, p.z) || p.y - sim.bed[cell]! > RELEVANT_HEIGHT) continue
       if (!item.body.isSleeping() && !item.body.isFixed() && length(item.body.linvel()) > LODGED_SPEED) continue
       const before = this.lodged.get(item.id)
-      const moved = !before || Math.hypot(before.x - p.x, before.y - p.y, before.z - p.z) > 0.03
+      const moved = !before || distance(before, p) > 0.03
       const entry = moved ? { since: this.clock, x: p.x, y: p.y, z: p.z } : before
       next.set(item.id, entry)
       if (item.body.isSleeping() || item.body.isFixed() || this.clock - entry.since > LODGE_SECONDS) blocking.push(item)

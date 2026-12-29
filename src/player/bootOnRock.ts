@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, length, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, length, level, levelDistance, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { PhysicsWorld } from '../physics/physicsWorld'
 import { aheadOf } from './head'
 import { tiltAgainst } from './kickPose'
@@ -22,7 +22,7 @@ const UNDER = 1e-3
 /** A boot pushes a rock away from the feet, wherever the eyes look: which way that is, along the ground. */
 export const awayFrom = (feet: Vec3, rock: Pushable, yaw: number): Vec3 => {
   if (rock === 'boulder') return aheadOf(yaw)
-  const way = { ...sub(rock.body.worldCom(), feet), y: 0 }
+  const way = level(sub(rock.body.worldCom(), feet))
   const far = length(way)
   return far < UNDER ? aheadOf(yaw) : scale(way, 1 / far)
 }
@@ -51,5 +51,5 @@ export const soleOn = (world: PhysicsWorld, rock: Pushable, feet: Vec3, floor: n
 /** Whether there is a boulder or a wall right ahead that is high enough for a sole. */
 export const isBoulderAtBoot = (world: PhysicsWorld, feet: Vec3, yaw: number): boolean => {
   const sole = soleOn(world, 'boulder', feet, feet.y, aheadOf(yaw))
-  return sole !== null && length(sub(sole, { ...feet, y: sole.y })) < NEAR
+  return sole !== null && levelDistance(sole, feet) < NEAR
 }

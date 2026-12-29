@@ -2,7 +2,6 @@ import type { IUniform } from 'three'
 import { EYE } from '../../player/skeleton'
 import { float } from '../glsl'
 
-
 /** Height of the edge of the hat above the eyes, metres. At the back it sits lower: `lean` for each metre, counted from `ahead` of the middle of the neck. */
 export const HAT_EDGE = { up: 0.031, lean: 0.3, ahead: 0.1 } as const
 

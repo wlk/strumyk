@@ -1,5 +1,5 @@
 import { inParts } from '../core/curve'
-import { dot, lerp, normalize, vec3, type Vec3 } from '../core/math'
+import { dot, lerp, mean, normalize, vec3, type Vec3 } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { noise2 } from '../core/noise'
 import type { CapsuleSegment } from '../sim/rasterize'
@@ -71,8 +71,7 @@ const makeLimb = (length: number, r0: number, r1: number, segments: number, wand
     }
     return { x: (t - 0.5) * length, y, z, r: lerp(r0, r1, t) }
   })
-  const my = raw.reduce((sum, n) => sum + n.y, 0) / raw.length
-  const mz = raw.reduce((sum, n) => sum + n.z, 0) / raw.length
+  const [my, mz] = [mean(raw.map((n) => n.y)), mean(raw.map((n) => n.z))]
   return raw.map((n) => ({ ...n, y: n.y - my, z: n.z - mz }))
 }
 

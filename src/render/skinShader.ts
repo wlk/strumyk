@@ -1,7 +1,6 @@
 import { BODY } from '../player/skeleton'
 import { float } from './glsl'
 
-
 /**
  * Light goes into skin and comes out again beside the place where it went in, red light furthest of all. So the edge between the
  * sunny and the shady side of a face is soft and reddish. The numbers tell how far each colour gets around that edge. `gSkin` is 1

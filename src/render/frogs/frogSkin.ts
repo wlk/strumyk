@@ -3,7 +3,6 @@ import { float } from '../glsl'
 import { GLSL_NOISE, patchMaterial } from '../shaderKit'
 import { EYE, LOOK_CODE, REGION } from './frogBody'
 
-
 /*
  * Places are those of the stretched body, metres: x from -0.031 at the end of the back to 0.031 at the snout.
  * `soft` is the width of a pixel there, so that no line is thinner than what the picture can show.

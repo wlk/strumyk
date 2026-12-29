@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, dot, length, normalize, placedBy, quatBetween, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, distance, dot, normalize, placedBy, quatBetween, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import { restsOn } from '../physics/support'
 import { touchedByThing, woodProbe, type GroundHeight, type Pose } from '../physics/touching'
@@ -85,8 +85,8 @@ const standing = (foot: Vec3, top: Vec3, held: Quat, at: Vec3, up: Vec3): Prop =
 const isBlocked = (world: PhysicsWorld, item: Item, shape: WoodShape, { position, rotation }: Pose, foot: Vec3, ground: GroundHeight): boolean =>
   shape.capsules.some(({ a, b, radius }) => {
     const [p, q] = [a, b].map(placedBy(position, rotation, item.scale)) as [Vec3, Vec3]
-    const [near, far] = length(sub(p, foot)) < length(sub(q, foot)) ? [p, q] : [q, p]
-    const [within, long] = [length(sub(near, foot)), length(sub(far, near))]
+    const [near, far] = distance(p, foot) < distance(q, foot) ? [p, q] : [q, p]
+    const [within, long] = [distance(near, foot), distance(far, near)]
     if (within + long < BESIDE_FOOT) return false
     const from = within < BESIDE_FOOT ? add(near, scale(sub(far, near), (BESIDE_FOOT - within) / long)) : near
     const thick = radius * item.scale + GAP
@@ -153,7 +153,7 @@ export const propOf = (world: PhysicsWorld, item: Item, held: Pose, view: View, 
   if (shape.kind === 'rock' || !isPropable(item)) return 'noHold'
   const ahead = levelAhead(view)
   const [low, high] = endsOf(shape, item.scale, held, ahead)
-  const foot = footFor(world, view, feetOf(world, view, ground), length(sub(high, low)))
+  const foot = footFor(world, view, feetOf(world, view, ground), distance(high, low))
   if (!foot) return 'noRoom'
   const sunk = foot.isSoil ? SUNK[item.kind as keyof typeof SUNK] : 0
   const along = normalize(sub(high, low))
@@ -161,7 +161,7 @@ export const propOf = (world: PhysicsWorld, item: Item, held: Pose, view: View, 
   // A stick that finds nothing ahead stands by itself.
   for (const shift of item.kind === 'stick' ? SHIFTS.slice(0, 1) : SHIFTS) {
     const way = rotate(quatFromYaw(inRadians(shift)), ahead)
-    if (item.kind === 'branch' && !hasSomething(world, item, foot.at, way, length(sub(high, low)))) {
+    if (item.kind === 'branch' && !hasSomething(world, item, foot.at, way, distance(high, low))) {
       problem = 'noHold'
       continue
     }

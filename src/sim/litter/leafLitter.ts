@@ -1,4 +1,5 @@
 import type { EnvironmentState } from '../../config/environment'
+import { distance } from '../../core/math'
 import { createRandom } from '../../core/random'
 import type { Sole } from '../../player/soles'
 import type { Area } from '../../world/ground'
@@ -192,7 +193,7 @@ export class LeafLitter implements Forest {
 
   /** A boot, or a thing of another size, went through the leaves from one place to another. */
   move(from: Sole, to: Sole, print: Print, dt: number, weather: LitterWeather): void {
-    if (Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > JUMP) return this.lay(to, print, weather)
+    if (distance(to, from) > JUMP) return this.lay(to, print, weather)
     const isStill = from.x === to.x && from.y === to.y && from.z === to.z && from.yaw === to.yaw
     this.isChange = true
     if (!isStill || this.flights.isAnyInAir) this.push(from, to, print, dt, weather)

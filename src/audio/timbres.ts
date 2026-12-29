@@ -1,3 +1,4 @@
+import { mean } from '../core/math'
 import type { Random } from '../core/random'
 import { scaledTo, withEdges, type Samples } from './samples'
 
@@ -65,8 +66,8 @@ const plucked = (length: number, { finger, at }: StringKind, random: Random): Fl
   const smooth = Float32Array.from({ length: 2 * length }, () => (last = last * finger + (random() * 2 - 1) * (1 - finger))).subarray(length)
   const offset = Math.max(1, Math.round(at * length))
   const wave = smooth.map((value, i) => value - smooth[(i + length - offset) % length]!)
-  const mean = wave.reduce((sum, value) => sum + value, 0) / length
-  return wave.map((value) => value - mean)
+  const middle = mean(wave)
+  return wave.map((value) => value - middle)
 }
 
 /** A string that was plucked (Karplus and Strong): a wave runs around in it and gets softer and duller each time. */

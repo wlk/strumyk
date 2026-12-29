@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { bend } from '../../core/curve'
-import { add, clamp01, cross, dot, length, lerp, lerp3, normalize, scale, smoothstep, sub, vec3, type Vec3 } from '../../core/math'
+import { add, clamp01, cross, distance, dot, length, lerp, lerp3, normalize, scale, smoothstep, sub, vec3, type Vec3 } from '../../core/math'
 import { nearestIn } from '../../core/tables'
 import { geometryOf, manyOf } from '../geometry'
 
@@ -101,9 +101,9 @@ const refine = ({ rings, across = [0, 0, 1], fine = 3 }: Tube): readonly FineRin
 type Shares = readonly (readonly [joint: number, share: number])[]
 const sharesOf = (middles: readonly Vec3[], { skin, soft = 0.45 }: Surface, numberOf: (name: string) => number): readonly Shares[] => {
   if (typeof skin === 'string') return middles.map(() => [[numberOf(skin), 1]])
-  const lengths = middles.reduce<readonly number[]>((sum, at, n) => (n === 0 ? [0] : [...sum, sum[n - 1]! + length(sub(at, middles[n - 1]!))]), [])
+  const lengths = middles.reduce<readonly number[]>((sum, at, n) => (n === 0 ? [0] : [...sum, sum[n - 1]! + distance(at, middles[n - 1]!)]), [])
   const starts = skin.map(({ at }) => {
-    const distances = middles.map((middle) => length(sub(middle, toVec(at))))
+    const distances = middles.map((middle) => distance(middle, toVec(at)))
     return lengths[distances.indexOf(Math.min(...distances))]!
   })
   const end = lengths.at(-1)!

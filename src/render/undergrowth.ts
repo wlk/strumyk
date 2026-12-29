@@ -35,7 +35,6 @@ const REGIONS = { long: 48, none: -0.04, all: 0.03, less: 0.3 } as const
 /** The seed of the first kind: those in groundCover.ts have the numbers below. */
 const FIRST_SEED = 14
 
-
 /** Each kind with a shape, months and places of its own. In late autumn only the first four are left, as in the photos. */
 const PLANS: Readonly<Record<UndergrowthName, Plan>> = {
   // Loose groups on wet banks, green through the winter.

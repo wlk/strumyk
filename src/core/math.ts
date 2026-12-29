@@ -26,7 +26,10 @@ export const softMin = (a: number, b: number, soft: number): number => {
 export const softMax = (a: number, b: number, soft: number): number => -softMin(-a, -b, soft)
 /** What stands behind the point: 0.25 of 2.25, and 0.75 of -0.25. */
 export const fraction = (v: number): number => v - Math.floor(v)
-export const total = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0)
+/** A list of numbers, typed or not. */
+interface Numbers { readonly length: number; reduce(join: (sum: number, v: number) => number, from: number): number }
+export const total = (values: Numbers): number => values.reduce((sum, v) => sum + v, 0)
+export const mean = (values: Numbers): number => total(values) / values.length
 const TURN = 2 * Math.PI
 /** The short way round from one direction to another, radians. */
 export const turnBetween = (from: number, to: number): number => ((((to - from + Math.PI) % TURN) + TURN) % TURN) - Math.PI
@@ -50,6 +53,7 @@ export const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b
 export const cross = (a: Vec3, b: Vec3): Vec3 =>
   vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 export const length = (a: Vec3): number => Math.hypot(a.x, a.y, a.z)
+export const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 export const normalize = (a: Vec3): Vec3 => {
   const l = length(a)
   return l > 1e-9 ? scale(a, 1 / l) : vec3(0, 1, 0)

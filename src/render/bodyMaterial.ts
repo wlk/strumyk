@@ -10,7 +10,6 @@ import { GLOVE_HEM } from './handShape'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { BARE_SKIN, GLSL_SKIN_LIGHT } from './skinShader'
 
-
 /** What tells the parts of one mesh from each other. */
 export const GLSL_PARTS = 'varying float vCloth, vOpen; varying vec4 vDetail;'
 /** What all parts of a body share. Patterns are drawn on the place in the upright body, `vRest`, and so stick to it. */

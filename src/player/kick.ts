@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, length, lerp, levelLength, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, lerp, levelLength, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { BODY, SOLE } from './skeleton'
 
@@ -125,7 +125,7 @@ const itemAhead = (world: PhysicsWorld, feet: Vec3, ahead: Vec3, iceAt: IceAt): 
     // Wood that leans toward the player is hit where the boot gets to it, not next to the knee.
     const position = closest && closest.y > heel.y + TOE.radius ? collider.projectPoint(middle, true)?.point : closest
     const top = position && collider.projectPoint(vec3(position.x, feet.y + ABOVE, position.z), true)?.point
-    if (position && top && !isUnderIce(top, iceAt) && (!best || length(sub(position, heel)) < length(sub(best.position, heel)))) best = { owner: world.ownerOf(collider.handle), position }
+    if (position && top && !isUnderIce(top, iceAt) && (!best || distance(position, heel) < distance(best.position, heel))) best = { owner: world.ownerOf(collider.handle), position }
     return true
   }, undefined, FILTER.items)
   return best && { type: 'thing', ...(best as { readonly owner: Owner; readonly position: Vec3 }) }

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { clamp, clamp01, dot, length, lerp, level, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { clamp, clamp01, distance, dot, length, lerp, level, levelDistance, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import type { ItemKind } from '../world/layout'
 import type { Player } from './player'
@@ -157,7 +157,7 @@ export class Legs {
   private leave(pressed: Map<number, Pressed>, feet: Vec3, skip: number | null, dt: number): void {
     for (const [id, before] of this.pressed) {
       const item = this.world.items.get(id)
-      if (pressed.has(id) || id === skip || !item?.body.isDynamic() || length(sub(level(item.body.translation()), level(feet))) > GONE) continue
+      if (pressed.has(id) || id === skip || !item?.body.isDynamic() || levelDistance(item.body.translation(), feet) > GONE) continue
       const strain = Math.max(0, before.strain - GIVES.forgotten * dt)
       const isMoving = !item.body.isSleeping() && this.brake(item, dt)
       if (strain > 0 || isMoving) pressed.set(id, { strain, vain: 0 })
@@ -178,13 +178,13 @@ export class Legs {
 
   /** The things at the legs that somebody who goes this way walks into, each where it is nearest. */
   private contactsOf(middle: Vec3, way: Vec3, skip: number | null): readonly Contact[] {
-    const nearest = new Map<number, { readonly at: Vec3; readonly distance: number; readonly thickness: number }>()
+    const nearest = new Map<number, { readonly at: Vec3; readonly metres: number; readonly thickness: number }>()
     this.world.rapier.intersectionsWithShape(middle, LEVEL, this.shape, (collider) => {
       const owner = this.world.ownerOf(collider.handle)
       const at = owner.type === 'item' && owner.id !== skip ? collider.projectPoint(middle, true)?.point : null
       if (owner.type !== 'item' || !at) return true
-      const distance = length(sub(at, middle))
-      if (distance < (nearest.get(owner.id)?.distance ?? Infinity)) nearest.set(owner.id, { at, distance, thickness: collider.radius() ?? 0 })
+      const metres = distance(at, middle)
+      if (metres < (nearest.get(owner.id)?.metres ?? Infinity)) nearest.set(owner.id, { at, metres, thickness: collider.radius() ?? 0 })
       return true
     }, undefined, FILTER.items)
     return [...nearest].flatMap(([id, { at, thickness }]) => {

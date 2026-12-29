@@ -1,4 +1,4 @@
-import { fraction, length, lerp, lerp3, levelDistance, quatMix, sub, turnBetween, type Quat, type Vec3 } from '../core/math'
+import { distance, fraction, lerp, lerp3, levelDistance, quatMix, sub, turnBetween, type Quat, type Vec3 } from '../core/math'
 import type { Dirt } from '../player/dirt'
 import type { Lunge, Stride } from '../player/gait'
 import { mixHands, type HandPose } from '../player/handPose'
@@ -114,5 +114,5 @@ const QUICK = 0.03
 /** Something in the hands goes so fast that every step of it counts, or the arm of a thrower would seem to stop when the hand opens. */
 export const isQuick = (a: WalkerPose, b: WalkerPose): boolean => b.held.some(({ id, position }) => {
   const before = a.held.find((held) => held.id === id)
-  return before !== undefined && length(sub(sub(position, b.feet), sub(before.position, a.feet))) > QUICK
+  return before !== undefined && distance(sub(position, b.feet), sub(before.position, a.feet)) > QUICK
 })

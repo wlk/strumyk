@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp01, length, lerp, lerp3, minimumJerk, moveToward, normalize, quatFromYaw, quatInverse, quatLerp, quatMultiply, quatNear, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp01, distance, length, lerp, lerp3, minimumJerk, moveToward, normalize, quatFromYaw, quatInverse, quatLerp, quatMultiply, quatNear, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
 import { poseOf } from '../physics/touching'
 import { lumpOf } from '../world/shapes'
@@ -148,7 +148,7 @@ export const carryOn = (world: PhysicsWorld, before: PickUp, view: View, dt: num
   const { item, grasp, reaching } = before
   const at = poseOf(item)
   const start = before.from?.(view, view) ?? at
-  const jumped = length(sub(start.position, view.eye)) > FAR.jumped
+  const jumped = distance(start.position, view.eye) > FAR.jumped
   const time = jumped ? reaching + before.lifting : before.time + dt
   if (!before.from) {
     const bend = moveToward(before.bend, bendFor(world, view, grasp, at), GOES_AFTER * dt)

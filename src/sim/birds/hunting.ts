@@ -1,5 +1,5 @@
 import { HABITS, type SkyBird } from '../../config/skyBirds'
-import { length, lerp, lerp3, sub, vec3, type Vec3 } from '../../core/math'
+import { distance, lerp, lerp3, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Airspace } from './airspace'
 import { Track, trackPoint, type Way } from './track'
@@ -61,7 +61,7 @@ const highestAround = (air: Airspace, x: number, z: number): number =>
 /** Whether nothing is in the way along these corners. */
 const isWayClear = (air: Airspace, corners: readonly Vec3[], room: number): boolean => corners.every((b, n) => {
   const a = corners[Math.max(0, n - 1)]!
-  const looks = Math.max(1, Math.ceil(length(sub(b, a)) / LOOKS))
+  const looks = Math.max(1, Math.ceil(distance(b, a) / LOOKS))
   return Array.from({ length: looks }, (_, k) => lerp3(a, b, (k + 1) / looks)).every(({ x, y, z }) => air.isOpen(x, y, z, room))
 })
 const isClear = (air: Airspace, track: Track, room: number): boolean => {

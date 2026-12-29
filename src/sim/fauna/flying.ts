@@ -1,5 +1,5 @@
 import type { Voice } from '../../config/fauna'
-import { add, clamp, lerp, levelDistance, rotate, scale, vec3, type Vec3 } from '../../core/math'
+import { add, clamp, distance, lerp, levelDistance, rotate, scale, vec3, type Vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
 import { distanceToWalls } from '../../world/site'
 import { pondWeight, WORLD, zAt } from '../../world/stream'
@@ -31,7 +31,7 @@ const isClearOfFace = ({ watcher: { x, z, stillness = 0 }, habitat }: Scene): ((
 interface Flight { readonly speed: number; readonly gait?: Gait; readonly bounces?: boolean; readonly voice?: Voice }
 
 const bow = (from: Vec3, to: Vec3, sideways: number, bounces: boolean): readonly Vec3[] => {
-  const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
+  const length = distance(to, from)
   const count = Math.max(3, Math.ceil(length / POINT))
   const angle = toward(from, to) + Math.PI / 2
   return Array.from({ length: count + 1 }, (_, n) => {

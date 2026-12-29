@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, normalize, placedBy, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, distance, length, normalize, placedBy, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { sleepsOnWater } from './buoyancy'
 import { hasLeft, placeOf, TREMBLING } from './place'
 import { Slumber } from './slumber'
@@ -132,7 +132,7 @@ export interface Bounds { readonly minX: number; readonly maxX: number; readonly
 export const loadRapier = async (): Promise<void> => { await RAPIER.init() }
 
 /** The wood of one piece of a limb, cubic metres. */
-const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => Math.PI * radius * radius * length(sub(b, a)) * size ** 3
+const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => Math.PI * radius * radius * distance(b, a) * size ** 3
 
 /**
  * Colliders of a thing that weighs so much per cubic metre. A log weighs what its wood weighs: its capsules reach into each other
@@ -447,7 +447,7 @@ export class PhysicsWorld {
         if (!item) return
         const p = item.body.translation()
         // Something squeezed between two others feels great forces that cancel out. A hit changes its speed.
-        const change = length(sub(item.body.linvel(), before.get(item.body.handle) ?? REST))
+        const change = distance(item.body.linvel(), before.get(item.body.handle) ?? REST)
         this.impacts.push({
           itemId: item.id, other: pair[1 - index]!, position: vec3(p.x, p.y, p.z), strength: Math.min(change, (force * STEP) / item.mass),
         })

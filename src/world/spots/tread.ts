@@ -1,4 +1,4 @@
-import { lerp, smoothstep, total } from '../../core/math'
+import { lerp, mean, smoothstep } from '../../core/math'
 import type { Spot } from '../site'
 import type { Nearest, WayPoint } from './way'
 
@@ -13,7 +13,7 @@ export const trodden = (line: readonly Spot[], groundAt: (x: number, z: number) 
   const ground = line.map(([x, z]) => groundAt(x, z))
   return line.map(([x, z], n) => {
     const around = ground.slice(Math.max(0, n - smoothed), n + smoothed + 1)
-    return { x, z, y: total(around) / around.length }
+    return { x, z, y: mean(around) }
   })
 }
 

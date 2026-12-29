@@ -1,4 +1,4 @@
-import { add, clamp, length, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, length, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { poseOf } from '../physics/touching'
 import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
@@ -142,7 +142,7 @@ export class Gear {
     const { eye, direction } = this.view
     // The eyes of somebody who bends down to the last spot are closer to the ground.
     const hit = this.world.castRay(add(eye, this.hands.bendAt()), direction, DIG_REACH, FILTER.solid)
-    return hit?.owner.type === 'ground' && length(sub(hit.point, eye)) < DIG_REACH ? hit.point : null
+    return hit?.owner.type === 'ground' && distance(hit.point, eye) < DIG_REACH ? hit.point : null
   }
 
   /** Where a stroke of the shovel would meet wood, stones or mud on them before it gets to the ground. */
@@ -422,7 +422,7 @@ export class Gear {
 
   /** The blade is in the ground, or soil begins to slide off it. */
   private finishStroke({ action, spot, mud, left }: Stroke): void {
-    if (!this.hasShovel || length(sub(spot, this.view.eye)) > DIG_REACH + 1) return
+    if (!this.hasShovel || distance(spot, this.view.eye) > DIG_REACH + 1) return
     if (action === 'heap') { this.pour = { spot, mud, left, load: this.load, landed: 0 }; return }
     const volume = mud ? this.works.take(mud, LOAD) : this.ground.dig(spot.x, spot.z)
     this.pack = addSoil(this.pack, volume).pack

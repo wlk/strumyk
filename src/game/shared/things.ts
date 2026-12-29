@@ -1,4 +1,4 @@
-import { length, lerp3, quatMix, sub, vec3, type Quat, type Vec3 } from '../../core/math'
+import { distance, lerp3, quatMix, vec3, type Quat, type Vec3 } from '../../core/math'
 import { NEARBY, type Item } from '../../physics/physicsWorld'
 import { countOfThings, isSpareStone } from '../../world/thingNumbers'
 import type { LyingThing } from '../savedWalk'
@@ -213,7 +213,7 @@ export class SharedThings {
       return
     }
     const here = body.translation()
-    const jump = exactly || length(sub(state.position, here)) > JUMP
+    const jump = exactly || distance(state.position, here) > JUMP
     body.setTranslation(jump ? state.position : lerp3(here, state.position, PULL), true)
     body.setRotation(jump ? state.rotation : quatMix(body.rotation(), state.rotation, PULL), true)
     body.setLinvel(state.velocity, true)
@@ -268,7 +268,7 @@ export class SharedThings {
       const at = body.translation()
       const from = this.woke.get(id)
       if (!from) this.woke.set(id, at)
-      else if (length(sub(at, from)) > CLAIM_AFTER && time - (this.claimed.get(id) ?? -Infinity) > CLAIM_AGAIN) ops.push(this.claim(id))
+      else if (distance(at, from) > CLAIM_AFTER && time - (this.claimed.get(id) ?? -Infinity) > CLAIM_AGAIN) ops.push(this.claim(id))
     }
     return ops
   }
@@ -305,7 +305,7 @@ export class SharedThings {
       }
       const [position, rotation] = [item.body.translation(), item.body.rotation()]
       const isFixed = item.body.isFixed()
-      const moved = !before || before.isFixed !== isFixed || length(sub(position, before.position)) > WORTH_TELLING || turned(rotation, before.rotation) > WORTH_TELLING
+      const moved = !before || before.isFixed !== isFixed || distance(position, before.position) > WORTH_TELLING || turned(rotation, before.rotation) > WORTH_TELLING
       if (moved) {
         out.push(this.stateOf(item, false))
         this.sent.set(id, { position, rotation, movedAt: time, resting: false, isFixed })
