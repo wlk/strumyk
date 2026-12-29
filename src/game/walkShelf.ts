@@ -17,8 +17,10 @@ interface Entry {
   readonly id: number
   /** Milliseconds since 1970. */
   readonly savedAt: number
-  /** Time spent in the forest. */
+  /** How long somebody played it. In walks of older versions, how long its forest was there. */
   readonly seconds: number
+  /** How far they walked. Missing in walks of older versions: nobody counted. */
+  readonly metres?: number
   /** Name of the place along the stream. Older versions may have had others. */
   readonly place: string
   /** The forest it was saved in, see `forestMark`. */
@@ -43,7 +45,7 @@ export interface WalkSummary extends Omit<Entry, 'forest' | 'room'> {
 }
 
 /** What a player keeps of a walk whose forest is told by others now. */
-export type WalkMemory = Pick<SavedWalk, 'seconds' | 'places' | 'sights'>
+export type WalkMemory = Pick<SavedWalk, 'seconds' | 'logged' | 'places' | 'sights'>
 
 /** How the game begins, for the message to the player. */
 export type WalkStart = 'new' | 'resumed' | 'changedForest' | 'unreadable'
@@ -56,8 +58,9 @@ export type SaveResult = 'saved' | 'failed' | 'elsewhere' | 'away'
 
 const isEntry = (raw: unknown): raw is Entry => {
   if (typeof raw !== 'object' || raw === null) return false
-  const { id, savedAt, seconds, place, forest } = raw as Partial<Record<keyof Entry, unknown>>
-  return Number.isInteger(id) && Number.isFinite(savedAt) && Number.isFinite(seconds) && typeof place === 'string' && typeof forest === 'string'
+  const { id, savedAt, seconds, metres, place, forest } = raw as Partial<Record<keyof Entry, unknown>>
+  return Number.isInteger(id) && Number.isFinite(savedAt) && Number.isFinite(seconds) && (metres === undefined || Number.isFinite(metres))
+    && typeof place === 'string' && typeof forest === 'string'
 }
 
 /** The saved walks in the storage of the browser. Every page goes on with its own walk, also when two are open. */
@@ -82,7 +85,7 @@ export class WalkShelf {
   get canSave(): boolean { return this.storage !== null }
   /** The newest first. */
   get walks(): readonly WalkSummary[] {
-    return this.index.walks.map(({ id, savedAt, seconds, place, forest }) => ({ id, savedAt, seconds, place, isCurrent: id === this.mine, fits: forest === this.forest }))
+    return this.index.walks.map(({ id, savedAt, seconds, metres, place, forest }) => ({ id, savedAt, seconds, metres, place, isCurrent: id === this.mine, fits: forest === this.forest }))
       .sort((a, b) => b.savedAt - a.savedAt || a.id - b.id)
   }
   /** There is no room for a copy or another new walk. */
@@ -123,10 +126,10 @@ export class WalkShelf {
   private walkOf(room: string): WalkShelf['before'] {
     const [entry] = this.index.walks.filter((walk) => walk.room === room && walk.forest === this.forest).sort((a, b) => b.savedAt - a.savedAt)
     const walk = entry ? readWalk(this.storage?.getItem(walkKey(entry.id)) ?? null, this.layout) : null
-    return entry && walk ? { room, entry, memory: { seconds: walk.seconds, places: walk.places, sights: walk.sights } } : null
+    return entry && walk ? { room, entry, memory: { seconds: walk.seconds, logged: walk.logged, places: walk.places, sights: walk.sights } } : null
   }
 
-  /** Places, sights and time of the walk that the player saved in this room before. The forest itself is told by the others. */
+  /** Places, sights, time and metres of the walk that the player saved in this room before. The forest itself is told by the others. */
   get remembered(): WalkMemory | null { return this.before?.memory ?? null }
 
   /**
@@ -159,7 +162,8 @@ export class WalkShelf {
     if (this.wentElsewhere) return 'elsewhere'
     const { next, walks } = this.index
     const id = this.mine ?? next
-    const entry: Entry = { id, savedAt: this.now(), seconds: Math.round(walk.seconds), place: placeAt(walk.player.x), forest: this.forest, room: this.room }
+    const { seconds, metres } = walk.logged
+    const entry: Entry = { id, savedAt: this.now(), seconds: Math.round(seconds), metres: Math.round(metres), place: placeAt(walk.player.x), forest: this.forest, room: this.room }
     if (!this.write(id, writeWalk(walk), { current: id, next: Math.max(next, id + 1), walks: [...walks.filter((other) => other.id !== id), entry] })) return 'failed'
     this.mine = id
     this.seen = entry.savedAt

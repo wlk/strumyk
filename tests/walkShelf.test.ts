@@ -34,7 +34,25 @@ describe('the shelf with saved walks', () => {
     expect(shelf.save(walkAt(130, 90))).toBe('saved')
     const next = load()
     expect(next.open()).toEqual({ walk: walkAt(130, 90), start: 'resumed' })
-    expect(next.walks).toEqual([{ id: 1, savedAt: 5000, seconds: 90, place: 'pond', isCurrent: true, fits: true }])
+    expect(next.walks).toEqual([{ id: 1, savedAt: 5000, seconds: 90, metres: 108, place: 'pond', isCurrent: true, fits: true }])
+  })
+
+  it('tells how long somebody played, not how long the forest was open', () => {
+    const shelf = load()
+    shelf.open()
+    shelf.save({ ...walkAt(130, 5000), logged: { seconds: 600.4, metres: 812.6 } })
+    expect(shelf.walks).toMatchObject([{ seconds: 600, metres: 813 }])
+  })
+
+  it('knows nothing of the metres in a walk of an older version', () => {
+    const shelf = load()
+    shelf.open()
+    shelf.save(walkAt(130, 90))
+    const index = JSON.parse(storage.getItem('strumyk.walks.v1')!) as { walks: Record<string, unknown>[] }
+    const older = index.walks.map(({ metres: _, ...entry }) => entry)
+    storage.setItem('strumyk.walks.v1', JSON.stringify({ ...index, walks: older }))
+    expect(load().walks).toMatchObject([{ seconds: 90 }])
+    expect(load().walks[0]!.metres).toBeUndefined()
   })
 
   it('keeps a walk when a new one begins, and can go back to it', () => {
@@ -277,7 +295,7 @@ describe('a walk in the room of others', () => {
     visit().save({ ...walkAt(130, 4000), places: ['pond', 'mill'], sights: ['tower'] })
     const back = load()
     back.open(ROOM)
-    expect(back.remembered).toEqual({ seconds: 4000, places: ['pond', 'mill'], sights: ['tower'] })
+    expect(back.remembered).toEqual({ seconds: 4000, logged: { seconds: 4000, metres: 4800 }, places: ['pond', 'mill'], sights: ['tower'] })
     const elsewhere = load()
     elsewhere.open('slow-moon-frog')
     expect(elsewhere.remembered).toBeNull()

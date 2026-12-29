@@ -20,6 +20,7 @@ import { Footsteps } from './footsteps'
 import { Frogs } from './frogs'
 import { Gaze } from './gaze'
 import { Handiwork } from './handiwork'
+import { Logbook } from './logbook'
 import { LostThings } from './lostThings'
 import { Paddling } from './paddling'
 import { Puddles } from './puddles'
@@ -56,6 +57,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Paddling,
   Boots,
   Sitting,
+  Logbook,
   // The stream, and everything that can move.
   Adrift,
   Stream,

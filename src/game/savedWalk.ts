@@ -10,6 +10,7 @@ import { WORLD } from '../world/stream'
 import { wornDownAt } from '../world/terrain'
 import { isBesideUprooted } from '../world/uprooted'
 import { lumpRow, parseLumps } from './lumpRow'
+import type { Logged } from './systems/logbook'
 
 /** A thing that lies somewhere in the forest. */
 export interface LyingThing {
@@ -37,8 +38,10 @@ export const carriedIds = ({ pack, hand }: Carried): readonly number[] => [...pa
  * trees are left out: they come and go by themselves.
  */
 export interface SavedWalk extends Carried {
-  /** Time spent in the forest. */
+  /** The clock of this forest. */
   readonly seconds: number
+  /** How long the player walked in it, and how far. */
+  readonly logged: Logged
   readonly player: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number; readonly crouching: boolean }
   /** What was dug out and heaped up, as in `Ground.changes`. */
   readonly soil: Runs
@@ -113,6 +116,13 @@ const parseThing = (raw: unknown, count: number, wakes: (x: number, z: number) =
   return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake, fast: how === STANDS_FAST && !awake }
 }
 
+/** Walks from before anybody counted know at least how long their forest has been there. */
+const parseLogged = ({ logged, seconds }: Raw): Logged => {
+  if (logged === undefined) return { seconds: Math.max(0, numberOf(seconds, 'seconds')), metres: 0 }
+  const { seconds: played, metres } = must(isRecord(logged) && logged, 'logbook')
+  return { seconds: Math.max(0, numberOf(played, 'logbook')), metres: Math.max(0, numberOf(metres, 'logbook')) }
+}
+
 const parsePlayer = (raw: unknown): SavedWalk['player'] => {
   const { x, y, z, yaw, pitch, crouching } = must(isRecord(raw) && raw, 'player')
   return {
@@ -158,7 +168,7 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const cells = Math.round((WORLD.maxX - WORLD.minX) / WORLD.cell)
   return {
     ...carried, things,
-    seconds: Math.max(0, numberOf(saved.seconds, 'seconds')), player: parsePlayer(saved.player), shovelSpot: saved.shovelSpot as number,
+    seconds: Math.max(0, numberOf(saved.seconds, 'seconds')), logged: parseLogged(saved), player: parsePlayer(saved.player), shovelSpot: saved.shovelSpot as number,
     soil: must(parseRuns(saved.soil, {
       count: cells * Math.round((WORLD.halfZ * 2) / WORLD.cell), least: Math.floor(-DIG.maxDepth / SAVED_SOIL), most: Math.ceil(DIG.maxHeight / SAVED_SOIL),
     }), 'soil'),

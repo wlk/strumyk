@@ -58,12 +58,13 @@ describe('a saved walk as the forest of a room', () => {
     const third = walker()
     // The third one was in this room before: the map and the time are their own, the forest is told by the others.
     const place = LANDMARKS.at(-1)!
-    third.sim.recall({ seconds: 500, places: [place.id], sights: [] })
+    third.sim.recall({ seconds: 500, logged: { seconds: 400, metres: 900 }, places: [place.id], sights: [] })
     third.enter(relay)
     together(relay, [guest, third], 1.5)
     expect(third.said).toEqual(['arrived'])
     expect(third.sim.discovered).toContainEqual(place)
     expect(third.sim.remember(VIEW).seconds).toBeGreaterThan(500)
+    expect(third.sim.remember(VIEW).logged).toMatchObject({ metres: expect.closeTo(900, 0) })
     expect(apart(at(third, near.id), at(guest, near.id))).toBeLessThan(0.05)
     expect(apart(lying(third.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
   }, 180_000)

@@ -41,6 +41,7 @@ import { TurnToSeat } from './shell/turnToSeat'
 import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
 import { Environment } from './systems/environment'
+import { Logbook } from './systems/logbook'
 import { Sitting } from './systems/sitting'
 import { Skies } from './systems/skies'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
@@ -455,6 +456,7 @@ export class Game implements Commanded {
     // Only now: keys that are held have just turned the view.
     const { yaw, pitch } = input
     this.introduction.step(intent, pitch, this.devices.controller)
+    sim.get(Logbook).pause(!this.started || this.menu.isOpen)
     sim.step(intent, pitch)
     const events = sim.takeEvents()
     view?.handle(events)
