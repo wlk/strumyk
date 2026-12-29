@@ -2,7 +2,8 @@ import type { WebGLRenderer } from 'three'
 import type { Quality } from '../../config/settings'
 import { STEP } from '../../physics/physicsWorld'
 import { GameView, type Pose } from '../../render/gameView'
-import { presetOf } from '../../render/quality'
+import { presetOf, type QualityPreset } from '../../render/quality'
+import { orderTextures, type TextureOrder } from '../../render/textures'
 import type { Layout } from '../../world/layout'
 import type { Simulation } from '../simulation'
 import { warmUp } from './warmUp'
@@ -18,6 +19,8 @@ export interface PictureHooks {
   /** There is no picture left to walk in. */
   readonly onTrouble: (message: string) => void
 }
+
+const fits = ({ sizes }: TextureOrder, { textureSize, reliefSize }: QualityPreset): boolean => sizes.textureSize === textureSize && sizes.reliefSize === reliefSize
 
 /** Keeps the view on the graphics card: builds it, and builds it again for another quality or when the card was taken away. */
 export class Picture {
@@ -46,12 +49,15 @@ export class Picture {
   /** What can be drawn now. */
   get shown(): GameView | null { return this.building || this.blind ? null : this.current }
 
-  /** The first pictures of a walk take long, because the graphics card gets its programs then, and in a room also what the others are drawn with. Nobody should be walking yet. */
-  async begin(sim: Simulation, layout: Layout, pose: () => Pose): Promise<void> {
+  /**
+   * The first pictures of a walk take long, because the graphics card gets its programs then, and in a room also what the others are drawn with.
+   * Nobody should be walking yet. `textures`: on their way since the page was opened.
+   */
+  async begin(sim: Simulation, layout: Layout, pose: () => Pose, textures: TextureOrder): Promise<void> {
     this.scene = { sim, layout }
     this.building = true
     try {
-      await this.build(sim, layout)
+      await this.build(sim, layout, textures)
       const draw = async (): Promise<void> => {
         this.current?.render(pose(), 1, STEP, true)
         await new Promise(requestAnimationFrame)
@@ -78,15 +84,18 @@ export class Picture {
     }
   }
 
-  /** Replaces the view, again if another quality was chosen in the meantime. */
-  private async build(sim: Simulation, layout: Layout): Promise<void> {
-    let built: Quality | null = null
+  /** Replaces the view, again if another quality was chosen in the meantime. `ahead`: textures that are on their way already, and may fit. */
+  private async build(sim: Simulation, layout: Layout, ahead: TextureOrder | null = null): Promise<void> {
+    let [built, coming]: [Quality | null, TextureOrder | null] = [null, ahead]
     while (built !== this.hooks.quality()) {
       built = this.hooks.quality()
       // Nothing may draw or resize the old view once it is freed. The renderer itself is kept.
       this.current?.dispose()
       this.current = null
-      const next = await GameView.create(this.canvas, sim, layout, presetOf(built, this.handheld), this.renderer ?? undefined)
+      const preset = presetOf(built, this.handheld)
+      const textures = coming && fits(coming, preset) ? coming : orderTextures(preset)
+      coming = null
+      const next = await GameView.create(this.canvas, sim, layout, preset, textures, this.renderer ?? undefined)
       this.renderer = next.renderer
       this.current = next
       this.resize()

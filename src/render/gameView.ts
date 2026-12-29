@@ -24,7 +24,7 @@ import { shareEnvironment } from './shareEnvironment'
 import { Sky } from './sky'
 import { levelAhead } from './stillMirror'
 import { SunShadow } from './sunShadow'
-import { loadTextures, type GameTextures } from './textures'
+import { texturesOf, type GameTextures, type TextureOrder } from './textures'
 import { Upkeep } from './upkeep'
 
 export type { Pose } from './parts/studio'
@@ -77,8 +77,9 @@ export class GameView {
   private size = { width: 0, height: 0, ratio: 0 }
   private mist = 0
 
-  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
-    const textures = await loadTextures(preset, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
+  /** `ordered`: textures of the size that the preset asks for. */
+  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, ordered: TextureOrder, renderer = createRenderer(canvas)): Promise<GameView> {
+    const textures = await texturesOf(ordered, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
 
