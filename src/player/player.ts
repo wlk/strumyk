@@ -9,6 +9,7 @@ import { terrainHeight } from '../world/terrain'
 import { edgeInTower, type Edge } from './brink'
 import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
 import { HALF_STEP, levelledOut, UNBENT, type Flight, type Way } from './knees'
+import type { Against, Resistance } from './legs'
 import { leanDuring, placeDuring, startClimb, type Climb } from './ontoTrunk'
 import { rimAround } from './rim'
 import { beginSitting, bootsDuring, goOnSitting, headDuring, rising, type Seat, type Seated, type Sit } from './sitting'
@@ -116,6 +117,8 @@ export interface Surroundings {
   readonly most?: number
   /** The feet are led by what the hands do: then nobody climbs onto what is in the way. */
   readonly isLed?: boolean
+  /** What lies firm at the legs and stops them, and what they will never move: that is stepped onto. */
+  readonly legs?: Pick<Resistance, 'against' | 'firm'>
 }
 
 /**
@@ -124,6 +127,12 @@ export interface Surroundings {
  */
 export type Carrying = (x: number, z: number, onIt: boolean) => number | null
 const NO_ICE: Carrying = () => null
+
+/** What lies firm at the legs takes its share of a step toward it away. Along its side the body goes on. */
+const heldBack = (way: Vec3, against: readonly Against[]): Vec3 => against.reduce((left, { toward, share }) => {
+  const into = Math.max(0, dot(left, toward)) * share
+  return vec3(left.x - toward.x * into, left.y, left.z - toward.z * into)
+}, way)
 
 /** Level movement of the body in one step, m/s. Freely: that is about where the player wanted to go. */
 interface Movement { readonly by: Vec3; readonly freely: boolean }
@@ -134,6 +143,7 @@ export class Player {
   private readonly collider: RAPIER.Collider
   /** Where the player wants to go, m/s, where the body went in the last step, and what the legs make of that. */
   private velocity: Vec3 = STRAIGHT
+  private wanted: Vec3 = STRAIGHT
   private moved: Movement = NOT_MOVED
   private going: Vec3 = STRAIGHT
   /** Which share of the wanted way it has covered lately. */
@@ -226,6 +236,8 @@ export class Player {
   get speed(): number { return length(this.going) }
   /** Where the legs push, metres per second: also against something that stops the body. */
   get push(): Vec3 { return vec3(this.velocity.x, 0, this.velocity.z) }
+  /** Where the player wants to go right now, metres per second. */
+  get wish(): Vec3 { return this.wanted }
   private get wantedSpeed(): number { return length(this.push) }
 
   /** Point on the ground between the feet, between the last two physics steps. */
@@ -299,9 +311,9 @@ export class Player {
   }
 
   /** `way` is the direction of the trunk, `yaw` that of the view. */
-  private beginClimb(way: number, yaw: number, reach: number): boolean {
+  private beginClimb(way: number, yaw: number, reach: number, firm?: ReadonlySet<number>): boolean {
     if (this.isCrouching) return false
-    const top = findTrunkTop(this.world, this.feet, way, reach, UPRIGHT, this.blocked > STUCK.seconds)
+    const top = findTrunkTop(this.world, this.feet, way, reach, UPRIGHT, { isStuck: this.blocked > STUCK.seconds, firm })
     if (!top) return false
     this.climb = startClimb({ from: this.feet, to: top.point, yaw, wood: top.segment })
     this.blocked = 0
@@ -438,7 +450,7 @@ export class Player {
   }
 
   private stop(): void {
-    this.velocity = this.going = STRAIGHT
+    this.velocity = this.wanted = this.going = STRAIGHT
     this.moved = NOT_MOVED
     this.progress = 1
   }
@@ -508,6 +520,7 @@ export class Player {
     const [wantX, wantZ] = this.balance(
       ((-sin * intent.forward + cos * intent.right) / size) * top, ((-cos * intent.forward - sin * intent.right) / size) * top,
     )
+    this.wanted = vec3(wantX, 0, wantZ)
     const k = ease(this.grounded ? RESPONSE * wadingStart(wading) : RESPONSE * 0.25, dt)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching
@@ -516,7 +529,9 @@ export class Player {
     this.velocity = vec3(vx, vy, vz)
 
     const rests = this.stood > RESTS.after && this.stood % RESTS.every !== 0 && this.standsFirm(intent)
-    const move = rests ? STRAIGHT : this.wayFor(vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt), jumping)
+    const ahead = vec3(this.velocity.x * dt, vy * dt, this.velocity.z * dt)
+    // Whoever jumps gets over what lies at the legs.
+    const move = rests ? STRAIGHT : this.wayFor(this.grounded && !jumping ? heldBack(ahead, around.legs?.against ?? []) : ahead, jumping)
     if (!rests) this.grounded = this.controller.computedGrounded() && !jumping
     const firm = rests || this.standsFirm(intent)
     this.stood = firm && Math.abs(move.y) < RESTS.within ? this.stood + 1 : 0
@@ -544,6 +559,6 @@ export class Player {
     // A trunk in the way is climbed by walking on.
     const wanted = Math.hypot(wantX, wantZ)
     this.blocked = this.grounded && wanted > STANDING && travelled < wanted * dt * BLOCKED ? this.blocked + dt : 0
-    if (this.blocked > 0 && !around.isLed) this.beginClimb(Math.atan2(-wantX, -wantZ), intent.yaw, CLIMB.walking)
+    if (this.blocked > 0 && !around.isLed) this.beginClimb(Math.atan2(-wantX, -wantZ), intent.yaw, CLIMB.walking, around.legs?.firm)
   }
 }

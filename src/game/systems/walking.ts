@@ -3,11 +3,14 @@ import { STEP } from '../../physics/physicsWorld'
 import { BACKPACK, weightOf } from '../../player/backpack'
 import type { Hands } from '../../player/hands'
 import { ledBy } from '../../player/ledFeet'
-import { Legs } from '../../player/legs'
+import { FREE, Legs, type Resistance } from '../../player/legs'
 import { Player, SPEED, type MoveIntent } from '../../player/player'
+import { firmnessAt } from '../../world/bedding'
 import { softBed } from '../../world/mires'
 import { START } from '../../world/places'
 import { zAt } from '../../world/stream'
+import { Adrift } from './adrift'
+import { Environment } from './environment'
 import { Handiwork } from './handiwork'
 import { Pushing } from './pushing'
 import type { Moment, Stage, System } from './stage'
@@ -19,6 +22,8 @@ const PACK_LOAD = 0.22
 const OWN_WAY = 0.2
 /** The feet sink in a little before they count as dry. */
 const WET_FEET = 0.12
+/** Soil that was dug or heaped up by more than this, and what lies under more water than this, metres. */
+const GROUND = { turned: 0.01, flooded: 0.02 } as const
 
 /** Level direction in which somebody wants to walk. */
 const wayOf = ({ forward, right, yaw }: MoveIntent): Vec3 =>
@@ -40,8 +45,8 @@ const comingCloser = (hands: Hands, wanted: MoveIntent): MoveIntent => {
 export class Walking implements System {
   readonly player: Player
   private readonly legs: Legs
-  /** How much what the legs push slows them down: 1 is not at all. */
-  private legLoad = 1
+  /** What the legs felt in the last step. */
+  private felt: Resistance = FREE
   private depth = 0
 
   constructor(private readonly stage: Stage) {
@@ -49,7 +54,8 @@ export class Walking implements System {
     // The ice is made after the player, and nobody asks for it before the first step.
     this.player = new Player(physics, START.x, zAt(START.x, START.distance), (x, z) => ground.heightAt(x, z),
       (x, z, onIt) => stage.get(Treading).footwork.carrying(x, z, onIt))
-    this.legs = new Legs(physics)
+    this.legs = new Legs(physics, { firmnessAt: this.firmnessAt, isAfloat: (id) => stage.get(Adrift).isAfloat(id) })
+    stage.events.on('strike', ({ target }) => { if (target.type === 'item') this.legs.letGo(target.id) })
   }
 
   /** Water around the feet before the last movement, metres. */
@@ -63,12 +69,20 @@ export class Walking implements System {
     this.depth = this.waterAround(player.feet)
     player.step(intent, STEP, {
       waterDepth: this.depth, soft: softBed(player.feet.x, player.feet.z), most: footwork.speedLimit(wayOf(intent)),
-      isLed: pushing.isPushing || gear.hands.layPace !== null,
+      isLed: pushing.isPushing || gear.hands.layPace !== null, legs: this.felt,
       // The feet of somebody who pushes go exactly as fast as the rock.
-      load: pushing.isPushing ? 1 : this.legLoad * gear.hands.slowdown(wayOf(intent), SPEED[player.pace]) * (1 - PACK_LOAD * weightOf(gear.backpack) / BACKPACK.maxWeight),
+      load: pushing.isPushing ? 1 : this.felt.load * gear.hands.slowdown(wayOf(intent), SPEED[player.pace]) * (1 - PACK_LOAD * weightOf(gear.backpack) / BACKPACK.maxWeight),
     })
-    this.legLoad = this.legs.step(player, pushing.effort?.item?.id ?? gear.hands.item?.id ?? null, STEP)
+    this.felt = this.legs.step(player, pushing.effort?.item?.id ?? gear.hands.item?.id ?? null, STEP)
     footwork.swing()
+  }
+
+  /** How firmly the ground holds what lies there, compared with the leaves of the forest floor. */
+  private readonly firmnessAt = (x: number, z: number): number => {
+    const { ground, water } = this.stage
+    return firmnessAt(x, z, {
+      wetness: this.stage.get(Environment).now.wetness, isTurned: Math.abs(ground.changeAt(x, z)) > GROUND.turned, isFlooded: water.sim.depthAt(x, z) > GROUND.flooded,
+    })
   }
 
   /** On a trunk above the stream the feet stay dry, and on ice that carries. */

@@ -71,15 +71,28 @@ describe('a log that is dragged by its end', () => {
     }
   })
 
-  it('the heavier it is, the less it comes up, and nobody lifts one of 200 kg', () => {
+  it('the heavier it is, the less it comes up, and one of 250 kg stays where it is', () => {
     const [medium, heavy, heaviest] = [{ variant: 4 }, { variant: 5 }, { variant: 5, size: 1.2 }].map((taken) => {
       const log = byItsEnd(taken)
       log.go(3)
-      return log.tilt()
+      return log
     })
-    expect(medium).toBeGreaterThan(25)
-    expect(heavy).toBeLessThan(medium!)
-    expect(heaviest).toBeLessThan(4)
+    expect(medium!.tilt()).toBeGreaterThan(25)
+    expect(heavy!.tilt()).toBeLessThan(medium!.tilt())
+    expect(heaviest!.tilt()).toBeLessThan(heavy!.tilt() - 5)
+    const from = heaviest!.item.body.worldCom().z
+    heaviest!.walk(4, BACK)
+    expect(heaviest!.item.body.worldCom().z - from).toBeLessThan(0.3)
+  })
+
+  it('the heaviest that lie around in the forest come along, at more than half of the usual pace', () => {
+    for (const [variant, size] of [[4, 1], [5, 1], [5, 1.1]] as const) {
+      const log = byItsEnd({ variant, size })
+      log.go(3)
+      const from = log.item.body.worldCom().z
+      log.walk(4, BACK)
+      expect(log.item.body.worldCom().z - from, log.name).toBeGreaterThan(4 * WALKS * 0.5)
+    }
   })
 
   it('swings around behind whoever pulls it, because the ground holds its other end back', () => {
