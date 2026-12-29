@@ -1,8 +1,9 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { add, cross, dot, normalize, sub, vec3, type Vec3 } from '../core/math'
 import type { FallenWood } from '../world/layout'
 import { wallPoint, wallRings, type RootWall } from '../world/rootWall'
-import { TILE } from './tubes'
+import { atRest, geometryOf } from './geometry'
+import { TILE } from './tubeBark'
 import { DAMP, layerOf } from './woodTubes'
 
 /** Rings between both faces, and corners in each: a clod as large as a fist still shows on the largest wall. */
@@ -56,20 +57,13 @@ export const earthWallGeometry = (wall: RootWall, piece: FallenWood): THREE.Buff
     const from = sub(points[corner]!, middle)
     return n < flat.corners.length ? [dot(from, side) / TILE, dot(from, up) / TILE] : [(angleOf(corner) * radius) / TILE, dot(from, axis) / TILE]
   }
-  const geometry = new THREE.BufferGeometry()
-  const give = (name: string, size: number, valuesOf: (corner: number, n: number) => readonly number[]): void => {
-    geometry.setAttribute(name, new THREE.Float32BufferAttribute(corners.flatMap(valuesOf), size))
-  }
-  give('position', 3, (corner) => [points[corner]!.x, points[corner]!.y, points[corner]!.z])
-  give('normal', 3, (corner) => {
-    const { x, y, z } = normalize(sums.get(twin(corner))!)
-    return [x, y, z]
-  })
-  give('uv', 2, texture)
-  give('aTwig', 4, () => [radius, 0, wall.seed, 0])
-  give('aLook', 4, () => [layerOf(piece, radius), DAMP.earth, 0, piece.moss])
-  // Snow lies on it as on the ground, see `buildTubes`.
-  give('aShake', 4, () => [0, 0, 0, -1])
-  geometry.setIndex([...flat.index, ...ribbon.index.map((n) => n + flat.corners.length)])
-  return geometry
+  const numbersOf = ({ x, y, z }: Vec3): readonly number[] => [x, y, z]
+  return geometryOf({
+    position: [corners.flatMap((corner) => numbersOf(points[corner]!)), 3],
+    normal: [corners.flatMap((corner) => numbersOf(normalize(sums.get(twin(corner))!))), 3],
+    uv: [corners.flatMap(texture), 2],
+    aTwig: [corners.flatMap(() => [radius, 0, wall.seed, 0]), 4],
+    aLook: [corners.flatMap(() => [layerOf(piece, radius), DAMP.earth, 0, piece.moss]), 4],
+    aShake: [atRest(corners.length), 4],
+  }, [...flat.index, ...ribbon.index.map((n) => n + flat.corners.length)])
 }
