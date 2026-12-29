@@ -3,12 +3,14 @@ import { add, clamp, dot, ease, length, lerp, lerp3, pulled, smoothstep, sub, ve
 import { FILTER, STEP, type Owner, type PhysicsWorld, type RayHit } from '../physics/physicsWorld'
 import { isOnFallenTree } from '../world/ruins'
 import { isIndoors } from '../world/site'
-import { limitToRange } from '../world/land/range'
+import { isOnCliff } from '../world/canyon'
+import { limitToRange, type RangePoint } from '../world/land/range'
 import { terrainHeight } from '../world/terrain'
-import { alongWalls, brinkAround, type Brink } from './brink'
+import { edgeInTower, type Edge } from './brink'
 import { CLIMB, findTrunkTop, roomFor, STUCK, type Body } from './climb'
 import { HALF_STEP, levelledOut, UNBENT, type Flight, type Way } from './knees'
 import { leanDuring, placeDuring, startClimb, type Climb } from './ontoTrunk'
+import { rimAround } from './rim'
 import { beginSitting, bootsDuring, goOnSitting, headDuring, rising, type Seat, type Seated, type Sit } from './sitting'
 import { runningAt } from './sway'
 import { wadingPace, wadingStart } from './wading'
@@ -55,6 +57,8 @@ export const RESPONSE = 9
  */
 const PRESS = { forest: -0.6, least: -0.1, from: 0.15, to: 0.4, hard: 0.84, steep: 1 } as const
 const MAX_SLOPE = (52 * Math.PI) / 180
+/** So far the feet may get below the ground, metres: its collider has corners. */
+const SINKS = 0.12
 
 /**
  * Walls, trunks and the edge of the forest stop the body or turn it aside at once, and along a wall the controller now and then stands still
@@ -459,24 +463,33 @@ export class Player {
     return vec3(x, y, z)
   }
 
-  /** The edges of the tower around the body. The fallen tree is the other way out of it: whoever balances there may fall. */
-  private get brink(): Brink | null {
-    const onFallenTree = this.footing?.owner.type === 'wood' && isOnFallenTree(this.position.x, this.position.z)
-    return onFallenTree ? null : brinkAround(this.world, this.feet, this.hold)
+  /** Where a movement leads. The collider of the ground is only nearly as steep as a wall of rock: what the body sinks into that must not lift it up. */
+  private placeAfter({ x, z }: Vec3): RangePoint {
+    const next = limitToRange(this.position.x + x, this.position.z + z)
+    const rise = this.groundAt(next.x, next.z) + this.center - SINKS - this.position.y
+    const isLifted = rise > Math.hypot(x, z) * Math.tan(MAX_SLOPE) && isOnCliff(next.x, next.z, 0)
+    return isLifted ? { x: this.position.x, z: this.position.z, limited: false } : next
   }
 
-  /** The same, but never over an edge of the tower: the body goes on along the edge, or else only up and down. */
+  /** The edge of the tower or of the canyon beside the body. The fallen tree is the other way out of the tower: whoever balances there may fall. */
+  private edgeBeside(isGrounded: boolean): Edge | null {
+    const { feet } = this
+    const onFallenTree = this.footing?.owner.type === 'wood' && isOnFallenTree(feet.x, feet.z)
+    return onFallenTree ? null : edgeInTower(this.world, feet, this.hold) ?? rimAround(feet, isGrounded)
+  }
+
+  /** The same, but never over such an edge: the body goes on along it, or else only up and down. */
   private wayFor(wanted: Vec3, jumping: boolean): Vec3 {
     const way = this.wayPast(wanted, jumping)
-    const { brink } = this
-    if (!brink?.(way.x, way.z)) return way
-    for (const [x, z] of alongWalls(wanted.x, wanted.z)) {
+    const edge = this.edgeBeside(this.grounded && !jumping)
+    if (!edge?.isCrossedBy(way.x, way.z)) return way
+    for (const [x, z] of edge.along(wanted.x, wanted.z)) {
       const along = this.wayPast(vec3(x, wanted.y, z), jumping)
-      if (!brink(along.x, along.z)) return along
+      if (!edge.isCrossedBy(along.x, along.z)) return along
     }
     const { x, y, z } = this.wayPast(vec3(0, wanted.y, 0), jumping)
     // On a slope the controller lets the body slide even then.
-    return brink(x, z) ? vec3(0, y, 0) : vec3(x, y, z)
+    return edge.isCrossedBy(x, z) ? vec3(0, y, 0) : vec3(x, y, z)
   }
 
   step(intent: MoveIntent, dt: number, around: Surroundings = { waterDepth: 0, load: 1 }): void {
@@ -508,10 +521,10 @@ export class Player {
     const firm = rests || this.standsFirm(intent)
     this.stood = firm && Math.abs(move.y) < RESTS.within ? this.stood + 1 : 0
     if (firm) this.velocity = vec3(0, this.velocity.y, 0)
-    const next = limitToRange(this.position.x + (firm ? 0 : move.x), this.position.z + (firm ? 0 : move.z))
+    const next = this.placeAfter(firm ? STRAIGHT : move)
     this.limited = next.limited
     // Never below the ground, whatever the solver says.
-    const sunk = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - 0.12)
+    const sunk = Math.max(this.position.y + move.y, this.groundAt(next.x, next.z) + this.center - SINKS)
     const ice = jumping ? null : this.iceUnder(next.x, next.z, sunk)
     this.onIce = ice !== null
     if (this.onIce) this.grounded = true

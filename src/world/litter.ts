@@ -1,5 +1,6 @@
 import { clamp, smoothstep } from '../core/math'
 import { fbm2 } from '../core/noise'
+import { isOnCliff } from './canyon'
 import { isIndoors, leafShare } from './site'
 import { brookAt } from './spots/brook'
 import { wornAt } from './spots/path'
@@ -42,8 +43,10 @@ const lyingAt = (x: number, z: number): number => {
 
 /** Shares of the leaves that go where people walk along the slope, and where the side brook runs. */
 const GONE = { path: 0.85, brook: 0.93 } as const
+/** Ground that rises more than this for every metre holds no leaf: it slides down there. */
+export const TOO_STEEP = 1.3
 /** Share of the loose leaves that stay where they fell. */
-export const stayingShare = (x: number, z: number): number => leafShare(x, z) * (1 - GONE.path * wornAt(x, z)) * (1 - GONE.brook * brookAt(x, z))
+export const stayingShare = (x: number, z: number): number => (isOnCliff(x, z, 0) ? 0 : leafShare(x, z) * (1 - GONE.path * wornAt(x, z)) * (1 - GONE.brook * brookAt(x, z)))
 
 /** How deep fallen leaves lie at the end of autumn where nobody has disturbed them, metres. */
 export const litterDepth = (x: number, z: number): number => {

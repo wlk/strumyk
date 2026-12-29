@@ -14,13 +14,15 @@ const HALF_HEIGHT = 0.09
 /** Puts a stone of a size somewhere: by its distance from the stream, or in `stoneAt` by plain x and z. */
 type Place = (x: number, distance: number, scale: number, lift?: number) => BoulderPlacement
 
-export const stoneAt = (random: Random, x: number, z: number, scale: number, lift = 0): BoulderPlacement => {
+/** How high the middle of a stone lies that rests somewhere. */
+export const restingAt = (x: number, z: number, scale: number): number => {
   // On a slope a stone rests on the lower side and digs into the upper one.
   const reach = 0.075 * scale
   const lowest = Math.min(...[[reach, 0], [-reach, 0], [0, reach], [0, -reach]].map(([dx, dz]) => terrainHeight(x + dx!, z + dz!)))
-  const y = lerp(terrainHeight(x, z), lowest, 0.8) + 0.022 * scale + lift
-  return { variant: Math.floor(random() * OLD_SHAPES.rock), x, z, y, yaw: random() * 6.28, scale }
+  return lerp(terrainHeight(x, z), lowest, 0.8) + 0.022 * scale
 }
+export const stoneAt = (random: Random, x: number, z: number, scale: number, lift = 0): BoulderPlacement =>
+  ({ variant: Math.floor(random() * OLD_SHAPES.rock), x, z, y: restingAt(x, z, scale) + lift, yaw: random() * 6.28, scale })
 const placer = (random: Random): Place => (x, distance, scale, lift = 0) => stoneAt(random, x, zAt(x, distance), scale, lift)
 
 const PER_METRE = { gorge: 1.14, elsewhere: 0.17 } as const

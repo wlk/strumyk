@@ -1,5 +1,6 @@
 import { lerp, shareAlong, smoothstep } from '../../core/math'
 import { noise2 } from '../../core/noise'
+import { isOnCliff } from '../canyon'
 import { localOf, placeIn, type Frame, type Place, type Spot } from '../site'
 import { bedHeight, streamDistance } from '../stream'
 import { brookAt, carved } from './brook'
@@ -94,8 +95,8 @@ export const bareSandAt = (x: number, z: number): number => {
   return Math.max(patch, scarp.share * smoothstep(-0.55, -0.2, from) * (1 - smoothstep(-0.02, 0.1, from)))
 }
 
-/** Nothing grows on a path, in a brook or on bare sand: 0 where plants stand as everywhere, 1 where there is no room. */
-export const barrenAt = (x: number, z: number): number => Math.max(brookAt(x, z), bareSandAt(x, z))
+/** Nothing grows on a path, in a brook, on bare sand or on a wall of rock: 0 where plants stand as everywhere, 1 where there is no room. */
+export const barrenAt = (x: number, z: number): number => (isOnCliff(x, z, 0) ? 1 : Math.max(brookAt(x, z), bareSandAt(x, z)))
 
 /** The edge of the undercut bank at x, as a distance from the stream; null where there is none. */
 export const scarpEdge = (x: number): number | null => {

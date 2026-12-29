@@ -28,8 +28,8 @@ describe('kinds of land', () => {
   })
 
   it('follows what the places look like', () => {
-    expect([-40, -300, 400].map(regionBeside)).toEqual(['rock', 'rock', 'rock'])
-    expect([-390, -200, 132].map(regionBeside)).toEqual(['fen', 'fen', 'fen'])
+    expect([-40, -300, 400, -372].map(regionBeside)).toEqual(['rock', 'rock', 'rock', 'rock'])
+    expect([-420, -200, 132].map(regionBeside)).toEqual(['fen', 'fen', 'fen'])
     expect([10, 70, -110].map(regionBeside)).toEqual(['forest', 'forest', 'forest'])
     expect([220, 560, 635].map(regionBeside)).toEqual(['open', 'oldForest', 'lake'])
   })

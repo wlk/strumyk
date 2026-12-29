@@ -3,7 +3,7 @@ import { PLACES, type PlaceName } from '../world/places'
 import { el, show } from './dom'
 
 const PLACE_NAMES: Readonly<Record<PlaceName, string>> = {
-  spring: 'Source', brook: 'Brook', cascades: 'Cascades', beaverPond: 'Beaver pond', footbridge: 'Footbridge', gorge: 'Gorge', ravine: 'Ravine', floodplain: 'Floodplain',
+  spring: 'Source', brook: 'Brook', canyon: 'Canyon', cascades: 'Cascades', beaverPond: 'Beaver pond', footbridge: 'Footbridge', gorge: 'Gorge', ravine: 'Ravine', floodplain: 'Floodplain',
   pond: 'Pond', outlet: 'Below the pond', meadow: 'Meadow', mill: 'Old mill', boulders: 'Rapids', islands: 'Islands', oldForest: 'Old forest', lake: 'Lake', end: 'End of the lake',
 }
 

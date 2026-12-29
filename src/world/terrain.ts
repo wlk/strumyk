@@ -1,10 +1,11 @@
 import { fbm2, noise2 } from '../core/noise'
 import { clamp01, lerp, smoothstep } from '../core/math'
+import { isNearCanyon, withCanyon } from './canyon'
 import { landShare } from './land/land'
 import { Net } from './land/net'
 import { landHeight } from './land/trail'
 import { flattened, mireAt } from './mires'
-import { naturalHeight } from './naturalGround'
+import { firstHeight, naturalHeight } from './naturalGround'
 import { createSite, isIndoors, onTrail } from './site'
 import type { Area } from './spots/way'
 import { bareSandAt, shapeGround } from './spots/ground'
@@ -24,16 +25,18 @@ export const wornDownAt = (x: number, z: number): number => {
   const height = unwornHeight(x, z)
   return height - wornHeight(x, z, height)
 }
-/** The ground before the places of the photos were shaped. Loose things are strewn over it, so that those places change nothing in the rest of the forest. */
-export const unshapedHeight = createSite(naturalHeight).height
+/** The ground before the places of the photos were shaped and falls near the spring were worn down. Loose things are strewn over it, so that all this changes nothing in the rest of the forest. */
+export const unshapedHeight = createSite(firstHeight).height
 /** Height of the ground in the tower. */
 export const SITE_LEVEL = site.level
-/** The ground in the valley, and the land that goes on beside it, before it became a net of triangles. Three times quicker for slopes, but nothing may stand on it. */
-export const wholeHeight = (x: number, z: number): number => {
+/** The ground in the valley, and the land that goes on beside it. */
+const openHeight = (x: number, z: number): number => {
   const share = landShare(x, z)
   if (share === 1) return landHeight(x, z)
   return share === 0 ? site.height(x, z) : lerp(site.height(x, z), landHeight(x, z), share)
 }
+/** The same with the canyon, before it became a net of triangles. Three times quicker for slopes, but nothing may stand on it. */
+export const wholeHeight = (x: number, z: number): number => withCanyon(x, z, openHeight(x, z))
 const net = new Net(wholeHeight)
 /** So far from the axis of the world the ground turns into the net of the land, metres: outside of the grid for water and digging there is nothing else. */
 const JOIN = { from: 11, to: WORLD.halfZ } as const
@@ -42,6 +45,16 @@ export const terrainHeight = (x: number, z: number): number => {
   const share = smoothstep(JOIN.from, JOIN.to, Math.abs(z))
   if (share === 1) return net.heightAt(x, z)
   return share === 0 ? wholeHeight(x, z) : lerp(wholeHeight(x, z), net.heightAt(x, z), share)
+}
+/** The ground on which loose things along the stream lie: as it was laid out there, but with the walls of the canyon, on which nothing stays. */
+export const strewnGround = (x: number, z: number): number => (isNearCanyon(x) ? terrainHeight(x, z) : valleyGround(x, z))
+/** So far behind the rock of the canyon the ground is drawn: more than its widest mesh, so that it never comes through. Metres. */
+const BEHIND_ROCK = 1.1
+/** The ground as it is drawn. It is the very same everywhere but at the walls of the canyon, which have a skin of rock: see cliffs.ts. */
+export const drawnHeight = (x: number, z: number): number => {
+  const share = smoothstep(JOIN.from, JOIN.to, Math.abs(z))
+  if (share === 1 || !isNearCanyon(x)) return terrainHeight(x, z)
+  return lerp(withCanyon(x, z, openHeight(x, z), BEHIND_ROCK), net.heightAt(x, z), share)
 }
 /** Work out the heights of a part of the land before many of them are asked for, in small portions. */
 export const prepareLand = (area: Area): Generator<void> => net.prepare(area)

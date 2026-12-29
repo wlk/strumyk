@@ -49,7 +49,7 @@ export const KNOLLS: readonly Knoll[] = [
 export const HOLLOW_WAY: readonly Spot[] = [[-6, -40], [14, -32], [36, -34], [58, -27], [84, -31]]
 
 export const CUTS: readonly Cut[] = [
-  { line: [[-352, -44], [-346, -35], [-349, -26], [-343, -16]], deep: 2.4, half: 5.5, square: 1 },
+  { line: [[-326, -44], [-320, -35], [-323, -26], [-317, -16]], deep: 2.4, half: 5.5, square: 1 },
   { line: [[-14, -47], [-24, -38], [-21, -28], [-29, -18], [-31, -12]], deep: 3, half: 6.2, square: 1 },
   { line: HOLLOW_WAY, deep: 1.5, half: 2.6, square: 2.4 },
   { line: [[121, 47], [128, 37], [124, 27], [129, 18]], deep: 2.5, half: 5.4, square: 1 },

@@ -8,7 +8,7 @@ export const REGIONS = ['fen', 'forest', 'lake', 'oldForest', 'open', 'rock', 'r
 export type Region = (typeof REGIONS)[number]
 
 const REGION_OF: Readonly<Record<PlaceName, Region>> = {
-  spring: 'rock', brook: 'fen', cascades: 'rock', beaverPond: 'fen', footbridge: 'forest', gorge: 'rock', ravine: 'forest', floodplain: 'forest', pond: 'fen', outlet: 'forest',
+  spring: 'rock', brook: 'fen', canyon: 'rock', cascades: 'rock', beaverPond: 'fen', footbridge: 'forest', gorge: 'rock', ravine: 'forest', floodplain: 'forest', pond: 'fen', outlet: 'forest',
   meadow: 'open', mill: 'forest', boulders: 'rock', islands: 'fen', oldForest: 'oldForest', lake: 'lake', end: 'lake',
 }
 interface Spot { readonly x: number; readonly z: number }

@@ -36,7 +36,7 @@ export type Brink = (dx: number, dz: number) => boolean
  * to a sill. It is no wall: things fly over it, and a step down is still a step. `feet` is where the body is,
  * `hold` where it last stood firmly: a jump is measured from where it began. Null where there is nothing to fall from.
  */
-export const brinkAround = (world: PhysicsWorld, feet: Vec3, hold: Vec3): Brink | null => {
+const brinkAround = (world: PhysicsWorld, feet: Vec3, hold: Vec3): Brink | null => {
   if (hold.y < SITE_LEVEL + DEEPEST_STEP || !isIndoors(feet.x, feet.z)) return null
   const [top, bottom] = [Math.max(feet.y, hold.y) + ABOVE, hold.y - DEEPEST_STEP]
   const half = (top - bottom) / 2
@@ -65,9 +65,23 @@ export const brinkAround = (world: PhysicsWorld, feet: Vec3, hold: Vec3): Brink 
   }
 }
 
-/** The parts of a level movement along the walls of the tower, the bigger one first: that is how the body goes on along an edge. */
-export const alongWalls = (dx: number, dz: number): readonly (readonly [dx: number, dz: number])[] => {
+type Movement = readonly [dx: number, dz: number]
+/** An edge that nobody goes over by mistake. */
+export interface Edge {
+  readonly isCrossedBy: Brink
+  /** The parts of a level movement that lead along it, the best one first: that is how the body goes on beside it. */
+  along(dx: number, dz: number): readonly Movement[]
+}
+
+/** The parts of a level movement along the walls of the tower, the bigger one first. */
+const alongWalls = (dx: number, dz: number): readonly Movement[] => {
   const [a, b] = [dx * COS + dz * SIN, dz * COS - dx * SIN]
   const [alongA, alongB] = [[a * COS, a * SIN], [-b * SIN, b * COS]] as const
   return Math.abs(a) >= Math.abs(b) ? [alongA, alongB] : [alongB, alongA]
+}
+
+/** The edges of the tower around somebody in it. */
+export const edgeInTower = (world: PhysicsWorld, feet: Vec3, hold: Vec3): Edge | null => {
+  const brink = brinkAround(world, feet, hold)
+  return brink && { isCrossedBy: brink, along: alongWalls }
 }

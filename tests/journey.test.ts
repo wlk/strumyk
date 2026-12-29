@@ -33,7 +33,8 @@ describe('the way from the source to the lake', () => {
   it('is five times as long as before and has many places', () => {
     expect(WORLD.playMaxX - WORLD.playMinX).toBeGreaterThan(227 * 4.9)
     expect(new Set(PLACES.map(({ name }) => name)).size).toBeGreaterThanOrEqual(15)
-    expect(placeAt(-400)).toBe('brook')
+    expect(placeAt(-420)).toBe('brook')
+    expect(placeAt(-372)).toBe('canyon')
     expect(placeAt(20)).toBe('ravine')
     expect(placeAt(630)).toBe('lake')
   })

@@ -1,5 +1,6 @@
 import { ease } from '../../core/math'
 import { between, type Random } from '../../core/random'
+import { TOO_STEEP } from '../../world/litter'
 import { layLeaf, LEAF, MOVED, yawOf, type LeafTile } from './leafTile'
 
 /** What leaves meet on their way. */
@@ -18,9 +19,9 @@ const G = 9.81
 /**
  * A leaf flies up edge first and sinks flat. Metres per second: how fast it would sink on its edge, and flat. `drag` is
  * what it loses of its way per second; every leaf has its own, so that a kick makes a fan and not a lump. In the air it is soon
- * in full light.
+ * in full light. Off a wall it bounces with this share of its speed.
  */
-const FLIGHT = { edge: 4.6, flat: [0.75, 1.5], drag: [1.4, 4.6], brightens: 18 } as const
+const FLIGHT = { edge: 4.6, flat: [0.75, 1.5], drag: [1.4, 4.6], brightens: 18, bounces: 0.15 } as const
 /** While it sinks it swings from side to side: m/s, radians per second, and how strongly that tips it. */
 const SWAY = { speed: 0.5, beat: [4, 8], tips: 26 } as const
 /** It rights itself like a parachute, and the air stops its spin. Per second. */
@@ -209,13 +210,16 @@ export class LeafFlights {
     const swing = falling ? (1 - WET.sways * wetness) : 0
     const [swayX, swayZ] = [Math.cos(phase) * swing, Math.sin(phase) * swing]
     const sway = Math.sin(beat) * SWAY.speed
-    const x = spots[s]! + (vx + swayX * sway) * dt
-    const z = spots[s + 2]! + (vz + swayZ * sway) * dt
-    const floor = forest.floorAt(x, z)
+    const [wayX, wayZ] = [(vx + swayX * sway) * dt, (vz + swayZ * sway) * dt]
+    const [ahead, under] = [forest.floorAt(spots[s]! + wayX, spots[s + 2]! + wayZ), spots[s + 1]! - lifts[n]!]
+    // Without this it would lie on a wall as high as it flew against it, or be lifted onto it.
+    const isStopped = ahead > spots[s + 1]! && ahead - under > TOO_STEEP * Math.hypot(wayX, wayZ)
+    const [goes, floor] = isStopped ? [0, under] : [1, ahead]
+    const [x, z] = [spots[s]! + wayX * goes, spots[s + 2]! + wayZ * goes]
     const y = Math.max(floor + REST.least, spots[s + 1]! + vy * dt)
-    speeds[v] = vx
+    speeds[v] = isStopped ? -vx * FLIGHT.bounces : vx
     speeds[v + 1] = vy
-    speeds[v + 2] = vz
+    speeds[v + 2] = isStopped ? -vz * FLIGHT.bounces : vz
     this.place(f, x, y, z, floor)
     this.tumble(f, dt, swayX * Math.cos(beat) * SWAY.tips, swayZ * Math.cos(beat) * SWAY.tips, falling)
     spots[s + 3]! += (MOVED + 1 - spots[s + 3]!) * Math.min(1, dt * FLIGHT.brightens)
@@ -270,15 +274,24 @@ export class LeafFlights {
     turns[q + 3] = nr * l
   }
 
-  /** On a steep heap it goes on to the lowest side. */
+  /** On a wall it goes on down, and on a steep heap to the lowest side. */
   private slips(f: number, x: number, z: number): boolean {
     const { forest, speeds } = this
+    const [riseX, riseZ] = [forest.floorAt(x + SLOPE, z) - forest.floorAt(x - SLOPE, z), forest.floorAt(x, z + SLOPE) - forest.floorAt(x, z - SLOPE)]
+    const rise = Math.hypot(riseX, riseZ)
+    if (rise > TOO_STEEP * SLOPE * 2) {
+      speeds[f * 3] = (-riseX / rise) * HEAP.slip
+      speeds[f * 3 + 2] = (-riseZ / rise) * HEAP.slip
+      return true
+    }
     const loft = forest.loftAt(x, z)
     if (loft < HEAP.step || this.ages[f]! > HEAP.longest) return false
     let [best, toX, toZ] = [loft - HEAP.step, 0, 0]
+    const floor = forest.floorAt(x, z)
     for (const [dx, dz] of SIDES) {
       const there = forest.loftAt(x + dx * HEAP.across, z + dz * HEAP.across)
-      if (there < best) [best, toX, toZ] = [there, dx, dz]
+      // No leaves lie on a wall, but that does not make it the lowest side.
+      if (there < best && forest.floorAt(x + dx * HEAP.across, z + dz * HEAP.across) - floor < TOO_STEEP * HEAP.across) [best, toX, toZ] = [there, dx, dz]
     }
     if (toX === 0 && toZ === 0) return false
     speeds[f * 3] = toX * HEAP.slip
@@ -291,8 +304,10 @@ export class LeafFlights {
   private touchDown(f: number): void {
     const { random, forest, speeds } = this
     const [tile, n] = [this.tiles[f]!, this.leaves[f]!]
-    const x = tile.spots[n * 4]! + speeds[f * 3]! * SETTLING.slides
-    const z = tile.spots[n * 4 + 2]! + speeds[f * 3 + 2]! * SETTLING.slides
+    const [here, there] = [tile.spots[n * 4]!, tile.spots[n * 4 + 2]!]
+    const [slideX, slideZ] = [speeds[f * 3]! * SETTLING.slides, speeds[f * 3 + 2]! * SETTLING.slides]
+    const isHeld = forest.floorAt(here + slideX, there + slideZ) - forest.floorAt(here, there) > TOO_STEEP * Math.hypot(slideX, slideZ)
+    const [x, z] = isHeld ? [here, there] : [here + slideX, there + slideZ]
     this.stages[f] = STAGE.settling
     this.ages[f] = 0
     this.rests[f * 2] = x

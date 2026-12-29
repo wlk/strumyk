@@ -1,21 +1,25 @@
 import { createRandom } from '../core/random'
 import { BOULDER_SIZE, movedAside } from './aside'
 import { plantBushes } from './bushes'
+import { isOnCliff } from './canyon'
 import { crossings, makeWood } from './deadwood'
+import { fallenBlocks, offTheWalls } from './fallenBlocks'
 import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
 import { createLand } from './land'
-import { isOpen } from './land/room'
+import { besideThings, isOpen } from './land/room'
+import { standingOnLand } from './land/trees'
 import { scatterItems } from './looseItems'
 import type { RootWall } from './rootWall'
 import { createRuins, isClearOfRuins, plantRuins, type Ruins } from './ruins'
 import { distanceToWalls } from './site'
 import { createSpots, plantSpots, type Occupies, type Spots } from './spots'
 import { roomFor } from './spots/room'
+import { isFlooded } from './pools'
 import { placeBoulders } from './stones'
 import { zAt } from './stream'
 import { SPECIES, type BranchNode } from './treeSkeleton'
-import { plantTrees } from './woods'
+import { plantTrees, TreeIndex } from './woods'
 
 export type { ItemKind }
 
@@ -114,17 +118,20 @@ export const createLayout = (seed = 7): Layout => {
   const trees = plantTrees(seed, crossings())
   const strewn = placeBoulders(trees, createRandom(seed + 1))
   const { ruins, wood } = createRuins()
-  const { spots, wood: spotWood, isTaken } = createSpots()
-  const boulders = strewn.filter(({ x, z, scale }) => distanceToWalls(x, z) > BOULDER_ROOM && !isTaken(x, z, scale * BOULDER_SIZE))
-  const [left, fallen] = [makeRoom(trees, isTaken), makeWood(createRandom(seed + 2))]
+  const { spots, wood: spotWood, isTaken: isSpot } = createSpots()
+  const boulders = offTheWalls(strewn.filter(({ x, z, scale }) => distanceToWalls(x, z) > BOULDER_ROOM && !isSpot(x, z, scale * BOULDER_SIZE)))
+  const [left, fallen] = [makeRoom(trees, isSpot), makeWood(createRandom(seed + 2))]
+  const isTaken: Occupies = (x, z, size) => isSpot(x, z, size) || isOnCliff(x, z, size)
   const strewnItems = movedAside(scatterItems(trees, createRandom(seed + 3)), trees, boulders, isTaken)
-  const items = [...strewnItems, ...scatterFinds(fallen, left, strewnItems, isTaken, createRandom(seed + 4))]
+  const items = [...strewnItems, ...scatterFinds(fallen, standingOnLand(left), strewnItems, isTaken, createRandom(seed + 4))]
   const shovelSpots = placeShovelSpots(trees, strewn)
   const land = createLand({ trees: left, boulders, items }, isTaken, seed)
-  const before = { trees: land.trees, boulders: [...boulders, ...land.boulders], items: [...items, ...land.items], shovelSpots }
-  const [isCrossing, isOnWood] = [crossings(), roomFor([...fallen, ...land.wood])]
+  const [isCrossing, isOnWood, all] = [crossings(), roomFor([...fallen, ...land.wood]), [...items, ...land.items]]
+  const besideThing = besideThings(all)
+  const blocks = fallenBlocks(new TreeIndex(land.trees), (x, z, size) => isOnWood(x, z, size) || besideThing(x, z, size))
+  const before = { trees: land.trees, boulders: [...boulders, ...land.boulders, ...blocks], items: all, shovelSpots }
   // Bushes know of everything else, and nothing else of them.
-  const isFull: Occupies = (x, z, size) => isTaken(x, z, size) || isOpen(x, z, size) || isOnWood(x, z, size) || isCrossing(x, z, size)
+  const isFull: Occupies = (x, z, size) => isTaken(x, z, size) || isFlooded(x, z) || isOpen(x, z, size) || isOnWood(x, z, size) || isCrossing(x, z, size)
   const bushes = plantBushes({ ...before, isTaken: isFull }, seed + 5)
   return { ...before, trees: [...land.trees, ...bushes], ruins, spots, wood: [...fallen, ...wood, ...spotWood, ...land.wood] }
 }

@@ -1,7 +1,7 @@
 import { gridStops, LEVELS } from './gridLevels'
 import { litterBelow } from './litterKinds'
 import { WORLD } from './stream'
-import { terrainHeight, terrainMasks } from './terrain'
+import { drawnHeight, terrainMasks } from './terrain'
 import { SPECIES } from './treeSkeleton'
 import type { TreeIndex } from './woods'
 
@@ -67,7 +67,7 @@ function* measure(grid: TerrainGrid, n: number, step: number): Generator<void, P
   const xs = Float64Array.from({ length: STRIP_STEPS / step + 1 + margin * 2 }, (_, r) => grid.from + (n * STRIP_STEPS + (r - margin) * step) * grid.cell)
   const heights = new Float32Array(xs.length * zs.length)
   for (let r = 0; r < xs.length; r++) {
-    for (let k = 0; k < zs.length; k++) heights[r * zs.length + k] = terrainHeight(xs[r]!, zs[k]!)
+    for (let k = 0; k < zs.length; k++) heights[r * zs.length + k] = drawnHeight(xs[r]!, zs[k]!)
     yield
   }
   return { xs, zs, heights, margin }

@@ -1,6 +1,7 @@
 import { AnimalsPart } from './animalsPart'
 import { BladeSoilPart } from './bladeSoilPart'
 import { BouldersPart } from './bouldersPart'
+import { CliffsPart } from './cliffsPart'
 import { ClodsPart } from './clodsPart'
 import { DriftPart } from './driftPart'
 import { EffectsPart } from './effectsPart'
@@ -32,6 +33,7 @@ import { WoodPart } from './woodPart'
 export const PARTS: readonly ViewPartType[] = [
   // The forest.
   TerrainPart,
+  CliffsPart,
   ClodsPart,
   BouldersPart,
   WoodPart,

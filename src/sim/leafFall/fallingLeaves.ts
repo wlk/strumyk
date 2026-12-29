@@ -1,6 +1,7 @@
 import { clamp, ease } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Sole } from '../../player/soles'
+import { TOO_STEEP } from '../../world/litter'
 import { layLeaf, yawOf } from '../litter/leafTile'
 import { BOOT_SOLE, Sweep } from '../litter/sweep'
 import { chooseManner, createPosture, postureAt, slideOf, type Manner } from './manners'
@@ -32,6 +33,8 @@ const TURNS = { flying: 16, bedding: 13, seconds: 0.5 } as const
 const REST = { tip: 0.3, lift: [0.004, 0.012] } as const
 /** The slope of the bed is measured across this much ground, metres, and no leaf lies steeper. */
 const SLOPE = { across: 0.2, most: 0.7 } as const
+/** Along a wall that is too steep to hold it a leaf slides down, and so fast away from it, m/s. */
+const SLIDES = 0.5
 /** Stones and trunks are looked for up to this height above the ground, this often, seconds, and this far down, metres. */
 const SOLID = { below: 2.6, every: 0.1, reach: 0.5 } as const
 /** Leaves at rest look only in every so many pictures whether their bed is still there: they are the most. */
@@ -191,11 +194,32 @@ export class FallingLeaves {
       leaf.solid = below.solidBelow(x, Math.max(y, spots[n * 4 + 1]!), z, SOLID.reach) ?? -Infinity
     }
     leaf.isOnSolid = leaf.solid > level
+    if (y <= bed && !leaf.isOnSolid && level === bed && this.slideDown(leaf, n, dt)) return
     const lowest = Math.max(level, leaf.solid)
     this.place(n, x, Math.max(y, lowest), z)
     if (y > lowest || leaf.vy > 0) return
     if (!leaf.isOnSolid && surface !== null && surface > bed) this.touchWater(leaf, n)
     else this.touchDown(leaf, n, snowCover)
+  }
+
+  /** Along a wall it goes on from where it was: the swing that brought it there would carry it up. False where the ground can hold it. */
+  private slideDown(leaf: Leaf, n: number, dt: number): boolean {
+    const { spots, below, posture } = this
+    const [x, y, z] = [spots[n * 4]!, spots[n * 4 + 1]!, spots[n * 4 + 2]!]
+    const half = SLOPE.across / 2
+    const riseX = (below.bedAt(x + half, z) - below.bedAt(x - half, z)) / SLOPE.across
+    const riseZ = (below.bedAt(x, z + half) - below.bedAt(x, z - half)) / SLOPE.across
+    const rise = Math.hypot(riseX, riseZ)
+    if (rise < TOO_STEEP) return false
+    leaf.vx = (-riseX / rise) * SLIDES
+    leaf.vz = (-riseZ / rise) * SLIDES
+    const [nextX, nextZ] = [x + leaf.vx * dt, z + leaf.vz * dt]
+    const nextY = Math.max(y + leaf.vy * dt, below.bedAt(nextX, nextZ))
+    leaf.x = nextX - posture.x
+    leaf.y = nextY - posture.y
+    leaf.z = nextZ - posture.z
+    this.place(n, nextX, nextY, nextZ)
+    return true
   }
 
   private place(n: number, x: number, y: number, z: number): void {

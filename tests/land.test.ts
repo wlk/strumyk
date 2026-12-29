@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isNearCanyon } from '../src/world/canyon'
 import { landShare } from '../src/world/land/land'
 import { MOUNTAIN } from '../src/world/land/mountain'
 import { MESH, Net } from '../src/world/land/net'
@@ -18,8 +19,8 @@ const finish = <T>(work: Generator<void, T>): T => {
 }
 
 describe('the land beside the valley', () => {
-  it('leaves the ground along the stream as it was, up to the edge of the valley', () => {
-    for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 1.9)) for (const distance of steps(-WORLD.valley, WORLD.valley, 1.5)) {
+  it('leaves the ground along the stream as it was, up to the edge of the valley, except at the canyon', () => {
+    for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 1.9).filter((at) => !isNearCanyon(at))) for (const distance of steps(-WORLD.valley, WORLD.valley, 1.5)) {
       const z = zAt(x, distance)
       expect(landShare(x, z), `${x}, ${distance} m from the stream`).toBeLessThan(1e-9)
       // Beyond the grid of the water small bumps are lost between the knots of the net.
@@ -43,8 +44,8 @@ describe('the land beside the valley', () => {
     }
   })
 
-  it('has no holes and no walls, except in the sand pit', () => {
-    for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 2.3)) for (const z of steps(-42, 42, 0.5)) {
+  it('has no holes and no walls, except in the sand pit and in the canyon', () => {
+    for (const x of steps(WORLD.playMinX, WORLD.playMaxX, 2.3).filter((at) => !isNearCanyon(at))) for (const z of steps(-42, 42, 0.5)) {
       if (Math.abs(streamDistance(x, z)) < WORLD.valley || (Math.abs(x - 351) < 20 && z > 0)) continue
       const slope = Math.abs(terrainHeight(x, z + 0.5) - terrainHeight(x, z)) / 0.5
       expect(slope, `${x}, ${z}`).toBeLessThan(2.4)
