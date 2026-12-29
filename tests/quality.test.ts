@@ -27,3 +27,23 @@ describe('surfaces', () => {
     }
   })
 })
+
+describe('shadows', () => {
+  /** Four bytes for every pixel of both pictures: the one of what is close by and the one of what is far away. */
+  const shadowMemory = (quality: Quality, handheld: boolean): number => {
+    const { shadowSize, farShadowSize } = presetOf(quality, handheld)
+    return ((shadowSize ** 2 + farShadowSize ** 2) * 4) / MEGABYTE
+  }
+
+  it.each(ALL)('of what is far away never cost more than those close by at %s quality', (quality) => {
+    for (const handheld of [true, false]) {
+      const { shadowSize, farShadowSize } = presetOf(quality, handheld)
+      expect(farShadowSize).toBeLessThanOrEqual(shadowSize)
+      expect(farShadowSize).toBeGreaterThanOrEqual(1024)
+    }
+  })
+
+  it.each(ALL)('take little of the memory of a phone at %s quality', (quality) => {
+    expect(shadowMemory(quality, true)).toBeLessThanOrEqual(20)
+  })
+})

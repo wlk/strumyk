@@ -4,12 +4,12 @@ import type { BushName } from '../world/bushes'
 import type { Species, TreeSkeleton } from '../world/treeSkeleton'
 import { BUSH_LOOKS, createBushTint } from './bushLooks'
 import { createDropletMaterial, createFoliageDepthMaterial, createFoliageMaterial, dropletGeometry, foliageGeometry } from './foliage'
-import { MIRROR_LAYER } from './reflection'
+import { LAYERS } from './layers'
 import { berriesOf, ribbonsOf, tubesOf, type Detail } from './treeTubes'
 import { buildTubes } from './tubes'
 import { createTwigMaterial, createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 
-/** How finely the wood is drawn close by, further away, in the distance, and in the water: there with all branches, or the bare forest looks thin. */
+/** How finely the wood is drawn close by, further away, in the distance, and for the water and for shadows far away: there with all branches, or the bare forest looks thin. */
 interface Levels { readonly near: Detail; readonly far: Detail; readonly sketch: Detail; readonly mirrored: Detail }
 const TREE_LEVELS: Levels = {
   near: { sides: [18, 7, 4, 3], skip: [1, 1, 1, 1], roots: 7 },
@@ -45,7 +45,7 @@ export interface Crowd {
 }
 interface Drawn { readonly geometry: THREE.BufferGeometry; readonly material: THREE.Material; readonly depth?: THREE.Material; readonly isShaded?: boolean }
 
-const crowdOf = (capacity: number, drawn: readonly Drawn[]): Crowd => {
+const crowdOf = (capacity: number, drawn: readonly Drawn[], layer: number = LAYERS.fine): Crowd => {
   const numbers = (size: number): THREE.InstancedBufferAttribute => new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size)
   const [matrix, shake, look] = [numbers(16), numbers(4).setUsage(THREE.DynamicDrawUsage), numbers(4)]
   const meshes = drawn.map(({ geometry, material, depth, isShaded = depth !== undefined }) => {
@@ -55,6 +55,7 @@ const crowdOf = (capacity: number, drawn: readonly Drawn[]): Crowd => {
     mesh.castShadow = depth !== undefined
     mesh.receiveShadow = isShaded
     if (depth) mesh.customDepthMaterial = depth
+    mesh.layers.set(layer)
     return mesh
   })
   return { meshes, matrix, shake, look }
@@ -65,12 +66,6 @@ const sameShape = ({ index, attributes }: THREE.BufferGeometry): THREE.BufferGeo
   const geometry = new THREE.BufferGeometry().setIndex(index)
   for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute)
   return geometry
-}
-/** A crowd for the water alone. */
-const mirroredCrowd = (capacity: number, drawn: readonly Drawn[]): Crowd => {
-  const crowd = crowdOf(capacity, drawn)
-  for (const { layers } of crowd.meshes) layers.set(MIRROR_LAYER)
-  return crowd
 }
 export const sizeOf = ({ meshes }: Crowd): number => meshes[0]!.count
 /** Leaves come first in a crowd. */
@@ -83,7 +78,7 @@ export interface Archetype {
   readonly near: Crowd
   readonly far: Crowd
   readonly sketch: Crowd
-  /** All of them once more as the water shows them. A side of its mirror image has fewer pixels than the picture of one trunk close by. */
+  /** All of them once more, as the water shows them and as they stand in the light of the sun far away. */
   readonly mirrored: Crowd
   /** Bushes further away are lost among the reflections of trunks. */
   readonly isMirroredAfar: boolean
@@ -113,8 +108,8 @@ export const createNursery = (sprays: THREE.Texture): Nursery => {
     const crowds = {
       near: crowdOf(capacity, [{ geometry: all!.geometry, material: leaf, depth: leafDepth }, { geometry: wood(levels.near), material: near, depth }, twigs(1)]),
       far: crowdOf(capacity, [{ geometry: some!.geometry, material: leaf, depth: leafDepth }, { geometry: wood(levels.far), material: far, depth }, twigs(FAR_TWIGS)]),
-      sketch: crowdOf(capacity, [{ geometry: few!.geometry, material: leaf }, { geometry: wood(levels.sketch), material: far }]),
-      mirrored: mirroredCrowd(capacity, [{ geometry: sameShape(few!.geometry), material: leaf }, { geometry: wood(levels.mirrored), material: far }]),
+      sketch: crowdOf(capacity, [{ geometry: few!.geometry, material: leaf, isShaded: true }, { geometry: wood(levels.sketch), material: far, isShaded: true }]),
+      mirrored: crowdOf(capacity, [{ geometry: sameShape(few!.geometry), material: leaf, depth: leafDepth }, { geometry: wood(levels.mirrored), material: far, depth }], LAYERS.simple),
     }
     return {
       species, ...crowds, isMirroredAfar: true, droplets: dropletsOn(species, skeleton, capacity), farTwigs: crowds.far.meshes[2]!,
@@ -133,8 +128,8 @@ export const createNursery = (sprays: THREE.Texture): Nursery => {
     const crowds = {
       near: crowdOf(capacity, [{ geometry: all!.geometry, material: ownLeaf, depth: ownDepth }, { geometry: wood(BUSH_LEVELS.near, 1), material: createWoodMaterial(false, tint.wood), depth }]),
       far: crowdOf(capacity, [{ geometry: some!.geometry, material: ownLeaf, isShaded: true }, { geometry: wood(BUSH_LEVELS.far, FAR_TWIGS), material: simple, isShaded: true }]),
-      sketch: crowdOf(capacity, [{ geometry: few!.geometry, material: ownLeaf }, { geometry: wood(BUSH_LEVELS.sketch, 0), material: simple }]),
-      mirrored: mirroredCrowd(capacity, [{ geometry: sameShape(few!.geometry), material: ownLeaf }, { geometry: wood(BUSH_LEVELS.mirrored, 0), material: simple }]),
+      sketch: crowdOf(capacity, [{ geometry: few!.geometry, material: ownLeaf, isShaded: true }, { geometry: wood(BUSH_LEVELS.sketch, 0), material: simple, isShaded: true }]),
+      mirrored: crowdOf(capacity, [{ geometry: sameShape(few!.geometry), material: ownLeaf, isShaded: true }, { geometry: wood(BUSH_LEVELS.mirrored, 0), material: simple, isShaded: true }], LAYERS.simple),
     }
     return {
       species, ...crowds, isMirroredAfar: false, droplets: dropletsOn(species, skeleton, capacity), paint: tint.update,

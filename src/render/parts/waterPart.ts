@@ -15,10 +15,10 @@ export class WaterPart implements ViewPart {
     this.objects = this.hiddenInMirror = [this.surface.mesh]
   }
 
-  update({ dt, sight, env }: Frame): void {
+  update({ dt, sight, env, pose }: Frame): void {
     this.surface.apply(env)
     this.surface.runoff = this.rain.runoff
-    this.surface.update(dt, sight.x)
+    this.surface.update(dt, sight.x, pose.apart ? -Math.sin(sight.yaw) : 0)
   }
 
   dispose(): void { this.surface.dispose() }

@@ -3,6 +3,7 @@ import { bendUniforms } from './bending'
 import { GLSL_DAYLIGHT } from './daylightShader'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
+import { GLSL_SUN_SHADOW, shadowUniforms } from './sunShadow'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -53,6 +54,7 @@ export const shared = {
   uRoofCorner: { value: new THREE.Vector2() },
   ...bendUniforms,
   ...shadeUniforms,
+  ...shadowUniforms,
 }
 
 export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
@@ -130,6 +132,20 @@ const skipDarkSide = (chunk: string): string => {
 ${after.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,')}`
 }
 
+/** The distance is taken where the thing covers the pixel, and not always in the middle of the pixel. */
+const withinTriangle = (chunk: string): string => {
+  const distance = 'varying float vFogDepth'
+  if (!chunk.includes(distance)) throw new Error('three.js changed its fog: withinTriangle needs an update')
+  return chunk.replace(distance, `centroid ${distance}`)
+}
+
+/** The shadows of the sun come from two squares: see sunShadow.ts. */
+const twoSquares = (chunk: string): string => {
+  const lookup = 'getShadow( directionalShadowMap[ i ],'
+  if (!chunk.includes(lookup)) throw new Error('three.js changed its light loop: twoSquares needs an update')
+  return chunk.replace(lookup, 'sunShadow( directionalShadowMap[ i ],')
+}
+
 let installed = false
 
 /** Changes to the shader parts of three.js that all materials share. Call before the first material is compiled. */
@@ -137,8 +153,15 @@ export const installShaderChunks = (renderer: THREE.WebGLRenderer): void => {
   Object.assign(THREE.ShaderChunk, { smooth_texel: smoothTexel(renderer.extensions.has('OES_texture_float_linear')) })
   if (installed) return
   installed = true
-  THREE.ShaderChunk.lights_fragment_begin = skipDarkSide(THREE.ShaderChunk.lights_fragment_begin)
+  THREE.ShaderChunk.lights_fragment_begin = twoSquares(skipDarkSide(THREE.ShaderChunk.lights_fragment_begin))
+  THREE.ShaderChunk.shadowmap_pars_fragment += /* glsl */ `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+${GLSL_SUN_SHADOW}
+#endif
+`
   THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT
+  // At the edge of a thing the distance would be guessed beyond the thing, and mist at a distance below zero is not a number.
+  for (const chunk of ['fog_pars_vertex', 'fog_pars_fragment'] as const) THREE.ShaderChunk[chunk] = withinTriangle(THREE.ShaderChunk[chunk])
   THREE.ShaderChunk.fog_vertex = /* glsl */ `
 #ifdef USE_FOG
   vFogDepth = length( mvPosition.xyz );

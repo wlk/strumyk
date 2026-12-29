@@ -14,9 +14,9 @@ export class TreesPart implements ViewPart {
     this.hiddenInMirror = [this.trees.unmirrored]
   }
 
-  update({ pose, env }: Frame): void {
+  update({ pose, env, sunny }: Frame): void {
     const { forest } = this.studio.sim
-    this.trees.assign(pose.eye, pose.yaw)
+    this.trees.assign(pose.eye, pose.yaw, sunny)
     this.trees.update((id) => forest.motion(id), (id) => forest.load(id), env)
   }
 }
