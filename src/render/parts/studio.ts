@@ -64,6 +64,8 @@ export interface ViewPart {
   readonly objects?: readonly THREE.Object3D[]
   /** What the stream does not mirror: it is too small, or below the water. */
   readonly hiddenInMirror?: readonly THREE.Object3D[]
+  /** What lies on the lens and not in the forest: it is drawn over the finished picture. */
+  readonly onLens?: readonly THREE.Object3D[]
   /** Pieces of the surroundings that are made while the player walks. */
   readonly rows?: readonly AnyRow[]
   /** False while it still makes what it is about to need: that may stop the picture for a moment. The loading screen waits for it. */

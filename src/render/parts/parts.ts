@@ -11,6 +11,7 @@ import { FrogsPart } from './frogsPart'
 import { GroundCoverPart } from './groundCoverPart'
 import { InsectsPart } from './insectsPart'
 import { LeafFallPart } from './leafFallPart'
+import { LensPart } from './lensPart'
 import { LitterPart } from './litterPart'
 import { MarksPart } from './marksPart'
 import { MudPart } from './mudPart'
@@ -68,4 +69,6 @@ export const PARTS: readonly ViewPartType[] = [
   DriftPart,
   EffectsPart,
   PrecipitationPart,
+  // Before the eyes.
+  LensPart,
 ]

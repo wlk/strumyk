@@ -7,6 +7,7 @@ import type { ParticleKind } from '../render/particles'
 import { EffectsPart } from '../render/parts/effectsPart'
 import { InsectsPart } from '../render/parts/insectsPart'
 import { LeafFallPart } from '../render/parts/leafFallPart'
+import { LensPart } from '../render/parts/lensPart'
 import { LitterPart } from '../render/parts/litterPart'
 import { MudPart } from '../render/parts/mudPart'
 import { MushroomsPart } from '../render/parts/mushroomsPart'
@@ -64,6 +65,8 @@ export const createTestApi = (game: Game) => {
     /** The own figure is seen from outside, and has a head. */
     seenWhole: () => seen(SelfPart)?.view.group.visible === true && seen(PlayerPart)?.body.group.visible === false,
     others: () => seen(OthersPart)?.walkers ?? null,
+    /** What sticks to the lens: `marks` tells, `catch` puts something there. */
+    lens: () => seen(LensPart)?.lens ?? null,
     /** Where twigs and plants give way to somebody right now. */
     bends: () => sim().get(Bending).twigs.bendsAt(1),
     particles: (kind: ParticleKind) => seen(EffectsPart)?.particles.countOf(kind) ?? 0,

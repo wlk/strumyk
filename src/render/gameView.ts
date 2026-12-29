@@ -100,7 +100,7 @@ export class GameView {
     for (const { objects } of this.parts) if (objects) this.scene.add(...objects)
     const { surface } = this.get(WaterPart)
     this.reflection = new Reflection(renderer, surface.probe, surface.probePosition)
-    this.post = new PostPipeline(renderer, preset.samples, preset.occlusion)
+    this.post = new PostPipeline(renderer, preset.samples, preset.occlusion, this.parts.flatMap(({ onLens }) => onLens ?? []))
     this.camera.rotation.order = 'YXZ'
   }
 
