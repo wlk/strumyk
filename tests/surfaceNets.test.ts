@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vec3, type Vec3 } from '../src/core/math'
+import { mean, vec3, type Vec3 } from '../src/core/math'
 import { TIP } from '../src/player/foothold'
 import { HEEL_EDGE } from '../src/player/footRoll'
 import { BODY, BONES, BOOT_SIZE, SIDES } from '../src/player/skeleton'
@@ -101,7 +101,7 @@ describe('shape of the body', () => {
     const average = (wanted: (x: number, y: number) => boolean) => {
       const values = [...open].filter((_, i) => wanted(position[i * 3]! - BODY.shoulder.x, position[i * 3 + 1]! - BODY.wrist))
       expect(values.length).toBeGreaterThan(20)
-      return values.reduce((sum, v) => sum + v, 0) / values.length
+      return mean(values)
     }
     expect(average((_, y) => y > 0.03 && y < 0.06)).toBeLessThan(0.2)
     expect(average((x, y) => x > 0.012 && y < -0.03 && y > -0.08)).toBeGreaterThan(0.85)

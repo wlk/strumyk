@@ -1,6 +1,7 @@
-import * as THREE from 'three'
 import type { Daub } from '../../world/daub'
 import type { MudRoof } from '../../world/mudRoof'
+import { mapOf } from '../dataTextures'
+import { float } from '../glsl'
 import { shared } from '../shaderKit'
 
 /** The map covers so many cells on each side, of so many metres. */
@@ -17,8 +18,8 @@ export const GLSL_ROOF = /* glsl */ `
 uniform highp sampler2D uRoofMap;
 uniform vec2 uRoofCorner;
 float roofAt(vec2 p){
-  ivec2 cell = ivec2(floor((p - uRoofCorner) * ${(1 / CELL).toFixed(1)}));
-  if (min(cell.x, cell.y) < 0 || max(cell.x, cell.y) >= ${CELLS}) return ${OPEN.toFixed(1)};
+  ivec2 cell = ivec2(floor((p - uRoofCorner) * ${float(1 / CELL)}));
+  if (min(cell.x, cell.y) < 0 || max(cell.x, cell.y) >= ${CELLS}) return ${float(OPEN)};
   return texelFetch(uRoofMap, cell, 0).r;
 }
 `
@@ -26,12 +27,11 @@ float roofAt(vec2 p){
 /** The mud above the surroundings of the camera, for the rain. */
 export class RoofMap {
   private readonly heights = new Float32Array(CELLS * CELLS).fill(OPEN)
-  private readonly texture = new THREE.DataTexture(this.heights, CELLS, CELLS, THREE.RedFormat, THREE.FloatType)
+  private readonly texture = mapOf(this.heights, CELLS, 'nearest')
   private middle: { readonly x: number; readonly z: number } | null = null
   private readonly unsubscribe: () => void
 
   constructor(private readonly daub: Daub, private readonly roof: MudRoof) {
-    this.texture.needsUpdate = true
     shared.uRoofMap.value = this.texture
     this.unsubscribe = daub.onChange(() => { this.middle = null })
   }

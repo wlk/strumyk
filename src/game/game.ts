@@ -9,6 +9,7 @@ import type { Action, Input } from '../player/input'
 import type { PanelPress } from '../player/padControls'
 import type { GameView } from '../render/gameView'
 import { PortraitsPart } from '../render/parts/portraitsPart'
+import type { TextureOrder } from '../render/textures'
 import { BackpackPanel } from '../ui/backpackPanel'
 import { ClosedDoor } from '../ui/closedDoor'
 import type { Cheat } from '../ui/commandLine'
@@ -63,6 +64,7 @@ export interface Beginning {
   readonly start: WalkStart
   /** The room that the address of the page names, where the player has knocked already. */
   readonly door: Door | null
+  readonly textures: TextureOrder
 }
 
 /**
@@ -218,7 +220,7 @@ export class Game implements Commanded {
   fail(message: string): void { this.loading.fail(message) }
 
   /** With a `door` the walk begins in the room behind it, if that room lets the player in. */
-  async begin({ sim, layout, shelf, walk, start, door }: Beginning): Promise<void> {
+  async begin({ sim, layout, shelf, walk, start, door, textures }: Beginning): Promise<void> {
     this.sim = sim
     sim.configure(this.settings)
     sim.settleEnvironment()
@@ -229,7 +231,7 @@ export class Game implements Commanded {
     if (ROOMS_ADDRESS !== '') await this.openRooms(sim, shelf, door)
     // Only now: a room takes the player to the others, and into its own season.
     sim.welcome(this.settings.season, this.input.yaw)
-    await this.picture.begin(sim, layout, () => poseOf(sim, this.input.yaw, this.input.pitch, 1))
+    await this.picture.begin(sim, layout, () => poseOf(sim, this.input.yaw, this.input.pitch, 1), textures)
     this.loop.run()
     this.loading.done()
     this.unwelcomed = start

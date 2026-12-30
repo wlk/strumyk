@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { targetEnvironment } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings, type Season } from '../src/config/settings'
+import type { Season } from '../src/config/settings'
 import { LAYERS } from '../src/render/layers'
 import { TreeRenderer } from '../src/render/treeRenderer'
 import type { TreePlacement } from '../src/world/layout'
 import { speciesIndex } from '../src/world/treeSkeleton'
 import { TreeIndex } from '../src/world/woods'
+import { environmentWith } from './weather'
 
 const NEAR = 20
 /** Metres from the eye, which looks along −z: one tree close by, one further away, two in the distance and one far beyond everything. */
@@ -16,7 +16,7 @@ const JUNIPERS = [8, 34]
 const plant = (name: string, places: readonly number[], first: number): readonly TreePlacement[] =>
   places.map((away, n) => ({ id: first + n, species: speciesIndex(name), shape: 0, x: 0, y: 0, z: -away, yaw: 0, scale: 1, leanX: 0, leanZ: 0 }))
 const trees = [...plant('oak', OAKS, 0), ...plant('juniper', JUNIPERS, OAKS.length)]
-const inSeason = (season: Season) => targetEnvironment(updateSettings(DEFAULT_SETTINGS, { season, weather: 'overcast' }))
+const inSeason = (season: Season) => environmentWith({ season, weather: 'overcast' })
 
 let forest: TreeRenderer
 const showIn = (season: Season): void => forest.update(() => ({ swayX: 0, swayZ: 0, jitter: 0 }), () => ({ snow: 0, wet: 1 }), inSeason(season))

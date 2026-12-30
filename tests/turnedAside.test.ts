@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { BODY, SIDES, type FigurePose, type Side } from '../src/player/skeleton'
@@ -7,9 +7,9 @@ import { stepLength } from '../src/player/sway'
 import { rangeAt } from '../src/world/land/range'
 import { streamDistance } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
+import { place } from './bones'
 import { startSession } from './session'
 import { EAST, START, walkScene } from './walkScene'
-import { place } from './weight'
 
 beforeAll(loadRapier)
 
@@ -30,7 +30,7 @@ describe.each(WALKS)('somebody who %s', (_, walk) => {
     const before = scene.player.feet
     let reported = vec3(0, 0, 0)
     scene.go(1, walk, () => { reported = add(reported, scale(scene.player.motion, STEP)) })
-    expect(length(sub(level(reported), level(sub(scene.player.feet, before))))).toBeLessThan(0.05)
+    expect(distance(level(reported), level(sub(scene.player.feet, before)))).toBeLessThan(0.05)
   })
 
   it.each([20, 45, 70])('sets the feet below the body, and not where they look, along a wall that turns them aside by %i degrees', (degrees) => {
@@ -56,15 +56,15 @@ describe.each(WALKS)('somebody who %s', (_, walk) => {
     scene.go(2.5, walk, (moment) => {
       for (const side of SIDES) {
         const [at, places] = [toes(moment.pose, side), stood.get(side)!]
-        const isStill = length(sub(at, toes(before, side))) < 0.05 * STEP
-        if (isStill && places.every((other) => length(sub(at, other)) > 0.1)) stood.set(side, [...places, at])
+        const isStill = distance(at, toes(before, side)) < 0.05 * STEP
+        if (isStill && places.every((other) => distance(at, other) > 0.1)) stood.set(side, [...places, at])
       }
       before = moment.pose
     })
-    const two = 2 * stepLength(length(sub(scene.player.feet, from)) / 2.5)
+    const two = 2 * stepLength(distance(scene.player.feet, from) / 2.5)
     for (const places of stood.values()) {
       expect(places.length).toBeGreaterThan(2)
-      places.slice(1).forEach((at, i) => expect(length(sub(at, places[i]!)) / two).toBeGreaterThan(0.85))
+      places.slice(1).forEach((at, i) => expect(distance(at, places[i]!) / two).toBeGreaterThan(0.85))
     }
   })
 
@@ -75,7 +75,7 @@ describe.each(WALKS)('somebody who %s', (_, walk) => {
     scene.go(0.4, then, ({ time }) => {
       const { feet, motion } = scene.player
       const real = scale(level(sub(feet, before)), 1 / STEP)
-      expect(length(sub(level(motion), real)), `${time.toFixed(2)} s later`).toBeLessThan(late)
+      expect(distance(level(motion), real), `${time.toFixed(2)} s later`).toBeLessThan(late)
       expect(length(level(motion)), `${time.toFixed(2)} s later`).toBeLessThan(length(real) + 0.05)
       before = feet
     })
@@ -88,14 +88,14 @@ describe.each(WALKS)('somebody who %s', (_, walk) => {
     expect(scene.player.speed).toBeLessThan(0.05)
     for (const side of SIDES) {
       const [foot, { feet }] = [place(pose, `${side}:foot`), scene.player]
-      expect(length(sub(level(foot), level(feet))), side).toBeLessThan(0.25)
+      expect(distance(level(foot), level(feet)), side).toBeLessThan(0.25)
       expect(foot.y, side).toBeCloseTo(BODY.ankle, 2)
     }
     // Now and then one of them makes a small step, but nobody marches on the spot.
     let moving = 0
     let before = pose
     scene.go(2, walk, (moment) => {
-      if (SIDES.some((side) => length(sub(place(moment.pose, `${side}:foot`), place(before, `${side}:foot`))) > 0.05 * STEP)) moving += STEP
+      if (SIDES.some((side) => distance(place(moment.pose, `${side}:foot`), place(before, `${side}:foot`)) > 0.05 * STEP)) moving += STEP
       before = moment.pose
     })
     expect(moving).toBeLessThan(0.35)
@@ -120,7 +120,7 @@ it.each(['is stopped by a tree', 'jumps'])('the view of a runner who %s does not
     if (what === 'jumps') expect(inTheAir).toBeGreaterThan(0.4)
     else expect(sim.player.speed).toBeLessThan(1)
     // Metres per step.
-    seen.slice(2).forEach((at, i) => expect(length(sub(sub(at, seen[i + 1]!), sub(seen[i + 1]!, seen[i]!))), `${from.toFixed(1)} m before the tree, after ${(i * STEP).toFixed(2)} s`).toBeLessThan(0.01))
+    seen.slice(2).forEach((at, i) => expect(distance(sub(at, seen[i + 1]!), sub(seen[i + 1]!, seen[i]!)), `${from.toFixed(1)} m before the tree, after ${(i * STEP).toFixed(2)} s`).toBeLessThan(0.01))
   }
 })
 
@@ -141,6 +141,6 @@ it('somebody who is kept in the forest is as fast as reported', () => {
   walk({ forward: 1, yaw: -3.84, run: true }, 1, (before) => {
     expect(player.atLimit).toBe(true)
     expect(player.feet.z).toBeLessThan(rangeAt(player.feet.x, 1) + 0.05)
-    expect(length(sub(level(player.motion), scale(level(sub(player.feet, before)), 1 / STEP)))).toBeLessThan(0.6)
+    expect(distance(level(player.motion), scale(level(sub(player.feet, before)), 1 / STEP))).toBeLessThan(0.6)
   })
 })

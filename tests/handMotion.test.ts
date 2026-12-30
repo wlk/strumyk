@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, length, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, distance, length, quatFromAxis, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { HandMotion, type HandGoal } from '../src/player/handMotion'
 import { HALF_CLOSED, type HandPose } from '../src/player/handPose'
@@ -24,7 +24,7 @@ const speedsOf = (seconds: number, taskAt: (time: number) => Task): readonly Vec
   return way.slice(1).map((now, n) => scale(sub(now, way[n]!), 1 / STEP))
 }
 const angleBetween = (a: Quat, b: Quat): number => 2 * Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)))
-const suddenness = (speeds: readonly Vec3[]): number => Math.max(...speeds.slice(1).map((now, n) => length(sub(now, speeds[n]!))))
+const suddenness = (speeds: readonly Vec3[]): number => Math.max(...speeds.slice(1).map((now, n) => distance(now, speeds[n]!)))
 
 describe('a hand', () => {
   it('does not jump to a thing that the other hand has nearly reached, or holds already', () => {
@@ -61,7 +61,7 @@ describe('a hand', () => {
     // Half a turn in a fifth of a second is quick, but no jump.
     for (const [n, hand] of hands.slice(1).entries()) expect(angleBetween(hand.rotation, hands[n]!.rotation), `step ${n}`).toBeLessThan(0.5)
     expect(angleBetween(hands.at(-1)!.rotation, other.rotation)).toBeLessThan(1e-3)
-    expect(length(sub(hands.at(-1)!.position, other.position))).toBeLessThan(1e-3)
+    expect(distance(hands.at(-1)!.position, other.position)).toBeLessThan(1e-3)
   })
 
   it('goes along with a thing that it takes in another way', () => {
@@ -74,8 +74,8 @@ describe('a hand', () => {
       const { hand } = motion.update({ side: 'left', free: HANGING, alone: true, eyes: vec3(0, 0, 0), camera: UPRIGHT, thing: { what, at: { position: thing, rotation: UPRIGHT }, id: 1 }, reach: 1, grip }, STEP)
       const speed: Vec3 = scale(sub(hand.position, before?.hand ?? hand.position), 1 / STEP)
       if (before && t > 0.45) {
-        expect(length(sub(hand.position, thing)), `after ${t.toFixed(2)} s`).toBeLessThan(0.11)
-        expect(length(sub(speed, before.speed)), `after ${t.toFixed(2)} s`).toBeLessThan(0.6)
+        expect(distance(hand.position, thing), `after ${t.toFixed(2)} s`).toBeLessThan(0.11)
+        expect(distance(speed, before.speed), `after ${t.toFixed(2)} s`).toBeLessThan(0.6)
       }
       before = { hand: hand.position, speed }
     }
@@ -110,7 +110,7 @@ describe('a hand', () => {
       const thing: Thing = { ...STONE!, at: { position: vec3(0, -0.3, -0.4), rotation: turn } }
       const grip = { ...ON_STONE, position: add(thing.at.position, rotate(turn, vec3(0.05, 0.1, 0.3))), rotation: quatMultiply(turn, ON_STONE.rotation) }
       const { hand } = motion.update({ side: 'right', free: HANGING, alone: true, eyes: vec3(0, 0, 0), camera: UPRIGHT, thing, reach: 1, grip }, STEP)
-      if (t > 0.55) expect(length(sub(hand.position, grip.position)), t.toFixed(2)).toBeLessThan(1e-9)
+      if (t > 0.55) expect(distance(hand.position, grip.position), t.toFixed(2)).toBeLessThan(1e-9)
     }
   })
 })

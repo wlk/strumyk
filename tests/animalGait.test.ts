@@ -10,6 +10,7 @@ import { buildBody } from '../src/render/animals/shells'
 import { Trail } from '../src/render/animals/trail'
 import { individual } from '../src/sim/fauna/individual'
 import type { Animal } from '../src/sim/fauna/route'
+import { range } from './measures'
 
 const STEP = 1 / 60
 /** As the simulation lets animals gain and lose speed, metres per second in a second. */
@@ -210,7 +211,6 @@ describe('animals on their way', () => {
   it('a fleeing deer arches and stretches its back, a walking one keeps it still, and the head is calmer than the body', () => {
     const { go } = stage('roeDoe')
     go('walk', 1.05, 2)
-    const range = (values: readonly number[]): number => Math.max(...values) - Math.min(...values)
     expect(range(go('walk', 1.05, 3).map(({ spine }) => spine))).toBeLessThan(0.05)
     go('run', 8.5, 3)
     const run = go('run', 8.5, 3)

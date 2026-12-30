@@ -1,4 +1,4 @@
-import { clamp } from '../core/math'
+import { clamp, total } from '../core/math'
 import { between, type Random } from '../core/random'
 import { weathersOf, WEATHERS, type Season, type Weather } from './settings'
 
@@ -42,7 +42,7 @@ export const longest = (weather: Weather): number => LASTS[weather][1]
 export const nextSpell = (random: Random, { season, weather }: { readonly season: Season; readonly weather: Weather }, usual: number): Spell => {
   const possible = weathersOf(season)
   const chances = WEATHERS.map((next) => (possible.includes(next) ? (FOLLOWS[weather][next] ?? 0) * (LIKES[season][next] ?? 1) : 0))
-  let left = random() * chances.reduce((sum, chance) => sum + chance, 0)
+  let left = random() * total(chances)
   const next = WEATHERS.find((_, n) => (left -= chances[n]!) < 0) ?? 'overcast'
   const strength = season === 'summer' && next === 'rain' ? SUMMER_RAIN : STRENGTH[next]
   return { weather: next, intensity: clamp(between(random, ...strength) + usual - USUAL, 0, 1), seconds: between(random, ...LASTS[next]) }

@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, quatFromYaw, rotate, scale, sub, vec3 } from '../src/core/math'
+import { add, mean, quatFromYaw, rotate, scale, sub, vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { SIDES, type FigurePose } from '../src/player/skeleton'
+import { place } from './bones'
 import { EYES, HANDS_FREE, handScene, type Lying, type Picture } from './handScene'
-import { balanceOf, centreOf, place } from './weight'
+import { balanceOf, centreOf } from './weight'
 import { START, walkScene, type Moment, type WalkScene } from './walkScene'
 import { barkOf } from './wood'
 
@@ -123,7 +124,7 @@ describe('somebody with a load', () => {
         ahead.push((left! + right!) / 2 - centreOf(pose).z)
       })
       const later = ahead.slice(ahead.length / 2)
-      expect(later.reduce((sum, value) => sum + value, 0) / later.length, `${scene.item.mass.toFixed(0)} kg, turned ${turn.toFixed(1)}`).toBeLessThan(0.1)
+      expect(mean(later), `${scene.item.mass.toFixed(0)} kg, turned ${turn.toFixed(1)}`).toBeLessThan(0.1)
     }
   })
 })

@@ -3,7 +3,9 @@ import { createRandom } from './random'
 /** Random numbers in [0, 1) for the corners of value noise, size x size. */
 export const valueTile = (size: number, seed = 1): Float32Array => {
   const random = createRandom(seed)
-  return Float32Array.from({ length: size * size }, () => random())
+  const tile = new Float32Array(size * size)
+  for (let i = 0; i < tile.length; i++) tile[i] = random()
+  return tile
 }
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)

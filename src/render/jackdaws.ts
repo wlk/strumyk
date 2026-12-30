@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { jackdaw, SEATS } from '../sim/jackdaws'
+import { changing, geometryOf } from './geometry'
 import { patchMaterial } from './shaderKit'
 
 /** Outline of a body from tail to beak: place along it and radius. Length 1, looking along -z. */
@@ -24,9 +25,7 @@ const createGeometry = (): THREE.BufferGeometry => {
       }
     })
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('aWing', new THREE.Float32BufferAttribute(wing, 1))
+  const geometry = geometryOf({ position: [position, 3], aWing: [wing, 1] })
   geometry.computeVertexNormals()
   return geometry
 }
@@ -52,7 +51,7 @@ const createMaterial = (): THREE.MeshStandardMaterial =>
 /** The jackdaws of the tower as the simulation has them. */
 export class Jackdaws {
   readonly mesh: THREE.InstancedMesh
-  private readonly fly = new THREE.InstancedBufferAttribute(new Float32Array(SEATS.length * 3), 3).setUsage(THREE.DynamicDrawUsage)
+  private readonly fly = changing(SEATS.length, 3)
   private readonly pose = new THREE.Object3D()
 
   constructor() {

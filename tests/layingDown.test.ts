@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, quatFromAxis, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, length, levelDistance, quatFromAxis, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { restingTurn } from '../src/player/atRest'
 import type { View } from '../src/player/hands'
@@ -35,7 +35,6 @@ const crouchesWith = (lying: Lying, spot: Vec3) => {
   look(spot)
   return { ...scene, look }
 }
-const beside = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 /** How far a stone rolls on level ground that is let go when it is turned like this, just above it. Metres. */
 const rollsFrom = ({ kind, variant, scale: size }: Item, turn: Quat): number => {
   const world = new PhysicsWorld()
@@ -47,7 +46,7 @@ const rollsFrom = ({ kind, variant, scale: size }: Item, turn: Quat): number => 
   stone.body.setLinvel(vec3(0, 0, 0), true)
   const from = stone.body.worldCom()
   for (let t = 0; t < 3; t += STEP) world.step()
-  const rolled = beside(stone.body.worldCom(), from)
+  const rolled = levelDistance(stone.body.worldCom(), from)
   world.dispose()
   return rolled
 }
@@ -60,7 +59,7 @@ describe('somebody who crouches and puts a thing down', () => {
       expect(hands.drop(view(), true)).toBe(1)
       go(3)
       expect(item.body.isDynamic()).toBe(true)
-      expect(beside(item.body.translation(), spot), `${spot.x}, ${spot.z}`).toBeLessThan(0.03)
+      expect(levelDistance(item.body.translation(), spot), `${spot.x}, ${spot.z}`).toBeLessThan(0.03)
     }
   })
 
@@ -84,7 +83,7 @@ describe('somebody who crouches and puts a thing down', () => {
     hands.drop(look(vec3(x, y + 0.02, z)), true)
     go(3)
     expect(item.body.translation().y).toBeGreaterThan(y + 0.05)
-    expect(beside(item.body.translation(), vec3(x, y, z))).toBeLessThan(0.2)
+    expect(levelDistance(item.body.translation(), vec3(x, y, z))).toBeLessThan(0.2)
   })
 
   it('lays it on the ground beside another stone if they look right next to that, not onto its round side', () => {
@@ -100,8 +99,8 @@ describe('somebody who crouches and puts a thing down', () => {
       go(3)
       const { x, y, z } = item.body.translation()
       expect(y, `${aside}`).toBeLessThan(0.1)
-      expect(beside(vec3(x, y, z), spot), `${aside}`).toBeLessThan(0.16)
-      expect(beside(vec3(x, y, z), laid), `${aside}`).toBeLessThan(0.03)
+      expect(levelDistance(vec3(x, y, z), spot), `${aside}`).toBeLessThan(0.16)
+      expect(levelDistance(vec3(x, y, z), laid), `${aside}`).toBeLessThan(0.03)
     }
   })
 
@@ -127,8 +126,8 @@ describe('somebody who crouches and puts a thing down', () => {
     hands.drop(look(vec3(0, 0.4, -0.95)), true)
     go(3)
     const at = item.body.translation()
-    expect(beside(at, trunk)).toBeGreaterThan(0.15)
-    expect(beside(at, trunk)).toBeLessThan(0.35)
+    expect(levelDistance(at, trunk)).toBeGreaterThan(0.15)
+    expect(levelDistance(at, trunk)).toBeLessThan(0.35)
     expect(at.y).toBeLessThan(0.12)
   })
 
@@ -224,7 +223,7 @@ describe('hands that lay something down', () => {
       const { to } = gear.hands.work.laying!
       go(2)
       expect(item.body.isDynamic()).toBe(true)
-      expect(beside(item.body.translation(), to.position)).toBeLessThan(0.03)
+      expect(levelDistance(item.body.translation(), to.position)).toBeLessThan(0.03)
     }
   })
 
@@ -278,7 +277,7 @@ describe('hands that lay something down', () => {
     expect(gear.backpack.slots[0]).toMatchObject({ kind: 'rock' })
     expect(world.items.get(2)!.body.isEnabled()).toBe(false)
     expect(gear.hands.item).toBeNull()
-    expect(beside(item.body.translation(), seen)).toBeLessThan(0.05)
+    expect(levelDistance(item.body.translation(), seen)).toBeLessThan(0.05)
     expect(Math.max(hands.most.left, hands.most.right)).toBeLessThan(9)
   })
 
@@ -314,7 +313,7 @@ describe('hands that lay something down', () => {
     let released: number | null = null
     go(3, () => { if (item.body.isDynamic()) released ??= item.body.translation().y })
     expect(gear.backpack.slots[0]).toMatchObject({ kind: 'rock' })
-    expect(beside(item.body.translation(), vec3(x, y, z))).toBeLessThan(0.12)
+    expect(levelDistance(item.body.translation(), vec3(x, y, z))).toBeLessThan(0.12)
     expect(released! - item.body.translation().y).toBeLessThan(0.02)
   })
 

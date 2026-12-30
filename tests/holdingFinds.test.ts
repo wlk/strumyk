@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, normalize, quatFromYaw, quatInverse, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, normalize, quatFromYaw, quatInverse, rotate, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, type Item } from '../src/physics/physicsWorld'
 import { carriedBy } from '../src/player/carrying'
 import { graspOf } from '../src/player/grasp'
@@ -17,7 +17,7 @@ const nameOf = ({ kind, variant }: Lying): string => `${kind} ${variant}`
 const surfaceOf = ({ shape, scale }: Item): Surface => {
   if (shape.kind === 'rock') return rockSurface(shape, scale)
   const nodes = shape.limbs.flat()
-  return (point) => Math.min(...nodes.map((node) => length(sub(point, vec3(node.x * scale, node.y * scale, node.z * scale))) - node.r * scale))
+  return (point) => Math.min(...nodes.map((node) => distance(point, vec3(node.x * scale, node.y * scale, node.z * scale)) - node.r * scale))
 }
 /** Room between every finger and the thing that the right hand holds. */
 const roomOf = (item: Item, { handling, at }: Picture): readonly number[] => {

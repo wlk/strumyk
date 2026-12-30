@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, sub } from '../src/core/math'
+import { distance } from '../src/core/math'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { Pushing } from '../src/game/systems/pushing'
 import { STEP, type Item } from '../src/physics/physicsWorld'
@@ -28,7 +28,7 @@ const isFree = (): boolean => sim.footwork.swingAt() === null && sim.hands.shovi
 const wayOf = (stone: Item, act: () => void): number => {
   const from = stone.body.translation()
   act()
-  return length(sub(stone.body.translation(), from))
+  return distance(stone.body.translation(), from)
 }
 
 describe('a tap of the key by somebody who walks backwards', () => {
@@ -41,7 +41,7 @@ describe('a tap of the key by somebody who walks backwards', () => {
       expect(Math.hypot(from.x - x, from.z - z)).toBeGreaterThan(0.2)
       pushing.press('kick')
       go(0.085, { forward: -1 })
-      const way = length(sub(sim.player.feet, from))
+      const way = distance(sim.player.feet, from)
       pushing.release('kick')
       go(1.5)
       return way

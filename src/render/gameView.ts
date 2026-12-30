@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
-import { lerp, type Vec3 } from '../core/math'
+import { clamp, lerp, type Vec3 } from '../core/math'
 import type { GameEvent } from '../game/events'
 import type { Simulation } from '../game/simulation'
 import { daylightAt } from '../world/daylight'
@@ -24,7 +24,7 @@ import { shareEnvironment } from './shareEnvironment'
 import { Sky } from './sky'
 import { levelAhead } from './stillMirror'
 import { SunShadow } from './sunShadow'
-import { loadTextures, type GameTextures } from './textures'
+import { texturesOf, type GameTextures, type TextureOrder } from './textures'
 import { Upkeep } from './upkeep'
 
 export type { Pose } from './parts/studio'
@@ -76,9 +76,11 @@ export class GameView {
   /** CSS pixels, and drawn pixels for each of them. */
   private size = { width: 0, height: 0, ratio: 0 }
   private mist = 0
+  private hasPrograms = false
 
-  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
-    const textures = await loadTextures(preset, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
+  /** `ordered`: textures of the size that the preset asks for. */
+  static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, ordered: TextureOrder, renderer = createRenderer(canvas)): Promise<GameView> {
+    const textures = await texturesOf(ordered, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
     return new GameView(renderer, sim, layout, preset, textures)
   }
 
@@ -161,6 +163,7 @@ export class GameView {
     shareEnvironment(env)
     this.sky.apply(env, dt)
     this.shadow.follow(pose.eye, pose.yaw, this.sim.ground.heightAt(pose.eye.x, pose.eye.z))
+    if (!this.hasPrograms) this.askForPrograms(pose)
     const arrived = this.making.follow(pose.eye.x, pose.eye.z)
     for (const part of this.parts) part.update?.(frame)
     const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun })
@@ -172,15 +175,30 @@ export class GameView {
     this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value })
   }
 
+  /**
+   * The graphics card builds its programs while the page makes the surroundings of the first picture, instead of afterwards. Also those of
+   * animals and things that are not there yet: nothing has to stop later when the first frog comes. They depend on sky and light, so not any
+   * earlier. Only what draws shadows and the finished picture is asked for when it is needed: these programs are small.
+   */
+  private askForPrograms({ eye }: Pose): void {
+    this.hasPrograms = true
+    this.making.begin(eye.x, eye.z)
+    this.asDrawn(() => this.renderer.compile(this.scene, this.camera))
+  }
+
   private compiled(group: THREE.Object3D): Promise<unknown> {
-    // Everything is drawn into a texture first. A shader that writes onto the screen itself would be another one.
     const { renderer, camera, scene } = this
-    renderer.setRenderTarget(this.get(WaterPart).surface.probe)
     // Firefox does not tell when a shader is ready, and three.js would complain about that: there the first drawing waits for it.
     const canTell = renderer.extensions.has('KHR_parallel_shader_compile')
-    const ready = canTell ? renderer.compileAsync(group, camera, scene) : Promise.resolve(renderer.compile(group, camera, scene))
-    renderer.setRenderTarget(null)
-    return ready
+    return this.asDrawn(() => (canTell ? renderer.compileAsync(group, camera, scene) : Promise.resolve(renderer.compile(group, camera, scene))))
+  }
+
+  /** Everything is drawn into a texture first. A shader that writes onto the screen itself would be another one. */
+  private asDrawn<T>(ask: () => T): T {
+    this.renderer.setRenderTarget(this.get(WaterPart).surface.probe)
+    const answer = ask()
+    this.renderer.setRenderTarget(null)
+    return answer
   }
 
   /** Turn the camera there. */
@@ -224,7 +242,7 @@ export class GameView {
 
   /** Taken on the stream, a little ahead of the player: the reflections there matter most. */
   private mirror({ eye, yaw }: Pose, whole: boolean): void {
-    const x = Math.min(WORLD.maxX, Math.max(WORLD.minX, eye.x - Math.sin(yaw) * MIRROR.ahead))
+    const x = clamp(eye.x - Math.sin(yaw) * MIRROR.ahead, WORLD.minX, WORLD.maxX)
     const z = centerZ(x)
     const y = Math.max(bedHeight(x) + MIRROR.aboveBed, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + MIRROR.aboveWater)
     this.reflection.update(this.renderer, this.scene, new THREE.Vector3(x, y, z), whole)

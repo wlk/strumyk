@@ -1,3 +1,4 @@
+import { levelDistance } from '../core/math'
 import { placeAt, type PlaceName } from '../world/places'
 import { TOWER } from '../world/site'
 import { zAt } from '../world/stream'
@@ -49,7 +50,7 @@ export class Whereabouts {
     const passed = Math.min(LONGEST, seconds)
     this.last = at
     this.since += passed
-    if (this.region === null || (last && Math.hypot(at.x - last.x, at.z - last.z) > JUMP)) return this.enter(here)
+    if (this.region === null || (last && levelDistance(at, last) > JUMP)) return this.enter(here)
     if (here === this.region) this.next = null
     else {
       const known = this.next?.region === here ? this.next : { region: here, at, seconds: 0 }
@@ -60,7 +61,7 @@ export class Whereabouts {
   }
 
   private isSettled(here: Spot, { at, seconds }: NonNullable<Whereabouts['next']>): boolean {
-    return seconds >= SETTLED.stays || (seconds >= SETTLED.seconds && Math.hypot(here.x - at.x, here.z - at.z) >= SETTLED.metres)
+    return seconds >= SETTLED.stays || (seconds >= SETTLED.seconds && levelDistance(here, at) >= SETTLED.metres)
   }
 
   private enter(region: Region): Region {

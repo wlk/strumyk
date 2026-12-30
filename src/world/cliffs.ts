@@ -112,7 +112,7 @@ const writeRow = ({ columns, position, normal, rock }: CliffPoints, grid: readon
   for (let c = 0; c < columns; c++) {
     const at = r * columns + c
     // The outermost columns lie behind their neighbours: same light, same look.
-    const own = Math.min(columns - 2, Math.max(1, c))
+    const own = clamp(c, 1, columns - 2)
     const { x, y, z, deep, tone, above } = grid[r]![own]!
     const [left, right] = [grid[r]![own - 1]!, grid[r]![own + 1]!]
     const [ax, ay, az] = [right.x - left.x, right.y - left.y, right.z - left.z]

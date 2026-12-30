@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, clamp01, dot, length, normalize, quatFromYaw, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp01, distance, dot, length, normalize, quatFromYaw, rotate, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { aheadOf, eyesAt, rightOf } from '../src/player/head'
 import type { MoveIntent } from '../src/player/player'
 import { signOf, SIDES, type Side } from '../src/player/skeleton'
+import { place } from './bones'
 import { EAST, solePoints, START, walkScene, type Moment } from './walkScene'
-import { place } from './weight'
 
 beforeAll(loadRapier)
 
@@ -113,7 +113,7 @@ describe('a jump', () => {
       const all = [...flight.slice(-3), landing, ...after]
       for (const side of SIDES) {
         const knees = all.map(({ pose }) => sub(place(pose, `${side}:shin`), place(pose, `${side}:thigh`)))
-        const fastest = Math.max(...knees.slice(1).map((knee, i) => length(sub(knee, knees[i]!)) * rate))
+        const fastest = Math.max(...knees.slice(1).map((knee, i) => distance(knee, knees[i]!) * rate))
         expect(fastest, `${side}, ${JSON.stringify(walk)}, slope ${slope}, late by ${late}`).toBeLessThan(14)
       }
     }

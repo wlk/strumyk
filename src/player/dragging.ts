@@ -1,8 +1,9 @@
 import { add, ease, length, lerp3, minimumJerk, moveToward, vec3, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import type { WoodShape } from '../world/itemShapes'
 import type { View } from './hands'
-import { ALMOST_UPRIGHT, GOES_AFTER, poseOf } from './pickUp'
+import { ALMOST_UPRIGHT, GOES_AFTER } from './pickUp'
 import { beginLift, beginPull, gripsOnWood, isTorn, leftToLift, pullAlong, turnedPull, type Pull } from './pulling'
 import { bendTo, withRoom } from './stoop'
 

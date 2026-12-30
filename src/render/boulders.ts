@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement } from '../world/layout'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { atRest, ballOf } from './geometry'
+import { float, vec } from './glsl'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
 import { isInSight, type Sight } from './sight'
@@ -20,27 +21,13 @@ const ALWAYS = 20
 const REASSIGN_DISTANCE = 0.8
 const REASSIGN_ANGLE = 0.1
 
-export const rockGeometry = (shape: RockShape, detail: number): THREE.BufferGeometry => {
-  const raw = new THREE.IcosahedronGeometry(1, detail)
-  raw.deleteAttribute('normal')
-  raw.deleteAttribute('uv')
-  // Shared corners: smooth light over the whole stone, and far fewer of them.
-  const geometry = mergeVertices(raw, 1e-5)
-  const position = geometry.getAttribute('position')
-  for (let i = 0; i < position.count; i++) {
-    const d = { x: position.getX(i), y: position.getY(i), z: position.getZ(i) }
-    const r = shape.surface(d)
-    position.setXYZ(i, d.x * r, d.y * r, d.z * r)
-  }
-  geometry.computeVertexNormals()
-  return geometry
-}
+export const rockGeometry = (shape: RockShape, detail: number): THREE.BufferGeometry => ballOf(detail, (x, y, z) => shape.surface({ x, y, z }))
 
 /** Metres of stone that one picture covers. */
 const STONE_TILE = 0.5
 /** Stones of the ravine: grey-green slate, dark speckled ones, and buff sandstone. Tints for the picture, from the photos of locations 1 and 9. */
 const STONE_TINTS = { slate: [0.92, 0.94, 0.88], dark: [0.56, 0.52, 0.47], buff: [1.32, 1.02, 0.7] } as const
-const tint = (name: keyof typeof STONE_TINTS): string => `vec3(${STONE_TINTS[name].map((v) => v.toFixed(2)).join()})`
+const tint = (name: keyof typeof STONE_TINTS): string => vec(...STONE_TINTS[name])
 
 export const createRockMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'rock', {
@@ -62,7 +49,7 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
     surface: /* glsl */ `
       vec3 upright = normalize(vLocalN);
       // Whole pictures are left out: far from zero the numbers are too coarse to choose the right level of detail.
-      vec3 q = vLocal / ${STONE_TILE.toFixed(2)} + fract(vLook.z * vec3(1.0, 1.7, 2.9));
+      vec3 q = vLocal / ${float(STONE_TILE)} + fract(vLook.z * vec3(1.0, 1.7, 2.9));
       Cover stone = coverAt(q, upright, ROCK);
       float pick = fract(vLook.z * 3.7);
       vec3 color = stone.color * (pick < 0.5 ? ${tint('slate')} : pick < 0.82 ? ${tint('dark')} : ${tint('buff')}) * (0.8 + 0.4 * fract(vLook.z * 11.3));
@@ -118,8 +105,7 @@ export class Boulders {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     const look = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4)
     geometry.setAttribute('aLook', look)
-    // A negative load: snow settles on them like on the ground, see the shader.
-    geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 3 ? -1 : 0)), 4))
+    geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(atRest(count), 4))
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
     this.group.add(mesh)

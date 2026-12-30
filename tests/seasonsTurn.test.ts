@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SEASONS } from '../src/config/settings'
+import { total } from '../src/core/math'
 import { FADE, fadeOf, joinsAfter, SEASON_LASTS, yearFrom } from '../src/ui/seasonsTurn'
 
 /** How opaque the browser draws a picture at one moment of the year, 0..1. Between two keyframes it changes evenly. */
@@ -18,7 +19,6 @@ const seenAt = (count: number, moment: number, missing: readonly number[] = []):
 const MOMENTS = Array.from({ length: 1001 }, (_, i) => i / 1000)
 /** More than this between two moments, 12 ms of the year, would be seen as a jump and not as a fade. */
 const JUMP = 0.05
-const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0)
 
 describe('the seasons behind the loading text', () => {
   it('begin with the season of the walk and go on through the year', () => {
@@ -27,7 +27,7 @@ describe('the seasons behind the loading text', () => {
   })
 
   it.each([1, 2, 3, 5])('never let the ground behind the pictures through, with %i of them', (count) => {
-    for (const moment of MOMENTS) expect(sum(seenAt(count, moment))).toBeCloseTo(1, 5)
+    for (const moment of MOMENTS) expect(total(seenAt(count, moment))).toBeCloseTo(1, 5)
   })
 
   it.each([2, 3, 5])('show every season alone in its turn, with %i of them', (count) => {
@@ -51,7 +51,7 @@ describe('the seasons behind the loading text', () => {
   it.each([[[1]], [[4]], [[2, 3]], [[1, 2, 3, 4]]])('go on without a gap or a jump while pictures %j are missing', (missing) => {
     MOMENTS.forEach((moment, i) => {
       const seen = seenAt(5, moment, missing)
-      expect(sum(seen)).toBeCloseTo(1, 5)
+      expect(total(seen)).toBeCloseTo(1, 5)
       const before = seenAt(5, MOMENTS[Math.max(0, i - 1)]!, missing)
       for (const [n, share] of seen.entries()) expect(Math.abs(share - before[n]!)).toBeLessThan(JUMP)
     })

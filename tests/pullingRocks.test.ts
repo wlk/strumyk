@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, levelDistance, scale, sub, vec3 } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf, rightOf } from '../src/player/head'
@@ -7,7 +7,7 @@ import type { MoveIntent } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
 import { beyondHuman } from './handScene'
 import { growForest, stoneOf, YAW } from './kickScene'
-import { holding, hugeRock, pushed, wayOf, type Pushed } from './pushScene'
+import { holding, hugeRock, noticesOf, pushed, wayOf, type Pushed } from './pushScene'
 import { ofType } from './session'
 
 let sim: Simulation
@@ -17,11 +17,9 @@ const BACK: Partial<MoveIntent> = { forward: -1 }
 /** The hands need this long until they are on the rock, seconds. */
 const READY = 1.2
 const from = (time: number, wish: Partial<MoveIntent>) => (now: number): Partial<MoveIntent> => (now > time ? wish : {})
-const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 const at = (moments: readonly Pushed[], time: number): Pushed => moments.find((moment) => moment.time >= time)!
 /** How far the stone went to the right of the walker, metres. */
 const asideOf = (moments: readonly Pushed[]): number => dot(sub(moments.at(-1)!.stone, moments[0]!.stone), rightOf(YAW))
-const noticesOf = (moments: readonly Pushed[]): readonly string[] => ofType(moments.flatMap(({ events }) => events), 'notice').map(({ notice }) => notice)
 
 describe('the key held in front of a rock by somebody who walks backwards', () => {
   it.each([3, 9, 20, 34])('pulls one of about %d kg along', (mass) => {
@@ -32,15 +30,15 @@ describe('the key held in front of a rock by somebody who walks backwards', () =
     // The walker goes the same way, and the rock neither stays behind nor runs over the feet.
     expect(dot(sub(last.feet, first.feet), aheadOf(YAW))).toBeLessThan(-0.4)
     for (const { feet, stone } of moments.filter(({ time }) => time > READY)) {
-      expect(flat(feet, stone)).toBeGreaterThan(0.45)
-      expect(flat(feet, stone)).toBeLessThan(1.25)
+      expect(levelDistance(feet, stone)).toBeGreaterThan(0.45)
+      expect(levelDistance(feet, stone)).toBeLessThan(1.25)
     }
   })
 
   it('is no faster than somebody walks backwards with a load, and slower with a heavy one', () => {
     const [light, heavy] = [9, 34].map((mass) => pushed(sim, { stone: stoneOf(mass), holds: 5, during: () => BACK }))
     expect(-wayOf(light!)).toBeGreaterThan(-wayOf(heavy!) * 1.2)
-    const speeds = light!.slice(1).map(({ stone }, n) => flat(stone, light![n]!.stone) / STEP)
+    const speeds = light!.slice(1).map(({ stone }, n) => levelDistance(stone, light![n]!.stone) / STEP)
     expect(Math.max(...speeds)).toBeLessThan(1.4)
   })
 
@@ -48,7 +46,7 @@ describe('the key held in front of a rock by somebody who walks backwards', () =
     const moments = pushed(sim, { stone: stoneOf(13), holds: 2, during: () => BACK })
     expect(moments.flatMap(({ events }) => [...ofType(events, 'swing'), ...ofType(events, 'strike')])).toEqual([])
     const reached = moments.find(({ pressing }) => pressing)!
-    expect(length(sub(reached.stone, moments[0]!.stone))).toBeLessThan(0.02)
+    expect(distance(reached.stone, moments[0]!.stone)).toBeLessThan(0.02)
   })
 
   it('is heard, like a push', () => {
@@ -93,16 +91,16 @@ describe('the way of the walker is the way of the rock', () => {
         },
       })
       const [first, last] = [moments[0]!, moments.at(-1)!]
-      expect(flat(last.feet, first.feet), 'the walker is stopped').toBeLessThan(0.5)
+      expect(levelDistance(last.feet, first.feet), 'the walker is stopped').toBeLessThan(0.5)
       expect(moments.filter(({ time }) => time > READY).every(({ pressing }) => pressing), 'the hands hold on').toBe(true)
-      expect(Math.max(...moments.map(({ feet, stone }) => flat(feet, stone)))).toBeLessThan(1.3)
+      expect(Math.max(...moments.map(({ feet, stone }) => levelDistance(feet, stone)))).toBeLessThan(1.3)
     }
   })
 
   it('without any key it is pushed, as ever, but once it was pulled the hands only hold it', () => {
     expect(wayOf(pushed(sim, { stone: stoneOf(12), holds: 3 }))).toBeGreaterThan(0.4)
     const moments = pushed(sim, { stone: stoneOf(12), holds: 7, during: (time) => (time < 4 ? BACK : {}) })
-    expect(flat(at(moments, 6.9).stone, at(moments, 4.8).stone)).toBeLessThan(0.05)
+    expect(levelDistance(at(moments, 6.9).stone, at(moments, 4.8).stone)).toBeLessThan(0.05)
     expect(moments.at(-1)!.pressing).toBe(true)
   })
 
@@ -111,7 +109,7 @@ describe('the way of the walker is the way of the rock', () => {
     const moments = pushed(sim, { stone: stoneOf(20), holds: 3, after: 1.5, during: (time) => (time < 3 ? BACK : {}) })
     const [end, last] = [at(moments, 3.4), moments.at(-1)!]
     expect(last.pressing).toBe(false)
-    expect(length(sub(last.stone, end.stone))).toBeLessThan(0.03)
+    expect(distance(last.stone, end.stone)).toBeLessThan(0.03)
     expect(length(sim.hands.bendAt())).toBeLessThan(0.05)
   })
 })
@@ -125,7 +123,7 @@ describe('hands that pull', () => {
       expect(left).toBeLessThan(-0.03)
       expect(right).toBeGreaterThan(0.03)
       for (const side of SIDES) {
-        expect(length(sub(pose.get(`${side}:hand`)!.position, middle)), side).toBeLessThan(0.42)
+        expect(distance(pose.get(`${side}:hand`)!.position, middle), side).toBeLessThan(0.42)
         expect(beyondHuman(pose, side).beyond, side).toBeLessThan(18)
       }
     }
@@ -149,7 +147,7 @@ describe('hands that pull', () => {
 
   it('strain in vain at a rock that is too heavy, and the player is told so once', () => {
     const moments = pushed(sim, { stone: hugeRock(sim), holds: 5, during: () => BACK })
-    expect(length(sub(moments.at(-1)!.stone, moments[0]!.stone))).toBeLessThan(0.01)
+    expect(distance(moments.at(-1)!.stone, moments[0]!.stone)).toBeLessThan(0.01)
     expect(moments.at(-1)!.pressing).toBe(true)
     expect(noticesOf(moments)).toEqual(['wontMove'])
   })

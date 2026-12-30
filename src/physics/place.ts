@@ -1,4 +1,4 @@
-import type { Quat, Vec3 } from '../core/math'
+import { distance, type Quat, type Vec3 } from '../core/math'
 
 /** Where a thing was found, to tell later whether it has gone from there. */
 export interface Place { readonly at: Vec3; readonly turn: Quat }
@@ -11,7 +11,7 @@ export const TREMBLING: Leeway = { distance: 0.01, turn: 0.03 }
 export const placeOf = ({ body }: { readonly body: { translation(): Vec3; rotation(): Quat } }): Place => ({ at: body.translation(), turn: body.rotation() })
 
 export const hasLeft = ({ at, turn }: Place, now: Vec3, facing: Quat, leeway: Leeway): boolean => {
-  if (Math.hypot(now.x - at.x, now.y - at.y, now.z - at.z) > leeway.distance) return true
+  if (distance(now, at) > leeway.distance) return true
   const same = turn.x * facing.x + turn.y * facing.y + turn.z * facing.z + turn.w * facing.w
   return 1 - same * same > leeway.turn ** 2
 }

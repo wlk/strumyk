@@ -1,5 +1,8 @@
 import * as THREE from 'three'
-import { add, clamp01, cross, dot, length, lerp, normalize, scale, smoothstep, sub, vec3, type Vec3 } from '../../core/math'
+import { bend } from '../../core/curve'
+import { add, clamp01, cross, distance, dot, length, lerp, lerp3, normalize, scale, smoothstep, sub, vec3, type Vec3 } from '../../core/math'
+import { nearestIn } from '../../core/tables'
+import { geometryOf, manyOf } from '../geometry'
 
 /*
  * Animals look along +x, y is up, +z is their right side. Bodies are tubes and thin sheets around joints, in metres.
@@ -68,23 +71,20 @@ export interface Body {
 }
 
 const toVec = ([x, y, z = 0]: Point): Vec3 => vec3(x, y, z)
-const along = (a: Vec3, b: Vec3, t: number): Vec3 => vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t))
+/** The same for three.js. */
+export const vectorOf = ([x, y, z = 0]: Point): THREE.Vector3 => new THREE.Vector3(x, y, z)
 const move = (from: Vec3, a: Vec3, much: number, b: Vec3, more: number): Vec3 =>
   vec3(from.x + a.x * much + b.x * more, from.y + a.y * much + b.y * more, from.z + a.z * much + b.z * more)
-
-/** Smooth curve through four values, between the second and the third. */
-const curve = (a: number, b: number, c: number, d: number, t: number): number =>
-  b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
 
 interface FineRing { readonly centre: Vec3; readonly wide: number; readonly high: number; readonly low: number; readonly ridge: number; readonly wideAxis: Vec3; readonly highAxis: Vec3; /** Its largest radius. */ readonly reach: number }
 
 const refine = ({ rings, across = [0, 0, 1], fine = 3 }: Tube): readonly FineRing[] => {
   const values = rings.map(({ at: [x, y, z = 0], wide, high, low = high, ridge = 0 }) => [x, y, z, wide, high, low, ridge] as const)
-  const at = (n: number): (typeof values)[number] => values[Math.min(values.length - 1, Math.max(0, n))]!
+  const at = (n: number): (typeof values)[number] => nearestIn(values, n)
   const rows = Array.from({ length: (rings.length - 1) * fine + 1 }, (_, i) => {
     const n = Math.min(rings.length - 2, Math.floor(i / fine))
     const t = i / fine - n
-    return at(n).map((_, v) => curve(at(n - 1)[v]!, at(n)[v]!, at(n + 1)[v]!, at(n + 2)[v]!, t))
+    return at(n).map((_, v) => bend(at(n - 1)[v]!, at(n)[v]!, at(n + 1)[v]!, at(n + 2)[v]!, t))
   })
   const centres = rows.map(([x, y, z]) => vec3(x!, y!, z!))
   const wanted = toVec(across)
@@ -101,9 +101,9 @@ const refine = ({ rings, across = [0, 0, 1], fine = 3 }: Tube): readonly FineRin
 type Shares = readonly (readonly [joint: number, share: number])[]
 const sharesOf = (middles: readonly Vec3[], { skin, soft = 0.45 }: Surface, numberOf: (name: string) => number): readonly Shares[] => {
   if (typeof skin === 'string') return middles.map(() => [[numberOf(skin), 1]])
-  const lengths = middles.reduce<readonly number[]>((sum, at, n) => (n === 0 ? [0] : [...sum, sum[n - 1]! + length(sub(at, middles[n - 1]!))]), [])
+  const lengths = middles.reduce<readonly number[]>((sum, at, n) => (n === 0 ? [0] : [...sum, sum[n - 1]! + distance(at, middles[n - 1]!)]), [])
   const starts = skin.map(({ at }) => {
-    const distances = middles.map((middle) => length(sub(middle, toVec(at))))
+    const distances = middles.map((middle) => distance(middle, toVec(at)))
     return lengths[distances.indexOf(Math.min(...distances))]!
   })
   const end = lengths.at(-1)!
@@ -226,7 +226,7 @@ const melt = (grown: readonly Grown[], { position, out }: Skin): void => {
       const probe = Math.min(PROBE, k * PROBE_SHARE)
       const slope = (x: number, y: number, z: number): number => (distance(at.x + x, at.y + y, at.z + z) - d) / probe
       const h = 0.5 + (0.5 * d) / k
-      const way = along(vec3(slope(probe, 0, 0), slope(0, probe, 0), slope(0, 0, probe)), facing, h)
+      const way = lerp3(vec3(slope(probe, 0, 0), slope(0, probe, 0), slope(0, 0, probe)), facing, h)
       const steep = Math.max(0.35, length(way))
       return add(sum, scale(way, (k * h * (1 - h)) / (steep * steep)))
     }, at)
@@ -238,11 +238,11 @@ const melt = (grown: readonly Grown[], { position, out }: Skin): void => {
 const addSheet = (sheet: Sheet, skin: Skin, numberOf: (name: string) => number): void => {
   const { ribs, columns, paint, bulge = [0, 1, 0], feathers } = sheet
   const [from, rise] = [skin.count, toVec(bulge)]
-  const shares = sharesOf(ribs.map(({ front, back }) => along(toVec(front), toVec(back), 0.5)), sheet, numberOf)
+  const shares = sharesOf(ribs.map(({ front, back }) => lerp3(toVec(front), toVec(back), 0.5)), sheet, numberOf)
   ribs.forEach((rib, n) => {
     for (let c = 0; c <= columns; c++) {
       const t = c / columns
-      const at = add(along(toVec(rib.front), toVec(rib.back), t), scale(rise, (rib.rise ?? 0) * Math.sin(Math.PI * t)))
+      const at = add(lerp3(toVec(rib.front), toVec(rib.back), t), scale(rise, (rib.rise ?? 0) * Math.sin(Math.PI * t)))
       // Feathers have no hair: below 0 the number tells the shader where between two of them this is.
       skin.add(at, rise, paint(at, rise), feathers ? -1 - feathers(at, rise) : 0, shares[n]!)
     }
@@ -264,20 +264,15 @@ export const buildBody = ({ joints, tubes, sheets = [], grain = 400 }: Body): TH
   const skin = new Skin(grain)
   melt(tubes.map((tube) => addTube(tube, skin, numberOf)), skin)
   for (const sheet of sheets) addSheet(sheet, skin, numberOf)
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.instanceCount = 1
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(skin.position, 3))
-  geometry.setAttribute('aCoat', new THREE.Float32BufferAttribute(skin.coat, 4))
-  geometry.setAttribute('aFur', new THREE.Float32BufferAttribute(skin.fur, 2))
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skin.joints, 4))
-  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skin.weights, 4))
-  geometry.setIndex(skin.index)
+  const geometry = geometryOf({ position: [skin.position, 3], aCoat: [skin.coat, 4], aFur: [skin.fur, 2], skinIndex: [new Uint16Array(skin.joints), 4], skinWeight: [skin.weights, 4] }, skin.index)
   geometry.computeVertexNormals()
-  return geometry
+  return manyOf(geometry, {}, 1)
 }
 
 /** The same thing on the other side. */
 export const mirrored = (point: Point): Point => [point[0], point[1], -(point[2] ?? 0)]
+/** Everything is described on the right side. */
+export const onSide = (point: Point, isLeft: boolean): Point => (isLeft ? mirrored(point) : point)
 
 /** Something round: eyes, noses; with `melt` also cheeks and brows. `stretch` makes it longer along x, higher and wider. */
 export const ball = (at: Point, radius: number, joint: string, paint: Paint, { sides = 10, stretch = [1, 1, 1], ...more }: { readonly sides?: number; readonly stretch?: readonly [number, number, number] } & Partial<Pick<Tube, 'melt' | 'part' | 'hair'>> = {}): Tube => ({

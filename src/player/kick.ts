@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, lerp, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, lerp, levelLength, scale, smoothstep, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
 import { BODY, SOLE } from './skeleton'
 
@@ -100,9 +100,9 @@ export class Kick {
 
 /** Distances from the body where the boot could land, the one the player looks at first. */
 const distances = (eyeHeight: number, direction: Vec3): readonly number[] => {
-  const flat = Math.hypot(direction.x, direction.z)
+  const flat = levelLength(direction)
   const looked = direction.y < 0 ? (eyeHeight * flat) / -direction.y : Infinity
-  const wanted = Math.min(KICK.reach, Math.max(KICK.nearest, looked))
+  const wanted = clamp(looked, KICK.nearest, KICK.reach)
   const all = Array.from({ length: Math.floor((KICK.reach - KICK.nearest) / SEARCH_STEP) + 1 }, (_, n) => KICK.nearest + n * SEARCH_STEP)
   return [wanted, ...all.toSorted((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))]
 }
@@ -125,7 +125,7 @@ const itemAhead = (world: PhysicsWorld, feet: Vec3, ahead: Vec3, iceAt: IceAt): 
     // Wood that leans toward the player is hit where the boot gets to it, not next to the knee.
     const position = closest && closest.y > heel.y + TOE.radius ? collider.projectPoint(middle, true)?.point : closest
     const top = position && collider.projectPoint(vec3(position.x, feet.y + ABOVE, position.z), true)?.point
-    if (position && top && !isUnderIce(top, iceAt) && (!best || length(sub(position, heel)) < length(sub(best.position, heel)))) best = { owner: world.ownerOf(collider.handle), position }
+    if (position && top && !isUnderIce(top, iceAt) && (!best || distance(position, heel) < distance(best.position, heel))) best = { owner: world.ownerOf(collider.handle), position }
     return true
   }, undefined, FILTER.items)
   return best && { type: 'thing', ...(best as { readonly owner: Owner; readonly position: Vec3 }) }
@@ -135,7 +135,7 @@ export interface Stand { readonly feet: Vec3; readonly eye: Vec3; readonly direc
 
 /** What the boot would hit: something in its way, or else the ice ahead, best of all where the leg gets to. Nobody has to aim exactly. */
 export const findKickTarget = (world: PhysicsWorld, { feet, eye, direction }: Stand, iceAt: IceAt): KickTarget | null => {
-  const flat = Math.max(1e-6, Math.hypot(direction.x, direction.z))
+  const flat = Math.max(1e-6, levelLength(direction))
   const ahead = vec3(direction.x / flat, 0, direction.z / flat)
   const item = itemAhead(world, feet, ahead, iceAt)
   if (item) return item

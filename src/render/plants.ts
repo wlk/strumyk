@@ -10,6 +10,7 @@ import { halfWidth, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { wallowAt } from '../world/wallow'
 import { GLSL_BENDING } from './bending'
+import { float } from './glsl'
 import { layOnGround } from './onGround'
 import { GLSL_BEECH, GLSL_IVY } from './leafPictures'
 import { TONE } from './plantShapes'
@@ -27,7 +28,7 @@ const THIN_FROM = 26
 /** So many of their dead leaves young beeches and oaks keep until spring. */
 const KEPT = 0.65
 /** Tells whether a tone is of this kind, with any fraction. */
-const isTone = (kind: keyof typeof TONE, tone: string): string => `(${tone} > ${(TONE[kind] - 0.05).toFixed(2)} && ${tone} < ${(TONE[kind] + 0.95).toFixed(2)})`
+const isTone = (kind: keyof typeof TONE, tone: string): string => `(${tone} > ${float(TONE[kind] - 0.05)} && ${tone} < ${float(TONE[kind] + 0.95)})`
 
 const VERTEX_HEAD = /* glsl */ `
 attribute float aTone, aRank; varying float vTone; varying vec2 vLeafUv;

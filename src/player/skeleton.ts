@@ -1,9 +1,7 @@
 import { add, cross, dot, length, normalize, quatFromAxes, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { signOf, SIDES, type Side } from '../core/side'
 
-export type Side = 'left' | 'right'
-export const SIDES = ['left', 'right'] as const satisfies readonly Side[]
-/** +1 on the right. */
-export const signOf = (side: Side): number => (side === 'right' ? 1 : -1)
+export { signOf, SIDES, type Side }
 
 /**
  * Joints of a person of about 1.75 m who stands upright with hanging arms. Metres: x to the right, y up from the

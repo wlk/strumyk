@@ -11,6 +11,14 @@ export class Making {
 
   constructor(private readonly rows: readonly AnyRow[], private readonly now: () => number = () => performance.now()) {}
 
+  /** One piece of each row, the closest: there is something of every kind then. */
+  begin(x: number, z: number): void {
+    for (const row of this.rows) {
+      row.follow(x, z)
+      row.work(() => row.pieces.size > 0)
+    }
+  }
+
   /** Make what comes into reach and give up what is left behind. Returns whether the player just arrived from far away. */
   follow(x: number, z: number): boolean {
     const all = Math.hypot(x - this.madeFor.x, z - this.madeFor.z) > JUMP

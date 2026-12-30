@@ -21,7 +21,7 @@ import { FIXED } from './still'
 import { yawOf } from './stoop'
 
 /** A hand that does something with a thing, and how far it is on its way there. Null for one that holds what it holds. */
-interface Busy { readonly grip: HandPose; readonly thing: Thing; readonly reach: Reach | null }
+export interface Busy { readonly grip: HandPose; readonly thing: Thing; readonly reach: Reach | null }
 type Both = Readonly<Record<Side, Busy | null>>
 const NOTHING: Both = Object.freeze({ left: null, right: null })
 const onTrunk = (grips: Grips): Thing => ({ what: grips, at: FIXED, id: null })
@@ -30,6 +30,10 @@ const onTrunk = (grips: Grips): Thing => ({ what: grips, at: FIXED, id: null })
 const PUSHING_ELBOW = vec3(0.75, -0.35, 0.5)
 
 export interface Handling { readonly grips: Grips; readonly things: Things; readonly reaching: Reaching }
+export const handlingBy = (left?: Busy | null, right?: Busy | null): Handling => ({
+  grips: { left: left?.grip ?? null, right: right?.grip ?? null }, things: { left: left?.thing ?? null, right: right?.thing ?? null },
+  reaching: { left: left?.reach ?? null, right: right?.reach ?? null },
+})
 /** Where a thing appears in the picture: hands follow it, never the other way round. */
 export type Drawn = (item: Item) => BonePose
 
@@ -121,8 +125,5 @@ export const handlingOf = (hands: Hands, view: View, drawn: Drawn, ago: number, 
   const reaching = climb && pressingDuring(climb)
   const pressing = climb && reaching !== null ? both(climb.grips, onTrunk(climb.grips), reaching < 1 ? { hand: reaching, body: 0 } : null) : NOTHING
   const [left, right] = SIDES.map((side) => packing[0]![side] ?? packing[1]![side] ?? against[side] ?? main[side] ?? pushing[side] ?? pressing[side])
-  return {
-    grips: { left: left?.grip ?? null, right: right?.grip ?? null }, things: { left: left?.thing ?? null, right: right?.thing ?? null },
-    reaching: { left: left?.reach ?? null, right: right?.reach ?? null },
-  }
+  return handlingBy(left, right)
 }

@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/math'
+import { levelLength, type Vec3 } from '../../core/math'
 import type { Impact, Item, Owner } from '../../physics/physicsWorld'
 import { Building } from './building'
 import type { Stage, System } from './stage'
@@ -43,7 +43,7 @@ export class Collisions implements System {
 
   private shake(treeId: number, { body, mass }: Item, strength: number): void {
     const v = body.linvel()
-    const speed = Math.max(0.1, Math.hypot(v.x, v.z))
+    const speed = Math.max(0.1, levelLength(v))
     this.stage.get(Woods).shakeTree(treeId, Math.min(SHAKE.most, (strength * Math.min(SHAKE.heaviest, mass + SHAKE.hand)) / SHAKE.divisor), -v.x / speed, -v.z / speed)
   }
 }

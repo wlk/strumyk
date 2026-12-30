@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { distance, levelDistance } from '../src/core/math'
 import { jackdaw, SEATS, startle } from '../src/sim/jackdaws'
 import { createRuins } from '../src/world/ruins'
 import { localOf, TOWER } from '../src/world/site'
@@ -19,7 +20,7 @@ describe('jackdaws on the tower', () => {
   it('sit on stones, not in the air', () => {
     const { ruins: { stones } } = createRuins()
     for (const { position } of sitting) {
-      const below = stones.filter(({ center }) => Math.hypot(center.x - position.x, center.z - position.z) < 0.3).map(({ center, half }) => position.y - center.y - half.y)
+      const below = stones.filter(({ center }) => levelDistance(center, position) < 0.3).map(({ center, half }) => position.y - center.y - half.y)
       expect(Math.min(...below.filter((gap) => gap > 0))).toBeLessThan(0.1)
     }
   })
@@ -30,11 +31,11 @@ describe('jackdaws on the tower', () => {
       expect(last).toEqual(seat.position)
       for (let t = 0.05; t < 40; t += 0.05) {
         const { position } = jackdaw(n, t)
-        expect(Math.hypot(position.x - last.x, position.y - last.y, position.z - last.z)).toBeLessThan(0.05 * 14)
+        expect(distance(position, last)).toBeLessThan(0.05 * 14)
         last = position
       }
       expect(last.y).toBeGreaterThan(SITE_LEVEL + 9)
-      expect(Math.hypot(last.x - TOWER.x, last.z - TOWER.z)).toBeLessThan(35)
+      expect(levelDistance(last, TOWER)).toBeLessThan(35)
     })
   })
 

@@ -1,4 +1,4 @@
-import { clamp } from '../../core/math'
+import { clamp, total } from '../../core/math'
 import { STEP } from '../../physics/physicsWorld'
 
 /** After a hiccup the game slows down instead of simulating many steps at once. */
@@ -33,7 +33,7 @@ export class Loop {
   constructor(private readonly handheld: boolean, private readonly hooks: LoopHooks) {}
 
   get framesPerSecond(): number {
-    const sum = this.times.reduce((a, b) => a + b, 0)
+    const sum = total(this.times)
     return sum > 0 ? this.times.length / sum : 0
   }
 

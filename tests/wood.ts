@@ -1,4 +1,4 @@
-import { add, clamp01, dot, length, lerp, lerp3, rotate, scale, sub, type Vec3 } from '../src/core/math'
+import { add, clamp01, distance, dot, lerp, lerp3, rotate, scale, sub, type Vec3 } from '../src/core/math'
 import type { Item } from '../src/physics/physicsWorld'
 import type { BonePose } from '../src/player/skeleton'
 
@@ -10,6 +10,6 @@ export const barkOf = ({ shape, scale: size }: Item, { position, rotation }: Bon
     const a = nodes[i]!
     const way = sub(b.at, a.at)
     const t = clamp01(dot(sub(point, a.at), way) / dot(way, way))
-    return length(sub(point, lerp3(a.at, b.at, t))) - lerp(a.r, b.r, t)
+    return distance(point, lerp3(a.at, b.at, t)) - lerp(a.r, b.r, t)
   }))
 }

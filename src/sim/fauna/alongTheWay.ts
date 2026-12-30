@@ -1,12 +1,13 @@
 import type { AnimalKind, Look } from '../../config/fauna'
 import type { Season } from '../../config/settings'
+import { levelDistance } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { WORLD, zAt } from '../../world/stream'
 import { boars, deer, type Member } from './plans'
 import { move, stay, type Leg } from './route'
 import { isInSight } from './sight'
 import { aside, cutWay, findWay, isPassable, onGround, STEP, toward, wandering, WALKERS, type Place, type Range, type Runner, type Scene, type Walker } from './walking'
-import { canSee, distanceTo, type Watcher } from './watcher'
+import { canSee, type Watcher } from './watcher'
 
 /**
  * Animals that a camera meets on its flight up or down the stream. It is past every place after a few seconds, and hardly ever
@@ -95,7 +96,7 @@ const spread = (scene: Meeting, walker: Walker, first: Place, count: number): re
   const places = [first]
   for (let n = 0; n < count * TRIES.member && places.length < count; n++) {
     const at = aside(first, random() * 2 * Math.PI, GROUP.gap * between(random, 1, 1 + GROUP.wider * count))
-    if (places.every((other) => Math.hypot(at.x - other.x, at.z - other.z) > GROUP.gap * 0.8) && suits(scene, walker, at)) places.push(at)
+    if (places.every((other) => levelDistance(at, other) > GROUP.gap * 0.8) && suits(scene, walker, at)) places.push(at)
   }
   return places
 }
@@ -123,7 +124,7 @@ const cross = (scene: Scene, walker: Walker, from: Place, near: number, runs: bo
   const heading = toward(from, { x: from.x - headsFor(watcher) * between(random, -3, 5), z: from.z + other * 10 })
   const way = findWay(scene, walker, from, wandering(heading, random, 0.15), CROSSES.way)
   if (way.length * STEP < CROSSES.way / 2) return null
-  const wait = Math.max(0, (distanceTo(watcher, from) - near) / Math.max(SLOWEST, Math.abs(watcher.speedX)) - CROSSES.look)
+  const wait = Math.max(0, (levelDistance(watcher, from) - near) / Math.max(SLOWEST, Math.abs(watcher.speedX)) - CROSSES.look)
   return [stay('graze', wait + (n + 1) * CROSSES.later), stay('watch', CROSSES.look), move(onGround(scene, walker, way), ...(runs ? walker.flight : walker.quick))]
 }
 

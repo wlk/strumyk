@@ -1,5 +1,5 @@
 import type { Voice } from '../../config/fauna'
-import { add, lerp, rotate, scale, vec3, type Vec3 } from '../../core/math'
+import { add, clamp, distance, lerp, levelDistance, rotate, scale, vec3, type Vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
 import { distanceToWalls } from '../../world/site'
 import { pondWeight, WORLD, zAt } from '../../world/stream'
@@ -8,7 +8,7 @@ import { isClimbable, onTrunk, trunksNear } from './climbing'
 import { move, stay, UP, type Gait, type Leg, type Move, type Waypoint } from './route'
 import { nearness } from './trust'
 import { aside, findWay, onGround, sightLine, toward, wandering, WALKERS, type Place, type Scene } from './walking'
-import { ahead, canSee, distanceTo } from './watcher'
+import { ahead, canSee } from './watcher'
 
 /** Distance between two points of a flight, metres. */
 const POINT = 1
@@ -31,7 +31,7 @@ const isClearOfFace = ({ watcher: { x, z, stillness = 0 }, habitat }: Scene): ((
 interface Flight { readonly speed: number; readonly gait?: Gait; readonly bounces?: boolean; readonly voice?: Voice }
 
 const bow = (from: Vec3, to: Vec3, sideways: number, bounces: boolean): readonly Vec3[] => {
-  const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
+  const length = distance(to, from)
   const count = Math.max(3, Math.ceil(length / POINT))
   const angle = toward(from, to) + Math.PI / 2
   return Array.from({ length: count + 1 }, (_, n) => {
@@ -129,7 +129,7 @@ export interface SongbirdHabits {
 }
 
 /** Too close to the player for a small bird. */
-const isTooClose = ({ watcher }: Scene, at: Pick<Vec3, 'x' | 'z'>): boolean => distanceTo(watcher, at) < WALKERS.blackbird.shy * nearness(watcher)
+const isTooClose = ({ watcher }: Scene, at: Pick<Vec3, 'x' | 'z'>): boolean => levelDistance(watcher, at) < WALKERS.blackbird.shy * nearness(watcher)
 
 /** Pecking and hopping about. Returns null where there is no place to land. */
 const forage = (scene: Scene, at: Place): { readonly landing: Vec3; readonly legs: readonly Leg[]; readonly end: Vec3 } | null => {
@@ -180,7 +180,7 @@ export const placesInView = (scene: Scene, { stops, focus }: SongbirdHabits): re
 export const woodpeckerVisit = (scene: Scene, drums: boolean): readonly Leg[] | null => {
   const { watcher, random } = scene
   const centre = inView(scene, [7, 15])
-  const trunks = trunksNear(scene, centre, [0, 9]).filter((tree) => isClimbable(tree) && distanceTo(watcher, tree) > 5 * nearness(watcher)).toSorted(() => random() - 0.5).slice(0, 2)
+  const trunks = trunksNear(scene, centre, [0, 9]).filter((tree) => isClimbable(tree) && levelDistance(watcher, tree) > 5 * nearness(watcher)).toSorted(() => random() - 0.5).slice(0, 2)
   const start = outOfSight(scene, 7)
   if (!start || trunks.length === 0) return null
   let here = start
@@ -200,7 +200,7 @@ export const woodpeckerVisit = (scene: Scene, drums: boolean): readonly Leg[] | 
 }
 
 const STREAM_FLIGHT = { reach: 46, step: 1.6, height: 0.75, near: 28 } as const
-const withinWorld = (x: number): number => Math.min(WORLD.playMaxX - 4, Math.max(WORLD.playMinX + 14, x))
+const withinWorld = (x: number): number => clamp(x, WORLD.playMinX + 14, WORLD.playMaxX - 4)
 
 /** A blue flash low over the stream, from bend to bend. */
 export const kingfisherVisit = (scene: Scene): readonly Leg[] | null => {
@@ -209,7 +209,7 @@ export const kingfisherVisit = (scene: Scene): readonly Leg[] | null => {
   const ends = [-1, 1].map((side) => withinWorld(middle + side * STREAM_FLIGHT.reach))
   const [from, to] = random() < 0.5 ? ends : ends.toReversed()
   const start = { x: from!, z: zAt(from!, 0) }
-  if (canSee(watcher, start) && distanceTo(watcher, start) < STREAM_FLIGHT.near) return null
+  if (canSee(watcher, start) && levelDistance(watcher, start) < STREAM_FLIGHT.near) return null
   const count = Math.round(Math.abs(to! - from!) / STREAM_FLIGHT.step)
   if (count < 8) return null
   const wobble = random() * 6.28
@@ -229,7 +229,7 @@ export const mallardVisit = (scene: Scene, places: readonly Place[]): readonly L
   const first = places[0]!
   const from = withinWorld(first.x + (random() < 0.5 ? -1 : 1) * 50)
   const start = vec3(from, habitat.levelAt(first.x, first.z) + 15, zAt(from, 0))
-  if (canSee(watcher, start) && distanceTo(watcher, start) < 40) return null
+  if (canSee(watcher, start) && levelDistance(watcher, start) < 40) return null
   let here = first
   const legs: Leg[] = [fly(scene, start, vec3(first.x, habitat.levelAt(first.x, first.z), first.z), { speed: 10, voice: 'mallard' }), stay('float', between(random, 2, 5))]
   for (let n = pickCount(random, walker.stops); n > 0; n--) {
@@ -249,7 +249,7 @@ export const pondsInView = (scene: Scene, count: number): readonly (readonly Pla
   const least = usual * nearness(watcher)
   const isOpen = ({ x, z }: Place): boolean => habitat.depthAt(x, z) > depth && habitat.isFree(x, z, room)
   const middles = Array.from({ length: (2 * POND.search) / POND.step }, (_, n) => watcher.x - POND.search + n * POND.step)
-    .filter((x) => pondWeight(x) > POND.share).map((x) => ({ x, z: zAt(x, 0) })).filter((at) => distanceTo(watcher, at) > least && distanceTo(watcher, at) < most && isOpen(at))
+    .filter((x) => pondWeight(x) > POND.share).map((x) => ({ x, z: zAt(x, 0) })).filter((at) => levelDistance(watcher, at) > least && levelDistance(watcher, at) < most && isOpen(at))
   if (middles.length === 0) return null
   const middle = pick(random, middles)
   return Array.from({ length: count }, (_, n) => {

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { length, quatFromUp, rotate, sub, vec3 } from '../src/core/math'
+import { distance, quatFromUp, rotate, vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { Hands } from '../src/player/hands'
 import { nextCap, SnowCaps, type SnowCap, type SnowWeather } from '../src/sim/snowCaps'
@@ -98,7 +98,7 @@ describe('snow in the world', () => {
     expect(caps.of(1)).toEqual(before)
     // The snowy side still looks up.
     expect(rotate(rock.body.rotation(), before.up).y).toBeGreaterThan(0.99)
-    expect(length(sub(rotate(rock.body.rotation(), vec3(1, 0, 0)), rotate(lain, vec3(1, 0, 0))))).toBeLessThan(0.02)
+    expect(distance(rotate(rock.body.rotation(), vec3(1, 0, 0)), rotate(lain, vec3(1, 0, 0)))).toBeLessThan(0.02)
   })
 
   it('a rock that went into the backpack in the middle of a blow is not tilted when it comes out', () => {

@@ -2,9 +2,10 @@ import * as THREE from 'three'
 import type { Look } from '../../player/look'
 import { EYE } from '../../player/skeleton'
 import { GLSL_CLOTH, type Clothes } from '../bodyMaterial'
+import { float } from '../glsl'
 import { patchMaterial } from '../shaderKit'
 import { GLSL_SKIN_LIGHT } from '../skinShader'
-import { GLSL_FACE, number, type OnHead } from './faceShader'
+import { GLSL_FACE, type OnHead } from './faceShader'
 
 /** Everything is painted on the head that all have in common: x to the side, up from the eyes, ahead from the middle of the neck. Metres. */
 const PAINT = /* glsl */ `
@@ -94,7 +95,7 @@ void hair(inout Cloth c, float close){
 
 /** mm: how far outside of the edge of the lids. Lashes make a dark line of it; inside the edge is wet and red. */
 void lids(inout Cloth c, vec3 p, float mm){
-  vec2 e = p.xy - vec2(${number(EYE.x)}, 0.0);
+  vec2 e = p.xy - vec2(${float(EYE.x)}, 0.0);
   float upper = smoothstep(-0.0024, -0.0004, e.y - e.x * 0.09);
   c.color = mix(c.color, uSkin * vec3(0.84, 0.56, 0.54) * mix(1.0, 0.45, upper), smoothstep(0.1, -0.5, mm));
   float lashes = mix(0.4 * smoothstep(0.9, 0.0, mm), 0.92 * smoothstep(1.5, 0.35, mm), upper) * smoothstep(-0.9, -0.2, mm);

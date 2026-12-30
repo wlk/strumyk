@@ -1,5 +1,5 @@
 import type { EnvironmentState } from '../config/environment'
-import { clamp, dot, lerp, quatInverse, rotate, smoothstep, vec3, type Vec3 } from '../core/math'
+import { clamp, distance, dot, lerp, quatInverse, rotate, smoothstep, vec3, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import { CROWN } from '../world/branches'
 import type { TreePlacement } from '../world/layout'
@@ -58,8 +58,6 @@ interface Emptied { readonly missing: number; readonly at: number }
 /** Where somebody was in the last step, and the twigs around the place where they were looked for. */
 interface Walker { readonly feet: Vec3; readonly lookedAt: Vec3; readonly twigs: readonly Twig[] }
 
-const wayBetween = (a: Vec3, b: Vec3): number => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
-
 /**
  * The water on the twigs that a body can touch. What a whole tree carries is known to the forest; here is which of its
  * twigs somebody has emptied. Rain and mist fill them again as they fill a shaken tree.
@@ -79,8 +77,8 @@ export class WetTwigs {
   /** Which twigs a walker has moved through since the last call, and what falls from them. */
   brushedBy(walker: number, { feet, eyes }: Body, weather: TwigWeather): Brushed {
     const known = this.walkers.get(walker)
-    const way = known ? wayBetween(known.feet, feet) : Infinity
-    const isNear = known !== undefined && wayBetween(known.lookedAt, feet) < LOOK.again
+    const way = known ? distance(known.feet, feet) : Infinity
+    const isNear = known !== undefined && distance(known.lookedAt, feet) < LOOK.again
     const { lookedAt, twigs } = isNear ? known : { lookedAt: feet, twigs: this.twigsAround(feet) }
     this.walkers.set(walker, { feet, lookedAt, twigs })
     if (way < STANDS || way > JUMP) return NOTHING

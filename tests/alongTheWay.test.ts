@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { SEASONS, type Season } from '../src/config/settings'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { planFlight } from '../src/game/flyover/flight'
 import { Habitat } from '../src/sim/fauna/habitat'
@@ -86,7 +87,7 @@ describe('animals beside the way of the flight', () => {
       }, seed)
       return met / moments
     })
-    expect(shares.reduce((sum, share) => sum + share, 0) / shares.length).toBeGreaterThan(0.2)
+    expect(mean(shares)).toBeGreaterThan(0.2)
   })
 
   it('never turn up where somebody could see it', () => {

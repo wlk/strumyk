@@ -1,5 +1,5 @@
 import type { SkyBird } from '../../config/skyBirds'
-import { vec3 } from '../../core/math'
+import { levelDistance, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { MOUNTAIN } from '../../world/land/mountain'
 import { zAt } from '../../world/stream'
@@ -23,11 +23,9 @@ const OPEN: readonly (Place & { readonly birds: readonly SkyBird[] })[] = [
   { x: -374, z: zAt(-374, 0), birds: ['raven'] }, { x: MOUNTAIN.x, z: MOUNTAIN.z, birds: ['raven', 'eagle'] }, { x: 131, z: zAt(131, 0), birds: ['stork'] },
 ]
 
-const apart = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.z - b.z)
-
 /** From far away, some turns over an open place that is near, and off again. */
 export const circle = (air: Airspace, random: Random, watcher: Place, bird: SkyBird): Track | null => {
-  const [place] = OPEN.filter((open) => open.birds.includes(bird) && apart(open, watcher) < NEAR).toSorted((a, b) => apart(a, watcher) - apart(b, watcher))
+  const [place] = OPEN.filter((open) => open.birds.includes(bird) && levelDistance(open, watcher) < NEAR).toSorted((a, b) => levelDistance(a, watcher) - levelDistance(b, watcher))
   if (!place) return null
   const [radius, turns, side] = [between(random, ...CIRCLES.radius), between(random, ...CIRCLES.turns), random() < 0.5 ? 1 : -1]
   const corners = Math.round(turns * CIRCLES.corners)
@@ -38,7 +36,7 @@ export const circle = (air: Airspace, random: Random, watcher: Place, bird: SkyB
   const straight = (at: Place, before: Place): readonly Place[] => STRAIGHT.map((metres) => aside(at, toward(before, at), metres))
   const comeTo = (ring: readonly Place[]): readonly Place[] => straight(ring[0]!, ring[1]!)
   const goFrom = (ring: readonly Place[]): readonly Place[] => straight(ring.at(-1)!, ring.at(-2)!)
-  const nearestEnd = (ring: readonly Place[]): number => Math.min(...[comeTo(ring), goFrom(ring)].map((way) => apart(way.at(-1)!, watcher)))
+  const nearestEnd = (ring: readonly Place[]): number => Math.min(...[comeTo(ring), goFrom(ring)].map((way) => levelDistance(way.at(-1)!, watcher)))
   const first = random() * TURN
   const ring = Array.from({ length: TRIES }, (_, n) => ringFrom(first + (n / TRIES) * TURN)).toSorted((a, b) => nearestEnd(b) - nearestEnd(a))[0]!
   const height = Math.max(...ring.map(({ x, z }) => air.roofAt(x, z))) + between(random, ...CIRCLES.above)

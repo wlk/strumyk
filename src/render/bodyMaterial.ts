@@ -5,11 +5,10 @@ import type { Look } from '../player/look'
 import { BODY } from '../player/skeleton'
 import { CLOTH, SOLE_PLATE } from './bodyShape'
 import { DOWN, GLSL_COATS, IN_FOLDS, SHIRT } from './clothShader'
+import { float } from './glsl'
 import { GLOVE_HEM } from './handShape'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { BARE_SKIN, GLSL_SKIN_LIGHT } from './skinShader'
-
-const number = (value: number): string => value.toFixed(4)
 
 /** What tells the parts of one mesh from each other. */
 export const GLSL_PARTS = 'varying float vCloth, vOpen; varying vec4 vDetail;'
@@ -37,16 +36,16 @@ struct Cloth { vec3 color; float rough; float height; };
 const JACKET = /* glsl */ `
 Cloth jacket(float worn){
   Cloth c = coat(worn);
-  float cuff = vRest.y - ${number(BODY.wrist + 0.012)};
-  bool sleeve = abs(vRest.x) > 0.115 && vRest.y < ${number(BODY.shoulder.y - 0.1)};
+  float cuff = vRest.y - ${float(BODY.wrist + 0.012)};
+  bool sleeve = abs(vRest.x) > 0.115 && vRest.y < ${float(BODY.shoulder.y - 0.1)};
   if (sleeve) {
-    float around = atan(vRest.z, abs(vRest.x) - ${number(BODY.shoulder.x)}) * 0.045;
+    float around = atan(vRest.z, abs(vRest.x) - ${float(BODY.shoulder.x)}) * 0.045;
     float thread = stitches(cuff - 0.0265, around, 0.0042) + stitches(cuff - 0.0045, around, 0.0042);
     c.height -= 0.0012 * line(cuff - 0.0305, 0.0012) + 0.0004 * thread;
     c.color = mix(c.color, vec3(0.2, 0.19, 0.13), min(thread, 1.0) * 0.6);
     // The stud is on the outside of the wrist.
-    float stud = length(vec2(cuff - 0.0155, vRest.z + 0.006)) * step(${number(BODY.shoulder.x)}, abs(vRest.x));
-    float isStud = smoothstep(0.0058, 0.0052, stud) * step(${number(BODY.shoulder.x)}, abs(vRest.x));
+    float stud = length(vec2(cuff - 0.0155, vRest.z + 0.006)) * step(${float(BODY.shoulder.x)}, abs(vRest.x));
+    float isStud = smoothstep(0.0058, 0.0052, stud) * step(${float(BODY.shoulder.x)}, abs(vRest.x));
     c.height += 0.0011 * isStud - 0.0005 * smoothstep(0.0034, 0.003, stud) * isStud;
     c.color = mix(c.color, vec3(0.16, 0.13, 0.09), isStud);
     c.rough = mix(c.rough, 0.38, isStud);
@@ -91,10 +90,10 @@ uniform float uLight;
 Cloth trousers(float worn){
   float crumpled = cloth(46.0), twill = sin((vRest.y + (abs(vRest.x) + vRest.z) * 0.9) * 1500.0);
   vec3 dyed = uTrousers * mix(1.0, 1.35, uLight) + 0.03 * uLight;
-  Cloth c = Cloth(mix(dyed * ${number(IN_FOLDS)}, dyed, worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
+  Cloth c = Cloth(mix(dyed * ${float(IN_FOLDS)}, dyed, worn * 0.75 + crumpled * 0.25), 0.94, crumpled * 0.0022 + cloth(130.0) * 0.0007);
   float near = smoothstep(0.0016, 0.0006, length(fwidth(vRest)));
   c.color *= 1.0 + 0.1 * twill * near;
-  float seam = line(vRest.z - 0.004, 0.0016) * step(${number(BODY.hip.x)}, abs(vRest.x));
+  float seam = line(vRest.z - 0.004, 0.0016) * step(${float(BODY.hip.x)}, abs(vRest.x));
   c.height -= 0.0011 * seam;
   c.color *= 1.0 - 0.3 * seam;
   // Splashes: the more of them, the higher they got.
@@ -112,8 +111,8 @@ Cloth trousers(float worn){
 const BOOTS = /* glsl */ `
 Cloth boots(float worn){
   Cloth c = Cloth(mix(vec3(0.026, 0.042, 0.028), vec3(0.05, 0.07, 0.047), worn), 0.4, cloth(38.0) * 0.0009);
-  c.color = mix(c.color, vec3(0.017), smoothstep(${number(SOLE_PLATE.top + 0.002)}, ${number(SOLE_PLATE.top - 0.002)}, vRest.y));
-  c.height -= 0.0009 * line(vRest.y - ${number(SOLE_PLATE.top + 0.007)}, 0.0012) + 0.0008 * line(vRest.y - 0.338, 0.0011);
+  c.color = mix(c.color, vec3(0.017), smoothstep(${float(SOLE_PLATE.top + 0.002)}, ${float(SOLE_PLATE.top - 0.002)}, vRest.y));
+  c.height -= 0.0009 * line(vRest.y - ${float(SOLE_PLATE.top + 0.007)}, 0.0012) + 0.0008 * line(vRest.y - 0.338, 0.0011);
   float least = mudFrom(uDirt.x), deep = smoothstep(0.35, 1.0, uDirt.x);
   float mud = smoothstep(least, least + 0.24, cloth(21.0) * 0.75 + cloth(85.0) * 0.25 + 0.5 * smoothstep(0.065, 0.02, vRest.y) + 0.7 * deep * smoothstep(0.23, 0.08, vRest.y));
   c.color = mix(c.color, MUD_COLOR * (0.75 + 0.5 * cloth(120.0)), mud * 0.88);
@@ -138,9 +137,9 @@ Cloth knitted(float around, float down, float close){
   return Cloth(vec3(0.052, 0.05, 0.043) * (0.45 + 0.65 * open + 0.12 * loops * close) * (0.8 + 0.4 * cloth(60.0)), 0.96, (open + 0.12 * loops * close) * 0.0009);
 }
 Cloth gloves(float worn){
-  float along = vDetail.x, aside = vDetail.w, down = ${number(BODY.wrist)} - vRest.y, x = abs(vRest.x) - ${number(BODY.shoulder.x)};
+  float along = vDetail.x, aside = vDetail.w, down = ${float(BODY.wrist)} - vRest.y, x = abs(vRest.x) - ${float(BODY.shoulder.x)};
   float pixel = length(fwidth(vRest)), close = smoothstep(0.0019, 0.0007, pixel), middling = smoothstep(0.0032, 0.0012, pixel);
-  if (down < ${number(-GLOVE_HEM)}) return knitted(atan(vRest.z * 0.84, x), down, close);
+  if (down < ${float(-GLOVE_HEM)}) return knitted(atan(vRest.z * 0.84, x), down, close);
   float patches = cloth(34.0), wrinkled = cloth(105.0), grain = cloth(430.0) * close + 0.5 * (1.0 - close);
   float finger = smoothstep(0.002, 0.01, along), back = smoothstep(-0.0045, 0.0045, aside);
   Cloth c = Cloth(mix(vec3(0.13, 0.086, 0.045), vec3(0.32, 0.232, 0.128), worn * 0.45 + patches * 0.55), 0.74, wrinkled * 0.0007 + grain * 0.0002);
@@ -172,7 +171,7 @@ Cloth gloves(float worn){
   float spread = 0.72 + 0.28 * smoothstep(0.03, 0.09, down);
   vec2 tucks = (sewn(vRest.z + 0.0205 * spread, down, close) + sewn(vRest.z, down, close) + sewn(vRest.z - 0.021 * spread, down, close)) * onBack;
   float around = atan(vRest.z * 0.84, x) * 0.027;
-  float hem = stitches(down - ${number(-GLOVE_HEM + 0.0045)}, around, 0.0034) * close;
+  float hem = stitches(down - ${float(-GLOVE_HEM + 0.0045)}, around, 0.0034) * close;
   c.height += side.x + tucks.x - 0.0005 * hem;
   float thread = min(side.y + tucks.y + hem, 1.0);
 
@@ -197,7 +196,7 @@ Cloth straps(){
 
 /** The backpack is of waxed cotton in any weather. */
 const PACK = /* glsl */ `
-Cloth pack(float worn){ return Cloth(mix(uJacket * ${number(IN_FOLDS)}, uJacket, worn * 0.7 + cloth(52.0) * 0.3), 0.7, cloth(52.0) * 0.0017 + cloth(150.0) * 0.0005); }`
+Cloth pack(float worn){ return Cloth(mix(uJacket * ${float(IN_FOLDS)}, uJacket, worn * 0.7 + cloth(52.0) * 0.3), 0.7, cloth(52.0) * 0.0017 + cloth(150.0) * 0.0005); }`
 
 /** The material of a part of a walker, and a way to give it the colours of a look and what the clothes are made of. */
 export interface Clothes { readonly material: THREE.MeshStandardMaterial; readonly wear: (look: Look, clothing: Clothing) => void }

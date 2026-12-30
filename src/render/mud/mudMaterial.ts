@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { float } from '../glsl'
 import { GLSL_NOISE, patchMaterial } from '../shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from '../surfaceShader'
 
@@ -18,9 +19,9 @@ export const createMudMaterial = (): THREE.MeshStandardMaterial =>
       vec3 facing = normalize(gNormal);
       // Far from zero the places are too coarse to choose the right level of detail, but the way from the eye is not.
       vec3 dx = dFdx(vFromEye), dy = dFdy(vFromEye);
-      Cover dry = coverAt(vWorldPos / ${TILES.soil.toFixed(2)}, dx / ${TILES.soil.toFixed(2)}, dy / ${TILES.soil.toFixed(2)}, facing, SOIL);
-      Cover dark = coverAt(vWorldPos / ${TILES.humus.toFixed(2)}, dx / ${TILES.humus.toFixed(2)}, dy / ${TILES.humus.toFixed(2)}, facing, HUMUS);
-      Cover wet = coverAt(vWorldPos / ${TILES.wet.toFixed(2)}, dx / ${TILES.wet.toFixed(2)}, dy / ${TILES.wet.toFixed(2)}, facing, MIRE);
+      Cover dry = coverAt(vWorldPos / ${float(TILES.soil)}, dx / ${float(TILES.soil)}, dy / ${float(TILES.soil)}, facing, SOIL);
+      Cover dark = coverAt(vWorldPos / ${float(TILES.humus)}, dx / ${float(TILES.humus)}, dy / ${float(TILES.humus)}, facing, HUMUS);
+      Cover wet = coverAt(vWorldPos / ${float(TILES.wet)}, dx / ${float(TILES.wet)}, dy / ${float(TILES.wet)}, facing, MIRE);
       // Black earth from the top and brown soil from below, as the shovel mixed them.
       float mixed = smoothstep(0.35, 0.65, vnoise(vec2(vWorldPos.x - vWorldPos.y, vWorldPos.z + vWorldPos.y) * 3.0) * 0.7 + dark.height * 0.3);
       dry = Cover(mix(dry.color, dark.color, mixed), mix(dry.height, dark.height, mixed), mix(dry.lean, dark.lean, mixed));

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { targetEnvironment } from '../src/config/environment'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { vec3 } from '../src/core/math'
+import { total, vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { clothingFor } from '../src/player/clothing'
 import { Figure, type Posture } from '../src/player/figure'
@@ -84,7 +84,7 @@ describe('the clothes of a walker', () => {
       body.update(pose, false)
       return trousersSeen(body)
     })
-    expect(seen.reduce((sum, share) => sum + share, 0) / 8).toBeLessThan(0.01)
+    expect(total(seen) / 8).toBeLessThan(0.01)
     body.dispose()
   })
 })

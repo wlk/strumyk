@@ -3,8 +3,9 @@ import { rotate, vec3 } from '../src/core/math'
 import { loadRapier } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
+import { place } from './bones'
 import { walkScene, type Moment, type WalkScene } from './walkScene'
-import { balanceOf, place } from './weight'
+import { balanceOf } from './weight'
 
 beforeAll(loadRapier)
 

@@ -1,4 +1,4 @@
-import { add, cross, dot, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, cross, dot, level, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 
 /**
@@ -31,7 +31,7 @@ const yielding = ({ body, mass }: Item, arm: Vec3, way: Vec3): number => {
 
 /** The push that a boot gives to something at this point, for somebody who looks in this direction. */
 export const pushOf = (item: Item, position: Vec3, direction: Vec3): Push => {
-  const way = normalize(add(normalize(vec3(direction.x, 0, direction.z)), vec3(0, PUSH.lift, 0)))
+  const way = normalize(add(normalize(level(direction)), vec3(0, PUSH.lift, 0)))
   // The toes get below the edge: they push the middle ahead and lift the near side, so the thing rolls over and does not only slide.
   const arm = { ...sub(position, item.body.worldCom()), y: 0 }
   const gives = yielding(item, arm, way)

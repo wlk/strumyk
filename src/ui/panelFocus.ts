@@ -1,4 +1,5 @@
 import type { Direction, PanelPress } from '../player/padControls'
+import { isShown } from './dom'
 
 /** Where something is on the page, pixels. */
 export interface Box {
@@ -59,11 +60,14 @@ const ARROWS: Readonly<Record<string, Direction>> = { ArrowLeft: 'left', ArrowRi
 /** What takes keys for itself when it has the focus. The hidden field of the game does not count. */
 const USED_WITH_KEYS = 'button, input, select, summary, a[href]'
 
+/** The keys use a panel while it is open. On the window: a click beside its buttons takes the focus from them, and the keys must still find them. */
+export const listenToKeys = (panel: HTMLElement): void => addEventListener('keydown', (event) => { if (isShown(panel)) useWithKeys(panel, event) })
+
 /**
  * A key was pressed while a panel with a few buttons waits for an answer. Tab and Enter work as on every page. The
  * arrows are what a hand on the keys of the game finds first.
  */
-export const useWithKeys = (panel: HTMLElement, event: KeyboardEvent): void => {
+const useWithKeys = (panel: HTMLElement, event: KeyboardEvent): void => {
   const { activeElement } = document
   const here = panel.contains(activeElement)
   // Something else is being used with the keyboard, such as the settings after the picture was lost.

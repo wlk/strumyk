@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { isBetweenWalls } from '../src/world/canyon'
 import { discover, LANDMARKS, type Landmark, type LandmarkKind } from '../src/world/landmarks'
 import { createLayout } from '../src/world/layout'
@@ -52,7 +53,7 @@ describe('landmarks', () => {
   it.each(LANDMARKS.map((mark) => [mark.name, mark] as const))('%s: is really there, and the player can get to it', (_, mark) => {
     expect(PROOF[mark.kind as Exclude<LandmarkKind, 'shovel'>](mark)).toBe(true)
     const nearest = limitToRange(mark.x, mark.z)
-    expect(Math.hypot(nearest.x - mark.x, nearest.z - mark.z)).toBeLessThan(mark.reach / 2)
+    expect(levelDistance(nearest, mark)).toBeLessThan(mark.reach / 2)
   })
 
   it('are found from the shore of the pond', () => {

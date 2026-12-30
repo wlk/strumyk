@@ -1,4 +1,4 @@
-import { quatInverse, rotate, vec3, type Vec3 } from '../../core/math'
+import { clamp, quatInverse, rotate, vec3, type Vec3 } from '../../core/math'
 import { noise2 } from '../../core/noise'
 import { sizeOf, turnOf, type Lump } from '../../world/daub'
 import { surfaceNet, type Shape, type Surface } from '../surfaceNets'
@@ -83,9 +83,9 @@ export const mudShape = (corner: Vec3, lumps: Iterable<Lump>): Shape => {
 /** The value between the eight points around a place. */
 const between: Shape = (x, y, z) => {
   const [p, q, r] = [x / CELL + EDGE, y / CELL + EDGE, z / CELL + EDGE]
-  const i = Math.min(POINTS - 2, Math.max(0, Math.floor(p)))
-  const j = Math.min(POINTS - 2, Math.max(0, Math.floor(q)))
-  const k = Math.min(POINTS - 2, Math.max(0, Math.floor(r)))
+  const i = clamp(Math.floor(p), 0, POINTS - 2)
+  const j = clamp(Math.floor(q), 0, POINTS - 2)
+  const k = clamp(Math.floor(r), 0, POINTS - 2)
   const [a, b, c] = [p - i, q - j, r - k]
   const row = (here: number): number => amount[here]! + (amount[here + 1]! - amount[here]!) * a
   const near = row(at(i, j, k)) * (1 - b) + row(at(i, j + 1, k)) * b

@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest'
-import { length, sub, vec3 } from '../src/core/math'
+import { distance, vec3 } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import { loadRapier, STEP, type Item } from '../src/physics/physicsWorld'
 import { terrainHeight } from '../src/world/terrain'
@@ -47,8 +47,8 @@ it('a rock that two want to push goes with one of them, and lies in the same pla
   go(2.5)
   expect([a, b].filter(({ sim }) => sim.hands.shoving !== null)).toHaveLength(1)
   const placeIn = ({ sim }: Walker) => sim.physics.items.get(rock.id)!.body.translation()
-  expect(length(sub(placeIn(a), vec3(x, placeIn(a).y, z)))).toBeGreaterThan(0.2)
+  expect(distance(placeIn(a), vec3(x, placeIn(a).y, z))).toBeGreaterThan(0.2)
   for (const { sim } of [a, b]) sim.get(Pushing).release('kick')
   go(3)
-  expect(length(sub(placeIn(a), placeIn(b)))).toBeLessThan(0.03)
+  expect(distance(placeIn(a), placeIn(b))).toBeLessThan(0.03)
 }, 120_000)

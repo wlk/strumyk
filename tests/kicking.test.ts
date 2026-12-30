@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, cross, dot, length, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, cross, distance, dot, length, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { KICK, kickTimes } from '../src/player/kick'
 import { headDuring, kickedBody, kickedFoot, type Swing } from '../src/player/kickPose'
 import { BODY, SIDES, signOf, SOLE, type Bone, type FigurePose } from '../src/player/skeleton'
+import { place } from './bones'
 import { HANDS_FREE } from './handScene'
-import { centreOf, place } from './weight'
+import { centreOf } from './weight'
 
 beforeAll(loadRapier)
 
@@ -60,7 +61,7 @@ interface Moment { readonly time: number; readonly speed: number }
 const speeds = (pictures: readonly Picture[], change: (before: FigurePose, now: FigurePose) => number): readonly Moment[] =>
   pictures.slice(1).map(({ time, pose }, i) => ({ time, speed: change(pictures[i]!.pose, pose) / (time - pictures[i]!.time) }))
 const fastest = (all: readonly Moment[]): Moment => all.reduce((best, now) => (now.speed > best.speed ? now : best))
-const moving = (bone: Bone) => (before: FigurePose, now: FigurePose): number => length(sub(place(now, bone), place(before, bone)))
+const moving = (bone: Bone) => (before: FigurePose, now: FigurePose): number => distance(place(now, bone), place(before, bone))
 
 describe('a kick', () => {
   it('at a stone or a trunk begins behind the body, with a bent knee', () => {
@@ -108,7 +109,7 @@ describe('a kick', () => {
       expect(up.y).toBeLessThan(0.75)
       expect(up.z).toBeLessThan(landed.z - 0.1)
       expect(kneeOf(at(pictures, highest).pose, swing.side)).toBeLessThan(0.35)
-      expect(length(sub(still, up))).toBeLessThan(0.02)
+      expect(distance(still, up)).toBeLessThan(0.02)
       expect(Math.max(...pictures.map(({ pose }) => place(pose, bone).y))).toBeLessThan(up.y + 0.02)
       // The toes point ahead and up, and nobody looks at the whole sole.
       const toes = along(at(pictures, highest).pose, bone, `${swing.side}:toes`)
@@ -140,7 +141,7 @@ describe('a kick', () => {
     const { side, at: goal } = ALL[name]
     const pictures = kick(ALL[name])
     const landed = at(pictures, KICK.lands).pose
-    expect(length(sub(soleOf(landed, side), goal))).toBeLessThan(0.03)
+    expect(distance(soleOf(landed, side), goal)).toBeLessThan(0.03)
     expect(kneeOf(landed, side)).toBeGreaterThan(0.45)
     const all = speeds(pictures, moving(`${side}:foot`))
     const { time, speed } = fastest(all)
@@ -165,7 +166,7 @@ describe('a kick', () => {
     const pictures = kick(ALL[name])
     const rest = pictures[0]!.pose
     const other = SIDES.find((side) => side !== ALL[name].side)!
-    for (const { time, pose } of pictures) expect(length(sub(place(pose, `${other}:foot`), place(rest, `${other}:foot`))), `at ${time.toFixed(2)}`).toBeLessThan(0.006)
+    for (const { time, pose } of pictures) expect(distance(place(pose, `${other}:foot`), place(rest, `${other}:foot`)), `at ${time.toFixed(2)}`).toBeLessThan(0.006)
     const { pose } = at(pictures, KICK.lands)
     const off = (now: FigurePose): number => Math.abs(centreOf(now).x - place(now, `${other}:foot`).x)
     expect(off(pose)).toBeLessThan(off(rest) - 0.02)
@@ -200,7 +201,7 @@ describe('a kick', () => {
       const { time, speed } = fastest(speeds(pictures, moving(bone)))
       expect(speed, `${bone} at ${time.toFixed(2)}`).toBeLessThan(bone.endsWith('hand') ? 3.5 : 2.2)
     }
-    expect(length(sub(place(pictures.at(-1)!.pose, `${side}:foot`), place(pictures[0]!.pose, `${side}:foot`)))).toBeLessThan(0.01)
+    expect(distance(place(pictures.at(-1)!.pose, `${side}:foot`), place(pictures[0]!.pose, `${side}:foot`))).toBeLessThan(0.01)
     const all = speeds(pictures, moving(`${side}:foot`))
     all.slice(1).forEach(({ time, speed }, i) => { if (Math.abs(time - KICK.lands) > 0.04) expect(Math.abs(speed - all[i]!.speed), `boot at ${time.toFixed(2)}`).toBeLessThan(3) })
   })
@@ -211,6 +212,6 @@ describe('a kick', () => {
       const ankle = vec3(0.095, y, 0.33)
       return kickedFoot({ at: sub(ankle, vec3(0, BODY.ankle, 0)), yaw: 0, tilt: 0, slope: 0, lifted: 0, ankle }, vec3(0.095, 0.93, 0), { ...STONE, walking: true, time }, 0).ankle
     }
-    for (let time = 0; time < KICK.lands; time += STEP) expect(length(sub(ankleAt(0.18, time), ankleAt(0.17, time))), `after ${time.toFixed(2)} s`).toBeLessThan(1.5 * LITTLE)
+    for (let time = 0; time < KICK.lands; time += STEP) expect(distance(ankleAt(0.18, time), ankleAt(0.17, time)), `after ${time.toFixed(2)} s`).toBeLessThan(1.5 * LITTLE)
   })
 })

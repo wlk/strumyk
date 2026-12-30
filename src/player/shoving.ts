@@ -1,12 +1,12 @@
-import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, minimumJerk, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, levelLength, minimumJerk, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import { gripsAroundRock, gripsOnBoulder, gripsOnRock } from './againstRock'
 import { onThing } from './grasp'
 import type { Grips } from './grips'
 import type { View } from './hands'
 import { aheadOf } from './head'
 import { mannerFor, wayOfLead, type Lead, type Manner } from './leading'
-import { poseOf } from './pickUp'
 import { canMove, holdStill, keepFromRolling, letGoOf, pushOn, STRENGTH } from './pushForce'
 import { SIDES, type BonePose } from './skeleton'
 import { FIXED } from './still'
@@ -130,7 +130,7 @@ const bendBehind = (view: View, grips: Grips, { above: highest, ahead: furthest 
   const from = scale(used.reduce((sum, side) => add(sum, shoulders[side]), NOT_BENT), 1 / Math.max(1, used.length))
   const way = sub(middleOf(grips), from)
   const above = clamp(-way.y, 0, highest)
-  const far = Math.hypot(way.x, way.z)
+  const far = levelLength(way)
   const ahead = clamp(far - Math.sqrt(ARMS.long ** 2 - above ** 2), -ARMS.back, furthest) / Math.max(1e-6, far)
   return vec3(way.x * ahead, Math.min(0, way.y + above), way.z * ahead)
 }
@@ -184,7 +184,7 @@ const push = (shoving: Shoving, view: View, ahead: Vec3, dt: number): number => 
   return pushOn(item, { way, ahead, into, up, strength: STRENGTH.most * lean * heaving(leaning), reach, half: item.shape.radii.y * item.scale }, dt) / STRENGTH.most
 }
 
-const speedOf = (item: Item | null): number => { const v = item?.body.linvel(); return v ? Math.hypot(v.x, v.z) : 0 }
+const speedOf = (item: Item | null): number => (item ? levelLength(item.body.linvel()) : 0)
 /** Hands that were on the rock stop it. One that they could not move sleeps on. */
 export const endShoving = ({ item, leaning }: Shoving): void => { if (item && leaning > 0 && canMove(item.mass)) letGoOf(item) }
 

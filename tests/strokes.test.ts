@@ -1,30 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, length, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, levelDistance, mean, rotate, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { STROKE_SECONDS, type Digging } from '../src/player/digging'
 import { SIDES } from '../src/player/skeleton'
 import { DIG, Ground } from '../src/world/ground'
 import { SHOVEL } from '../src/world/itemShapes'
 import { zAt } from '../src/world/stream'
-import { beyondHuman, EYES, handScene, LOW_EYES, roomBeforeEyes, type Picture } from './handScene'
+import { beyondHuman, EYES, LOW_EYES, onShovel, roomBeforeEyes, spotOf, withShovel, type Picture, type Scene } from './handScene'
 
 beforeAll(loadRapier)
 
 type Action = Digging['action']
-type Scene = ReturnType<typeof handScene>
-const withShovel = (pitch = -0.85): Scene => {
-  const scene = handScene({ kind: 'shovel', size: 1, at: vec3(0, 0.3, -0.9) })
-  scene.hands.take(1, scene.item.body.translation())
-  scene.go(2)
-  scene.player.pitch = pitch
-  scene.go(0.6)
-  return scene
-}
-const spotOf = (scene: Scene): Vec3 => {
-  const { eye, direction } = scene.view()
-  return vec3(eye.x - (direction.x * eye.y) / direction.y, 0, eye.z - (direction.z * eye.y) / direction.y)
-}
-const onShovel = ({ at }: Picture, x: number): Vec3 => add(at.position, rotate(at.rotation, vec3(x, 0, 0)))
 const bladeOf = (picture: Picture): Vec3 => onShovel(picture, (SHOVEL.neck + SHOVEL.tip) / 2)
 
 /** One moment of a stroke: where blade and body are, and how much soil lies on the blade. */
@@ -40,7 +26,7 @@ const strokes = (scene: Scene, actions: readonly Action[], spot = spotOf(scene))
     }
     return { until, moments }
   })
-const speeds = (moments: readonly Moment[], of: (moment: Moment) => Vec3): readonly number[] => moments.slice(1).map((moment, n) => length(sub(of(moment), of(moments[n]!))) / STEP)
+const speeds = (moments: readonly Moment[], of: (moment: Moment) => Vec3): readonly number[] => moments.slice(1).map((moment, n) => distance(of(moment), of(moments[n]!)) / STEP)
 /** The player looks toward -z: this is how far a place is beside the feet, to the left, and how far ahead. */
 const beside = ({ x }: Vec3): number => -x
 const ahead = ({ z }: Vec3): number => -z
@@ -55,7 +41,7 @@ describe('heaping up soil', () => {
     expect(ahead(back.blade)).toBeLessThan(0.45)
     expect(back.blade.y).toBeLessThan(0.7)
     expect(back.blade.y).toBeGreaterThan(0.12)
-    const over = moments.find(({ blade, soil }) => soil > 0.95 && Math.hypot(blade.x - spot.x, blade.z - spot.z) < 0.2)!
+    const over = moments.find(({ blade, soil }) => soil > 0.95 && levelDistance(blade, spot) < 0.2)!
     expect(over.time).toBeGreaterThan(back.time)
     // The shoulders turn to the right for this.
     expect(back.twist - over.twist).toBeGreaterThan(0.4)
@@ -74,7 +60,7 @@ describe('heaping up soil', () => {
       expect(sliding.length * STEP).toBeGreaterThan(0.05)
       expect(sliding.length * STEP).toBeLessThan(0.3)
       for (const { blade, tip } of sliding) {
-        expect(Math.hypot(blade.x - spot.x, blade.z - spot.z), `pitch ${pitch}`).toBeLessThan(0.25)
+        expect(levelDistance(blade, spot), `pitch ${pitch}`).toBeLessThan(0.25)
         expect(tip.y).toBeGreaterThan(0.1)
       }
       const swing = Math.max(...speeds(moments.filter(({ soil, time }) => soil > 0.95 && time < sliding[0]!.time), ({ blade }) => blade))
@@ -132,7 +118,7 @@ describe('digging', () => {
   it('moves about as much soil in a second as it always has', () => {
     const ground = new Ground({ minX: 50, maxX: 66 })
     const volumes = Array.from({ length: 12 }, (_, n) => ground.dig(52 + n, zAt(52 + n, -5)))
-    const perSecond = volumes.reduce((sum, v) => sum + v, 0) / volumes.length / STROKE_SECONDS
+    const perSecond = mean(volumes) / STROKE_SECONDS
     expect(perSecond).toBeGreaterThan(0.028)
     expect(perSecond).toBeLessThan(0.034)
     expect(DIG.radius).toBeLessThan(0.36)
@@ -154,7 +140,7 @@ describe('strokes one after the other', () => {
       for (const { picture, time } of all) for (const side of SIDES) {
         const { beyond, what } = beyondHuman(picture.pose, side)
         expect(beyond, `${name}, ${side} at ${time.toFixed(2)} s: ${what}`).toBeLessThan(0)
-        expect(length(sub(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position)), `${name}, ${side} at ${time.toFixed(2)} s`).toBeLessThan(0.015)
+        expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position), `${name}, ${side} at ${time.toFixed(2)} s`).toBeLessThan(0.015)
       }
     }
   })
@@ -189,7 +175,7 @@ describe('strokes at a trunk, or from a crouch', () => {
       for (const side of SIDES) {
         const { beyond, what } = beyondHuman(picture.pose, side)
         expect(beyond, `${side} at ${time.toFixed(2)} s: ${what}`).toBeLessThan(0)
-        expect(length(sub(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position)), `${side} at ${time.toFixed(2)} s`).toBeLessThan(0.02)
+        expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position), `${side} at ${time.toFixed(2)} s`).toBeLessThan(0.02)
       }
     }
   })

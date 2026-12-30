@@ -1,4 +1,4 @@
-import { vec3, type Vec3 } from '../../core/math'
+import { levelDistance, vec3, type Vec3 } from '../../core/math'
 import { WORLD } from '../../world/stream'
 import { isSpareStone } from '../../world/thingNumbers'
 import { every } from './clock'
@@ -40,7 +40,7 @@ export class LostThings implements System {
       const p = body.translation()
       if (isSpareStone(layout, id) && this.isLost(p)) physics.setStored(item, true)
       const spawn = layout.items[id]
-      if (!spawn || !this.isLost(p) || (p.y > BOTTOMLESS && walkers.some((feet) => Math.hypot(spawn.x - feet.x, spawn.z - feet.z) < OUT_OF_SIGHT))) continue
+      if (!spawn || !this.isLost(p) || (p.y > BOTTOMLESS && walkers.some((feet) => levelDistance(spawn, feet) < OUT_OF_SIGHT))) continue
       body.setTranslation(vec3(spawn.x, ground.heightAt(spawn.x, spawn.z) + DROP_HEIGHT, spawn.z), true)
       body.setLinvel(STILL, true)
       body.setAngvel(STILL, true)

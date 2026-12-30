@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { lerp, type Vec3 } from '../core/math'
 import { BODY, type Bone, type FigurePose } from '../player/skeleton'
+import { float } from './glsl'
 
 /**
  * The sun is not the only light that a body keeps away. Under clouds and in fog the light comes from the whole sky,
@@ -47,7 +48,7 @@ export const GLSL_SKY_SHADE = /* glsl */ `
 uniform vec3 uShadeAt[${COLUMNS}];
 uniform vec2 uShadeSpan[${COLUMNS}];
 float skyShade(vec3 p){
-  if (distance(p.xz, uShadeAt[0].xy) > ${REACH.toFixed(1)}) return 1.0;
+  if (distance(p.xz, uShadeAt[0].xy) > ${float(REACH)}) return 1.0;
   float hidden = 0.0;
   for (int i = 0; i < ${COLUMNS}; i++) {
     float r = uShadeAt[i].z, d = distance(p.xz, uShadeAt[i].xy);
@@ -59,6 +60,6 @@ float skyShade(vec3 p){
     vec2 share = up / (up + max(d * d, r * r));
     hidden += around * (share.y - share.x);
   }
-  return 1.0 - min(hidden * ${STRENGTH.toFixed(1)}, 0.8) * (1.0 - smoothstep(${(REACH * 0.6).toFixed(1)}, ${REACH.toFixed(1)}, distance(p.xz, uShadeAt[0].xy)));
+  return 1.0 - min(hidden * ${float(STRENGTH)}, 0.8) * (1.0 - smoothstep(${float(REACH * 0.6)}, ${float(REACH)}, distance(p.xz, uShadeAt[0].xy)));
 }
 `

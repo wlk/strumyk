@@ -4,7 +4,7 @@ import { levelAt, LEVELS, stripIndex } from '../world/gridLevels'
 import { makeStrip, terrainGrid, type TerrainGrid } from '../world/terrainStrips'
 import type { TreeIndex } from '../world/woods'
 import { LandMesh } from './landMesh'
-import { geometryOf } from './terrainGeometry'
+import { stripGeometry } from './terrainGeometry'
 import { createTerrainDepthMaterial, createTerrainMaterial } from './terrainMaterial'
 
 /** From here on only every 4th point is used, and coarse strips will do. */
@@ -40,7 +40,7 @@ export class Terrain {
 
   private *make(n: number, coarse: boolean): Generator<void, Strip> {
     const points = yield* makeStrip(this.grid, this.trees, n, coarse)
-    const mesh = new THREE.Mesh(geometryOf(points), this.material)
+    const mesh = new THREE.Mesh(stripGeometry(points), this.material)
     mesh.receiveShadow = mesh.castShadow = true
     mesh.customDepthMaterial = this.depthMaterial
     mesh.visible = false

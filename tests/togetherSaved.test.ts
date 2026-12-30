@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import { readWalk, writeWalk, type LyingThing } from '../src/game/savedWalk'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { LANDMARKS } from '../src/world/landmarks'
@@ -14,7 +15,6 @@ beforeAll(loadRapier)
 interface Point { readonly x: number; readonly y: number; readonly z: number }
 const VIEW = { yaw: 0, pitch: 0 }
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 }
-const apart = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const at = ({ sim }: Walker, id: number): Point => sim.physics.items.get(id)!.body.translation()
 const lying = (things: readonly LyingThing[], id: number): Point => things.find((thing) => thing.id === id)!.position
 
@@ -46,20 +46,20 @@ describe('a saved walk as the forest of a room', () => {
     expect(host.sim.waiting.map(({ id }) => id)).toContain(far.id)
     host.enter(relay)
     together(relay, [host], 2)
-    expect(apart(at(host, near.id), near.position)).toBeGreaterThan(2)
+    expect(distance(at(host, near.id), near.position)).toBeGreaterThan(2)
 
     guest.enter(relay)
     together(relay, [host, guest], 1.5)
     expect(guest.said).toEqual(['arrived'])
-    expect(apart(at(guest, near.id), at(host, near.id))).toBeLessThan(0.05)
+    expect(distance(at(guest, near.id), at(host, near.id))).toBeLessThan(0.05)
     // Too far away to exist for either of them: the guest knows it by word, and their own saved walk holds it.
     expect(guest.sim.physics.items.has(far.id)).toBe(false)
-    expect(apart(lying(guest.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
+    expect(distance(lying(guest.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
     // Nobody may be told that it lies there, or it would hang in the air for them.
     expect(guest.shared.farThings.filter(({ id }) => id === far.id || id === falling.id).map(({ id, awake }) => [id, awake])).toEqual([[far.id, false], [falling.id, true]])
     const kept = readWalk(writeWalk(guest.sim.remember(VIEW, guest.shared.farThings)), LAYOUT)!
-    expect(apart(lying(kept.things, far.id), far.position)).toBeLessThan(0.01)
-    expect(apart(lying(kept.things, near.id), at(host, near.id))).toBeLessThan(0.05)
+    expect(distance(lying(kept.things, far.id), far.position)).toBeLessThan(0.01)
+    expect(distance(lying(kept.things, near.id), at(host, near.id))).toBeLessThan(0.05)
     expect(new Set(kept.things.map(({ id }) => id)).size).toBe(kept.things.length)
 
     host.leave()
@@ -73,8 +73,8 @@ describe('a saved walk as the forest of a room', () => {
     expect(third.sim.discovered).toContainEqual(place)
     expect(third.sim.remember(VIEW).seconds).toBeGreaterThan(500)
     expect(third.sim.remember(VIEW).logged).toMatchObject({ metres: expect.closeTo(900, 0) })
-    expect(apart(at(third, near.id), at(guest, near.id))).toBeLessThan(0.05)
-    expect(apart(lying(third.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
+    expect(distance(at(third, near.id), at(guest, near.id))).toBeLessThan(0.05)
+    expect(distance(lying(third.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
   }, 180_000)
 
   it('holds the stones that somebody asked for, each of them once, also if another player moves one before their owner comes back to it', () => {
@@ -91,16 +91,16 @@ describe('a saved walk as the forest of a room', () => {
     const [{ id, position: before }] = stones as [LyingThing]
     guest.sim.physics.items.get(id)!.body.setTranslation({ ...before, y: before.y + 0.4, z: before.z + 1.2 }, true)
     together(relay, [host, guest], 2)
-    expect(apart(at(guest, id), before)).toBeGreaterThan(0.8)
+    expect(distance(at(guest, id), before)).toBeGreaterThan(0.8)
     // The host only hears of it, so far.
-    expect(apart(at(host, id), at(guest, id))).toBeLessThan(0.05)
+    expect(distance(at(host, id), at(guest, id))).toBeLessThan(0.05)
     const ids = (): readonly number[] => host.sim.remember(VIEW, host.shared.farThings).things.map((thing) => thing.id)
     expect(ids()).toHaveLength(new Set(ids()).size)
     host.sim.teleport(x, zAt(x, 10))
     together(relay, [host, guest], 0.5)
     expect(ids()).toHaveLength(new Set(ids()).size)
     expect(ids()).toEqual(expect.arrayContaining(stones.map((stone) => stone.id)))
-    expect(apart(at(host, id), at(guest, id))).toBeLessThan(0.05)
+    expect(distance(at(host, id), at(guest, id))).toBeLessThan(0.05)
   }, 120_000)
 
   it('finds a stone where a guest left it who took it along in the backpack, before its owner ever came back to it', () => {

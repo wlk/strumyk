@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
+import { levelDistance } from '../core/math'
 import { between, createRandom } from '../core/random'
 import type { Plant, Ruins } from '../world/ruins'
 import { TOWER } from '../world/site'
@@ -57,7 +58,7 @@ export class RuinsView {
 
   /** `flight` is how long ago the jackdaws were startled, or null while they sit. */
   update(eye: THREE.Vector3, env: EnvironmentState, flight: number | null): void {
-    const distance = Math.hypot(eye.x - TOWER.x, eye.z - TOWER.z)
+    const distance = levelDistance(eye, TOWER)
     this.group.visible = distance < SEEN_FROM
     if (!this.group.visible) return
     this.growth.fern.value = GROWTH.fern(env)

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { cross, dot, length, normalize, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { cross, distance, dot, length, normalize, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { buildTubes } from '../src/render/tubes'
 import { tubeOf } from '../src/render/woodTubes'
 import { createLayout, type FallenWood } from '../src/world/layout'
@@ -15,7 +15,7 @@ const middleNear = ({ nodes }: FallenWood, p: Vec3): { readonly at: Vec3; readon
   const way = sub(b, a)
   const t = Math.min(1, Math.max(0, dot(sub(p, a), way) / dot(way, way)))
   return { at: vec3(a.x + way.x * t, a.y + way.y * t, a.z + way.z * t), r: a.r + (b.r - a.r) * t }
-}).toSorted((a, b) => length(sub(p, a.at)) - length(sub(p, b.at)))[0]!
+}).toSorted((a, b) => distance(p, a.at) - distance(p, b.at))[0]!
 /** How far the drawn bark is from the middle of the wood in this direction. */
 const barkAt = (mesh: THREE.Mesh, from: Vec3, way: Vec3): number | null =>
   new THREE.Raycaster(new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(way.x, way.y, way.z)).intersectObject(mesh)[0]?.distance ?? null

@@ -1,4 +1,4 @@
-import { add, clamp01, dot, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp01, dot, levelDistance, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { Segment } from '../physics/physicsWorld'
 import { around, palmOn, type Grips } from './grips'
 import type { HandPose } from './handPose'
@@ -57,7 +57,7 @@ export const gripsOnTree = (point: Vec3, segment: Segment | null, yaw: number): 
 /** Somebody who shakes a tree from `far` metres away. The hands stay where they are on the bark, the body rocks. */
 export interface Shaking { readonly point: Vec3; readonly far: number; readonly grips: Grips; readonly time: number }
 
-const farFrom = (point: Vec3, { eye }: View): number => Math.hypot(point.x - eye.x, point.z - eye.z)
+const farFrom = (point: Vec3, { eye }: View): number => levelDistance(point, eye)
 /** The hands come from where the player stands, who may look past the trunk. */
 export const beginShaking = (point: Vec3, segment: Segment | null, view: View): Shaking =>
   ({ point, far: farFrom(point, view), grips: gripsOnTree(point, segment, yawOf({ ...view, direction: sub(point, view.eye) })), time: 0 })

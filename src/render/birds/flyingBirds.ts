@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { HABITS, SKY_BIRDS, type SkyBird } from '../../config/skyBirds'
 import { birdAt, birdSpot, type Face, type Passage } from '../../sim/birds/flight'
+import { changing } from '../geometry'
 import { patchMaterial } from '../shaderKit'
 import { figureGeometry } from './figureGeometry'
 import { FIGURES } from './figures'
@@ -59,7 +60,7 @@ export class FlyingBirds {
 
   private create(bird: SkyBird): Kind {
     const geometry = figureGeometry(FIGURES[bird], HABITS[bird].span)
-    const fly = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage)
+    const fly = changing(MOST, 4)
     geometry.setAttribute('aFly', fly)
     const mesh = new THREE.InstancedMesh(geometry, this.material, MOST)
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)

@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, length, lerp, minimumJerk, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, distance, length, lerp, level, minimumJerk, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWorld'
 import { lumpOf } from '../world/shapes'
 import { heldAt, holdOf, mixHolds, placeOf, type Hold } from './carrying'
@@ -108,7 +108,7 @@ export const setDownFrom = (world: PhysicsWorld, item: Item, view: View, from: V
 export const beginLaunch = (world: PhysicsWorld, begun: Omit<Launch, 'askew' | 'seconds' | 'time'>, view: View, twist: number): Launch => {
   const { item, charge, from } = begun
   const yaw = quatFromYaw(yawOf(view))
-  const way = length(sub(opensAt(begun, view), add(view.eye, rotate(yaw, from.position))))
+  const way = distance(opensAt(begun, view), add(view.eye, rotate(yaw, from.position)))
   // Evenly faster from rest to the speed of the throw: twice the way through that speed.
   const launch = { ...begun, askew: NOT_TURNED, time: 0, seconds: clamp((2 * way) / speedOf(item, charge), SECONDS.least, SECONDS.most) }
   const straight = launchAt(world, launch, view, twist).rotation
@@ -143,7 +143,7 @@ export const launchAt = (world: PhysicsWorld, launch: Launch, view: View, twist:
   const { position, rotation } = heldAt(lying, launch.grasp(liftedDuring(launch)), view, { ...holdDuring(launch), wrists: Infinity }, twist)
   return {
     position, rotation: quatMultiply(rotation, quatMix(NOT_TURNED, launch.askew, 1 - minimumJerk(t))),
-    velocity: add(thrown, scale(vec3(carried.x, 0, carried.z), CARRIED)),
+    velocity: add(thrown, scale(level(carried), CARRIED)),
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { hints, type Situation } from '../src/ui/hints'
+import { hints } from '../src/ui/hints'
+import { situation } from './situation'
 
-const situation = (patch: Partial<Situation>): Situation => ({ held: null, dragging: false, target: null, climbable: false, canDig: false, canDaub: false, canStandUp: false, hasSoil: false, icy: false, kickable: false, pushable: false, atBoulder: false, pushing: false, canPull: false, bothHands: false, seat: false, sitting: false, ...patch })
 const PUT_DOWN = /\[(G|Q)\] put down/
 
 describe('hints', () => {

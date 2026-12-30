@@ -1,4 +1,4 @@
-import { add, cross, lerp, normalize, quatInverse, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, cross, lerp, levelDistance, normalize, quatInverse, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, pick } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
 import { swellAt } from '../../world/treeFoot'
@@ -7,7 +7,7 @@ import { SPECIES } from '../../world/treeSkeleton'
 import { move, stay, UP, type Leg, type Waypoint } from './route'
 import { choosiness, nearness } from './trust'
 import { aside, findWay, onGround, sightLine, toward, WALKERS, type Place, type Scene } from './walking'
-import { ahead, distanceTo, type Watcher } from './watcher'
+import { ahead, type Watcher } from './watcher'
 
 /** Trunks to climb: a single one, thick enough to hide behind, and bare up to here, metres. */
 const CLIMBABLE = { radius: 0.13, bare: 4 } as const
@@ -65,7 +65,7 @@ const footOf = ({ habitat }: Scene, tree: TreePlacement, angle: number): Waypoin
 
 export const trunksNear = ({ habitat }: Scene, { x, z }: Place, [least, most]: readonly [number, number]): readonly TreePlacement[] =>
   habitat.trees.between(x - most, x + most).filter((tree) => {
-    const distance = distanceTo({ x, z }, tree)
+    const distance = levelDistance({ x, z }, tree)
     return distance > least && distance < most && isClimbable(tree)
   })
 
@@ -79,8 +79,8 @@ const groundWay = (scene: Scene, a: TreePlacement, b: TreePlacement): readonly P
   const [start, goal] = [footOf(scene, a, out).at, footOf(scene, b, end).at]
   // Trunks count as obstacles with some room around them: begin and end a little further out.
   const [from, to] = [aside(start, out, 0.5), aside(goal, end, 0.5)]
-  const close = (at: Place): boolean => Math.hypot(at.x - to.x, at.z - to.z) < 0.9
-  const way = findWay(scene, walker, from, (at) => toward(at, to), distanceTo(from, to) * 1.6 + 2, close)
+  const close = (at: Place): boolean => levelDistance(at, to) < 0.9
+  const way = findWay(scene, walker, from, (at) => toward(at, to), levelDistance(from, to) * 1.6 + 2, close)
   return close(way.at(-1)!) ? [start, ...way, to, goal] : null
 }
 
@@ -107,7 +107,7 @@ export const climbAway = (scene: Scene, tree: TreePlacement, height: number, ang
 
 /** One of them. For somebody who sits still it is the nearest of a few. */
 const pickNear = ({ watcher, random }: Scene, trees: readonly TreePlacement[]): TreePlacement =>
-  Array.from({ length: choosiness(watcher) }, () => pick(random, trees)).reduce((best, tree) => (distanceTo(watcher, tree) < distanceTo(watcher, best) ? tree : best))
+  Array.from({ length: choosiness(watcher) }, () => pick(random, trees)).reduce((best, tree) => (levelDistance(watcher, tree) < levelDistance(watcher, best) ? tree : best))
 
 /** Down one tree, over the ground and up another one. It appears and disappears behind the trunks. */
 export const squirrelVisit = (scene: Scene): Climbing | null => {
@@ -116,7 +116,7 @@ export const squirrelVisit = (scene: Scene): Climbing | null => {
   const [usual, most] = WALKERS.squirrel.focus
   const least = usual * nearness(watcher)
   const inView = trunksNear(scene, there, [least, most]).filter((tree) =>
-    distanceTo(watcher, tree) > least && Math.abs(nearestTurn(toward(there, tree), sightLine(watcher)) - sightLine(watcher)) < IN_VIEW)
+    levelDistance(watcher, tree) > least && Math.abs(nearestTurn(toward(there, tree), sightLine(watcher)) - sightLine(watcher)) < IN_VIEW)
   if (inView.length === 0) return null
   const first = pickNear(scene, inView)
   const others = trunksNear(scene, first, OTHER_TREE)
@@ -141,7 +141,7 @@ export const squirrelVisit = (scene: Scene): Climbing | null => {
 
 /** Seen from here the trunk is in between. */
 export const isBehindTrunk = (watcher: Watcher, at: Vec3, up: Vec3): boolean =>
-  Math.abs(up.y) < 0.5 && up.x * (watcher.x - at.x) + up.z * (watcher.z - at.z) < -0.3 * distanceTo(watcher, at)
+  Math.abs(up.y) < 0.5 && up.x * (watcher.x - at.x) + up.z * (watcher.z - at.z) < -0.3 * levelDistance(watcher, at)
 
 /** One leap from the foot of a trunk, metres. */
 const AT_FOOT = 0.9
@@ -149,15 +149,15 @@ const AT_FOOT = 0.9
 /** To the nearest trunk and up, or null if no way leads to it. */
 export const escapeUpTree = (scene: Scene, from: Place): Climbing | null => {
   const { watcher } = scene
-  const trees = trunksNear(scene, from, [0.4, 14]).toSorted((a, b) => distanceTo(from, a) - distanceTo(from, b))
+  const trees = trunksNear(scene, from, [0.4, 14]).toSorted((a, b) => levelDistance(from, a) - levelDistance(from, b))
   // Not past the feet of the player.
-  const trunk = trees.find((tree) => distanceTo(watcher, tree) > distanceTo(from, tree) * 0.8)
+  const trunk = trees.find((tree) => levelDistance(watcher, tree) > levelDistance(from, tree) * 0.8)
   if (!trunk) return null
   const side = toward(trunk, from)
   const foot = footOf(scene, trunk, side)
   const walker = { ...WALKERS.squirrel, shy: 0, room: 0.02 }
-  const way = findWay(scene, walker, from, (at) => toward(at, foot.at), distanceTo(from, foot.at) * 1.5 + 1, (at) => distanceTo(at, foot.at) < AT_FOOT)
-  if (distanceTo(way.at(-1)!, foot.at) >= AT_FOOT) return null
-  const run = distanceTo(from, foot.at) > 0.05 ? [move(onGround(scene, walker, [...way, foot.at]), ...walker.flight)] : []
+  const way = findWay(scene, walker, from, (at) => toward(at, foot.at), levelDistance(from, foot.at) * 1.5 + 1, (at) => levelDistance(at, foot.at) < AT_FOOT)
+  if (levelDistance(way.at(-1)!, foot.at) >= AT_FOOT) return null
+  const run = levelDistance(from, foot.at) > 0.05 ? [move(onGround(scene, walker, [...way, foot.at]), ...walker.flight)] : []
   return { trunks: [trunk], legs: [...run, move([foot, ...spiral(trunk, [FOOT, side], [1.5, side + 0.4])], 'climb', CLIMB_SPEED * 1.6), climbAway(scene, trunk, 1.5, side + 0.4)] }
 }

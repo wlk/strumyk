@@ -1,4 +1,4 @@
-import { add, clamp, cross, dot, length, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, cross, distance, dot, lerp, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import type { FallenWood } from './layout'
 import type { WoodShape } from './shapes'
@@ -33,7 +33,7 @@ const CARRIED = { each: 3, long: [0.07, 0.2], thick: 0.55, tip: 0.0012 } as cons
 type Limb = readonly FallenWood[]
 
 const randomOf = ({ nodes }: FallenWood): Random => createRandom(Math.round(nodes[0]!.x * 100) * 31 + Math.round(nodes[0]!.z * 100) + 77)
-const longOf = ({ nodes }: FallenWood): number => nodes.slice(1).reduce((sum, node, n) => sum + length(sub(node, nodes[n]!)), 0)
+const longOf = ({ nodes }: FallenWood): number => nodes.slice(1).reduce((sum, node, n) => sum + distance(node, nodes[n]!), 0)
 
 /** What would reach into the ground lies on it. */
 const laid = (nodes: readonly BranchNode[]): readonly BranchNode[] =>
@@ -97,7 +97,7 @@ const limbsOf = (wood: FallenWood): readonly Limb[] => {
 
 const distanceToWay = (p: Vec3, a: Vec3, b: Vec3): number => {
   const way = sub(b, a)
-  return length(sub(p, add(a, scale(way, clamp(dot(sub(p, a), way) / Math.max(1e-9, dot(way, way)), 0, 1)))))
+  return distance(p, add(a, scale(way, clamp(dot(sub(p, a), way) / Math.max(1e-9, dot(way, way)), 0, 1))))
 }
 const isCovering = ({ nodes }: FallenWood, p: Vec3): boolean => nodes.some((b, n) => n > 0 && distanceToWay(p, nodes[n - 1]!, b) < nodes[n - 1]!.r + CLEAR)
 
@@ -105,7 +105,7 @@ const isCovering = ({ nodes }: FallenWood, p: Vec3): boolean => nodes.some((b, n
 export const grownOn = (wood: FallenWood, taken: readonly Vec3[] = []): readonly FallenWood[] => {
   if (wood.wall) return growPlateRoots(wood.wall, randomOf(wood))
   const reach = longOf(wood) + LIMBS.longest
-  const near = wood.form ? taken.filter((p) => length(sub(p, wood.nodes[0]!)) < reach) : []
+  const near = wood.form ? taken.filter((p) => distance(p, wood.nodes[0]!) < reach) : []
   return limbsOf(wood).filter((limb) => !limb.some((part) => near.some((p) => isCovering(part, p)))).flat()
 }
 

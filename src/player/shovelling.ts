@@ -1,4 +1,4 @@
-import { add, clamp, dot, length, lerp, lerp3, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, dot, length, lerp, lerp3, normalize, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
 import { SHOVEL } from '../world/itemShapes'
 import { beginStroke, bentOf, bladeOf, downOf, phaseOf, spotAt, type Digging } from './digging'
@@ -191,7 +191,7 @@ export const gripShovel = (at: BonePose, view: View, twist: number, up: SideUp, 
   const [shoulders, yaw, along] = [shouldersOf(view, twist), yawOf(view), normalize(rotate(at.rotation, vec3(1, 0, 0)))]
   // The furthest point of the handle that the left arm reaches.
   const way = sub(shoulders.left, at.position)
-  const beside = length(sub(way, scale(along, dot(way, along))))
+  const beside = distance(way, scale(along, dot(way, along)))
   const furthest = dot(way, along) + Math.sqrt(Math.max(0, HANDS.reach ** 2 - beside ** 2))
   const handle = { place: onHandle(at, clamp(furthest, highestFor(forearm), HANDS.lowest)), toThumb: along, radius: SHOVEL.handle }
   const crosswise = smoothstep(CROSSWISE.from, CROSSWISE.to, -dot(along, rightOf(yaw)))

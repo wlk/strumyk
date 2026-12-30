@@ -1,4 +1,4 @@
-import { add, clamp, length, pulled, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Moving, type Quat, type Vec3 } from '../src/core/math'
+import { add, clamp, distance, length, levelDistance, pulled, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Moving, type Quat, type Vec3 } from '../src/core/math'
 import { Gear, type GearEvent } from '../src/game/gear'
 import { NO_WORKS, type Works } from '../src/game/mudWork'
 import { PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
@@ -52,7 +52,7 @@ export const gearScene = (worksOf: (world: PhysicsWorld, ground: Ground) => Work
   const turnTo = (point: Vec3): void => {
     const { yaw, pitch } = player
     const { eye } = view()
-    const most = Math.hypot(point.x - eye.x, point.z - eye.z) < BELOW ? 0 : TURNING * STEP
+    const most = levelDistance(point, eye) < BELOW ? 0 : TURNING * STEP
     lookAt(point)
     player.yaw = yaw + clamp(turnBetween(yaw, player.yaw), -most, most)
     player.pitch = pitch + clamp(player.pitch - pitch, -TURNING * STEP, TURNING * STEP)
@@ -94,7 +94,7 @@ export type GearScene = ReturnType<typeof gearScene>
 export const palmsTo = ({ body }: Item, { pose }: Moment): readonly number[] => SIDES.map((side) => {
   const hand = pose.get(`${side}:hand`)!
   const palm = add(hand.position, rotate(hand.rotation, vec3(0, -0.08, 0)))
-  return Math.min(...Array.from({ length: body.numColliders() }, (_, n) => length(sub(body.collider(n).projectPoint(palm, true)?.point ?? vec3(Infinity, 0, 0), palm))))
+  return Math.min(...Array.from({ length: body.numColliders() }, (_, n) => distance(body.collider(n).projectPoint(palm, true)?.point ?? vec3(Infinity, 0, 0), palm)))
 })
 /** That of the closer one. */
 export const palmTo = (item: Item, moment: Moment): number => Math.min(...palmsTo(item, moment))
@@ -108,7 +108,7 @@ export const headWatch = () => {
     seen: ({ eye }: Moment): void => {
       const speed = last && scale(sub(eye, last.eye), 1 / STEP)
       if (speed) most.speed = Math.max(most.speed, length(speed))
-      if (speed && last?.speed) most.jerk = Math.max(most.jerk, length(sub(speed, last.speed)))
+      if (speed && last?.speed) most.jerk = Math.max(most.jerk, distance(speed, last.speed))
       last = { eye, speed }
     },
   }
@@ -126,7 +126,7 @@ export const handWatch = ({ player }: GearScene) => {
       const before = last
       const speedOf = (side: Side): Vec3 => scale(sub(at[side], before!.at[side]), 1 / STEP)
       const speed = before && { left: speedOf('left'), right: speedOf('right') }
-      for (const side of SIDES) if (speed && before.speed) most[side] = Math.max(most[side], length(sub(speed[side], before.speed[side])))
+      for (const side of SIDES) if (speed && before.speed) most[side] = Math.max(most[side], distance(speed[side], before.speed[side]))
       last = { at, speed }
     },
   }
@@ -141,7 +141,7 @@ export const trunkWatch = () => {
     seen: ({ pose, eye }: Moment): void => {
       const [hips, chest] = [sub(pose.get('pelvis')!.position, eye), pose.get('chest')!.rotation]
       if (last) {
-        most.hips = Math.max(most.hips, length(sub(hips, last.hips)) / STEP)
+        most.hips = Math.max(most.hips, distance(hips, last.hips) / STEP)
         most.chest = Math.max(most.chest, turningBetween(last.chest, chest))
       }
       last = { hips, chest }

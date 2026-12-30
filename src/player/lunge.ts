@@ -1,4 +1,4 @@
-import { add, clamp01, dot, lerp, rotate, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp01, dot, lerp, levelLength, placedBy, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 import type { WoodShape } from '../world/itemShapes'
 import { standingAt, type Lunge } from './gait'
@@ -37,13 +37,14 @@ export const stepFor = ({ x, z }: Vec3, mass: number): Lunge | null => {
 /** Whether a point on the ground is far enough from a piece of wood for the middle of a boot, seen from above. */
 const roomBeside = ({ body, scale: size }: Item, { limbs }: WoodShape): ((point: Vec3) => boolean) => {
   const [place, turn] = [body.translation(), body.rotation()]
-  const nodes = limbs[0]!.map((node) => ({ at: add(place, rotate(turn, scale(node, size))), r: node.r * size }))
+  const inWorld = placedBy(place, turn, size)
+  const nodes = limbs[0]!.map((node) => ({ at: inWorld(node), r: node.r * size }))
   return ({ x, z }) => nodes.slice(1).every((b, i) => {
     const a = nodes[i]!
     const [way, from] = [vec3(b.at.x - a.at.x, 0, b.at.z - a.at.z), vec3(x - a.at.x, 0, z - a.at.z)]
     const t = clamp01(dot(from, way) / Math.max(1e-6, dot(way, way)))
     const apart = sub(from, scale(way, t))
-    return Math.hypot(apart.x, apart.z) > lerp(a.r, b.r, t) + BOOT.half + BOOT.room
+    return levelLength(apart) > lerp(a.r, b.r, t) + BOOT.half + BOOT.room
   })
 }
 

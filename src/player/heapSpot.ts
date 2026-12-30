@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, length, levelLength, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld, type Segment } from '../physics/physicsWorld'
 import type { View } from './hands'
 
@@ -35,7 +35,7 @@ const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 } as const
 const aimed = (world: PhysicsWorld, { eye, direction }: View): Vec3 | null => {
   const hit = world.castRay(eye, direction, AIM.furthest, FILTER.world, isThin)
   if (hit && hit.normal.y > WALL.normal) return hit.point
-  const level = Math.max(1e-3, Math.hypot(direction.x, direction.z))
+  const level = Math.max(1e-3, levelLength(direction))
   const before = hit ? sub(hit.point, scale(direction, WALL.before)) : vec3(eye.x + (direction.x / level) * AIM.ahead, eye.y, eye.z + (direction.z / level) * AIM.ahead)
   return world.castRay(before, DOWN, WALL.deep, FILTER.world, isThin)?.point ?? null
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { float } from './glsl'
 import { LAYERS } from './layers'
 
 /** Where the sun stands, all year round. */
@@ -66,13 +67,13 @@ float shadowTaps( sampler2DShadow map, vec2 at, float depth, vec2 radius ) {
 float sunShadow( sampler2DShadow map, vec2 size, float intensity, float bias, float radius, vec4 place ) {
   vec3 near = place.xyz;
   vec2 aside = abs( near.xy - 0.5 ) * 2.0;
-  float leaves = smoothstep( ${SOFT.near.toFixed(2)}, 1.0, max( aside.x, aside.y ) );
+  float leaves = smoothstep( ${float(SOFT.near)}, 1.0, max( aside.x, aside.y ) );
   vec2 soft = radius / size * vec2( uShadowCells.x, 1.0 );
   float lit = 1.0;
   if ( leaves > 0.0 && uFarSun > 0.0 ) {
     vec3 far = near * uFarScale + uFarShift;
     vec2 beyond = abs( far.xy - 0.5 ) * 2.0;
-    float ends = smoothstep( ${SOFT.far.toFixed(2)}, 1.0, max( beyond.x, beyond.y ) );
+    float ends = smoothstep( ${float(SOFT.far)}, 1.0, max( beyond.x, beyond.y ) );
     if ( ends < 1.0 && far.z < 1.0 ) {
       float there = shadowTaps( map, vec2( uShadowCells.y + far.x * uShadowCells.z, far.y * uShadowCells.w ), far.z - uFarBias, soft );
       lit = 1.0 - ( 1.0 - there ) * ( 1.0 - ends ) * uFarSun;
@@ -87,7 +88,7 @@ float sunShadow( sampler2DShadow map, vec2 size, float intensity, float bias, fl
 export const GLSL_SUN_AT = /* glsl */ `
 ${GLSL_SUN_SHADOW}
 uniform sampler2DShadow uSunDepths; uniform mat4 uSunView; uniform float uSunPixels, uSunBias;
-float sunAt( vec3 place ) { return sunShadow( uSunDepths, vec2( uSunPixels ), 1.0, uSunBias, ${SOFTNESS.toFixed(1)}, uSunView * vec4( place, 1.0 ) ); }
+float sunAt( vec3 place ) { return sunShadow( uSunDepths, vec2( uSunPixels ), 1.0, uSunBias, ${float(SOFTNESS)}, uSunView * vec4( place, 1.0 ) ); }
 `
 
 /** One square, as the sun sees it. */

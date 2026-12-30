@@ -1,5 +1,5 @@
 import type { Voice } from '../config/fauna'
-import { clamp, lerp, smoothstep } from '../core/math'
+import { clamp, lerp, smoothstep, total } from '../core/math'
 import { between, type Random } from '../core/random'
 
 /** Samples per second: enough for all but the very highest overtones. Deep voices need only half as many. */
@@ -299,7 +299,7 @@ const pitchAt = (pitch: readonly number[], t: number): number => {
 /** Adds a note to the samples, which belong to the caller. */
 const play = (samples: Float32Array, { at, seconds, pitch, level, overtones = [], trill = [0, 0], rattle = [0, 0], breath = 0, attack = 0.18, decay = 1 }: Note, random: Random, rate: number): void => {
   const [start, count] = [Math.round((at + LEAD) * rate), Math.round(seconds * rate)]
-  const total = 1 + overtones.reduce((sum, v) => sum + v, 0)
+  const all = 1 + total(overtones)
   // Noise that is multiplied with the tone lies around its pitch. It changes this fast, in parts of the pitch.
   let [phase, noise] = [0, 0]
   for (let i = 0; i < count && start + i < samples.length; i++) {
@@ -311,7 +311,7 @@ const play = (samples: Float32Array, { at, seconds, pitch, level, overtones = []
     noise += (random() * 2 - 1 - noise) * 0.35
     const rough = 1 - breath + breath * noise * 2.6
     const loud = smoothstep(0, attack, t) * smoothstep(1, attack, t) ** decay * (1 - rattle[1] * (0.5 + 0.5 * Math.sin(2 * Math.PI * rattle[0] * time)))
-    samples[start + i]! += (tone / total) * rough * loud * level
+    samples[start + i]! += (tone / all) * rough * loud * level
   }
 }
 

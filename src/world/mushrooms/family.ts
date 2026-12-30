@@ -24,7 +24,26 @@ export interface Family { readonly kind: MushroomKind; readonly rank: number }
 const RANKS = { family: 0.74, member: 0.12 } as const
 
 /** A family comes up together: one of them alone would be left over in a poor season. */
-export const foundFamily = (kind: MushroomKind, random: Random): Family => ({ kind, rank: random() * RANKS.family })
+const foundFamily = (kind: MushroomKind, random: Random): Family => ({ kind, rank: random() * RANKS.family })
+
+/** How a kind grows wherever it finds its place. */
+export interface Habit {
+  readonly kind: MushroomKind
+  /** The least and the most in a family. */
+  readonly members: readonly [number, number]
+  /** Where they come up, metres from the middle of the family. */
+  readonly spread: (count: number, random: Random) => readonly Offset[]
+  /** Leans outward this much at the edge of the family, like the stems of a tuft. */
+  readonly splay?: number
+}
+/** A family and where its members come up. `reach`: how far the outermost one is from the middle, metres. */
+export interface Gathering { readonly family: Family; readonly offsets: readonly Offset[]; readonly reach: number }
+
+export const gather = ({ kind, members, spread }: Habit, random: Random): Gathering => {
+  const family = foundFamily(kind, random)
+  const offsets = spread(Math.round(between(random, ...members)), random)
+  return { family, offsets, reach: Math.max(0.01, ...offsets.map(([a, b]) => Math.hypot(a, b))) }
+}
 
 export const member = ({ kind, rank }: Family, at: Vec3, out: Vec3, size: number, soil: boolean, random: Random): Mushroom =>
   ({ kind, at, out, size, soil, rank: rank + random() * RANKS.member, seed: Math.floor(random() * 2 ** 31) })

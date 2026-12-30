@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { mean } from '../src/core/math'
 import { DIG, Ground } from '../src/world/ground'
 import { zAt } from '../src/world/stream'
+import { spread } from './measures'
 
 const flat = () => new Ground({ minX: 50, maxX: 66 })
 const SPOT = { x: 58, z: zAt(58, -5) }
@@ -11,10 +13,6 @@ const TURNS = Array.from({ length: 16 }, (_, n) => (n / 16) * 2 * Math.PI)
 /** How much the ground changed on a circle around a spot. */
 const around = (ground: Ground, { x, z }: { readonly x: number; readonly z: number }, radius: number): readonly number[] =>
   TURNS.map((turn) => ground.changeAt(x + Math.cos(turn) * radius, z + Math.sin(turn) * radius))
-const spread = (values: readonly number[]): number => {
-  const mean = values.reduce((sum, v) => sum + v, 0) / values.length
-  return Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length)
-}
 const dugAt = (...spots: readonly { readonly x: number; readonly z: number }[]): Ground => {
   const ground = flat()
   for (const { x, z } of spots) ground.dig(x, z)
@@ -88,7 +86,7 @@ describe('a heap', () => {
       return Math.min(...Array.from({ length: 13 }, (_, i) => ground.changeAt(x, zAt(x, (i - 6) * 0.1))))
     })
     // A dam without any lumps would be 16 cm high at its lowest place.
-    expect(lowest.reduce((sum, height) => sum + height, 0) / lowest.length).toBeGreaterThan(0.13)
+    expect(mean(lowest)).toBeGreaterThan(0.13)
   })
 
   it('is lumpy, and not round like a cake', () => {

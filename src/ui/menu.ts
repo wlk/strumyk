@@ -2,7 +2,7 @@ import { QUALITIES, RANGES, SEASONS, WEATHERS, weathersOf, type Quality, type Se
 import { VERSION } from '../config/version'
 import { ControllerPanel } from './controllerPanel'
 import { listOfButtons, listOfKeys, listOfTouches } from './controls'
-import { el, show } from './dom'
+import { closePanel, el, isShown, openPanel, show } from './dom'
 import { DEVICES, type SteamNote } from './messages'
 import { WalkList, type Shelf, type WalkCallbacks } from './walkList'
 import { RoomPanel, type RoomCallbacks } from './roomPanel'
@@ -175,15 +175,9 @@ export class Menu {
     this.status.classList.add('error')
   }
 
-  get isOpen(): boolean { return !this.root.hidden }
+  get isOpen(): boolean { return isShown(this.root) }
 
-  open(): void {
-    show(this.root, true)
-    this.play.focus()
-  }
+  open(): void { openPanel(this.root, this.play) }
 
-  close(): void {
-    show(this.root, false)
-    this.play.blur()
-  }
+  close(): void { closePanel(this.root) }
 }

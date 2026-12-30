@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { mean } from '../src/core/math'
 import { fbmTile, valueTile } from '../src/core/noiseTile'
-
-const mean = (a: Float32Array): number => a.reduce((sum, v) => sum + v, 0) / a.length
-const spread = (a: Float32Array): number => Math.sqrt(a.reduce((sum, v) => sum + (v - mean0) ** 2, 0) / a.length)
-let mean0 = 0
+import { spread } from './measures'
 
 describe('noise tiles', () => {
   it('value tile: even spread between 0 and 1, the same every time', () => {
@@ -17,10 +15,9 @@ describe('noise tiles', () => {
 
   it('layered tile: the levels the shaders were tuned for', () => {
     const tile = fbmTile(256, 16)
-    mean0 = mean(tile)
     // Four layers with weights 1/2, 1/4, 1/8, 1/16 of noise with mean 1/2.
-    expect(mean0).toBeGreaterThan(0.44)
-    expect(mean0).toBeLessThan(0.5)
+    expect(mean(tile)).toBeGreaterThan(0.44)
+    expect(mean(tile)).toBeLessThan(0.5)
     expect(spread(tile)).toBeGreaterThan(0.09)
     expect(spread(tile)).toBeLessThan(0.15)
   })

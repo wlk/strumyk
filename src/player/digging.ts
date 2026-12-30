@@ -1,4 +1,4 @@
-import { clamp01, length, lerp, lerp3, minimumJerk, sub, type Vec3 } from '../core/math'
+import { clamp01, distance, lerp, lerp3, minimumJerk, type Vec3 } from '../core/math'
 import { bladeAt, FALLS, LANDS, restOf, soilAt, waitFor, type Action, type Blade } from './strokes'
 
 /** One stroke of the shovel. */
@@ -61,7 +61,7 @@ export const soilOn = (digging: Digging): number => digging.load * soilAt(diggin
 export const beginStroke = (now: Digging | null, action: Action, spot: Vec3, before: Vec3, far: number, depth = 0): Digging => {
   const down = now?.down ?? 0
   const bending = BENDING.least + BENDING.perMetre * far
-  const moving = MOVING.least + MOVING.perMetre * length(sub(spot, before))
+  const moving = MOVING.least + MOVING.perMetre * distance(spot, before)
   const from = now ? bladeOf(now) : restOf(action)
   const wait = Math.max((1 - down) * bending - OVERLAP, moving - MOVING.anyway, waitFor(action, from, STROKE_SECONDS))
   return { action, spot, before, from, bent: now?.depth ?? null, depth: now?.depth ?? depth, load: 1, gone: 0, wait, moving, bending, down }

@@ -3,7 +3,8 @@ import { dot, normalize, rotate, sub, turnBetween, vec3, type Vec3 } from '../sr
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { aheadOf, rightOf } from '../src/player/head'
 import type { MoveIntent } from '../src/player/player'
-import { SIDES, type Bone, type FigurePose, type Side } from '../src/player/skeleton'
+import { SIDES, type FigurePose, type Side } from '../src/player/skeleton'
+import { directionOf } from './bones'
 import { EAST, walkScene, type Moment, type WalkScene } from './walkScene'
 
 beforeAll(loadRapier)
@@ -40,7 +41,6 @@ const SAME_WAY = 0.5
 const FASTEST_HIPS = 24
 
 const level = ({ x, z }: Vec3): Vec3 => normalize(vec3(x, 0, z))
-const directionOf = (pose: FigurePose, bone: Bone): number => { const ahead = rotate(pose.get(bone)!.rotation, vec3(0, 0, -1)); return Math.atan2(-ahead.x, -ahead.z) }
 /** How far the right leg is to the right of the left one at this joint, seen from the hips: metres. */
 const apartAt = (pose: FigurePose, bone: 'foot' | 'shin'): number =>
   dot(sub(pose.get(`right:${bone}`)!.position, pose.get(`left:${bone}`)!.position), level(rotate(pose.get('pelvis')!.rotation, vec3(1, 0, 0))))

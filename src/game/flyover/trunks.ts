@@ -1,10 +1,11 @@
-import { lerp, vec3, type Vec3 } from '../../core/math'
+import { collect } from '../../core/cells'
+import { clamp01, lerp, vec3, type Vec3 } from '../../core/math'
+import { nearestIn } from '../../core/tables'
 import type { Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
 import { streamDistance } from '../../world/stream'
 import { trunkPieces, type TrunkPiece } from '../../world/treeShapes'
 import type { Bounds } from './glide'
-import { collect } from './rows'
 
 /** The camera keeps this far from the bark of every trunk, and from the walls of the tower, metres. */
 const CLEAR = { bark: 1.1, walls: 4.5 } as const
@@ -37,7 +38,7 @@ export const trunksOf = ({ trees }: Layout): Trunks => {
 /** Metres from a point to the straight piece between two others. */
 const toPiece = (p: Vec3, a: Vec3, b: Vec3): number => {
   const [wx, wy, wz, fx, fy, fz] = [b.x - a.x, b.y - a.y, b.z - a.z, p.x - a.x, p.y - a.y, p.z - a.z]
-  const t = Math.min(1, Math.max(0, (fx * wx + fy * wy + fz * wz) / Math.max(1e-9, wx * wx + wy * wy + wz * wz)))
+  const t = clamp01((fx * wx + fy * wy + fz * wz) / Math.max(1e-9, wx * wx + wy * wy + wz * wz))
   return Math.hypot(fx - wx * t, fy - wy * t, fz - wz * t)
 }
 
@@ -106,6 +107,54 @@ const SEARCH = { step: 1, side: 6, grid: 0.25, steepest: 0.5 } as const
  * metre away from the planned way, with `away`, and every turn, with `turn`. Through a trunk no way leads.
  */
 const COST = { room: 2.6, near: 6, away: 0.03, turn: 5, blocked: 1e6 } as const
+/** Places across the way: so many to each side, so many in all, and how many the way may move aside from one column to the next. */
+const HALF = Math.round(SEARCH.side / SEARCH.grid)
+const ACROSS = 2 * HALF + 1
+const ASIDE = Math.max(1, Math.round((SEARCH.steepest * SEARCH.step) / SEARCH.grid))
+/** Trunks further off than this do not count, metres. */
+const AROUND = Math.ceil(COST.room + 1)
+
+/** What it costs to be at each place across the way, whose middle is planned at x, z. */
+const costsAt = (x: number, middle: number, discs: ReadonlyMap<number, readonly Disc[]>): Float64Array => {
+  const costs = Float64Array.from({ length: ACROSS }, (_, j) => {
+    const off = (j - HALF) * SEARCH.grid
+    return COST.away * off * off + (distanceToWalls(x, middle + off) < CLEAR.walls ? COST.blocked : 0)
+  })
+  for (let cell = Math.floor(x) - AROUND; cell <= Math.floor(x) + AROUND; cell++) for (const disc of discs.get(cell) ?? []) {
+    const dx = disc.x - x
+    if (Math.abs(dx) > COST.room + disc.r) continue
+    const [first, last] = [Math.ceil((disc.z - COST.room - disc.r - middle) / SEARCH.grid) + HALF, Math.floor((disc.z + COST.room + disc.r - middle) / SEARCH.grid) + HALF]
+    for (let j = Math.max(0, first); j <= Math.min(ACROSS - 1, last); j++) {
+      const room = Math.hypot(dx, middle + (j - HALF) * SEARCH.grid - disc.z) - disc.r
+      if (room < CLEAR.bark) costs[j] = costs[j]! + COST.blocked
+      else if (room < COST.room) costs[j] = costs[j]! + COST.near * (COST.room - room) ** 2
+    }
+  }
+  return costs
+}
+
+/** How far aside the cheapest of all ways through these columns goes in each of them, metres. */
+const cheapest = (columns: readonly Float64Array[]): Float64Array => {
+  // The cheapest way to every place of a column, and where it came from: a buffer that is filled in place.
+  const from = new Int8Array(columns.length * ACROSS)
+  const best = columns.reduce((before, costs, column) => costs.map((cost, j) => {
+    let [least, came] = [Infinity, 0]
+    for (let k = Math.max(0, j - ASIDE); k <= Math.min(ACROSS - 1, j + ASIDE); k++) {
+      const total = before[k]! + COST.turn * (((j - k) * SEARCH.grid) / SEARCH.step) ** 2
+      if (total < least) [least, came] = [total, k - j]
+    }
+    from[column * ACROSS + j] = came
+    return cost + least
+  }))
+  const offsets = new Float64Array(columns.length)
+  let j = best.indexOf(Math.min(...best))
+  for (let column = columns.length - 1; column >= 0; column--) {
+    offsets[column] = (j - HALF) * SEARCH.grid
+    j += from[column * ACROSS + j]!
+  }
+  return offsets
+}
+
 /**
  * On which side of every trunk to pass. Among all ways near the planned one, this is the one that keeps best away from bark
  * with the fewest turns. It has corners: how the camera glides along it is worked out afterwards.
@@ -113,52 +162,8 @@ const COST = { room: 2.6, near: 6, away: 0.03, turn: 5, blocked: 1e6 } as const
 export const betweenTrunks = (xs: Float64Array, y: Float64Array, z: Float64Array, trunks: Trunks, grain: number): Float64Array => {
   const stride = Math.max(1, Math.round(SEARCH.step / grain))
   const columns = Math.floor((xs.length - 1) / stride) + 1
-  const half = Math.round(SEARCH.side / SEARCH.grid)
-  const [width, reach] = [2 * half + 1, Math.max(1, Math.round((SEARCH.steepest * SEARCH.step) / SEARCH.grid))]
-  const discs = discsOf(trunks, (x) => y[Math.min(xs.length - 1, Math.max(0, Math.round((xs[0]! - x) / grain)))]!)
-  const around = Math.ceil(COST.room + 1)
-
-  /** What it costs to be at each place across the way, in one column. */
-  const costsAt = (column: number): Float64Array => {
-    const [x, middle] = [xs[column * stride]!, z[column * stride]!]
-    const costs = Float64Array.from({ length: width }, (_, j) => {
-      const off = (j - half) * SEARCH.grid
-      return COST.away * off * off + (distanceToWalls(x, middle + off) < CLEAR.walls ? COST.blocked : 0)
-    })
-    for (let cell = Math.floor(x) - around; cell <= Math.floor(x) + around; cell++) for (const disc of discs.get(cell) ?? []) {
-      const dx = disc.x - x
-      if (Math.abs(dx) > COST.room + disc.r) continue
-      const [first, last] = [Math.ceil((disc.z - COST.room - disc.r - middle) / SEARCH.grid) + half, Math.floor((disc.z + COST.room + disc.r - middle) / SEARCH.grid) + half]
-      for (let j = Math.max(0, first); j <= Math.min(width - 1, last); j++) {
-        const room = Math.hypot(dx, middle + (j - half) * SEARCH.grid - disc.z) - disc.r
-        if (room < CLEAR.bark) costs[j] = costs[j]! + COST.blocked
-        else if (room < COST.room) costs[j] = costs[j]! + COST.near * (COST.room - room) ** 2
-      }
-    }
-    return costs
-  }
-
-  // The cheapest way to every place of a column, and where it came from: buffers that are filled in place.
-  const from = new Int8Array(columns * width)
-  let best = costsAt(0)
-  for (let column = 1; column < columns; column++) {
-    const [costs, before] = [costsAt(column), best]
-    best = costs.map((cost, j) => {
-      let [least, came] = [Infinity, 0]
-      for (let k = Math.max(0, j - reach); k <= Math.min(width - 1, j + reach); k++) {
-        const total = before[k]! + COST.turn * (((j - k) * SEARCH.grid) / SEARCH.step) ** 2
-        if (total < least) [least, came] = [total, k - j]
-      }
-      from[column * width + j] = came
-      return cost + least
-    })
-  }
-  const offsets = new Float64Array(columns)
-  let j = best.indexOf(Math.min(...best))
-  for (let column = columns - 1; column >= 0; column--) {
-    offsets[column] = (j - half) * SEARCH.grid
-    j += from[column * width + j]!
-  }
+  const discs = discsOf(trunks, (x) => nearestIn(y, Math.round((xs[0]! - x) / grain)))
+  const offsets = cheapest(Array.from({ length: columns }, (_, column) => costsAt(xs[column * stride]!, z[column * stride]!, discs)))
   return xs.map((_, n) => {
     const at = Math.min(columns - 1, n / stride)
     const column = Math.min(columns - 2, Math.floor(at))

@@ -1,4 +1,4 @@
-import { lerp } from '../core/math'
+import { clamp01, lerp } from '../core/math'
 import { between, type Random } from '../core/random'
 import { BLOCKS, OLD_SHAPES, VARIANTS } from './kinds'
 import type { BoulderPlacement, TreePlacement } from './layout'
@@ -78,7 +78,7 @@ const wall = ([x0, d0]: readonly [number, number], [x1, d1]: readonly [number, n
     const t = n / count
     return Array.from({ length: Math.max(1, Math.round((height(t) + between(random, -0.2, 0.2)) / COURSE)) }, (__, course): BoulderPlacement => {
       // Every other course is shifted by half a block, as masons do it.
-      const along = Math.min(1, Math.max(0, t + ((course % 2) * BLOCK * 0.5) / length))
+      const along = clamp01(t + ((course % 2) * BLOCK * 0.5) / length)
       const x = x0 + (x1 - x0) * along + between(random, -0.015, 0.015)
       const z = zAt(x0 + (x1 - x0) * along, d0 + (d1 - d0) * along) + between(random, -0.015, 0.015)
       return {

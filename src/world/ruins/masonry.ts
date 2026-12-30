@@ -1,4 +1,4 @@
-import { vec3 } from '../../core/math'
+import { clamp, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Frame, Place } from '../site'
 import { facing, pointIn, rolled, type Solid, type Stone } from './blocks'
@@ -82,7 +82,7 @@ const columnsOf = (wall: Wall): readonly Column[] => {
   return pieces.map((along) => {
     const middle = (along[0] + along[1]) / 2
     const gaps = openings.flatMap((opening): readonly Range[] => {
-      const nearest = Math.min(along[1], Math.max(along[0], opening.at))
+      const nearest = clamp(opening.at, along[0], along[1])
       const ceiling = middle > opening.at - opening.width / 2 && middle < opening.at + opening.width / 2 ? ceilingOf(opening, nearest) : null
       return ceiling === null ? [] : [[opening.bottom, ceiling]]
     })
@@ -99,7 +99,7 @@ export const wallSolids = (wall: Wall): readonly Solid[] => columnsOf(wall).flat
 /** The broken edge beside a column: mortar must not stand up alone where the stones next to it are gone. */
 const NEIGHBOURS = 0.3
 const lowestTop = (wall: Wall, s0: number, s1: number): number =>
-  Math.min(...[s0 - NEIGHBOURS, s0, s1, s1 + NEIGHBOURS].map((along) => wall.top(Math.min(lengthOf(wall), Math.max(0, along)))))
+  Math.min(...[s0 - NEIGHBOURS, s0, s1, s1 + NEIGHBOURS].map((along) => wall.top(clamp(along, 0, lengthOf(wall)))))
 
 /** The mortar between the stones: the same columns, a little smaller. */
 const mortarOf = (wall: Wall): readonly Stone[] => columnsOf(wall).flatMap(({ along: [s0, s1], heights }) => heights.flatMap(([y0, y1]): readonly Stone[] => {

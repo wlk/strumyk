@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, dot, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, dot, level, levelLength, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 import type { WoodShape } from '../world/itemShapes'
 
@@ -12,7 +12,6 @@ const TURNING = { stiffness: 60, damping: 13, most: 110 } as const
 /** Wood goes past the body once it is longer by so much than up to there, metres, and unless it points elsewhere, radians. */
 const PASSING = { longer: 0.15, from: 1, to: 1.4 } as const
 
-const flat = ({ x, z }: Vec3): Vec3 => vec3(x, 0, z)
 const crossed = (a: Vec3, b: Vec3): number => a.z * b.x - a.x * b.z
 
 /** The part of a piece of wood between the hands and the end that is closer to the player, seen from above. */
@@ -29,12 +28,12 @@ export interface NearEnd {
 /** Null if both ends point away from the player. */
 export const nearEndOf = ({ body, scale: size }: Item, { limbs }: WoodShape, held: Vec3, hips: Vec3): NearEnd | null => {
   const nodes = limbs[0]!
-  const toBody = flat(sub(hips, held))
-  const wayTo = (node: Vec3): Vec3 => flat(sub(add(body.translation(), rotate(body.rotation(), scale(node, size))), held))
+  const toBody = level(sub(hips, held))
+  const wayTo = (node: Vec3): Vec3 => level(sub(add(body.translation(), rotate(body.rotation(), scale(node, size))), held))
   const [first, last] = [wayTo(nodes[0]!), wayTo(nodes.at(-1)!)]
   const isFirst = dot(first, toBody) > dot(last, toBody)
   const way = isFirst ? first : last
-  const [apart, long] = [Math.hypot(toBody.x, toBody.z), Math.hypot(way.x, way.z)]
+  const [apart, long] = [levelLength(toBody), levelLength(way)]
   if (dot(way, toBody) <= 0 || long < 1e-3 || apart < 1e-3) return null
   return { apart, long, angle: Math.atan2(crossed(toBody, way), dot(toBody, way)), room: HIPS + (isFirst ? nodes[0]! : nodes.at(-1)!).r * size }
 }

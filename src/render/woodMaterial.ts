@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLSL_BENDING, GLSL_CLOSE } from './bending'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { float } from './glsl'
 import { GLSL_RUBBED } from './rubbedBark'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
@@ -98,10 +99,10 @@ const SURFACE = /* glsl */ `
   float thin = 1.0 - smoothstep(0.006, 0.03, vRadius);
   color = mix(color, uTwig * (0.7 + tex.g), thin);
   // Trees and bushes are drawn in different sizes, but never at a tenth.
-  bool isFruit = vRise < ${(FRUIT * 0.1).toFixed(1)};
+  bool isFruit = vRise < ${float(FRUIT * 0.1)};
   if (isFruit) color = uFruit.rgb * (0.75 + 0.5 * fract(vBarkUv.y * 7.3));
   // The fraction of the layer tells how much of the bark is gone.
-  float pale = clamp((vLook.x - layer) * ${(1 / 0.4).toFixed(1)}, 0.0, 1.0) * (1.0 - face);
+  float pale = clamp((vLook.x - layer) * ${float(1 / 0.4)}, 0.0, 1.0) * (1.0 - face);
   color = mix(color, vec3(0.47, 0.41, 0.33) * (0.45 + 0.55 * relief.z + 0.35 * broad), pale * 0.9);
 
   // Bark relief from screen-space derivatives of the surface.

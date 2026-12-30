@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { DEEPEST_STEP } from '../src/player/brink'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
@@ -9,10 +10,10 @@ import { createLayout } from '../src/world/layout'
 import { halfWidth, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { trunkPieces } from '../src/world/treeShapes'
+import { steps } from './measures'
 import { addEditableGround } from './streamScene'
 
 const SIDES = [-1, 1] as const
-const steps = (from: number, to: number, by: number): readonly number[] => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, n) => from + n * by)
 let world: PhysicsWorld
 let ground: Ground
 
@@ -89,7 +90,7 @@ describe('the edge of the canyon', () => {
       go(player, 2, () => ({ ...IDLE, forward: 1, yaw: side < 0 ? Math.PI : 0 }))
       const { feet: stood } = player
       go(player, 4, () => IDLE)
-      expect(Math.hypot(player.feet.x - stood.x, player.feet.z - stood.z), `${x}, side ${side}`).toBeLessThan(0.12)
+      expect(levelDistance(player.feet, stood), `${x}, side ${side}`).toBeLessThan(0.12)
       go(player, 1.5, () => ({ ...IDLE, forward: 1, yaw: side < 0 ? 0 : Math.PI }))
       expect(Math.abs(player.feet.z - stood.z), `${x}, side ${side}`).toBeGreaterThan(1.2)
     }

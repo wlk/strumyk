@@ -1,4 +1,5 @@
 import type { FrogLife } from '../../config/frogs'
+import { levelDistance } from '../../core/math'
 import { createRandom, between, type Random } from '../../core/random'
 import type { WaterSim } from '../waterSim'
 
@@ -126,7 +127,7 @@ export class Spawn {
       const [angle, apart] = [random() * 2 * Math.PI, between(random, ...CLUMPS.apart)]
       const clump = { x: x + Math.cos(angle) * apart, z: z + Math.sin(angle) * apart, radius: between(random, ...CLUMPS.radius), seed: random() }
       const cell = this.water.indexAt(clump.x, clump.z)
-      const hasRoom = clumps.every((other) => Math.hypot(other.x - clump.x, other.z - clump.z) > (other.radius + clump.radius) * CLUMPS.overlap)
+      const hasRoom = clumps.every((other) => levelDistance(other, clump) > (other.radius + clump.radius) * CLUMPS.overlap)
       if (cell >= 0 && hasRoom && this.suits(cell)) clumps.push(clump)
     }
     return clumps

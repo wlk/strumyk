@@ -1,3 +1,4 @@
+import { clamp } from '../../core/math'
 import { STEP } from '../../physics/physicsWorld'
 import { RuinsView } from '../ruins'
 import type { Frame, Studio, ViewPart } from './studio'
@@ -14,7 +15,7 @@ export class RuinsPart implements ViewPart {
   private readonly ruins: RuinsView
 
   constructor(private readonly studio: Studio) {
-    this.ruins = new RuinsView(studio.layout.ruins, Math.min(1, Math.max(SPARSE, studio.preset.leavesPerMetre / LUSH)))
+    this.ruins = new RuinsView(studio.layout.ruins, clamp(studio.preset.leavesPerMetre / LUSH, SPARSE, 1))
     this.objects = [this.ruins.group]
     this.hiddenInMirror = [this.ruins.details]
   }

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp, cross, length, normalize, scale, sub, turnBetween, vec3, type Vec3 } from '../../core/math'
+import { add, clamp, cross, length, levelDistance, normalize, scale, sub, turnBetween, vec3, type Vec3 } from '../../core/math'
 import { FILTER, type PhysicsWorld, type Segment } from '../../physics/physicsWorld'
 
 /** How far the picture reaches to its sides, and up and down: tangents of half its angles. */
@@ -63,7 +63,6 @@ const NO_TURN = { x: 0, y: 0, z: 0, w: 1 } as const
 const DOWN = vec3(0, -1, 0)
 const isThin = ({ radius }: Segment): boolean => radius < THIN
 const between = (a: Vec3, b: Vec3, share: number): Vec3 => add(scale(a, 1 - share), scale(b, share))
-const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** Where the camera is after it has turned around the middle. */
 export const cameraOn = ({ middle, distance, tilt, yaw }: Place, turned = 0): Vec3 => {
@@ -79,11 +78,11 @@ export const wayTo = (eye: Vec3, camera: Vec3, share: number): Vec3 => {
 
 /** What the picture has in its middle, and how far away the camera has to be to show all of it. */
 const frameOf = ({ feet, works }: Subject, lens: Lens): Pick<Place, 'middle' | 'reach' | 'distance'> => {
-  const near = works.toSorted((a, b) => flat(a, feet) - flat(b, feet)).slice(0, Math.ceil(works.length * (1 - LEFT_OUT)))
+  const near = works.toSorted((a, b) => levelDistance(a, feet) - levelDistance(b, feet)).slice(0, Math.ceil(works.length * (1 - LEFT_OUT)))
   const [xs, zs] = [[feet.x, ...near.map(({ x }) => x)], [feet.z, ...near.map(({ z }) => z)]]
   const toMiddle = vec3((Math.min(...xs) + Math.max(...xs)) / 2 - feet.x, 0, (Math.min(...zs) + Math.max(...zs)) / 2 - feet.z)
   const middle = add(vec3(feet.x, feet.y + BODY.middle, feet.z), scale(toMiddle, Math.min(1, FRAME.aside / Math.max(1e-6, length(toMiddle)))))
-  const reach = clamp(Math.max(...[feet, ...near].map((place) => flat(place, middle))) + FRAME.margin, FRAME.least, FRAME.most)
+  const reach = clamp(Math.max(...[feet, ...near].map((place) => levelDistance(place, middle))) + FRAME.margin, FRAME.least, FRAME.most)
   return { middle, reach, distance: clamp(reach / Math.min(lens.across, lens.up / Math.sin(TILTS[0])), FRAME.near, FRAME.far) }
 }
 

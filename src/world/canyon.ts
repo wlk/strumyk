@@ -1,6 +1,7 @@
 import { clamp01, lerp, smoothstep, softMax } from '../core/math'
 import { fbm2, noise2 } from '../core/noise'
 import { between, createRandom } from '../core/random'
+import { tabled } from '../core/tables'
 import { centerZ, valleyHeight, WORLD } from './stream'
 
 /**
@@ -68,16 +69,7 @@ const bulgeOf = (clefts: readonly Cleft[], x: number, side: number): number => {
 }
 
 /** Tables along the stream: they are asked for with every height. */
-const STEP = 0.05
-const COUNT = Math.round((MAX - MIN) / STEP) + 1
-const along = (f: (x: number) => number): ((x: number) => number) => {
-  const table = Float64Array.from({ length: COUNT }, (_, n) => f(MIN + n * STEP))
-  return (x) => {
-    const at = Math.min(COUNT - 1.001, Math.max(0, (x - MIN) / STEP))
-    const n = Math.floor(at)
-    return lerp(table[n]!, table[n + 1]!, at - n)
-  }
-}
+const along = (f: (x: number) => number): ((x: number) => number) => tabled({ from: MIN, to: MAX, step: 0.05 }, f)
 const middle = along((x) => centerZ(x) * WINDING)
 const wallAlong = (side: number) => {
   const clefts = cleftsOf(side)

@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { targetEnvironment } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings } from '../src/config/settings'
 import { BOOT, BootMarks, imprint, MARKS_KEPT, stain, type Imprint, type Underfoot } from '../src/sim/bootMarks'
 import { CELLS, cellIndex, cellsOf } from '../src/render/bootMarkCells'
+import { environmentWith } from './weather'
 
-const env = (patch: object) => targetEnvironment(updateSettings(DEFAULT_SETTINGS, patch))
 const under = (patch: Partial<Underfoot>): Underfoot => ({ bare: 0, steepness: 0, depth: 0, snowCover: 0, wetness: 0.5, mud: 0, ...patch })
 const DRY = () => 0
 
@@ -59,7 +57,7 @@ describe('the trail', () => {
   const at = (x: number, on: number | null = null) => ({ x, z: 0, yaw: 0.3, side: 'left' as const, on })
   const print = (patch: Partial<Imprint>): Imprint => ({ snow: 0, earth: 0, leaves: 0, mud: 0, ...patch })
   const wait = (seconds: number, patch: object, depthAt: (x: number, z: number, on: number | null) => number = DRY) => {
-    for (let t = 0; t < seconds; t += 0.25) marks.update(env(patch), depthAt, 0.25)
+    for (let t = 0; t < seconds; t += 0.25) marks.update(environmentWith(patch), depthAt, 0.25)
   }
   const alive = () => marks.slots.filter((m) => m !== null)
   beforeEach(() => { marks = new BootMarks() })

@@ -1,5 +1,6 @@
 import { fbm2, noise2 } from '../core/noise'
-import { clamp, clamp01, lerp, smoothstep } from '../core/math'
+import { clamp01, lerp, smoothstep } from '../core/math'
+import { readerOf, tabled } from '../core/tables'
 import { characterAt, type Character } from './places'
 
 /**
@@ -20,16 +21,7 @@ export const WORLD = {
 /** Here the water comes out of the ground. */
 export const SOURCE_X = -465
 
-const alongStream = (key: keyof Character) => {
-  const step = 0.25
-  const from = WORLD.farMinX - 6
-  const table = Float64Array.from({ length: Math.round((WORLD.farMaxX + 6 - from) / step) + 1 }, (_, i) => characterAt(key, from + i * step))
-  return (x: number): number => {
-    const f = clamp((x - from) / step, 0, table.length - 1.001)
-    const i = Math.floor(f)
-    return lerp(table[i]!, table[i + 1]!, f - i)
-  }
-}
+const alongStream = (key: keyof Character) => tabled({ from: WORLD.farMinX - 6, to: WORLD.farMaxX + 6, step: 0.25 }, (x) => characterAt(key, x))
 
 /** 1 in the ravine (location 1), 0 on the floodplain (location 2). */
 export const ravineWeight = alongStream('ravine')
@@ -72,15 +64,21 @@ export const BEAVER_DAM: Bar = { x: -168, height: 0.72, half: 0.75, gap: 0, reac
 export const WEIR: Bar = { x: 302, height: 0.5, half: 0.3, gap: 0.36, reach: 3 }
 export const BARS: readonly Bar[] = [BEAVER_DAM, WEIR]
 
-/** Height of dams and weirs above the bed. */
-export const barHeight = (x: number, distance: number): number => BARS.reduce((sum, { x: at, height, half, gap, reach }) => {
-  const t = Math.abs(x - at) / half
-  if (t >= 1.6) return sum
+/** Height of dams and weirs above the bed. A plain loop: it is asked for with every height of the ground, and nearly everywhere there is none. */
+export const barHeight = (x: number, distance: number): number => {
+  let sum = 0
+  for (const bar of BARS) {
+    const t = Math.abs(x - bar.x) / bar.half
+    if (t < 1.6) sum += barAt(bar, t, distance)
+  }
+  return sum
+}
+const barAt = ({ x: at, height, gap, reach }: Bar, t: number, distance: number): number => {
   const a = Math.abs(distance)
   // The top is uneven: the water finds its own places to run over.
   const uneven = 1 + 0.07 * noise2(distance * 1.7, at)
-  return sum + height * uneven * (1 - smoothstep(0.35, 1.6, t)) * (gap > 0 ? smoothstep(gap, gap + 0.14, a) : 1) * (1 - smoothstep(reach, reach + 1.5, a))
-}, 0)
+  return height * uneven * (1 - smoothstep(0.35, 1.6, t)) * (gap > 0 ? smoothstep(gap, gap + 0.14, a) : 1) * (1 - smoothstep(reach, reach + 1.5, a))
+}
 
 interface Island { readonly x: number; readonly distance: number; readonly length: number; readonly width: number }
 export const ISLANDS: readonly Island[] = [
@@ -90,13 +88,19 @@ export const ISLANDS: readonly Island[] = [
   { x: -205, distance: -1.4, length: 4.2, width: 2.05 },
 ]
 const ISLAND_HEIGHT = 0.5
-/** Height of the islands above the bed: flat on top, with a rounded shore. */
-export const islandHeight = (x: number, distance: number): number => ISLANDS.reduce((most, island) => {
-  const along = (x - island.x) / (island.length / 2)
-  if (Math.abs(along) >= 1.2) return most
+/** Height of the islands above the bed: flat on top, with a rounded shore. A plain loop, like for the bars. */
+export const islandHeight = (x: number, distance: number): number => {
+  let most = 0
+  for (const island of ISLANDS) {
+    const along = (x - island.x) / (island.length / 2)
+    if (Math.abs(along) < 1.2) most = Math.max(most, islandAt(island, along, x, distance))
+  }
+  return most
+}
+const islandAt = (island: Island, along: number, x: number, distance: number): number => {
   const r = Math.hypot(along, (distance - island.distance) / island.width) + 0.12 * noise2(x * 0.9, distance * 0.9)
-  return Math.max(most, (ISLAND_HEIGHT + (island.width > 2 ? 0.75 : 0)) * (1 - smoothstep(0.62, 1.08, r)))
-}, 0)
+  return (ISLAND_HEIGHT + (island.width > 2 ? 0.75 : 0)) * (1 - smoothstep(0.62, 1.08, r))
+}
 
 const rawCenter = (x: number): number => {
   const ravine = 1.9 * Math.sin(x * 0.27 + 0.4) + 0.45 * Math.sin(x * 0.61 + 2)
@@ -114,14 +118,11 @@ const centers = Float64Array.from({ length: COUNT }, (_, i) => rawCenter(MIN + i
 const slopes = centers.map((_, i) => (centers[Math.min(i + 1, COUNT - 1)]! - centers[Math.max(i - 1, 0)]!) / (2 * STEP))
 const bends = slopes.map((_, i) => (slopes[Math.min(i + 5, COUNT - 1)]! - slopes[Math.max(i - 5, 0)]!) / (10 * STEP))
 
-const lookup = (table: Float64Array, x: number): number => {
-  const f = clamp((x - MIN) / STEP, 0, COUNT - 1.001)
-  const i = Math.floor(f)
-  return lerp(table[i]!, table[i + 1]!, f - i)
-}
+const read = (table: Float64Array): ((x: number) => number) => readerOf(table, { from: MIN, step: STEP })
 
-export const centerZ = (x: number): number => lookup(centers, x)
-export const centerSlope = (x: number): number => lookup(slopes, x)
+export const centerZ = read(centers)
+export const centerSlope = read(slopes)
+const bendAt = read(bends)
 
 /** Signed distance from the stream centre line, positive toward +z. */
 export const streamDistance = (x: number, z: number): number => {
@@ -145,7 +146,7 @@ export const bankHeight = (x: number): number =>
   Math.max(0.1, lerp(0.22 + 0.05 * noise2(x * 0.17, 21), 0.95 + 0.2 * noise2(x * 0.19, 33), ravineWeight(x)) + raising(x))
 
 /** 1 on the outside of a bend, where water undercuts the bank; 0 on the inside. */
-export const outerBank = (x: number, side: number): number => clamp01(0.32 - lookup(bends, x) * side * 6)
+export const outerBank = (x: number, side: number): number => clamp01(0.32 - bendAt(x) * side * 6)
 
 /** The bed is hollow: its middle lies this much below the edges, metres. */
 export const BED_HOLLOW = 0.035
@@ -162,28 +163,19 @@ const slopeSum = (() => {
   const beds = new Float64Array(COUNT)
   for (let i = 1; i < COUNT; i++) beds[i] = beds[i - 1]! - fallOf(MIN + i * STEP) * STEP
   // Zero is the bed at x = 50, between the two photo locations.
-  const zero = lookup(beds, 50) + FALLS.reduce((sum, { x, drop }) => (x > 50 ? sum + drop : sum), 0)
-  return (x: number): number => lookup(beds, x) - zero
+  const bedAt = read(beds)
+  const zero = bedAt(50) + FALLS.reduce((sum, { x, drop }) => (x > 50 ? sum + drop : sum), 0)
+  return (x: number): number => bedAt(x) - zero
 })()
 
-/** Tables: these heights are asked for millions of times. */
-const tabled = (f: (x: number) => number, step: number) => {
-  const table = Float64Array.from({ length: Math.round((WORLD.farMaxX + 5 - MIN) / step) + 1 }, (_, i) => f(MIN + i * step))
-  return (x: number): number => {
-    const at = clamp((x - MIN) / step, 0, table.length - 1.001)
-    const i = Math.floor(at)
-    return lerp(table[i]!, table[i + 1]!, at - i)
-  }
-}
+/** Tables from one end of the forest to the other: these heights are asked for millions of times. */
+const ALL = { from: MIN, to: WORLD.farMaxX + 5 } as const
 
-/** Height of the stream bed along the centre line. */
-export const bedHeight = tabled(
-  // Riffles and shallow pools, never deep enough to act as a dam.
-  (x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_LENGTH) - hollowAt(x) + barHeight(x, 0), 0.05,
-)
+/** Height of the stream bed along the centre line. Riffles and shallow pools, never deep enough to act as a dam. */
+export const bedHeight = tabled({ ...ALL, step: 0.05 }, (x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_LENGTH) - hollowAt(x) + barHeight(x, 0))
 
 /** The same for the ground beside the water, where steps are worn down and nothing holds the water back. */
-export const valleyHeight = tabled((x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_BESIDE) - hollowAt(x), 0.25)
+export const valleyHeight = tabled({ ...ALL, step: 0.25 }, (x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_BESIDE) - hollowAt(x))
 
 /** How much higher bed and valley were before those steps were worn down, metres. */
 export const wornDown = {
@@ -212,7 +204,7 @@ const widthAt = (x: number, side: number): number => {
   const m = centerSlope(x)
   return Math.max(WORLD.valley, Math.min(WORLD.valley + room, (OUTERMOST - side * centerZ(x)) / Math.sqrt(1 + m * m)))
 }
-const [leftWidth, rightWidth] = [tabled((x) => widthAt(x, -1), 0.25), tabled((x) => widthAt(x, 1), 0.25)]
+const [leftWidth, rightWidth] = [-1, 1].map((side) => tabled({ ...ALL, step: 0.25 }, (x) => widthAt(x, side))) as [(x: number) => number, (x: number) => number]
 
 /** How far from the stream the valley reaches, to the left (side -1) or to the right (side 1): what lies in it was laid out along the stream. Beyond it begins the land, see land/. */
 export const valleyWidth = (x: number, side: number): number => (side > 0 ? rightWidth(x) : leftWidth(x))

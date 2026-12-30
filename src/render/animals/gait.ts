@@ -4,7 +4,7 @@ import { FRONT, HIND, Limb, type Bends } from './limb'
 import type { MammalShape, Moment } from './poses'
 import type { Puppet } from './puppet'
 import { legJoints, LEGS } from './quadruped'
-import type { Joint, Point } from './shells'
+import { vectorOf, type Joint, type Point } from './shells'
 import { leaping, Stride, type Motion } from './stride'
 
 /** The foot follows the swing of its leg by this share: heel first, toes last. Lifted, it hangs down by so many radians. */
@@ -39,8 +39,6 @@ interface Leg {
   /** How far its lowest joint is to the right of its top joint. */
   readonly side: number
 }
-
-const vector = ([x, y, z = 0]: Point): THREE.Vector3 => new THREE.Vector3(x, y, z)
 
 /**
  * Carries a body on four legs: the stride says where the feet are, and here hips and shoulders are held above them and
@@ -82,14 +80,14 @@ export class Gait {
 
   constructor(joints: readonly Joint[], private readonly shape: MammalShape, seed: number) {
     const at = (name: string): Point => joints.find((joint) => joint.name === name)!.at
-    this.rump = vector(at('rump'))
-    this.chestFromRump = vector(at('chest')).sub(this.rump)
+    this.rump = vectorOf(at('rump'))
+    this.chestFromRump = vectorOf(at('chest')).sub(this.rump)
     this.legs = LEGS.map((leg) => {
       const names = legJoints(leg)
       const points = names.map(at) as [Point, Point, Point, Point]
       const isFront = leg.startsWith('front')
       return {
-        names, isFront, top: vector(points[0]).sub(vector(at(isFront ? 'chest' : 'rump'))), limb: new Limb(points, isFront ? FRONT : HIND),
+        names, isFront, top: vectorOf(points[0]).sub(vectorOf(at(isFront ? 'chest' : 'rump'))), limb: new Limb(points, isFront ? FRONT : HIND),
         sole: points[3][1], side: (points[3][2] ?? 0) - (points[0][2] ?? 0),
       }
     })

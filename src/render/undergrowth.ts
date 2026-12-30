@@ -1,7 +1,7 @@
 import { smoothstep } from '../core/math'
 import { fbm2 } from '../core/noise'
 import { litterDepth } from '../world/litter'
-import { nicheAt, type Niche } from '../world/niche'
+import { above, below, nicheAt, type Niche } from '../world/niche'
 import { meadowWeight, zAt } from '../world/stream'
 import type { Accept, Kind, Strength } from './plants'
 import { bilberry, creepingIvy, horsetail, lily, nettle, sedge, seedling, sorrel } from './undergrowthShapes'
@@ -34,9 +34,6 @@ const EDGE = 0.12
 const REGIONS = { long: 48, none: -0.04, all: 0.03, less: 0.3 } as const
 /** The seed of the first kind: those in groundCover.ts have the numbers below. */
 const FIRST_SEED = 14
-
-const above = (from: number, to: number, value: number): number => smoothstep(from, to, value)
-const below = (from: number, to: number, value: number): number => 1 - smoothstep(from, to, value)
 
 /** Each kind with a shape, months and places of its own. In late autumn only the first four are left, as in the photos. */
 const PLANS: Readonly<Record<UndergrowthName, Plan>> = {

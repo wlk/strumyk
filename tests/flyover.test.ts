@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { length, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, length, sub, vec3, type Vec3 } from '../src/core/math'
 import { planFlight, type FlightPose } from '../src/game/flyover/flight'
 import { BOULDER_SIZE } from '../src/world/aside'
 import { isBetweenWalls, sideOf } from '../src/world/canyon'
@@ -75,7 +75,7 @@ describe('the flight over the forest', () => {
     }
     // A sixtieth of a second before the end of a round and after it.
     const [before, after] = [flight.poseAt(flight.seconds - 1 / 60), flight.poseAt(flight.seconds + 1 / 60)]
-    expect(length(sub(placeOf(before), placeOf(after)))).toBeLessThan(0.2)
+    expect(distance(placeOf(before), placeOf(after))).toBeLessThan(0.2)
     expect(Math.abs(before.yaw - after.yaw)).toBeLessThan(0.02)
   })
 
@@ -92,7 +92,7 @@ describe('the flight over the forest', () => {
       const back = yaws.slice(1).reduce((sum, yaw, n) => sum + Math.max(0, (yaws[n]! - yaw) * Math.sign(way)), 0)
       expect(back, name).toBeLessThan(0.5)
       // It hovers meanwhile.
-      const [far] = [length(sub(placeOf(flight.poseAt(end - 2)), placeOf(flight.poseAt(end + 2))))]
+      const [far] = [distance(placeOf(flight.poseAt(end - 2)), placeOf(flight.poseAt(end + 2)))]
       expect(far, name).toBeLessThan(1.5)
     }
   })
@@ -126,7 +126,7 @@ describe('the flight over the forest', () => {
       }
       for (const cell of [-1, 0, 1]) for (const { a, b, r } of wood.get(Math.floor(pose.x / STRETCH) + cell) ?? []) note('wood', toPiece(at, a, b) - r, where)
       for (const { x, y, z, scale } of layout.boulders) {
-        if (Math.abs(x - pose.x) < 4) note('boulder', length(sub(at, vec3(x, y, z))) - scale * BOULDER_SIZE, where)
+        if (Math.abs(x - pose.x) < 4) note('boulder', distance(at, vec3(x, y, z)) - scale * BOULDER_SIZE, where)
       }
     }
     expect(least.ground![0], `ground ${least.ground![1]}`).toBeGreaterThan(1.2)
@@ -143,7 +143,7 @@ describe('the flight over the forest', () => {
     const STEP = 0.1
     const poses = moments(STEP).map((t) => flight.poseAt(t))
     const ratesOf = (values: readonly number[]): readonly number[] => values.slice(1).map((v, n) => (v - values[n]!) / STEP)
-    const speeds = poses.slice(1).map((pose, n) => length(sub(placeOf(pose), placeOf(poses[n]!))) / STEP)
+    const speeds = poses.slice(1).map((pose, n) => distance(placeOf(pose), placeOf(poses[n]!)) / STEP)
     expect(Math.max(...speeds)).toBeLessThan(6.6)
     // On its ways it goes at one pace, near enough: nobody should notice when it changes, m/s².
     for (const { from, to } of Object.values(WAYS)) {
@@ -152,7 +152,7 @@ describe('the flight over the forest', () => {
       ratesOf(speeds).slice(out, rest).forEach((change, n) => expect(Math.abs(change), `pace after ${from + n * STEP} s`).toBeLessThan(0.6))
     }
     // Pace and bends together never push the camera harder than a lift does its passengers, m/s².
-    const pushes = poses.slice(2, -3).map((pose, n) => length(sub(sub(placeOf(pose), placeOf(poses[n + 1]!)), sub(placeOf(poses[n + 1]!), placeOf(poses[n]!)))) / STEP ** 2)
+    const pushes = poses.slice(2, -3).map((pose, n) => distance(sub(placeOf(pose), placeOf(poses[n + 1]!)), sub(placeOf(poses[n + 1]!), placeOf(poses[n]!))) / STEP ** 2)
     expect(Math.max(...pushes)).toBeLessThan(1.4)
     // Turning and nodding begin and end softly, rad/s and rad/s².
     const [turning, nodding] = [ratesOf(poses.map(({ yaw }) => yaw)), ratesOf(poses.map(({ pitch }) => pitch))]

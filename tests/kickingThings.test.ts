@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dot, length, sub } from '../src/core/math'
+import { distance, dot, sub } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import { KICK } from '../src/player/kick'
 import type { FigurePose, Side } from '../src/player/skeleton'
+import { place } from './bones'
 import { gapTo, growForest, kicked, landing, otherThan, stoneOf, tipOf, YAW, type Moment } from './kickScene'
 import { ofType } from './session'
-import { place } from './weight'
 
 beforeAll(growForest, 60_000)
 
@@ -17,7 +17,7 @@ const furtherOf = (moments: readonly Moment[]): number => {
   return Math.max(...moments.filter((now) => now.swing && now.swing.time > KICK.lands).map((now) => dot(sub(tipOf(now.pose, side), tipOf(pose, side)), aheadOf(YAW))))
 }
 const speedsOf = (moments: readonly Moment[], bone: Parameters<FigurePose['get']>[0]) =>
-  moments.slice(1).map(({ time, swing, pose }, i) => ({ time, swing, speed: length(sub(place(pose, bone), place(moments[i]!.pose, bone))) / STEP }))
+  moments.slice(1).map(({ time, swing, pose }, i) => ({ time, swing, speed: distance(place(pose, bone), place(moments[i]!.pose, bone)) / STEP }))
 
 describe('kicks in the forest', () => {
   it.each([3, 10, 35])('the toe cap meets a stone of %i kg when it begins to move', (mass) => {

@@ -7,6 +7,7 @@ import { IDLE, type MoveIntent } from '../src/player/player'
 import type { FigurePose, Side } from '../src/player/skeleton'
 import { drawnPlayer } from './drawnPlayer'
 import { openPlace, PITCH, YAW } from './kickScene'
+import { ofType } from './session'
 
 /** One step of somebody who holds the key. */
 export interface Pushed {
@@ -108,3 +109,5 @@ export const holding = (sim: Simulation, item: Item, act: () => void): void => {
 
 /** How far the stone went ahead, metres. */
 export const wayOf = (moments: readonly Pushed[]): number => dot(sub(moments.at(-1)!.stone, moments[0]!.stone), aheadOf(YAW))
+/** What the player was told meanwhile. */
+export const noticesOf = (moments: readonly Pushed[]): readonly string[] => ofType(moments.flatMap(({ events }) => events), 'notice').map(({ notice }) => notice)

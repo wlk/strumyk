@@ -1,3 +1,4 @@
+import { total } from '../core/math'
 import type { WalkSummary } from '../game/walkShelf'
 import { PLACES, type PlaceName } from '../world/places'
 import { el, show } from './dom'
@@ -42,8 +43,7 @@ export const walkDetails = (walk: Travelled & Pick<WalkSummary, 'savedAt'>, time
 export const walkTotals = (walks: readonly Travelled[]): string => {
   if (walks.length < 2) return ''
   const counted = walks.flatMap(({ metres }) => metres ?? [])
-  const sum = (values: readonly number[]): number => values.reduce((all, value) => all + value, 0)
-  return `All walks together: ${travelled({ seconds: sum(walks.map(({ seconds }) => seconds)), metres: counted.length > 0 ? sum(counted) : undefined })}.`
+  return `All walks together: ${travelled({ seconds: total(walks.map(({ seconds }) => seconds)), metres: counted.length > 0 ? total(counted) : undefined })}.`
 }
 
 export interface WalkCallbacks {

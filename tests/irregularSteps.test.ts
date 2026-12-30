@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, length, scale, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { Gait, type Lunge } from '../src/player/gait'
 import { SIDES, type Side } from '../src/player/skeleton'
@@ -29,7 +29,7 @@ const fastestFeet = (seconds: number, at: (t: number) => Moment, count = 1.5): R
     steps += (speed * STEP) / long
     gait.update({ feet, yaw: 0, motion, grounded: true, stride: { count: Math.floor(steps), progress: steps % 1, length: long }, footing: () => 0, lunge }, STEP)
     const now = { left: gait.foot('left').at, right: gait.foot('right').at }
-    for (const side of SIDES) if (before) fastest[side] = Math.max(fastest[side], length(sub(now[side], before[side])) / STEP)
+    for (const side of SIDES) if (before) fastest[side] = Math.max(fastest[side], distance(now[side], before[side]) / STEP)
     before = now
   }
   return fastest

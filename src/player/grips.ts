@@ -1,4 +1,4 @@
-import { add, clamp, cross, length, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, cross, fraction, length, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
 import { handTurn, mixBends, type FingerBends, type HandPose } from './handPose'
 import { signOf, square, type BonePose, type Side } from './skeleton'
 import { closedOn, laidOn, roundSurface } from './touch'
@@ -53,7 +53,7 @@ const fistAt = (side: Side, radius: number, askew: number): FingerBends => {
 const fistAround = (side: Side, radius: number, askew: number): FingerBends => {
   const thick = Math.round(radius / TABLE.radius)
   const at = clamp(askew / TABLE.askew, -TABLE.ways / 2, TABLE.ways / 2 - 1)
-  return mixBends(fistAt(side, thick, Math.floor(at)), fistAt(side, thick, Math.ceil(at)), at - Math.floor(at))
+  return mixBends(fistAt(side, thick, Math.floor(at)), fistAt(side, thick, Math.ceil(at)), fraction(at))
 }
 
 /** Around a handle that points along `axis`; the thumb is on the side of `axis`, the palm faces about `palm`. */

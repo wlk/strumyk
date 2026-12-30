@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/math'
+import { levelDistance, type Vec3 } from '../../core/math'
 import { STEP } from '../../physics/physicsWorld'
 import { WetTwigs, type Body, type Brushed } from '../../sim/wetTwigs'
 import { Environment } from './environment'
@@ -30,7 +30,7 @@ export class Brushing implements System {
     this.twigs.step(STEP, this.stage.get(Environment).now)
     this.brush(SELF, { feet, eyes: player.eye(1).y - feet.y }, player.motion)
     for (const { id, now } of companions.all) {
-      if (Math.hypot(now.feet.x - feet.x, now.feet.z - feet.z) < SEEN) this.brush(id, { feet: now.feet, eyes: now.eyes.y }, now.motion)
+      if (levelDistance(now.feet, feet) < SEEN) this.brush(id, { feet: now.feet, eyes: now.eyes.y }, now.motion)
     }
   }
 

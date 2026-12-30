@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
 import type { Side } from '../src/player/skeleton'
+import { place } from './bones'
 import { growForest, kicked, LAST_STEP, otherThan, PACES, SECONDS, slidingOf } from './kickScene'
 import { ofType } from './session'
-import { place } from './weight'
 
 beforeAll(growForest, 60_000)
 

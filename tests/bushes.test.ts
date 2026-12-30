@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { targetEnvironment, type EnvironmentState } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings, type Season } from '../src/config/settings'
-import { length, sub } from '../src/core/math'
+import type { EnvironmentState } from '../src/config/environment'
+import type { Season } from '../src/config/settings'
+import { distance, length, levelDistance, mean, sub } from '../src/core/math'
 import { LeafFall } from '../src/sim/leafFall/leafFall'
 import { BUSHES, type BushName } from '../src/world/bushes'
 import { landShare } from '../src/world/land/land'
@@ -17,13 +17,13 @@ import { terrainHeight, terrainNormal } from '../src/world/terrain'
 import { speciesIndex, SPECIES, type Species, type TreeSkeleton } from '../src/world/treeSkeleton'
 import { TREE_SHAPES, trunkPieces } from '../src/world/treeShapes'
 import { TreeIndex } from '../src/world/woods'
+import { environmentWith } from './weather'
 
 const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
 const NAMES = Object.keys(BUSHES) as readonly BushName[]
 const speciesOf = (name: string): Species => SPECIES[speciesIndex(name)]!
 const shapeOf = (name: string): TreeSkeleton => TREE_SHAPES[speciesIndex(name)]![0]!
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
-const inSeason = (season: Season): EnvironmentState => targetEnvironment(updateSettings(DEFAULT_SETTINGS, { season, weather: 'overcast' }))
+const inSeason = (season: Season): EnvironmentState => environmentWith({ season, weather: 'overcast' })
 
 /** How high and how wide the wood of a plant is, metres. */
 const sizeOf = (name: string): { readonly height: number; readonly width: number } => {
@@ -53,7 +53,7 @@ describe('five kinds of bushes differ at a glance', () => {
     const { stems } = shapeOf('dogwood')
     expect(stems.length).toBeGreaterThanOrEqual(10)
     expect(Math.max(...stems.flat().map(({ r }) => r))).toBeLessThan(0.011)
-    for (const rod of stems) expect((rod.at(-1)!.y - rod[0]!.y) / length(sub(rod.at(-1)!, rod[0]!))).toBeGreaterThan(0.85)
+    for (const rod of stems) expect((rod.at(-1)!.y - rod[0]!.y) / distance(rod.at(-1)!, rod[0]!)).toBeGreaterThan(0.85)
     expect(sizeOf('dogwood').height).toBeLessThan(2.4)
   })
 
@@ -117,7 +117,6 @@ const isBush = ({ species }: TreePlacement): boolean => SPECIES[species]!.name i
 const bushes = layout.trees.filter(isBush)
 const nameOf = ({ species }: TreePlacement): BushName => SPECIES[species]!.name as BushName
 const of = (name: BushName): readonly TreePlacement[] => bushes.filter((bush) => nameOf(bush) === name)
-const between = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 const sizeOfFoot = ({ species, scale }: TreePlacement): number => (SPECIES[species]!.footprint + SPECIES[species]!.radius) * scale
 
 describe('where bushes grow', () => {
@@ -134,12 +133,12 @@ describe('where bushes grow', () => {
     const index = new TreeIndex(bushes)
     for (let x = WORLD.playMinX; x < WORLD.playMaxX; x += 5) for (const distance of [-9, 0, 9]) {
       const here = { x, z: zAt(x, distance) }
-      expect(index.between(x - 8, x + 8).filter((bush) => between(bush, here) < 8).length, `around ${x}, ${distance}`).toBeLessThan(14)
+      expect(index.between(x - 8, x + 8).filter((bush) => levelDistance(bush, here) < 8).length, `around ${x}, ${distance}`).toBeLessThan(14)
     }
   })
 
   it('is in groups, not in an even sprinkle', () => {
-    const company = bushes.filter((bush) => bushes.some((other) => other !== bush && other.species === bush.species && between(other, bush) < 3.2))
+    const company = bushes.filter((bush) => bushes.some((other) => other !== bush && other.species === bush.species && levelDistance(other, bush) < 3.2))
     expect(company.length).toBeGreaterThan(bushes.length * 0.6)
   })
 
@@ -147,9 +146,9 @@ describe('where bushes grow', () => {
     const others = new TreeIndex(layout.trees.filter((tree) => !isBush(tree)))
     for (const bush of bushes) {
       const [size, where] = [sizeOfFoot(bush), `${nameOf(bush)} at ${bush.x.toFixed(1)}, ${bush.z.toFixed(1)}`]
-      for (const tree of others.between(bush.x - 3, bush.x + 3)) expect(between(tree, bush), `${where} beside a trunk`).toBeGreaterThan(size + sizeOfFoot(tree))
-      for (const boulder of layout.boulders) if (Math.abs(boulder.x - bush.x) < 3) expect(between(boulder, bush), `${where} in a boulder`).toBeGreaterThan(boulder.scale * 0.1 + size * 0.5)
-      for (const item of layout.items) if (Math.abs(item.x - bush.x) < 3) expect(between(item, bush), `${where} on a ${item.kind}`).toBeGreaterThan(size + 0.1)
+      for (const tree of others.between(bush.x - 3, bush.x + 3)) expect(levelDistance(tree, bush), `${where} beside a trunk`).toBeGreaterThan(size + sizeOfFoot(tree))
+      for (const boulder of layout.boulders) if (Math.abs(boulder.x - bush.x) < 3) expect(levelDistance(boulder, bush), `${where} in a boulder`).toBeGreaterThan(boulder.scale * 0.1 + size * 0.5)
+      for (const item of layout.items) if (Math.abs(item.x - bush.x) < 3) expect(levelDistance(item, bush), `${where} on a ${item.kind}`).toBeGreaterThan(size + 0.1)
     }
   })
 
@@ -174,7 +173,7 @@ describe('where bushes grow', () => {
 
   it('leaves the views of the first photos as they are', () => {
     const start = { x: START.x, z: zAt(START.x, START.distance) }
-    expect(Math.min(...bushes.map((bush) => between(bush, start)))).toBeGreaterThan(8)
+    expect(Math.min(...bushes.map((bush) => levelDistance(bush, start)))).toBeGreaterThan(8)
     expect(bushes.filter(({ x, z }) => ((x > 8 && x < 26) || (x > 58 && x < 76)) && Math.abs(streamDistance(x, z)) < 7)).toEqual([])
   })
 
@@ -196,7 +195,7 @@ describe('where bushes grow', () => {
     for (let x = WORLD.playMinX; x < WORLD.playMaxX; x += 1) for (const side of [-1, 1]) {
       const near = solid.between(x - 1, x + 1)
       const free = Array.from({ length: 22 }, (_, n) => ({ x, z: zAt(x, side * (halfWidth(x) + 0.6 + n * 0.4)) }))
-        .filter((place) => near.every((bush) => between(bush, place) > sizeOfFoot(bush) + 0.35))
+        .filter((place) => near.every((bush) => levelDistance(bush, place) > sizeOfFoot(bush) + 0.35))
       expect(free.length, `at ${x} on side ${side}`).toBeGreaterThan(11)
     }
   })

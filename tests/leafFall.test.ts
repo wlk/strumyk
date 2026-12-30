@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { targetEnvironment, type EnvironmentState } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings, type Season, type Settings } from '../src/config/settings'
+import type { EnvironmentState } from '../src/config/environment'
+import type { Season, Settings } from '../src/config/settings'
 import type { Below } from '../src/sim/leafFall/fallingLeaves'
 import { LeafFall } from '../src/sim/leafFall/leafFall'
 import type { TreePlacement } from '../src/world/layout'
 import { speciesIndex } from '../src/world/treeSkeleton'
 import { TreeIndex } from '../src/world/woods'
+import { environmentWith } from './weather'
 
 const PICTURE = 1 / 60
 const HERE = { x: 0, z: 0 }
@@ -17,8 +18,7 @@ const tree = (id: number, species: string, x: number, z: number): TreePlacement 
 const WOOD: readonly TreePlacement[] = Array.from({ length: 81 }, (_, id) =>
   tree(id, ['oak', 'beech', 'sapling'][id % 3]!, (id % 9 - 4) * 5, (Math.floor(id / 9) - 4) * 5))
 
-const look = (patch: Partial<Settings>): EnvironmentState => targetEnvironment(updateSettings(DEFAULT_SETTINGS, patch))
-const season = (name: Season, patch: Partial<Settings> = {}) => look({ season: name, weather: 'overcast', ...patch })
+const season = (name: Season, patch: Partial<Settings> = {}) => environmentWith({ season: name, weather: 'overcast', ...patch })
 const wood = (below: Partial<Below> = {}, most = 1500, trees = WOOD) => new LeafFall(new TreeIndex(trees), { ...LEVEL, ...below }, { most, share: 1 })
 const watch = (fall: LeafFall, seconds: number, env: EnvironmentState) => {
   for (let t = 0; t < seconds; t += PICTURE) fall.update(PICTURE, HERE, env)

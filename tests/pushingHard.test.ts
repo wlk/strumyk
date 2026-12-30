@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, sub } from '../src/core/math'
+import { distance, length } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { Pushing } from '../src/game/systems/pushing'
 import { STEP } from '../src/physics/physicsWorld'
@@ -7,13 +7,12 @@ import { IDLE } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
 import { beyondHuman } from './handScene'
 import { growForest, stoneOf, YAW } from './kickScene'
-import { holding, hugeRock, inFrontOfBoulder, layAhead, pushed, wayOf, type Pushed } from './pushScene'
+import { holding, hugeRock, inFrontOfBoulder, layAhead, noticesOf, pushed, wayOf, type Pushed } from './pushScene'
 import { ofType } from './session'
 
 let sim: Simulation
 beforeAll(async () => { sim = await growForest() }, 60_000)
 
-const noticesOf = (moments: readonly Pushed[]): readonly string[] => ofType(moments.flatMap(({ events }) => events), 'notice').map(({ notice }) => notice)
 const between = (moments: readonly Pushed[], from: number, to = Infinity): readonly Pushed[] => moments.filter(({ time }) => time > from && time < to)
 
 describe('the strength of somebody who pushes', () => {
@@ -35,7 +34,7 @@ describe('a rock that is too heavy', () => {
     const stone = hugeRock(sim)
     expect(stone.mass).toBeGreaterThan(50)
     const moments = pushed(sim, { stone, holds: 5 })
-    expect(length(sub(moments.at(-1)!.stone, moments[0]!.stone))).toBeLessThan(0.01)
+    expect(distance(moments.at(-1)!.stone, moments[0]!.stone)).toBeLessThan(0.01)
     expect(moments.at(-1)!.pressing).toBe(true)
     expect(noticesOf(moments)).toEqual(['wontMove'])
     // The body does not stand still: it heaves.
@@ -67,7 +66,7 @@ describe('somebody who pushes', () => {
       for (const { pose, stone: at, feet } of between(pushed(sim, { stone, holds: 3 }), 1.2)) {
         for (const side of SIDES) {
           // From the middle of the rock to its edge, and then half a hand up to the wrist.
-          expect(length(sub(pose.get(`${side}:hand`)!.position, at)), side).toBeLessThan(0.35)
+          expect(distance(pose.get(`${side}:hand`)!.position, at), side).toBeLessThan(0.35)
           // A rock that leans on a bump takes the wrists along for a moment.
           expect(beyondHuman(pose, side).beyond, side).toBeLessThan(15)
         }
@@ -114,7 +113,7 @@ describe('somebody who pushes', () => {
       for (let t = 0; t < 1; t += STEP) sim.step({ ...IDLE, yaw: YAW }, -0.7)
       expect(sim.hands.shoving).toBeNull()
       // It still rolls a little, on some ground up to 4 cm. A stone that is pushed on goes 70 cm in this time.
-      expect(length(sub(stone.body.translation(), at)), `after ${after} s, from ${from.x}`).toBeLessThan(0.08)
+      expect(distance(stone.body.translation(), at), `after ${after} s, from ${from.x}`).toBeLessThan(0.08)
       expect(ofType(sim.takeEvents(), 'strike')).toEqual([])
     }
   })
@@ -130,7 +129,7 @@ describe('a rock that belongs to the ground', () => {
     expect(ofType(sim.takeEvents(), 'notice').map(({ notice }) => notice)).toEqual(['wontMove'])
     const { feet } = sim.player
     go(1)
-    expect(length(sub(sim.player.feet, feet))).toBeLessThan(0.03)
+    expect(distance(sim.player.feet, feet)).toBeLessThan(0.03)
     sim.get(Pushing).release('kick')
     go(1)
     expect(length(sim.hands.bendAt())).toBeLessThan(0.05)

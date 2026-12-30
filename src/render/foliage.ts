@@ -4,6 +4,7 @@ import { between, createRandom, pick } from '../core/random'
 import type { Species, TreeSkeleton } from '../world/treeSkeleton'
 import { GLSL_CLOSE } from './bending'
 import { GLSL_CROWN_GAP } from './crownGap'
+import { geometryOf, squares } from './geometry'
 import { patchMaterial, type Patch } from './shaderKit'
 import { SPRAYS, TONES } from './sprays'
 import { freedomOf } from './tubes'
@@ -138,7 +139,6 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
   const normal = new Float32Array(cards * 12)
   const uv = new Float32Array(cards * 8)
   const card = new Float32Array(cards * 16)
-  const index = new Uint32Array(cards * 6)
   const crown = skeleton.height * 0.62
   const direction = new THREE.Vector3()
   const across = new THREE.Vector3()
@@ -167,15 +167,8 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
       uv.set([(cell + u) / SPRAYS.all, v], at * 2)
       card.set([v * size, phase, shade, random()], at * 4)
     }
-    index.set([0, 1, 2, 0, 2, 3].map((i) => n * 4 + i), n * 6)
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  geometry.setAttribute('aCard', new THREE.BufferAttribute(card, 4))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  return { geometry, cards }
+  return { geometry: geometryOf({ position: [position, 3], normal: [normal, 3], uv: [uv, 2], aCard: [card, 4] }, squares(cards)), cards }
 }
 
 /** Water hanging from the undersides of twigs, as on the photos of location 2. */
@@ -186,7 +179,6 @@ export const dropletGeometry = (skeleton: TreeSkeleton, species: Species): THREE
   const position = new Float32Array(count * 12)
   const uv = new Float32Array(count * 8)
   const card = new Float32Array(count * 16)
-  const index = new Uint32Array(count * 6)
   for (let n = 0; n < count && low.length > 0; n++) {
     const branch = low[Math.floor(random() * low.length)]!
     const node = branch.nodes[1 + Math.floor(random() * (branch.nodes.length - 1))]!
@@ -196,15 +188,8 @@ export const dropletGeometry = (skeleton: TreeSkeleton, species: Species): THREE
       uv.set([c === 1 || c === 2 ? 1 : 0, c >= 2 ? 1 : 0], (n * 4 + c) * 2)
       card.set([between(random, 0.6, 1.2), phase, freedomOf(branch.flex[1], node.gives), n / count], (n * 4 + c) * 4)
     }
-    index.set([0, 1, 2, 0, 2, 3].map((i) => n * 4 + i), n * 6)
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 12), 3))
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  geometry.setAttribute('aCard', new THREE.BufferAttribute(card, 4))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  return geometry
+  return geometryOf({ position: [position, 3], normal: [new Float32Array(count * 12), 3], uv: [uv, 2], aCard: [card, 4] }, squares(count))
 }
 
 export const createDropletMaterial = (): THREE.MeshBasicMaterial => {

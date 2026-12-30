@@ -1,4 +1,4 @@
-import { add, clamp, length, normalize, quatFromUp, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, distance, normalize, quatFromUp, scale, vec3, type Quat, type Vec3 } from '../core/math'
 
 /** Mud that sticks to wood, stones or walls. It is never changed: when it grows or shrinks, another one takes its place. */
 export interface Lump {
@@ -83,7 +83,7 @@ export class Daub {
     let least = Infinity
     for (const lump of this.lumps.values()) {
       if (Math.abs(lump.at.x - point.x) > 1 || lump.volume + volume > LUMP.most) continue
-      const [far, wide] = [length(sub(lump.at, point)), sizeOf(lump).wide]
+      const [far, wide] = [distance(lump.at, point), sizeOf(lump).wide]
       if (far < wide * JOINS + sizeOf(lump).thick * SUNK && far < least) [best, least] = [lump, far]
     }
     return best

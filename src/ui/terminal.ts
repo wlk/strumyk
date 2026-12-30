@@ -1,6 +1,6 @@
 import { CHEATS, completed, MARK, readCheat, TypedLines, unknownCheat, written, type Cheat } from './commandLine'
 import type { Device } from './device'
-import { el, onTap, show } from './dom'
+import { closePanel, el, isShown, onTap, openPanel, show } from './dom'
 
 export interface TerminalCallbacks {
   readonly onRun: (cheat: Cheat) => void
@@ -34,21 +34,16 @@ export class Terminal {
       el('div', { class: 'box' }, el('header', {}, el('h2', {}, 'Cheats'), close), el('div', { class: 'cheats' }, ...this.buttons), this.answer, form))
   }
 
-  get isOpen(): boolean { return !this.root.hidden }
+  get isOpen(): boolean { return isShown(this.root) }
 
   /** With keys the first letter of a command is there already: it was the key that opened the terminal. */
   open(device: Device): void {
     this.say('')
     this.line.value = MARK
-    show(this.root, true)
-    if (device === 'keys') this.line.focus({ preventScroll: true })
-    else if (device === 'pad') this.buttons[0]?.focus({ preventScroll: true })
+    openPanel(this.root, { keys: this.line, pad: this.buttons[0], touch: undefined }[device])
   }
 
-  close(): void {
-    show(this.root, false)
-    if (this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
-  }
+  close(): void { closePanel(this.root) }
 
   say(text: string): void {
     this.answer.textContent = text

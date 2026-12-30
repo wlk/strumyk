@@ -24,6 +24,12 @@ export const softMin = (a: number, b: number, soft: number): number => {
 }
 /** The larger one, in the same way. */
 export const softMax = (a: number, b: number, soft: number): number => -softMin(-a, -b, soft)
+/** What stands behind the point: 0.25 of 2.25, and 0.75 of -0.25. */
+export const fraction = (v: number): number => v - Math.floor(v)
+/** A list of numbers, typed or not. */
+interface Numbers { readonly length: number; reduce(join: (sum: number, v: number) => number, from: number): number }
+export const total = (values: Numbers): number => values.reduce((sum, v) => sum + v, 0)
+export const mean = (values: Numbers): number => total(values) / values.length
 const TURN = 2 * Math.PI
 /** The short way round from one direction to another, radians. */
 export const turnBetween = (from: number, to: number): number => ((((to - from + Math.PI) % TURN) + TURN) % TURN) - Math.PI
@@ -47,10 +53,18 @@ export const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b
 export const cross = (a: Vec3, b: Vec3): Vec3 =>
   vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 export const length = (a: Vec3): number => Math.hypot(a.x, a.y, a.z)
+export const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 export const normalize = (a: Vec3): Vec3 => {
   const l = length(a)
   return l > 1e-9 ? scale(a, 1 / l) : vec3(0, 1, 0)
 }
+/** Seen from above: without the height, how long that is, and how far two places are from each other. */
+export const level = ({ x, z }: Vec3): Vec3 => vec3(x, 0, z)
+export const levelLength = ({ x, z }: Pick<Vec3, 'x' | 'z'>): number => Math.hypot(x, z)
+export const levelDistance = (a: Pick<Vec3, 'x' | 'z'>, b: Pick<Vec3, 'x' | 'z'>): number => Math.hypot(a.x - b.x, a.z - b.z)
+/** How steep a ground is, metres up for every metre: from what lies `reach` metres away on all four sides. */
+export const steepness = (heightAt: (x: number, z: number) => number, x: number, z: number, reach: number): number =>
+  Math.hypot(heightAt(x + reach, z) - heightAt(x - reach, z), heightAt(x, z + reach) - heightAt(x, z - reach)) / (reach * 2)
 export const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t))
 /** From one place to another, but not further than `most`. */
 export const moveToward = (from: Vec3, to: Vec3, most: number): Vec3 => {
@@ -65,6 +79,8 @@ export const rotate = (q: Quat, v: Vec3): Vec3 => {
   const t = scale(cross(u, v), 2)
   return add(add(v, scale(t, q.w)), cross(u, t))
 }
+/** Where the points of something lie in the world that is `size` times as large as its shape, has turned, and is at this place. */
+export const placedBy = (at: Vec3, turn: Quat, size: number) => (point: Vec3): Vec3 => add(at, rotate(turn, scale(point, size)))
 export const quatFromYaw = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 export const quatInverse = ({ x, y, z, w }: Quat): Quat => ({ x: -x, y: -y, z: -z, w })
 /** Turn around a unit axis. */

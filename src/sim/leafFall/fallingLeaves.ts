@@ -2,7 +2,7 @@ import { clamp, ease } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Sole } from '../../player/soles'
 import { TOO_STEEP } from '../../world/litter'
-import { layLeaf, yawOf } from '../litter/leafTile'
+import { layLeaf, turnToward, yawOf } from '../litter/leafTile'
 import { BOOT_SOLE, Sweep } from '../litter/sweep'
 import { chooseManner, createPosture, postureAt, slideOf, type Manner } from './manners'
 
@@ -182,7 +182,7 @@ export class FallingLeaves {
     leaf.z += leaf.vz * dt
     postureAt(manner, leaf.age, leaf.yaw, WET.limp * wetness, posture)
     layLeaf(this.aim, 0, posture.riseX, posture.riseZ, posture.yaw, posture.tipX, posture.tipZ + leaf.over)
-    this.turn(n, this.aim, ease(TURNS.flying, dt))
+    turnToward(this.turns, n * 4, this.aim, 0, ease(TURNS.flying, dt))
     const [x, y, z] = [leaf.x + posture.x, leaf.y + posture.y, leaf.z + posture.z]
     const bed = below.bedAt(x, z)
     const surface = below.surfaceAt(x, z)
@@ -257,7 +257,7 @@ export class FallingLeaves {
     if (leaf.age < TURNS.seconds) {
       const [tipX, tipZ] = [this.looks[n * 4 + 1]! * REST.tip, (this.looks[n * 4 + 2]! * 2 - 1) * REST.tip]
       layLeaf(this.aim, 0, leaf.bed.riseX, leaf.bed.riseZ, leaf.yaw, tipX, tipZ + leaf.over)
-      this.turn(n, this.aim, ease(TURNS.bedding, dt))
+      turnToward(this.turns, n * 4, this.aim, 0, ease(TURNS.bedding, dt))
     } else if ((this.pictures + n) % LOOKS !== 0) return
     const surface = this.below.surfaceAt(leaf.x, leaf.z)
     const bed = leaf.isOnSolid ? leaf.solid : this.below.bedAt(leaf.x, leaf.z) + leaf.lift
@@ -298,22 +298,7 @@ export class FallingLeaves {
     leaf.z += leaf.vz * dt
     this.place(n, leaf.x, surface + AFLOAT.above - sunk, leaf.z)
     layLeaf(this.aim, 0, 0, 0, leaf.yaw, 0, leaf.over)
-    this.turn(n, this.aim, part)
-  }
-
-  /** Part of the way into another rotation, the short way round. */
-  private turn(n: number, to: Float32Array, part: number): void {
-    const { turns } = this
-    const q = n * 4
-    let dot = 0
-    for (let a = 0; a < 4; a++) dot += turns[q + a]! * to[a]!
-    let sum = 0
-    for (let a = 0; a < 4; a++) {
-      const mixed = turns[q + a]! + ((dot < 0 ? -to[a]! : to[a]!) - turns[q + a]!) * part
-      turns[q + a] = mixed
-      sum += mixed * mixed
-    }
-    for (let a = 0; a < 4; a++) turns[q + a]! /= Math.sqrt(sum)
+    turnToward(this.turns, n * 4, this.aim, 0, part)
   }
 
   /** A boot went from one place to the other: it throws up leaves in its way, as it does with those that lay there before. */

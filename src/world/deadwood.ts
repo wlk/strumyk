@@ -1,3 +1,4 @@
+import { inParts } from '../core/curve'
 import { add, clamp01, lerp, scale, smoothstep, vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
 import { between, type Random } from '../core/random'
@@ -83,14 +84,12 @@ export const layTrunk = (spec: TrunkSpec, random: Random): readonly FallenWood[]
 
 const makeLog = (spec: TrunkSpec, random: Random): FallenWood => {
   const lift = spec.lift ?? [0, 0]
-  const segments = 12
   const start = vec3(spec.from[0], 0, spec.from[1])
   const end = vec3(spec.to[0], 0, spec.to[1])
   const y0 = terrainHeight(start.x, start.z)
   const y1 = terrainHeight(end.x, end.z)
   const side = between(random, -1, 1) < 0 ? -1 : 1
-  const nodes = Array.from({ length: segments + 1 }, (_, i): BranchNode => {
-    const t = i / segments
+  const nodes = inParts(12, (t, i): BranchNode => {
     const r = lerp(spec.r[0], spec.r[1], t)
     const bow = Math.sin(t * Math.PI) * (spec.bow ?? 0.05) * side
     const x = lerp(start.x, end.x, t) + bow * (end.z - start.z) * 0.3
@@ -127,8 +126,7 @@ const makeRootPlate = ([foot, next]: readonly [BranchNode, BranchNode], spec: Up
     const thick = foot.r * between(random, 0.1, 0.3)
     return {
       moss: between(random, 0.2, 0.7), solid: false,
-      nodes: Array.from({ length: 7 }, (__, i): BranchNode => {
-        const t = i / 6
+      nodes: inParts(6, (t): BranchNode => {
         const a = angle + twist * t * t
         const p = add(foot, add(scale(add(scale(side, Math.cos(a)), scale(up, Math.sin(a))), foot.r * 1.4 + reach * t), scale(axis, back * t + 0.09 * Math.sin(t * 8 + n))))
         return { ...p, r: lerp(thick, thick * 0.22, t) }
@@ -144,12 +142,10 @@ export const makeStump = (x: number, distance: number, r: number, height: number
 
 export const stumpAt = ([x, z]: Spot, r: number, height: number, moss: number, lean = 0): FallenWood => {
   const y = terrainHeight(x, z)
-  const segments = 6
   const isStanding = height > SNAG_FROM
   return {
     moss, solid: true, form: isStanding ? 'snag' : 'stump', torn: [false, isStanding],
-    nodes: Array.from({ length: segments + 1 }, (_, i) => {
-      const t = i / segments
+    nodes: inParts(6, (t, i) => {
       return { x: x + lean * t * height, y: y - 0.25 + (height + 0.25) * t, z, r: r * lerp(1.45, 0.92, Math.min(1, t * 2.4)) * (1 + 0.05 * Math.sin(i * 1.9)) }
     }),
   }
@@ -170,8 +166,7 @@ const makeBrush = (cx: number, distance: number, count: number, random: Random):
     const r = between(random, 0.008, 0.026)
     return {
       moss: 0, solid: false, form: 'bough',
-      nodes: Array.from({ length: 9 }, (_, i): BranchNode => {
-        const t = i / 8
+      nodes: inParts(8, (t, i): BranchNode => {
         // No bough is a hoop: it bends anyhow, each in its own way, and sags under its weight. The first node stays: saved walks know it.
         const [aside, up] = [0, 5.3].map((row) => noise2(t * 3.1 + arch * 71, yaw * 13 + row) * BOUGH.crooked * Math.min(1, t * 3)) as [number, number]
         const sag = lerp(1, 1 - BOUGH.sag, smoothstep(0, 0.4, t))
@@ -191,8 +186,7 @@ const makeRoots = (x: number, distance: number, count: number, random: Random): 
     const length = between(random, 0.7, 1.7)
     return {
       moss: between(random, 0.4, 1), solid: false,
-      nodes: Array.from({ length: 9 }, (_, i): BranchNode => {
-        const t = i / 8
+      nodes: inParts(8, (t): BranchNode => {
         const px = x + Math.cos(angle) * length * t + Math.sin(t * 7 + n) * 0.06
         const pz = cz + Math.sin(angle) * length * t + Math.cos(t * 6 + n) * 0.06
         return { x: px, z: pz, y: terrainHeight(px, pz) + lerp(0.16, -0.02, t) + Math.sin(t * 9 + n) * 0.02, r: lerp(0.06, 0.012, t) }

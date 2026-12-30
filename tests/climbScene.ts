@@ -1,4 +1,4 @@
-import { add, clamp01, dot, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp01, distance, dot, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { START, walkScene, type Moment } from './walkScene'
 
 /** From the middle of the trunk back to where the player begins, metres. */
@@ -21,7 +21,7 @@ export const climbScene = ({ top, radius = 0.18, askew = 0, stands = false }: Tr
   /** From a point to the bark, metres; negative inside. */
   const toBark = (point: Vec3): number => {
     const along = sub(b, a)
-    return length(sub(point, add(a, scale(along, clamp01(dot(sub(point, a), along) / dot(along, along)))))) - radius
+    return distance(point, add(a, scale(along, clamp01(dot(sub(point, a), along) / dot(along, along))))) - radius
   }
   return { ...walkScene({ build: (world) => world.addCapsule(a, b, radius, stands ? { type: 'tree', id: 1 } : { type: 'wood' }) }), toBark }
 }

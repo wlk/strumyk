@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { vec3 } from '../src/core/math'
+import { distance, vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { footingAround } from '../src/player/footing'
 import { DEEPEST_STEP } from '../src/player/brink'
@@ -292,7 +292,7 @@ describe('the first flight', () => {
     for (let t = 0; t < 0.5; t += STEP) { player.step(IDLE, STEP); world.step() }
     const { feet } = player
     for (let t = 0; t < 3; t += STEP) { player.step(IDLE, STEP); world.step() }
-    expect(Math.hypot(player.feet.x - feet.x, player.feet.y - feet.y, player.feet.z - feet.z)).toBeLessThan(0.01)
+    expect(distance(player.feet, feet)).toBeLessThan(0.01)
   })
 
   it('lets a stone lie on its steps', () => {

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { gazeOf } from '../src/game/ownPosture'
 import { Simulation, viewDirection, type GameEvent } from '../src/game/simulation'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
@@ -43,7 +44,7 @@ describe('a play session', () => {
     const [deer] = sim.wildlife.animals
     expect(deer!.action).toBe('graze')
     const { feet } = sim.player
-    expect(Math.hypot(deer!.position.x - feet.x, deer!.position.z - feet.z)).toBeLessThan(18)
+    expect(levelDistance(deer!.position, feet)).toBeLessThan(18)
   })
 
   it('is quiet when nothing happens: things wedged in the banks do not rattle', () => {
@@ -104,7 +105,7 @@ describe('a play session', () => {
 
   it('brings lost items back', () => {
     const { feet } = sim.player
-    const item = [...sim.physics.nearby].find((i) => i.kind === 'stick' && Math.hypot(i.body.translation().x - feet.x, i.body.translation().z - feet.z) > 40)!
+    const item = [...sim.physics.nearby].find((i) => i.kind === 'stick' && levelDistance(i.body.translation(), feet) > 40)!
     // Not where it lies now: the stream may have carried it along.
     const { x, z } = layout.items[item.id]!
     item.body.setTranslation({ x: feet.x, y: -30, z: feet.z }, true)
@@ -128,7 +129,7 @@ describe('a play session', () => {
       sim.player.teleport(x, sim.ground.minZ + 9)
       run(0.3, { ...IDLE, yaw: -Math.PI / 2 }, -0.9)
       const at = sim.gear.digSpot()
-      return at && layout.trees.every((t) => Math.hypot(t.x - at.x, t.z - at.z) > 1)
+      return at && layout.trees.every((t) => levelDistance(t, at) > 1)
     })
     expect(bare).toBeDefined()
     sim.gear.primaryStart()
@@ -159,14 +160,14 @@ describe('a play session', () => {
       run(1.5, { ...IDLE, crouch: true })
       const [eye, at] = [sim.player.eye(1), body.translation()]
       const intent = { ...IDLE, crouch: true, yaw: Math.atan2(eye.x - at.x, eye.z - at.z) }
-      const pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
+      const pitch = Math.atan2(at.y - eye.y, levelDistance(at, eye))
       run(0.1, intent, pitch)
       sim.gear.use()
       expect(sim.hands.item?.id).toBe(id)
       run(late, intent, pitch)
       const from = sim.player.feet
       run(0.7, { ...intent, forward: -1 }, pitch)
-      expect(Math.hypot(sim.player.feet.x - from.x, sim.player.feet.z - from.z), `${late} s after the key`).toBeGreaterThan(0.3)
+      expect(levelDistance(sim.player.feet, from), `${late} s after the key`).toBeGreaterThan(0.3)
       sim.gear.putDown()
       // Somebody who backed away goes closer again before the rock is laid down.
       run(2, IDLE)
@@ -187,7 +188,7 @@ describe('a play session', () => {
       const atOnce = body.isDynamic()
       run(3, intent, -0.9)
       expect(body.isDynamic()).toBe(true)
-      return { atOnce, off: Math.hypot(body.translation().x - spot.x, body.translation().z - spot.z) }
+      return { atOnce, off: levelDistance(body.translation(), spot) }
     }
     expect(lies(false).atOnce).toBe(true)
     const low = lies(true)
@@ -206,7 +207,7 @@ describe('a play session', () => {
     const from = { ...body.translation() }
     run(2.5, { ...IDLE, forward: 1, yaw: -Math.PI / 2 })
     const to = body.translation()
-    expect(Math.hypot(to.x - from.x, to.z - from.z), `${mass.toFixed(1)} kg`).toBeLessThan(0.05)
+    expect(levelDistance(to, from), `${mass.toFixed(1)} kg`).toBeLessThan(0.05)
     expect(sim.player.feet.x).toBeGreaterThan(from.x + 0.5)
   })
 

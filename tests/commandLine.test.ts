@@ -3,7 +3,7 @@ import { CHEATS, completed, readCheat, TypedLines, unknownCheat, written, type C
 
 describe('a line in the terminal', () => {
   it('is a command, however people write it', () => {
-    for (const line of ['/give-me-stones', ' /Give-Me-Stones ', 'give-me-stones', 'give me stones', '//give_me_stones']) expect(readCheat(line), line).toBe('give-me-stones')
+    for (const line of ['/give-me-stones', ' /Give-Me-Stones ', 'give-me-stones', 'give me stones', '//give_me_stones', '/ give me stones']) expect(readCheat(line), line).toBe('give-me-stones')
     for (const cheat of Object.keys(CHEATS) as readonly Cheat[]) expect(readCheat(written(cheat))).toBe(cheat)
   })
 

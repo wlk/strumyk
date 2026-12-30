@@ -1,3 +1,4 @@
+import { clamp } from '../core/math'
 import type { ItemKind } from '../world/layout'
 
 export interface Stowable { readonly id: number; readonly kind: ItemKind; readonly mass: number }
@@ -81,6 +82,6 @@ export const addSoil = (pack: Backpack, volume: number): { readonly pack: Backpa
 }
 
 export const takeSoil = (pack: Backpack, wanted: number): { readonly pack: Backpack; readonly volume: number } => {
-  const volume = Math.min(pack.soil, Math.max(0, wanted))
+  const volume = clamp(wanted, 0, pack.soil)
   return { volume, pack: { ...pack, soil: pack.soil - volume } }
 }

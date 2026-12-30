@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { length, sub, turnBetween, vec3 } from '../src/core/math'
+import { distance, length, turnBetween, vec3 } from '../src/core/math'
 import { BirdsEye, type Raised, type Sitter } from '../src/game/lookout/birdsEye'
 import { drift } from '../src/game/lookout/rise'
 import { cameraOn, type Perch, type SpotSearch } from '../src/game/lookout/spot'
@@ -42,7 +42,7 @@ describe('the view from above', () => {
     expect(outside).toBe(true)
     expect(share).toBeGreaterThan(0.99)
     // It has swung a little around them by then.
-    expect(length(sub(vec3(camera.x, camera.y, camera.z), cameraOn(PLACE)))).toBeLessThan(2.5)
+    expect(distance(vec3(camera.x, camera.y, camera.z), cameraOn(PLACE))).toBeLessThan(2.5)
     expect(camera.pitch).toBeCloseTo(-PLACE.tilt, 1)
   })
 
@@ -130,7 +130,7 @@ describe('the view from above', () => {
       const poses = way.map((raised) => raised?.camera ?? { ...EYE, yaw: GAZE.yaw, pitch: GAZE.pitch })
       for (let n = 2; n < poses.length; n++) {
         const [a, b, c] = [poses[n - 2]!, poses[n - 1]!, poses[n]!]
-        expect(length(sub(vec3(c.x, c.y, c.z), vec3(b.x, b.y, b.z))) / STEP, `speed ${n}`).toBeLessThan(10)
+        expect(distance(vec3(c.x, c.y, c.z), vec3(b.x, b.y, b.z)) / STEP, `speed ${n}`).toBeLessThan(10)
         expect(Math.abs(turnBetween(b.yaw, c.yaw)) / STEP, `turn ${n}`).toBeLessThan(2)
         // No jerk either: the speed changes a little from step to step.
         const change = length(vec3(c.x - 2 * b.x + a.x, c.y - 2 * b.y + a.y, c.z - 2 * b.z + a.z)) / STEP

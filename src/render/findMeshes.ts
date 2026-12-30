@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { add, cross, normalize, scale, sub, vec3, type Vec3 } from '../core/math'
+import { nearestIn } from '../core/tables'
 import type { RockShape, WoodShape } from '../world/shapes'
+import { geometryOf } from './geometry'
 import { layerIndex } from './textures'
 import { faceOf } from './tubes'
 
@@ -29,11 +31,7 @@ class Mesh {
   quad(a: number, b: number, c: number, d: number): void { this.index.push(a, b, c, c, b, d) }
 
   build(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3))
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
-    geometry.setAttribute('aTwig', new THREE.Float32BufferAttribute(this.twig, 4))
-    geometry.setIndex(this.index)
+    const geometry = geometryOf({ position: [this.position, 3], uv: [this.uv, 2], aTwig: [this.twig, 4] }, this.index)
     geometry.computeVertexNormals()
     return geometry
   }
@@ -47,8 +45,8 @@ export const barkGeometry = ({ limbs }: WoodShape): THREE.BufferGeometry => {
   const mesh = new Mesh()
   const inside = faceOf(layerIndex('wood_weathered'))
   const at = (s: number, n: number): Vec3 & { readonly r: number } => {
-    const strip = limbs[Math.min(limbs.length - 1, Math.max(0, s))]!
-    return strip[Math.min(strip.length - 1, Math.max(0, n))]!
+    const strip = nearestIn(limbs, s)
+    return nearestIn(strip, n)
   }
   const outward = (s: number, n: number): Vec3 => normalize(cross(sub(at(s + 1, n), at(s - 1, n)), sub(at(s, n + 1), at(s, n - 1))))
   const points = limbs[0]!.length

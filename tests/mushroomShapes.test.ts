@@ -1,7 +1,7 @@
 import type * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { MUSHROOMS, type MushroomKind } from '../src/config/mushrooms'
-import { vec3 } from '../src/core/math'
+import { mean, vec3 } from '../src/core/math'
 import { sheetsOf } from '../src/render/mushrooms/models'
 import { joinBodies } from '../src/render/mushrooms/mushroomsView'
 import { buildBody, PART, type Body } from '../src/render/mushrooms/sheets'
@@ -24,7 +24,6 @@ const joined = (some: readonly Mushroom[], originX: number): THREE.BufferGeometr
 interface Corner { readonly x: number; readonly y: number; readonly z: number; readonly up: number; readonly part: number }
 const cornersOf = ({ position, normal, skin }: Body): readonly Corner[] =>
   Array.from({ length: position.length / 3 }, (_, n) => ({ x: position[n * 3]!, y: position[n * 3 + 1]!, z: position[n * 3 + 2]!, up: normal[n * 3 + 1]!, part: skin[n * 4 + 2]! }))
-const mean = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0) / values.length
 
 /** Height above the ground and width of the cap of a grown one, metres. */
 const MEASURES: Readonly<Record<MushroomKind, { readonly high: readonly [number, number]; readonly wide: readonly [number, number] }>> = {

@@ -36,6 +36,40 @@ Two features that are written at the same time then seldom change the same lines
 - **What does not change is not worked out again** (dirty flag, sleeping).
   See [water](water.md), [things](things.md) and [body](body.md) for who may rest and what wakes them.
 
+## Tools that are there already
+
+Before you write a small helper, look here.
+
+| What | Where |
+| --- | --- |
+| Limits, mixing, sums and averages, vectors, distances in space and seen from above, how steep a ground is, a point of a turned thing | `core/math.ts` |
+| Numbers read out of a table, also between its entries | `core/tables.ts` |
+| What lies near a place along the stream | `core/cells.ts` |
+| Smooth lines, and lines in so many parts | `core/curve.ts` |
+| What waits until somebody asks, and what counts only once | `core/queue.ts` |
+| Left and right | `core/side.ts` |
+| Meshes out of numbers, many of the same mesh, new numbers every picture, and a stand-in for what comes later | `render/geometry.ts` |
+| Numbers that shaders read as a texture | `render/dataTextures.ts` |
+| Numbers in the text of a shader, and changes to materials | `render/glsl.ts`, `render/shaderKit.ts` |
+| Panels that open and close, and are used with keys | `ui/dom.ts`, `ui/panelFocus.ts` |
+| Work for another core, also where browsers have no workers | `render/hire.ts` |
+| For tests: numbers in steps and how far they are spread, a season with its weather, places beside the stream, bones of a body, somebody with a shovel | `tests/measures.ts`, `tests/weather.ts`, `tests/alongStream.ts`, `tests/bones.ts`, `tests/handScene.ts` |
+| For browser tests: the pixels of the picture | `e2e/pixels.ts` |
+
+What runs for every tree, thing or leaf in every step keeps its formulas written out:
+a function that gets objects of all kinds is slower there.
+
+## Speed
+
+- **Measure in the game itself**, before and after, and in turns with the other version.
+  Alone in a benchmark the heights of the ground once took half the time, while in the game they took twice as long.
+- **Numbers that are read millions of times are made with `constants`** (`core/constants.ts`), above all those behind the heights of the ground.
+  V8 gives objects that are written alike one hidden layout.
+  As soon as one of them gets a fraction where another has a whole number, it throws away what it had compiled for the layout, and then does so for ever: in every start the slopes of the land were thrown away 279 times, and took twice as long as they have to.
+  To find such places start Chrome with `--no-sandbox --js-flags="--log-deopt --no-logfile-per-isolate --logfile=/tmp/v8.log"`, or a script with `node --log-deopt`.
+  The same place dozens of times with *Insufficient type feedback for generic named access* is one.
+- **What only depends on the way down the stream is worked out once for a whole row** across it (`core/remembered.ts`).
+
 ## Adding something
 
 | What | Where |
@@ -61,4 +95,5 @@ Two features that are written at the same time then seldom change the same lines
 ## Tests
 
 - `npx vitest run systems viewParts commands loop choices situation eventSounds tests/simulation`
+- `npx vitest run math tables cells curve reported constants remembered geometry dataTextures glsl` for the tools.
 - `tools/check_rules.sh` watches the layers.

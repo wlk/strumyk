@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clamp, lerp } from '../../core/math'
 import type { Colour } from '../animals/shells'
+import { geometryOf } from '../geometry'
 import type { Figure, Rib, Ring, WingPaint } from './figures'
 
 /** Sides of a body, and places from the front to the back edge of a wing. */
@@ -28,17 +29,16 @@ class Sheets {
   }
 
   build(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry()
-    const attribute = (name: string, size: number, of: (corner: Corner) => Colour | readonly number[]): void => {
-      // A colour may have a fourth number, its gloss, which nobody sees in the sky.
-      geometry.setAttribute(name, new THREE.Float32BufferAttribute(this.corners.flatMap((corner) => of(corner).slice(0, size) as number[]), size))
-    }
-    attribute('position', 3, ({ x, y, z }) => [x, y, z])
-    attribute('normal', 3, ({ normal }) => normal)
-    attribute('aWing', 1, ({ wing }) => [wing])
-    attribute('aTop', 3, ({ top }) => top)
-    attribute('aBelow', 3, ({ below }) => below)
-    return geometry
+    const { corners } = this
+    // A colour may have a fourth number, its gloss, which nobody sees in the sky.
+    const plain = ([red, green, blue]: Colour): readonly number[] => [red, green, blue]
+    return geometryOf({
+      position: [corners.flatMap(({ x, y, z }) => [x, y, z]), 3],
+      normal: [corners.flatMap(({ normal }) => normal), 3],
+      aWing: [corners.map(({ wing }) => wing), 1],
+      aTop: [corners.flatMap(({ top }) => plain(top)), 3],
+      aBelow: [corners.flatMap(({ below }) => plain(below)), 3],
+    })
   }
 }
 

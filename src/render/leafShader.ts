@@ -1,4 +1,5 @@
 import { LEAF_ATLAS } from '../config/leafAtlas'
+import { float } from './glsl'
 
 const { columns, rows } = LEAF_ATLAS
 
@@ -10,7 +11,7 @@ const { columns, rows } = LEAF_ATLAS
  */
 export const GLSL_LEAF = /* glsl */ `
 vec2 leafUv(float kind, vec2 at){
-  return (vec2(mod(kind, ${columns}.0), floor(kind / ${columns}.0)) + at * 0.96 + 0.02) / vec2(${columns}.0, ${rows}.0);
+  return (vec2(mod(kind, ${float(columns)}), floor(kind / ${float(columns)})) + at * 0.96 + 0.02) / vec2(${float(columns)}, ${float(rows)});
 }
 float leafBend(vec2 p, float curl, float ripple){ return curl * (p.x * p.x * 1.6 + p.y * p.y * 0.55) + 0.05 * sin(p.y * 5.0 + ripple * 6.0); }
 vec3 leafNormal(vec2 p, float curl, float ripple){ return normalize(vec3(-3.2 * curl * p.x, 1.0, -1.1 * curl * p.y - 0.25 * cos(p.y * 5.0 + ripple * 6.0))); }

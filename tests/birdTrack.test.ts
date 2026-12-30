@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vec3 } from '../src/core/math'
+import { distance, vec3 } from '../src/core/math'
 import { Track, trackPoint } from '../src/sim/birds/track'
 
 const CIRCLE = Array.from({ length: 12 }, (_, n) => {
@@ -24,7 +24,7 @@ describe('the way of a bird', () => {
     for (let metres = 0; metres < track.length - 1; metres += 1.7) {
       track.at(metres, a)
       track.at(metres + 0.5, b)
-      expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeCloseTo(0.5, 1)
+      expect(distance(b, a)).toBeCloseTo(0.5, 1)
     }
   })
 
@@ -51,7 +51,7 @@ describe('the way of a bird', () => {
   it('goes round without a seam', () => {
     const track = new Track(CIRCLE, true)
     const [end, begin] = [{ ...track.at(track.length - 0.01, trackPoint()) }, { ...track.at(0.01, trackPoint()) }]
-    expect(Math.hypot(end.x - begin.x, end.y - begin.y, end.z - begin.z)).toBeLessThan(0.05)
+    expect(distance(end, begin)).toBeLessThan(0.05)
     const later = track.at(track.length * 3 + 7, trackPoint())
     const once = { ...track.at(7, trackPoint()) }
     expect(later.x).toBeCloseTo(once.x, 3)

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, clamp01, dot, length, quatFromAxis, quatFromYaw, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { add, clamp01, distance, dot, quatFromAxis, quatFromYaw, scale, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import { findSeat } from '../src/player/seats'
@@ -25,7 +25,7 @@ const seatAt = (build: (world: PhysicsWorld) => void, yaw = EAST, groundAt?: (ah
   return findSeat(world, player.feet, yaw)
 }
 /** From the hips to the ankles. */
-const leg = ({ top, boots, yaw }: Seat): number => length(sub(vec3(top.x, top.y + HIPS_ABOVE, top.z), add(boots, add(scale(aheadOf(yaw), -0.05), vec3(0, BODY.ankle, 0)))))
+const leg = ({ top, boots, yaw }: Seat): number => distance(vec3(top.x, top.y + HIPS_ABOVE, top.z), add(boots, add(scale(aheadOf(yaw), -0.05), vec3(0, BODY.ankle, 0))))
 
 describe('looking for a seat', () => {
   it('finds one on a trunk ahead, with the back to it and the boots on the ground in front', () => {
@@ -200,7 +200,7 @@ describe('whatever lies around', () => {
   /** From a point to the bark, metres; negative inside. */
   const toBark = (point: Vec3, a: Vec3, b: Vec3, radius: number): number => {
     const along = sub(b, a)
-    return length(sub(point, add(a, scale(along, clamp01(dot(sub(point, a), along) / dot(along, along)))))) - radius
+    return distance(point, add(a, scale(along, clamp01(dot(sub(point, a), along) / dot(along, along))))) - radius
   }
   it('never puts boots into the wood', () => {
     for (let i = 0; i < 24; i++) {

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, rotate, vec3, type Vec3 } from '../src/core/math'
+import { add, levelDistance, rotate, vec3, type Vec3 } from '../src/core/math'
 import type { SplashEvent } from '../src/game/systems/splashes'
 import type { Simulation } from '../src/game/simulation'
 import { Rainwater } from '../src/game/systems/rainwater'
@@ -43,7 +43,6 @@ const kick = (at: { readonly x: number; readonly z: number }, { yaw = EAST, forw
   return seen.slice(quiet)
 }
 const splashesOf = (seen: readonly Seen[]) => seen.flatMap(({ time, toes, splashes }, n) => splashes.map((splash) => ({ splash, time, toes, before: seen[Math.max(0, n - 1)]!.toes })))
-const away = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 describe('a kick through water', () => {
   beforeAll(async () => {
@@ -62,7 +61,7 @@ describe('a kick through water', () => {
       // The leg swings back first, then ahead.
       expect(time, `${n}`).toBeGreaterThan(KICK.swings + 0.05)
       expect(time, `${n}`).toBeLessThan(0.45)
-      const nearest = Math.min(...[...toes, ...before].map((toe) => away(toe, splash.position)))
+      const nearest = Math.min(...[...toes, ...before].map((toe) => levelDistance(toe, splash.position)))
       expect(nearest, `${n}`).toBeLessThan(0.16)
       const foremost = Math.max(...toes.map((toe) => (toe.x - sim.player.feet.x) * aheadOf(EAST).x))
       expect((splash.position.x - sim.player.feet.x) * aheadOf(EAST).x, `${n}`).toBeLessThan(foremost + 0.05)
@@ -75,7 +74,7 @@ describe('a kick through water', () => {
     const found = splashesOf(kick({ x: PUDDLE.x - 1.5, z: PUDDLE.z + 0.1 }, { forward: 1, before: 0.45 }))
     expect(found).toHaveLength(1)
     const [{ splash, toes, before }] = found as [ReturnType<typeof splashesOf>[number]]
-    expect(Math.min(...[...toes, ...before].map((toe) => away(toe, splash.position)))).toBeLessThan(0.2)
+    expect(Math.min(...[...toes, ...before].map((toe) => levelDistance(toe, splash.position)))).toBeLessThan(0.2)
   })
 
   it('sends drops ahead, harder where the water is shallow than where it reaches the knees', () => {

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MUSHROOMS } from '../../config/mushrooms'
 import { GROWS_OVER } from '../../world/mushrooms'
+import { float } from '../glsl'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from '../shaderKit'
 import { PART } from './sheets'
 
@@ -11,7 +12,7 @@ export const SEEN_FROM = 34
 const vertexLocal = (fading: boolean): string => /* glsl */ `
   float grown = smoothstep(aRoot.w, aRoot.w + ${GROWS_OVER}, uUp[int(aKind.x + 0.5)]);
   vec2 stands = (modelMatrix * vec4(aRoot.xyz, 1.0)).xz;
-  ${fading ? `grown *= 1.0 - smoothstep(${(SEEN_FROM * 0.75).toFixed(1)}, ${SEEN_FROM.toFixed(1)}, distance(stands, cameraPosition.xz));` : ''}
+  ${fading ? `grown *= 1.0 - smoothstep(${float(SEEN_FROM * 0.75)}, ${float(SEEN_FROM)}, distance(stands, cameraPosition.xz));` : ''}
   if (aKind.z > 0.5) grown *= step(abs(dugAt(stands)), 0.01);
   transformed = aRoot.xyz + (transformed - aRoot.xyz) * grown;`
 

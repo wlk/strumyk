@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { vec3, type Vec3 } from '../src/core/math'
+import { total, vec3, type Vec3 } from '../src/core/math'
 import { MudBodies } from '../src/physics/mudBodies'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { MudWash } from '../src/sim/mudWash'
@@ -54,7 +54,7 @@ describe('mud in the stream', () => {
     const volume = daub.volume()
     go(20, () => false)
     expect(daub.volume()).toBeLessThan(volume)
-    expect(daub.volume() + carried.reduce((sum, part) => sum + part, 0)).toBeCloseTo(volume, 6)
+    expect(daub.volume() + total(carried)).toBeCloseTo(volume, 6)
     go(70, () => false)
     expect(daub.count).toBe(0)
   })

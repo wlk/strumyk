@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { normalize, sub, vec3, type Vec3 } from '../src/core/math'
+import { levelDistance, normalize, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld } from '../src/physics/physicsWorld'
 import { findHeapSpot, HEAP } from '../src/player/heapSpot'
 
@@ -17,13 +17,12 @@ const find = (world: PhysicsWorld, at: Vec3, allows: (x: number, z: number) => b
   world.step()
   return findHeapSpot(world, { eye: EYE, direction: normalize(sub(at, EYE)) }, allows)
 }
-const far = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 describe('the place for a heap of stones', () => {
   it('is where the player looks', () => {
     const at = vec3(3, 0, -1)
     const spot = find(worldWith(), at)!
-    expect(far(spot, at)).toBeLessThan(0.05)
+    expect(levelDistance(spot, at)).toBeLessThan(0.05)
     expect(Math.abs(spot.y)).toBeLessThan(0.02)
   })
 
@@ -41,7 +40,7 @@ describe('the place for a heap of stones', () => {
     trunk.addCapsule(vec3(3, 0, 0), vec3(3, 6, 0), 0.3, { type: 'tree', id: 1 })
     const before = find(trunk, vec3(3, 1.5, 0))!
     expect(before.x).toBeLessThan(3 - 0.3 - HEAP.radius)
-    expect(far(before, vec3(3, 0, 0))).toBeLessThan(1.4)
+    expect(levelDistance(before, vec3(3, 0, 0))).toBeLessThan(1.4)
 
     const log = worldWith()
     log.addCapsule(vec3(3, 0.2, -2), vec3(3, 0.2, 2), 0.2, { type: 'wood' })
@@ -49,14 +48,14 @@ describe('the place for a heap of stones', () => {
 
     const rock = worldWith()
     rock.addItem({ id: 4, kind: 'rock', variant: 0, scale: 1.5 }, vec3(3, 0.13, 0), { x: 0, y: 0, z: 0, w: 1 })
-    expect(far(find(rock, vec3(3, 0.2, 0))!, vec3(3, 0, 0))).toBeGreaterThan(HEAP.radius)
+    expect(levelDistance(find(rock, vec3(3, 0.2, 0))!, vec3(3, 0, 0))).toBeGreaterThan(HEAP.radius)
   })
 
   it('does not care for twigs in between', () => {
     const world = worldWith()
     world.addCapsule(vec3(1, 0, 0), vec3(1, 3, 0), 0.03, { type: 'tree', id: 1 })
     const at = vec3(3, 0, 0)
-    expect(far(find(world, at)!, at)).toBeLessThan(0.05)
+    expect(levelDistance(find(world, at)!, at)).toBeLessThan(0.05)
   })
 
   it('is on level ground, if there is some around', () => {

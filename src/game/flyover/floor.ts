@@ -1,9 +1,10 @@
-import { lerp } from '../../core/math'
+import { collect } from '../../core/cells'
+import { distance, lerp } from '../../core/math'
 import { BOULDER_SIZE } from '../../world/aside'
 import type { Layout } from '../../world/layout'
 import { bankHeight, bedHeight } from '../../world/stream'
 import { terrainHeight } from '../../world/terrain'
-import { collect, evened, raised } from './rows'
+import { evened, raised } from './rows'
 
 /** Something to fly over: the top of a log, a rail or a boulder, and how wide it is. */
 interface Top { readonly x: number; readonly z: number; readonly y: number; readonly reach: number }
@@ -28,7 +29,7 @@ export const topsOf = ({ wood, boulders }: Layout): Tops => {
   const add = (top: Top): void => collect(cells, Math.floor(top.x), top)
   for (const { nodes } of wood) for (let n = 1; n < nodes.length; n++) {
     const [a, b] = [nodes[n - 1]!, nodes[n]!]
-    const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / ALONG))
+    const parts = Math.max(1, Math.ceil(distance(b, a) / ALONG))
     for (let part = n === 1 ? 0 : 1; part <= parts; part++) {
       const t = part / parts
       const r = lerp(a.r, b.r, t)

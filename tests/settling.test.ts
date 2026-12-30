@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { length, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, quatFromYaw, vec3, type Vec3 } from '../src/core/math'
 import { readWalk, writeWalk } from '../src/game/savedWalk'
 import { Simulation } from '../src/game/simulation'
 import { Adrift } from '../src/game/systems/adrift'
@@ -46,7 +46,7 @@ describe('things on the rough ground of the forest', () => {
     const afloat = [...sim.physics.nearby].filter(({ id }) => sim.get(Adrift).isAfloat(id))
     const before = new Map(places(afloat).map(({ id, at }) => [id, at]))
     run(4)
-    const drifting = afloat.filter(({ id, body }) => length(sub(body.translation(), before.get(id)!)) > 0.03 && sim.get(Adrift).isAfloat(id))
+    const drifting = afloat.filter(({ id, body }) => distance(body.translation(), before.get(id)!) > 0.03 && sim.get(Adrift).isAfloat(id))
     expect(drifting.length).toBeGreaterThan(0)
     for (const item of drifting) expect(isAwake(item), `${item.kind} ${item.id}`).toBe(true)
   })
@@ -187,7 +187,7 @@ describe('a stone that another player has put into the stream', () => {
     sim.physics.layStill(stone, at, stone.body.rotation())
     run(0.2)
     expect(isAwake(stone)).toBe(false)
-    expect(length(sub(stone.body.translation(), at))).toBeLessThan(1e-5)
+    expect(distance(stone.body.translation(), at)).toBeLessThan(1e-5)
   })
 })
 
@@ -328,7 +328,7 @@ describe('a stone that leans on a stick', () => {
     world.gather(NEARBY + 1)
     for (let t = 0; t < 1; t += STEP) world.step()
     // One more step may have been on its way.
-    for (const [n, { at }] of places([stick, stone]).entries()) expect(length(sub(at, before[n]!.at))).toBeLessThan(0.005)
+    for (const [n, { at }] of places([stick, stone]).entries()) expect(distance(at, before[n]!.at)).toBeLessThan(0.005)
     world.gather(0)
     pullAway()
     expect(height(stone)).toBeGreaterThan(0.03)
@@ -341,7 +341,7 @@ describe('a stone that leans on a stick', () => {
     for (const { id, at, turn } of lay) world.addLying({ id, kind: id === 1 ? 'stick' : 'rock', variant: 0, scale: 1 }, { position: at, rotation: turn, awake: false, fast: false })
     const again = [...world.items.values()]
     for (let t = 0; t < 1; t += STEP) world.step()
-    for (const [n, { at }] of places(again).entries()) expect(length(sub(at, lay[n]!.at))).toBeLessThan(1e-5)
+    for (const [n, { at }] of places(again).entries()) expect(distance(at, lay[n]!.at)).toBeLessThan(1e-5)
     expect(again.filter(isAwake)).toEqual([])
   })
 })
@@ -356,7 +356,7 @@ describe('an earlier walk that goes on', () => {
     const items = [...again.physics.nearby].filter(({ id }) => lay.has(id))
     // What the water carries wakes up as soon as it feels it.
     expect(items.filter((item) => isAwake(item) && !again.get(Adrift).isAfloat(item.id)).length).toBeLessThan(10)
-    const slipped = items.filter((item) => !isAwake(item) && length(sub(item.body.translation(), lay.get(item.id)!)) > 1e-4)
+    const slipped = items.filter((item) => !isAwake(item) && distance(item.body.translation(), lay.get(item.id)!) > 1e-4)
     expect(slipped.map(({ kind, id }) => `${kind} ${id}`)).toEqual([])
   })
 })

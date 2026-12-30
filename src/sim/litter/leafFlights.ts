@@ -1,7 +1,7 @@
 import { ease } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { TOO_STEEP } from '../../world/litter'
-import { layLeaf, LEAF, MOVED, yawOf, type LeafTile } from './leafTile'
+import { layLeaf, LEAF, MOVED, turnToward, yawOf, type LeafTile } from './leafTile'
 
 /** What leaves meet on their way. */
 export interface Forest {
@@ -327,20 +327,7 @@ export class LeafFlights {
   }
 
   /** Part of the way into its bed. */
-  private turnToBed(f: number, part: number): void {
-    const { beds } = this
-    const { turns } = this.tiles[f]!
-    const [q, b] = [this.leaves[f]! * 4, f * 4]
-    let dot = 0
-    for (let a = 0; a < 4; a++) dot += turns[q + a]! * beds[b + a]!
-    let sum = 0
-    for (let a = 0; a < 4; a++) {
-      const mixed = turns[q + a]! + ((dot < 0 ? -beds[b + a]! : beds[b + a]!) - turns[q + a]!) * part
-      turns[q + a] = mixed
-      sum += mixed * mixed
-    }
-    for (let a = 0; a < 4; a++) turns[q + a]! /= Math.sqrt(sum)
-  }
+  private turnToBed(f: number, part: number): void { turnToward(this.tiles[f]!.turns, this.leaves[f]! * 4, this.beds, f * 4, part) }
 
   private settle(f: number, dt: number): void {
     const { rests, forest } = this

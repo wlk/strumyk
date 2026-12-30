@@ -1,6 +1,7 @@
 import { betweenEnvironments, targetEnvironment } from '../../config/environment'
 import type { Season, Settings } from '../../config/settings'
-import { smoothstep } from '../../core/math'
+import { clamp, smoothstep } from '../../core/math'
+import { nearestIn } from '../../core/tables'
 import type { Guidance } from '../systems/environment'
 
 /** The seasons that pass while the camera flies, equally long. The year closes where the stream begins: at the spring, in spring. */
@@ -32,11 +33,11 @@ export const planYear = (settings: Settings): ((share: number) => MomentOfYear) 
   /** 0 in the middle of the first season, `last` in the middle of the last one, and still for a while in the middle of each. */
   const lookAt = (share: number): Guidance['now'] => {
     const at = share * YEAR.length - 0.5
-    const before = Math.min(last - 1, Math.max(0, Math.floor(at)))
+    const before = clamp(Math.floor(at), 0, last - 1)
     const t = smoothstep(0.5 - TURNING / 2, 0.5 + TURNING / 2, at - before)
     return t === 0 ? looks[before]! : t === 1 ? looks[before + 1]! : betweenEnvironments(looks[before]!, looks[before + 1]!, t)
   }
   return (share) => ({
-    now: lookAt(share), soon: lookAt(share + SOON), season: YEAR[Math.min(last, Math.max(0, Math.floor(share * YEAR.length)))]!,
+    now: lookAt(share), soon: lookAt(share + SOON), season: nearestIn(YEAR, Math.floor(share * YEAR.length)),
   })
 }

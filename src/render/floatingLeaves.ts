@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clamp01 } from '../core/math'
 import type { LeafPose } from '../sim/drift'
 import { GLSL_LEAF } from './leafShader'
 import { patchMaterial } from './shaderKit'
@@ -33,7 +34,7 @@ export class FloatingLeaves {
   }
 
   update(share: number): void {
-    const count = Math.floor(this.poses.length * Math.min(1, Math.max(0, share)))
+    const count = Math.floor(this.poses.length * clamp01(share))
     for (let i = 0; i < count; i++) {
       const p = this.poses[i]!
       this.position.set(p.x, p.y + 0.004, p.z)

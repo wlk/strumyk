@@ -1,5 +1,5 @@
 import { between, pick, type Random } from '../core/random'
-import { lerp } from '../core/math'
+import { lerp, steepness } from '../core/math'
 import { LOG_SIZES, OLD_SHAPES, VARIANTS, type ItemKind } from './kinds'
 import type { ItemSpawn, TreePlacement } from './layout'
 import type { Height } from './site'
@@ -35,8 +35,7 @@ export const STEEPEST: Readonly<Record<ItemKind, number>> = {
 /** Half of the stretch over which the slope counts, metres. */
 const LIE = 0.9
 
-export const slopeAt = (height: Height, x: number, z: number): number =>
-  Math.hypot(height(x + LIE, z) - height(x - LIE, z), height(x, z + LIE) - height(x, z - LIE)) / (LIE * 2)
+export const slopeAt = (height: Height, x: number, z: number): number => steepness(height, x, z, LIE)
 
 const SECTION = 10
 

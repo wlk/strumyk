@@ -1,4 +1,4 @@
-import { add, clamp01, lerp, lerp3, smoothstep, vec3, type Vec3 } from '../core/math'
+import { add, clamp01, lerp, lerp3, levelDistance, smoothstep, vec3, type Vec3 } from '../core/math'
 import { HEEL, TIP, type Foothold, type Footing } from './foothold'
 import { aheadOf } from './head'
 
@@ -55,7 +55,7 @@ export const wayBetween = (footing: Footing, from: Foothold & { readonly lifted?
 }
 /** The same step to another place, a little further every time. The ground in between is not looked at again for every bit of that. */
 export const redirected = (footing: Footing, way: Way, to: Foothold, yaw: number): Way =>
-  (Math.hypot(to.at.x - way.seen.x, to.at.z - way.seen.z) > AGAIN.away || Math.abs(to.at.y - way.seen.y) > AGAIN.up ? wayBetween(footing, way.from, to, yaw) : { ...way, to })
+  (levelDistance(to.at, way.seen) > AGAIN.away || Math.abs(to.at.y - way.seen.y) > AGAIN.up ? wayBetween(footing, way.from, to, yaw) : { ...way, to })
 
 /** Before and behind every place it is no lower than by `slower` for each place in between. */
 const spread = (rises: readonly number[], slower: number): readonly number[] => {

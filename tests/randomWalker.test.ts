@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, quatFromYaw, rotate, scale, sub, type Vec3 } from '../src/core/math'
+import { distance, quatFromYaw, rotate, scale, sub, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { SIDES } from '../src/player/skeleton'
 import { walkAtRandom } from './randomWalker'
@@ -33,12 +33,12 @@ describe('whichever way somebody goes among trunks, jumps, crouches and climbs',
       const when = `after ${time.toFixed(2)} s${moment.share === null ? '' : `, climbing ${moment.share.toFixed(2)}`}`
       const [now, last] = [placesOf(moment, look.yaw), before]
       if (last) {
-        expect(length(sub(now.eyes, last.eyes)) / STEP, `eyes ${when}`).toBeLessThan(MOST.eyes)
-        expect(length(sub(now.hips, last.hips)) / STEP, `hips ${when}`).toBeLessThan(MOST.hips)
-        now.feet.forEach((foot, i) => expect(length(sub(foot, last.feet[i]!)) / STEP, `foot ${when}`).toBeLessThan(MOST.foot))
-        now.knees.forEach((knee, i) => expect(length(sub(knee, last.knees[i]!)) / STEP, `knee ${when}`).toBeLessThan(MOST.knee))
+        expect(distance(now.eyes, last.eyes) / STEP, `eyes ${when}`).toBeLessThan(MOST.eyes)
+        expect(distance(now.hips, last.hips) / STEP, `hips ${when}`).toBeLessThan(MOST.hips)
+        now.feet.forEach((foot, i) => expect(distance(foot, last.feet[i]!) / STEP, `foot ${when}`).toBeLessThan(MOST.foot))
+        now.knees.forEach((knee, i) => expect(distance(knee, last.knees[i]!) / STEP, `knee ${when}`).toBeLessThan(MOST.knee))
         const faster = now.hands.map((hand, i) => scale(sub(hand, last.hands[i]!), 1 / STEP))
-        speeds?.forEach((speed, i) => expect(length(sub(faster[i]!, speed)), `hand ${when}`).toBeLessThan(MOST.hand))
+        speeds?.forEach((speed, i) => expect(distance(faster[i]!, speed), `hand ${when}`).toBeLessThan(MOST.hand))
         speeds = faster
       }
       before = now

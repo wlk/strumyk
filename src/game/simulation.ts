@@ -43,9 +43,8 @@ import { SYSTEMS } from './systems/systems'
 import { Treading } from './systems/treading'
 import { Woods } from './systems/woods'
 
-export type { Deed, GameEvent, Telling, Told } from './events'
+export type { Deed, GameEvent, Told } from './events'
 export type { WarmUp } from './systems/approach'
-export type { Surface } from './systems/collisions'
 export type { StepSurface } from './systems/footsteps'
 export { viewDirection } from './systems/gaze'
 

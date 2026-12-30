@@ -1,6 +1,8 @@
+import { mean } from '../src/core/math'
 import { TRACKS } from '../src/world/animalTracks'
 import { rubbedTrees, WALLOWS } from '../src/world/wallow'
 import { expect, test, type GamePage } from './game'
+import { pixelsOf } from './pixels'
 
 type Place = readonly [x: number, z: number]
 interface Pixel { readonly red: number; readonly green: number; readonly light: number }
@@ -17,19 +19,11 @@ const lookFrom = (game: GamePage, from: Place, [x, z]: Place, rise = 0) => game.
 /** The pixels in the middle of the picture, 0..255. */
 const middle = async (game: GamePage, size: number): Promise<readonly Pixel[]> => {
   await game.page.waitForTimeout(500)
-  const picture = (await game.page.locator('#view').screenshot({ type: 'png' })).toString('base64')
-  return game.page.evaluate(async ({ data, size }) => {
-    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
-    const context = new OffscreenCanvas(size, size).getContext('2d')!
-    context.drawImage(image, (size - image.width) / 2, (size - image.height) / 2)
-    const { data: pixels } = context.getImageData(0, 0, size, size)
-    return Array.from({ length: size * size }, (_, n) => {
-      const [red, green, blue] = [pixels[n * 4]!, pixels[n * 4 + 1]!, pixels[n * 4 + 2]!]
-      return { red, green, light: (red + green + blue) / 3 }
-    })
-  }, { data: picture, size })
+  return (await pixelsOf(game.page, { size })).evaluate((pixels) => Array.from({ length: pixels.length / 4 }, (_, n) => {
+    const [red, green, blue] = [pixels[n * 4]!, pixels[n * 4 + 1]!, pixels[n * 4 + 2]!]
+    return { red, green, light: (red + green + blue) / 3 }
+  }))
 }
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
 test('a boar has left prints in deep mud, and they are gone where soil is heaped up', async ({ game }) => {
   await game.open('&season=lateAutumn&weather=fog&wind=0')

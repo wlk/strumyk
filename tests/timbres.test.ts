@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { registerOf } from '../src/audio/score'
 import { FLUTE, hertz, PLUCK_RATE, REED, roomSamples, STRINGS, stringSamples, tineSamples, vowelAt } from '../src/audio/timbres'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 
 const RATE = PLUCK_RATE
@@ -51,7 +52,7 @@ describe('instruments made of samples', () => {
       expect(loudest(samples)).toBeLessThanOrEqual(1)
       expect(loudest(samples, RATE * 1.5, RATE * 1.6)).toBeLessThan(0.5 * loudest(samples, 0, RATE * 0.1))
       // None pushes the loudspeaker to one side.
-      expect(Math.abs(samples.reduce((sum, value) => sum + value, 0) / samples.length)).toBeLessThan(0.004)
+      expect(Math.abs(mean(samples))).toBeLessThan(0.004)
     }
   })
 

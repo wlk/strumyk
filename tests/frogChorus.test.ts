@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { frogsIn } from '../src/config/frogs'
 import type { Season } from '../src/config/settings'
+import { levelDistance } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import type { Walker } from '../src/sim/frogs/alarm'
 import { FrogChorus, type Singer } from '../src/sim/frogs/chorus'
-import { extentOf, placeAt } from '../src/world/places'
+import { placeAt } from '../src/world/places'
 import { halfWidth, streamDistance, zAt } from '../src/world/stream'
-import { costOf, gap, lifeIn, STEP, walkerAt } from './frogPond'
+import { costOf, lifeIn, POND_X, STEP, walkerAt } from './frogPond'
 
 interface Heard { readonly time: number; readonly x: number; readonly z: number }
 type Where = (time: number) => Walker
@@ -24,7 +25,6 @@ const listen = (chorus: FrogChorus, seconds: number, where: Where): readonly Hea
   }
   return heard
 }
-const POND_X = (() => { const [from, to] = extentOf('pond'); return (from + to) / 2 })()
 const beside = (x: number, metres: number): { readonly x: number; readonly z: number } => ({ x, z: zAt(x, halfWidth(x) + metres) })
 /** Up and down beside the pond. */
 const strolling: Where = (time) => {
@@ -66,14 +66,14 @@ describe('a chorus', () => {
   })
 
   it('falls silent around somebody who walks there', () => {
-    const near = listen(chorusIn('spring'), 120, strolling).filter(({ time, x, z }) => gap({ x, z }, strolling(time)) < 8)
+    const near = listen(chorusIn('spring'), 120, strolling).filter(({ time, x, z }) => levelDistance({ x, z }, strolling(time)) < 8)
     expect(near).toEqual([])
   })
 
   it('begins again one by one after somebody has stood still for a while', () => {
     const chorus = chorusIn('spring')
     listen(chorus, 10, strolling)
-    const heard = listen(chorus, 240, standing).filter((one) => gap(one, standing(0)) < 9)
+    const heard = listen(chorus, 240, standing).filter((one) => levelDistance(one, standing(0)) < 9)
     expect(heard[0]!.time).toBeGreaterThan(8)
     expect(heard[0]!.time).toBeLessThan(100)
     // Not all of them at once.
@@ -87,7 +87,7 @@ describe('a chorus', () => {
     listen(chorus, 120, standing)
     const { x, z } = standing(0)
     chorus.startle(x, z, 40)
-    expect(listen(chorus, 8, standing).filter((one) => gap(one, standing(0)) < 20)).toEqual([])
+    expect(listen(chorus, 8, standing).filter((one) => levelDistance(one, standing(0)) < 20)).toEqual([])
     expect(listen(chorus, 200, standing).length).toBeGreaterThan(20)
   })
 

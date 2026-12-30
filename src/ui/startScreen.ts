@@ -1,5 +1,5 @@
-import { el, onTap, show } from './dom'
-import { useWithKeys } from './panelFocus'
+import { closePanel, el, isShown, onTap, openPanel } from './dom'
+import { listenToKeys } from './panelFocus'
 import type { StartChoice, StartId } from './startChoices'
 
 /**
@@ -19,21 +19,15 @@ export class StartScreen {
     })
     this.root = el('section', { class: 'start', 'aria-label': 'Begin', 'data-testid': 'start', hidden: '' },
       el('h1', {}, 'Strumyk'), el('div', { class: 'start-choices' }, ...this.buttons))
-    // On the window: a click into the forest takes the focus from the buttons, and the keys must still find them.
-    addEventListener('keydown', (event) => { if (this.isOpen) useWithKeys(this.root, event) })
+    listenToKeys(this.root)
   }
 
-  get isOpen(): boolean { return !this.root.hidden }
+  get isOpen(): boolean { return isShown(this.root) }
 
   /** Also after something that was begun here has ended without a walk: the choices are back. */
   open(): void {
-    show(this.root, true)
-    // Enter and the button of a controller begin with the first one.
-    this.buttons[0]?.focus({ preventScroll: true })
+    openPanel(this.root, this.buttons[0])
   }
 
-  close(): void {
-    for (const button of this.buttons) button.blur()
-    show(this.root, false)
-  }
+  close(): void { closePanel(this.root) }
 }

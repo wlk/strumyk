@@ -1,6 +1,6 @@
 import { visitsIn, type AnimalKind, type Voice } from '../../config/fauna'
 import type { Season, Settings } from '../../config/settings'
-import type { Vec3 } from '../../core/math'
+import { levelDistance, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
 import { alarmAt, lookBeforeFlight } from './alarm'
@@ -15,7 +15,7 @@ import { PLANS, type Member } from './plans'
 import { advance, lookUp, restOfWay, setOut, stay, turnBack, watching, type Animal, type Leg } from './route'
 import { eagerness } from './trust'
 import { runAway, WALKERS, type Runner, type Scene } from './walking'
-import { canSee, distanceTo, type Standpoint, type Watcher } from './watcher'
+import { canSee, type Standpoint, type Watcher } from './watcher'
 
 interface Visitor {
   readonly kind: AnimalKind
@@ -188,7 +188,7 @@ export class Wildlife {
     const isMoving = !watcher.isCamera && Math.hypot(watcher.speedX, watcher.speedZ) > NOTICED
     const animal = advance(isMoving ? lookUp(visitor.animal) : visitor.animal, dt)
     if (HIGH_IN_THE_SKY.has(kind)) return animal.legs.length > 0 ? { ...visitor, animal } : null
-    const distance = distanceTo(watcher, animal.position)
+    const distance = levelDistance(watcher, animal.position)
     if (distance > LOST || hasPassed(watcher, animal.position)) return null
     if (animal.legs.length === 0) return this.isGone(animal, scene, distance) ? null : this.leave({ ...visitor, animal }, scene)
     if (!visitor.isLeaving && this.isOver(kind, scene)) return this.leave({ ...visitor, animal }, scene)
@@ -254,7 +254,7 @@ export class Wildlife {
   private leave(visitor: Visitor, scene: Scene): Visitor | null {
     const { kind, animal, trunks = [] } = visitor
     const { position, up } = animal
-    const [trunk] = trunks.toSorted((a, b) => distanceTo(position, a) - distanceTo(position, b))
+    const [trunk] = trunks.toSorted((a, b) => levelDistance(position, a) - levelDistance(position, b))
     if (trunk && Math.abs(up.y) < 0.5) return this.follow(visitor, [climbAway(scene, trunk, position.y - trunk.y, Math.atan2(up.z, up.x))])
     if (BIRDS.has(kind)) return this.follow(visitor, [flyAway(scene, position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
     const walker = WALKERS[kind as Runner]

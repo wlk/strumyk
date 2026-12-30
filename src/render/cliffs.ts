@@ -4,6 +4,7 @@ import { CANYON } from '../world/canyon'
 import { CLIFF_PIECE, CLIFF_PIECES, makeCliff, type CliffPoints } from '../world/cliffs'
 import { WORLD } from '../world/stream'
 import { createCliffMaterial } from './cliffMaterial'
+import { geometryOf, standIn } from './geometry'
 
 /** So many times as wide as those of the ground close by the meshes are, up to which distance, metres. The last ones are seen from afar. */
 const LEVELS = [{ wider: 1.1, until: 15 }, { wider: 2.2, until: 40 }, { wider: 5, until: 190 }] as const
@@ -13,12 +14,8 @@ const SIDES = [-1, 1] as const
 
 type Level = Rolling<THREE.Mesh>
 
-const geometryOf = ({ position, normal, rock, index }: CliffPoints): THREE.BufferGeometry => {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-  geometry.setAttribute('aRock', new THREE.BufferAttribute(rock, 4, true))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
+const cliffGeometry = ({ position, normal, rock, index }: CliffPoints): THREE.BufferGeometry => {
+  const geometry = geometryOf({ position: [position, 3], normal: [normal, 3], aRock: [rock, 4] }, index)
   geometry.computeBoundingSphere()
   return geometry
 }
@@ -51,11 +48,12 @@ export class Cliffs {
       make: (n) => this.make(n, side, cell * wider),
       drop: (piece) => this.drop(piece),
     })))
+    this.group.add(standIn(this.material))
     this.rows = LEVELS.map((_, n) => LEVELS.length - 1 - n).flatMap((level) => this.walls.map((levels) => levels[level]!))
   }
 
   private *make(n: number, side: -1 | 1, cell: number): Generator<void, THREE.Mesh> {
-    const piece = new THREE.Mesh(geometryOf(yield* makeCliff(n, side, cell)), this.material)
+    const piece = new THREE.Mesh(cliffGeometry(yield* makeCliff(n, side, cell)), this.material)
     piece.castShadow = piece.receiveShadow = true
     piece.visible = false
     this.group.add(piece)

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player } from '../src/player/player'
 import { createLayout, type FallenWood } from '../src/world/layout'
@@ -40,7 +41,7 @@ const cross = (nodes: FallenWood['nodes']) => {
   // Look at the far end and press forward; jump when it does not go on, as a player would.
   for (let t = 0, stuck = 0; t < 14; t += STEP) {
     const { feet } = player
-    if (Math.hypot(last.x - feet.x, last.z - feet.z) < 0.5) break
+    if (levelDistance(last, feet) < 0.5) break
     const yaw = Math.atan2(-(last.x - feet.x), -(last.z - feet.z))
     player.step({ ...IDLE, forward: 1, yaw, jump: stuck > 0.4 }, STEP)
     world.step()
@@ -48,7 +49,7 @@ const cross = (nodes: FallenWood['nodes']) => {
     const share = ((feet.x - first.x) * dx + (feet.z - first.z) * dz) / length ** 2
     if (share > 0.2 && share < 0.8 && player.standsOnWood) onWood += STEP
   }
-  return { rest: Math.hypot(last.x - player.feet.x, last.z - player.feet.z), onWood }
+  return { rest: levelDistance(last, player.feet), onWood }
 }
 
 describe('trunks across the stream', () => {

@@ -1,4 +1,4 @@
-import { shareAlong, type Vec3 } from '../core/math'
+import { levelDistance, shareAlong, type Vec3 } from '../core/math'
 
 /** Where something touches something else. `by`: the name of another built thing, or null for what holds by itself: ground, trunks, walls, and things at rest. */
 export interface Contact { readonly by: string | null; readonly at: Vec3 }
@@ -25,11 +25,9 @@ const BALANCED = 0.12
 /** Wood that stands steeper than this, and reaches so far into the soil, stands by itself: cosine of the angle to the vertical, and metres. */
 export const PLANTED = { steep: 0.93, deep: 0.03 } as const
 
-const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
-
 /** Whether something with its middle there lies on these points and does not tip over. */
 export const restsOn = (middle: Vec3, points: readonly Vec3[]): boolean => points.some((a, n) => {
-  if (a.y < middle.y && flat(a, middle) < BALANCED) return true
+  if (a.y < middle.y && levelDistance(a, middle) < BALANCED) return true
   return points.slice(n + 1).some((b) => {
     const [dx, dz] = [(b.x - a.x) * BETWEEN.over, (b.z - a.z) * BETWEEN.over]
     const t = shareAlong(a.x - dx, a.z - dz, b.x + dx, b.z + dz, middle.x, middle.z)

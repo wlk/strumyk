@@ -1,3 +1,4 @@
+import { inParts } from '../core/curve'
 import { lerp, vec3, type Vec3 } from '../core/math'
 import { between, type Random } from '../core/random'
 import type { FallenWood } from './layout'
@@ -101,7 +102,7 @@ const makeWheel = (): readonly FallenWood[] => {
   const y = terrainHeight(x, z) + radius * 0.82
   const rim = (angle: number, side: number, out = radius): Vec3 => vec3(x + Math.cos(angle) * out, y + Math.sin(angle) * out * 0.97, z + side + Math.sin(angle) * out * 0.24)
   const arc = (side: number, missing: number): FallenWood => ({
-    moss: 0.5, solid: true, nodes: Array.from({ length: 22 }, (_, i): BranchNode => ({ ...rim(missing + (i / 21) * 5.3, side), r: 0.045 })),
+    moss: 0.5, solid: true, nodes: inParts(21, (t): BranchNode => ({ ...rim(missing + t * 5.3, side), r: 0.045 })),
   })
   const spokes = [0.5, 1.5, 2.6, 3.6, 4.7].flatMap((angle) => [-0.2, 0.2].map((side) => pole(rim(angle, side, 0.05), rim(angle, side), 0.035, 0.5)))
   const paddles = Array.from({ length: 9 }, (_, n) => pole(rim(0.45 + n * 0.58, -0.3), rim(0.45 + n * 0.58, 0.3), 0.05, 0.6))
