@@ -165,7 +165,7 @@ class Search {
     const seat: Seat = {
       from: this.feet, before: vec3(before.x, top.y, before.z), ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: hit.owner.type === 'item' ? hit.owner.id : null, onGround,
     }
-    return this.hasRoom(seat, 0, hit.owner.type === 'stone' ? ABOVE_STEP : ROOM.above) && this.hasView(seat) && this.isWanted(seat) ? seat : null
+    return this.isWanted(seat) && this.hasRoom(seat, 0, hit.owner.type === 'stone' ? ABOVE_STEP : ROOM.above) && this.hasView(seat) ? seat : null
   }
 
   /** Whether it goes on at this height all around the hips, no further up or down than these, metres. */
@@ -250,7 +250,8 @@ class Search {
     const boots = this.bootsFor(top, out, this.lowestOn(owner))
     if (!boots) return null
     const seat: Seat = { from: this.feet, before: null, ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: owner.type === 'item' ? owner.id : null, onGround: false }
-    return this.hasRoom(seat, dome) && this.isWanted(seat) ? seat : null
+    // Looking for room takes much longer than asking them, and beside a log in a pond every ray finds a seat that is wet.
+    return this.isWanted(seat) && this.hasRoom(seat, dome) ? seat : null
   }
 
   private isWanted(seat: Seat): boolean { return this.wishes.suits?.(seat) ?? true }
