@@ -253,14 +253,20 @@ Beside the stream lie more places from the photos, from upstream to downstream:
 
 **Leave the valley.** Beside the stream there are hills, gullies and glades, and some places worth the way. On the right bank,
 from upstream to downstream: a field of low humps, rock ledges, a hill in the meadow, an old sand pit, three mounds and a bluff above
-the lake. On the left bank: a dry gully, a hollow way, grey crags and the old bed of the river. Digging is only possible
-close to the stream.
+the lake. On the left bank: a dry gully, a deer feeder, a hollow way, grey crags and the old bed of the river. Digging is
+only possible close to the stream.
 
 **Climb the mountain.** On the right bank, a little downstream of where you start, a wooded mountain rises 30 metres above the
 stream. A path begins behind the trunk that lies across the water there, and leads around the western side to the top in
 about a minute. Straight up it is steeper, and toward the stream the last edge takes a jump. Up there you see over the trees.
 Rocks and logs lie along that edge: kick them, or push the heavy ones, and they roll down through the forest, some as far as
 the stream.
+
+**Watch the deer feeder.** From where you start a faint trail leads up the left bank, away from the stream. After half a
+minute you come to a hide: a bench behind a screen of woven sticks, below a roof of poles. Sit down on it with `Z`, and you
+look over the screen at a feeder with four posts, a small roof, and hay and maize in its tray. Roe deer, wild boar, hares,
+squirrels and birds come by here more often than elsewhere, and about every second time they come to eat. Give them a few
+minutes, and stay seated: whoever walks up to them sees them run.
 
 **Walk through the canyon.** Upstream of the cascades the stream comes out between cliffs ten metres high. Both banks lead
 through between the water and the rock, steps and voices echo there, and blocks lie where they broke off the walls. From the

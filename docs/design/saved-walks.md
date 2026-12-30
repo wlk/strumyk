@@ -24,6 +24,7 @@
 | A pond behind a dam takes four minutes to fill again after loading | Its height above the ordinary stream is saved, one number per column of the grid |
 | Piles and dams slip a little with every load | After the first contacts things are laid back exactly as they were, asleep; dams count as clogged |
 | The forest changes with a new version, and saved numbers mean other things | `forestMark` is saved with each walk; if it differs, the walk stays in the list and a new one begins |
+| Something was built later where a walk ended, and the player is stuck in it: the mark of the forest did not change for it | They go on right beside it (`besideFeeder`, [feeder](feeder.md)). Whatever else is built into the forest without a new mark needs the same |
 | A broken save locks the player out for good | Everything is checked when it is read, and a walk that cannot go on is put aside |
 | A walk is saved while a hand is still on its way: a thing would be in two places, or in none | What counts as carried is not among the things that lie around, wherever it is at the moment; what is just being thrown falls from there |
 | A thing is in the forest twice, because somebody else in the room has moved it before the player came near the place where the saved walk has it | `Surroundings.layDown` leaves alone what exists already |

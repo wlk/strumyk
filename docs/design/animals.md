@@ -41,6 +41,8 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
   With it they plan to pass closer, take flight later, come twice as often, and choose among several places one that nothing hides (`sim/fauna/trust.ts`): about one visit every minute instead of every two.
   A hedgehog walks up to the boots, and no bird flies through a face.
   For everybody who does not sit all of these factors are exactly 1, and the same animals come at the same moments as ever.
+- **Near the deer feeder some come more often, and every second of them to eat** ([feeder](feeder.md)).
+  `Wildlife.summon` asks `Guests` before the usual plan, and everywhere else gets no answer from it.
 - Songs are lists of notes (`audio/birdsong.ts`), written so that they can be tested without a browser.
   `audio/concert.ts` decides who sings when.
 
