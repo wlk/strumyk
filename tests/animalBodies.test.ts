@@ -60,7 +60,7 @@ describe('bodies of animals', () => {
     const { joints } = MODELS.roeDoe.body()
     const puppet = new Puppet(ownGeometry(bodyOf('roeDoe'), individual(createRandom(3), 'roeDoe')), new THREE.MeshBasicMaterial(), joints)
     puppet.rest()
-    MODELS.roeDoe.actor(joints, 0.4)(puppet, { action: 'watch', speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward, dt: 1, step: { along: 0, aside: 0, turn: 0 }, size: [1, 1, 1] })
+    MODELS.roeDoe.actor(joints, 0.4)(puppet, { action: 'watch', speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward, dt: 1, step: { along: 0, aside: 0, rise: 0, turn: 0 }, size: [1, 1, 1], floor: () => 0 })
     puppet.settle(1, () => false)
     puppet.mesh.updateMatrixWorld(true)
     const head = puppet.mesh.skeleton.bones[joints.findIndex(({ name }) => name === 'head')]!

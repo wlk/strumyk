@@ -11,11 +11,11 @@ export class Trail {
   private readonly back = new THREE.Quaternion()
   private readonly gone = new THREE.Vector3()
   private readonly ahead = new THREE.Vector3()
-  private readonly step = { along: 0, aside: 0, turn: 0 }
+  private readonly step = { along: 0, aside: 0, rise: 0, turn: 0 }
   private isNew = true
 
   /**
-   * How far the body went since the last time, as it sees it now: ahead, to its right, and radians turned to the left.
+   * How far the body went since the last time, as it sees it now: ahead, to its right, up, and radians turned to the left.
    * The first time it has not gone anywhere. The answer is the same object every time.
    */
   follow(position: THREE.Vector3, turned: THREE.Quaternion): Step {
@@ -32,6 +32,7 @@ export class Trail {
     this.faced.copy(turned)
     this.step.along = gone.x
     this.step.aside = gone.z
+    this.step.rise = gone.y
     this.step.turn = Math.atan2(ahead.z, ahead.x)
     return this.step
   }

@@ -27,8 +27,9 @@ export interface Bends { top: number; middle: number; lower: number }
  * the bends that reach it: folded just as much as the distance asks for, never straight or beyond.
  */
 export class Limb {
-  /** The longest it gets while it carries weight, metres. */
+  /** The longest it gets while it carries weight, and the shortest that it can always fold to, metres. */
   readonly reach: number
+  readonly folded: number
   private readonly bones: readonly [ax: number, ay: number, bx: number, by: number, cx: number, cy: number]
   private readonly open: readonly [ground: number, lifted: number]
   private readonly closed: readonly [ground: number, lifted: number]
@@ -42,6 +43,7 @@ export class Limb {
     this.open = [ground[0], lifted[0]]
     this.closed = [ground[1], lifted[1]]
     this.reach = this.lengthAt(this.open[0], ...folding.ground)
+    this.folded = Math.max(this.lengthAt(this.closed[0], ...folding.ground), this.lengthAt(this.closed[1], ...folding.lifted))
   }
 
   /** `lifted` 0..1: how much of the weight is off the foot. Writes into `bends`. */

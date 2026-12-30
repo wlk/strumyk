@@ -1,12 +1,13 @@
 import { clamp, fraction, lerp } from '../../core/math'
 import { noise2 } from '../../core/noise'
 import type { Animal } from '../../sim/fauna/route'
+import type { Floor } from './footing'
 import type { Gait } from './gait'
 import { legJoints, LEGS, TAIL } from './quadruped'
 import type { Puppet } from './puppet'
 
-/** Where a body went since the last picture, in its own directions: metres ahead and to its right, and radians turned to the left. */
-export interface Step { readonly along: number; readonly aside: number; readonly turn: number }
+/** Where a body went since the last picture, in its own directions: metres ahead, to its right and up, and radians turned to the left. */
+export interface Step { readonly along: number; readonly aside: number; readonly rise: number; readonly turn: number }
 
 /** An animal at one moment. Seconds since it came; `seed` keeps those of a herd out of step; `carriage` is how much higher it carries its head, radians. */
 export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> {
@@ -20,6 +21,8 @@ export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> {
   readonly step: Step
   /** Metres that one unit of its body is long, tall and wide. */
   readonly size: readonly [long: number, tall: number, wide: number]
+  /** The ground below it and around. */
+  readonly floor: Floor
 }
 
 export interface MammalShape {
@@ -154,6 +157,7 @@ export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape, g
   gait.carry(puppet, moment)
   gait.plant(puppet, moment)
   goAlong(puppet, moment, gait)
+  gait.level(puppet)
 }
 
 export interface BirdShape {

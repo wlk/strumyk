@@ -21,11 +21,19 @@ const LEG: Partial<Record<Look, number>> = { roeDoe: 0.62, boar: 0.5, fox: 0.33,
 const [DOWN, DRIFT] = [0.02, 0.06]
 
 type Place = readonly [x: number, y: number, z: number]
-/** `spine`: how far the back is bent; `tipped`: how far the chest and the head are tipped up, as the world sees them. Radians. */
-interface Picture { readonly soles: readonly Place[]; readonly at: Place; readonly speed: number; readonly spine: number; readonly head: Place; readonly tipped: readonly [chest: number, head: number] }
+/** Height of the ground at a place. */
+type Land = (x: number, z: number) => number
+/**
+ * `spine`: how far the back is bent; `tipped`: how far the chest and the head are tipped up, and `leaning`: how far the chest leans to its right, as
+ * the world sees them, radians. `soles` and `tops` belong to the same legs, `above` is how high the soles are above the ground.
+ */
+interface Picture {
+  readonly soles: readonly Place[]; readonly tops: readonly Place[]; readonly above: readonly number[]; readonly at: Place; readonly speed: number; readonly spine: number
+  readonly head: Place; readonly tipped: readonly [chest: number, head: number]; readonly leaning: number; readonly heading: number
+}
 
-/** One animal on level ground, moved along as the picture of the game moves it. */
-const stage = (look: Look, size: readonly [number, number, number] = [1, 1, 1]) => {
+/** One animal, moved along over the ground as the picture of the game moves it. */
+const stage = (look: Look, size: readonly [number, number, number] = [1, 1, 1], land: Land = () => 0) => {
   const body = MODELS[look].body()
   const puppet = new Puppet(ownGeometry(buildBody(body), individual(createRandom(3), look)), new THREE.MeshBasicMaterial(), body.joints, MODELS[look].sizes)
   const pose = MODELS[look].actor(body.joints, 0.3)
@@ -35,12 +43,19 @@ const stage = (look: Look, size: readonly [number, number, number] = [1, 1, 1]) 
   // Straight below the lowest joint of every leg, on the ground when it stands.
   const soles = LEGS.map((leg) => {
     const name = legJoints(leg)[3]
-    return { bone: boneOf(name), below: new THREE.Vector3(0, -body.joints.find((joint) => joint.name === name)!.at[1], 0) }
+    return { bone: boneOf(name), top: boneOf(legJoints(leg)[0]), below: new THREE.Vector3(0, -body.joints.find((joint) => joint.name === name)!.at[1], 0) }
   })
   const trail = new Trail()
   const places = (v: THREE.Vector3): Place => [v.x, v.y, v.z]
   const tippedUp = (bone: THREE.Bone): number => Math.asin(new THREE.Vector3(1, 0, 0).transformDirection(bone.matrixWorld).y)
+  const leaningRight = (bone: THREE.Bone): number => -Math.asin(new THREE.Vector3(0, 0, 1).transformDirection(bone.matrixWorld).y)
   let [time, heading, speed] = [0, 0, 0]
+  const floor = (ahead: number, right: number): number => {
+    const { x, y, z } = mesh.position
+    const [sin, cos, along, aside] = [Math.sin(heading), Math.cos(heading), ahead * size[0], right * size[2]]
+    return (land(x + cos * along + sin * aside, z - sin * along + cos * aside) - y) / size[1]
+  }
+  mesh.position.y = land(0, 0)
 
   /** `turning`: radians per second to the left; `dt`: seconds from one picture to the next. */
   const go = (action: Animal['action'], wanted: number, seconds: number, turning = 0, dt = STEP): readonly Picture[] => Array.from({ length: Math.round(seconds / dt) }, () => {
@@ -49,18 +64,21 @@ const stage = (look: Look, size: readonly [number, number, number] = [1, 1, 1]) 
     heading += turning * dt
     mesh.position.x += Math.cos(heading) * speed * dt
     mesh.position.z -= Math.sin(heading) * speed * dt
+    mesh.position.y = land(mesh.position.x, mesh.position.z)
     mesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading)
     puppet.rest()
-    pose(puppet, { action, speed, travelled: 0, time, seed: 0.3, carriage: 0, toward: 0, dt, step: trail.follow(mesh.position, mesh.quaternion), size })
+    pose(puppet, { action, speed, travelled: 0, time, seed: 0.3, carriage: 0, toward: 0, dt, step: trail.follow(mesh.position, mesh.quaternion), size, floor })
     puppet.settle(dt, () => false)
     mesh.updateMatrixWorld(true)
+    const feet = soles.map(({ bone, below }) => places(bone.localToWorld(below.clone())))
     return {
-      soles: soles.map(({ bone, below }) => places(bone.localToWorld(below.clone()))), at: places(mesh.position), speed,
+      soles: feet, tops: soles.map(({ top }) => places(top.getWorldPosition(new THREE.Vector3()))), above: feet.map(([x, y, z]) => y - land(x, z)), at: places(mesh.position), speed,
       spine: boneOf('chest').rotation.z, head: places(boneOf('head').getWorldPosition(new THREE.Vector3())), tipped: [tippedUp(boneOf('chest')), tippedUp(boneOf('head'))],
+      leaning: leaningRight(boneOf('chest')), heading,
     }
   })
   /** Somewhere else at once, as when it is put in another place. */
-  const jump = (metres: number): void => { mesh.position.x += metres }
+  const jump = (metres: number): void => { mesh.position.x += metres; mesh.position.y = land(mesh.position.x, mesh.position.z) }
   return { go, jump, leg: LEG[look]! * size[1] }
 }
 
@@ -68,19 +86,23 @@ const stage = (look: Look, size: readonly [number, number, number] = [1, 1, 1]) 
 const stands = (pictures: readonly Picture[], foot: number, low: number): readonly (readonly Place[])[] => {
   const all: Place[][] = []
   let isDown = false
-  for (const { soles } of pictures) {
-    const sole = soles[foot]!
-    if (sole[1] < low) (isDown ? all.at(-1)! : all[all.push([]) - 1]!).push(sole)
-    isDown = sole[1] < low
+  let before = Infinity
+  for (const { soles, above } of pictures) {
+    // It leaves the ground between two pictures: one that has begun to rise is on its way.
+    const isRising = above[foot]! - before > low * 0.25
+    const isStanding = above[foot]! < low && !isRising
+    if (isStanding) (isDown ? all.at(-1)! : all[all.push([]) - 1]!).push(soles[foot]!)
+    isDown = isStanding
+    before = above[foot]!
   }
   return all
 }
 const driftOf = (stand: readonly Place[]): number => Math.max(...stand.map(([x, , z]) => Math.hypot(x - stand[0]![0], z - stand[0]![2])))
-const onGround = ({ soles }: Picture, low: number): readonly boolean[] => soles.map(([, y]) => y < low)
+const onGround = ({ above }: Picture, low: number): readonly boolean[] => above.map((y) => y < low)
 const share = (pictures: readonly Picture[], is: (picture: Picture) => boolean): number => pictures.filter(is).length / pictures.length
 /** Steps of one foot in a second, and metres from one to the next. */
 const paceOf = (pictures: readonly Picture[], low: number): readonly [perSecond: number, metres: number] => {
-  const landings = pictures.flatMap(({ soles, at }, n) => (n > 0 && soles[0]![1] < low && pictures[n - 1]!.soles[0]![1] >= low ? [{ n, x: at[0] }] : []))
+  const landings = pictures.flatMap(({ above, at }, n) => (n > 0 && above[0]! < low && pictures[n - 1]!.above[0]! >= low ? [{ n, x: at[0] }] : []))
   const [first, last, steps] = [landings[0]!, landings.at(-1)!, landings.length - 1]
   return [steps / ((last.n - first.n) * STEP), (last.x - first.x) / steps]
 }
@@ -261,5 +283,147 @@ describe('animals on their way', () => {
       expect(Math.max(...ahead) - Math.min(...ahead), `foot ${foot}`).toBeGreaterThan(leg * 0.6)
       expect(Math.max(...pictures.map(({ soles }) => soles[foot]![1])), `foot ${foot}`).toBeGreaterThan(leg * 0.06)
     }
+  })
+})
+
+describe('animals on a slope', () => {
+  /** Rise for one metre ahead, and for one metre to the right of somebody who goes along +x. */
+  const slope = (ahead: number, right = 0): Land => (x, z) => x * ahead + z * right
+  /** A forest floor: no two steps are at the same height. */
+  const uneven = (ahead: number): Land => (x, z) => x * ahead + 0.035 * Math.sin(x * 5.1) + 0.03 * Math.sin(z * 11 + x * 2.3)
+  const middle = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
+  const SLOPES = [['uphill', slope(0.5)], ['downhill', slope(-0.5)], ['along a hillside', slope(0, 0.5)], ['across one', slope(-0.3, -0.35)], ['over uneven ground', uneven(0.2)]] as const
+  const WALKERS = [['roeDoe', 'walk', 0.8], ['boar', 'walk', 0.7], ['fox', 'trot', 2.2], ['hare', 'hop', 1], ['squirrel', 'hop', 1.4], ['hedgehog', 'walk', 0.18]] as const
+
+  it.each(SLOPES.flatMap(([where, land]) => WALKERS.map(([look, action, speed]) => ({ look, action, speed, where, land }))))('$look, $action, $where: every foot stands on the ground, and stays there', ({ look, action, speed, land }) => {
+    // Uneven ground for a deer is a mountain range for a hedgehog.
+    const scale = Math.min(1, LEG[look]! / 0.33)
+    const { go, leg } = stage(look, [1, 1, 1], (x, z) => land(x / scale, z / scale) * scale)
+    go(action, speed, 2.5)
+    const pictures = go(action, speed, 3)
+    expectPlanted(pictures, leg)
+    // Short legs cannot fold as far as they should: nobody sees three millimetres in the leaves.
+    for (const foot of [0, 1, 2, 3]) expect(Math.min(...pictures.map(({ above }) => above[foot]!)), `foot ${foot}`).toBeGreaterThan(-Math.max(leg * 0.04, 0.003))
+  })
+
+  it('who flees up or down a slope steps on the ground as well', () => {
+    for (const rise of [0.45, -0.45]) {
+      const { go, leg } = stage('roeDoe', [1, 1, 1], slope(rise))
+      go('run', 7, 2.5)
+      expectPlanted(go('run', 7, 3), leg)
+    }
+  })
+
+  it('legs stand upright, and not square to the ground', () => {
+    for (const rise of [0.5, -0.5]) {
+      const { go } = stage('roeDoe', [1, 1, 1], slope(rise))
+      go('walk', 0.8, 3)
+      const pictures = go('walk', 0.8, 4)
+      // How far a foot is ahead of its shoulder or hip for a metre of height: over many steps next to nothing. Square to this ground it would be half a metre.
+      for (const pair of [[0, 1], [2, 3]] as const) {
+        const lean = middle(pictures.flatMap(({ soles, tops }) => pair.map((foot) => (soles[foot]![0] - tops[foot]![0]) / (tops[foot]![1] - soles[foot]![1]))))
+        expect(Math.abs(lean), `${rise}, feet ${pair}`).toBeLessThan(0.17)
+      }
+    }
+  })
+
+  it('the back goes with the hill, but hardly tips over to its side', () => {
+    const steep = Math.atan(0.5)
+    const up = stage('roeDoe', [1, 1, 1], slope(0.5)), along = stage('roeDoe', [1, 1, 1], slope(0, 0.5))
+    up.go('walk', 0.8, 3)
+    along.go('walk', 0.8, 3)
+    const [climbing, passing] = [up.go('walk', 0.8, 3), along.go('walk', 0.8, 3)]
+    const pitch = middle(climbing.map(({ tipped }) => tipped[0])), lean = middle(passing.map(({ leaning }) => leaning))
+    expect(pitch).toBeGreaterThan(steep * 0.65)
+    expect(pitch).toBeLessThan(steep * 1.05)
+    // The ground rises to its right: it leans to the left.
+    expect(lean).toBeLessThan(-steep * 0.1)
+    expect(lean).toBeGreaterThan(-steep * 0.45)
+  })
+
+  it('short legs cannot make up for a steep hillside: a hedgehog tips further than a deer', () => {
+    const leans = (['hedgehog', 'roeDoe'] as const).map((look) => {
+      const { go } = stage(look, [1, 1, 1], slope(0, 0.5))
+      go('walk', look === 'hedgehog' ? 0.18 : 0.8, 3)
+      return -middle(go('walk', look === 'hedgehog' ? 0.18 : 0.8, 2).map(({ leaning }) => leaning))
+    })
+    expect(leans[0]).toBeGreaterThan(leans[1]! * 1.6)
+  })
+
+  it('the head stays more level than the back', () => {
+    const level = stage('roeDoe')
+    level.go('walk', 0.8, 3)
+    const usual = middle(level.go('walk', 0.8, 3).map(({ tipped }) => tipped[1]))
+    for (const rise of [0.5, -0.5]) {
+      const { go } = stage('roeDoe', [1, 1, 1], slope(rise))
+      go('walk', 0.8, 3)
+      const pictures = go('walk', 0.8, 3)
+      expect(Math.abs(middle(pictures.map(({ tipped }) => tipped[1])) - usual)).toBeLessThan(Math.abs(middle(pictures.map(({ tipped }) => tipped[0]))) * 0.5)
+    }
+  })
+
+  it('who stops there stands on all four feet, still and not level', () => {
+    const { go, leg } = stage('roeDoe', [1, 1, 1], slope(0.45, 0.2))
+    go('walk', 0.8, 3.2)
+    go('watch', 0, 2.5)
+    const still = go('watch', 0, 1)
+    for (const picture of still) {
+      expect(onGround(picture, leg * DOWN)).toEqual([true, true, true, true])
+      expect(Math.min(...picture.above)).toBeGreaterThan(-leg * 0.02)
+      expect(picture.tipped[0]).toBeGreaterThan(0.25)
+    }
+    for (const foot of [0, 1, 2, 3]) expect(driftOf(still.map(({ soles }) => soles[foot]!))).toBeLessThan(0.004)
+  })
+
+  it.each(['hare', 'squirrel', 'hedgehog'] as const)('%s: who sits or rolls up on a slope is as near the ground as on a meadow', (look) => {
+    const sitting = (land: Land): Picture => {
+      const { go } = stage(look, [1, 1, 1], land)
+      go('stand', 0, 0.5)
+      return go('sit', 0, 3).at(-1)!
+    }
+    const meadow = sitting(() => 0)
+    for (const [rise, right] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0.3, -0.35]] as const) {
+      const steep = sitting(slope(rise, right))
+      // Square to the ground, not straight up.
+      const square = 1 / Math.hypot(1, rise, right)
+      for (const foot of [0, 1, 2, 3]) expect(Math.abs(steep.above[foot]! * square - meadow.above[foot]!), `rise ${rise} and ${right}, foot ${foot}`).toBeLessThan(LEG[look]! * 0.04)
+    }
+  })
+
+  it('the mouth of a deer that feeds is as near the ground uphill and downhill as on a meadow', () => {
+    const [meadow, uphill, downhill] = [0, 0.4, -0.4].map((rise) => {
+      const land = slope(rise)
+      const { go } = stage('roeDoe', [1, 1, 1], land)
+      go('walk', 0.8, 2)
+      const { head } = go('graze', 0, 3).at(-1)!
+      return head[1] - land(head[0], head[2])
+    })
+    expect(Math.abs(uphill! - meadow!)).toBeLessThan(0.07)
+    expect(Math.abs(downhill! - meadow!)).toBeLessThan(0.07)
+  })
+
+  it('turning on a hillside is as smooth as on level ground', () => {
+    const { go, leg } = stage('roeDoe', [1, 1, 1], slope(0.4, 0.15))
+    const pictures = [...go('walk', 0.8, 3, 0.5), ...go('trot', 2.6, 3, -0.6), ...go('watch', 0, 1.5), ...go('walk', 0.8, 2, 0.8)]
+    pictures.slice(1).forEach((picture, n) => {
+      const before = pictures[n]!
+      expect(Math.abs(picture.tipped[0] - before.tipped[0]), `chest, picture ${n}`).toBeLessThan(0.05)
+      expect(Math.abs(picture.leaning - before.leaning), `side, picture ${n}`).toBeLessThan(0.05)
+      const most = (picture.speed * 3.4 + leg * 4.5) * STEP
+      picture.soles.forEach((sole, foot) => {
+        const old = before.soles[foot]!
+        const moved = Math.hypot(sole[0] - picture.at[0] - (old[0] - before.at[0]), sole[1] - picture.at[1] - (old[1] - before.at[1]), sole[2] - picture.at[2] - (old[2] - before.at[2]))
+        expect(moved, `picture ${n}, foot ${foot}`).toBeLessThan(most)
+      })
+    })
+  })
+
+  it('steps are shorter where it is steep', () => {
+    const lengths = [0, 0.6].map((rise) => {
+      const { go, leg } = stage('roeDoe', [1, 1, 1], slope(rise))
+      go('walk', 0.8, 2.5)
+      return paceOf(go('walk', 0.8, 5), leg * DOWN)[1]
+    })
+    expect(lengths[1]).toBeLessThan(lengths[0]! * 0.9)
   })
 })
