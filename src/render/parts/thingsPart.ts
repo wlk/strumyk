@@ -9,12 +9,12 @@ import type { Frame, Studio, ViewPart } from './studio'
 /** Rocks, sticks, branches, logs and the shovel. */
 export class ThingsPart implements ViewPart {
   readonly objects
-  readonly hiddenInMirror
+  readonly hiddenInCube
   private readonly items: ItemRenderer
 
   constructor(private readonly studio: Studio) {
     this.items = new ItemRenderer([...studio.layout.items, ...spareStones(studio.layout)])
-    this.objects = this.hiddenInMirror = [this.items.group]
+    this.objects = this.hiddenInCube = [this.items.group]
   }
 
   /** Where things appear in this picture, for hands that hold them. */

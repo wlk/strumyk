@@ -22,7 +22,7 @@ import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
 import { shareEnvironment } from './shareEnvironment'
 import { Sky } from './sky'
-import { levelAhead } from './stillMirror'
+import { floorAhead, levelAhead, type Surface } from './stillMirror'
 import { SunShadow } from './sunShadow'
 import { texturesOf, type GameTextures, type TextureOrder } from './textures'
 import { Upkeep } from './upkeep'
@@ -64,6 +64,7 @@ export class GameView {
   private readonly parts: readonly ViewPart[]
   private readonly making: Making
   private readonly hiddenInMirror: readonly THREE.Object3D[]
+  private readonly hiddenInCube: readonly THREE.Object3D[]
   private readonly noise: NoiseTextures = createNoiseTextures()
   private readonly sky: Sky
   private readonly shadow: SunShadow
@@ -99,6 +100,7 @@ export class GameView {
     this.parts = PARTS.map((type) => this.get(type))
     this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
     this.hiddenInMirror = this.parts.flatMap(({ hiddenInMirror }) => hiddenInMirror ?? [])
+    this.hiddenInCube = [...this.hiddenInMirror, ...this.parts.flatMap(({ hiddenInCube }) => hiddenInCube ?? [])]
     for (const { objects } of this.parts) if (objects) this.scene.add(...objects)
     const { surface } = this.get(WaterPart)
     this.reflection = new Reflection(renderer, surface.probe, surface.probePosition)
@@ -227,17 +229,22 @@ export class GameView {
   /** What the water mirrors, `isDue`: in this picture it gets a new image, `whole`: all of it at once. */
   private reflect({ pose, dt }: Frame, isDue: boolean, whole: boolean): void {
     const { surface } = this.get(WaterPart)
-    surface.fromAbove = pose.apart === true
-    if (pose.apart) surface.still.settle(this.levelBefore(pose), dt, whole)
-    else surface.still.rest()
-    if (!isDue) return
-    const draw = pose.apart ? () => surface.still.update(this.renderer, this.scene, this.camera) : () => this.mirror(pose, whole)
-    this.get(LitterPart).view.leaveOut(() => asMirrored(this.renderer, this.hiddenInMirror, draw))
+    const { still } = surface
+    const isStill = pose.apart === true || this.preset.mirror.onFoot
+    surface.isStill = isStill
+    if (isStill) still.settle(this.waterBefore(pose), dt, whole)
+    else still.rest()
+    const isNeeded = isStill ? (isDue || still.isOutdated(this.camera)) && surface.isInView(this.camera) : isDue
+    if (!isNeeded) return
+    const draw = isStill ? () => still.update(this.renderer, this.scene, this.camera) : () => this.mirror(pose, whole)
+    this.get(LitterPart).view.leaveOut(() => asMirrored(this.renderer, isStill ? this.hiddenInMirror : this.hiddenInCube, draw))
   }
 
-  private levelBefore({ eye, yaw }: Pose): number | null {
+  private waterBefore({ eye, yaw }: Pose): Surface | null {
     const { sim } = this.sim.water
-    return levelAhead({ surfaceAt: (x) => sim.surfaceAt(x, centerZ(x)), widthAt: halfWidth }, eye, -Math.sin(yaw))
+    const [water, along] = [{ surfaceAt: (x: number) => sim.surfaceAt(x, centerZ(x)), widthAt: halfWidth }, -Math.sin(yaw)]
+    const level = levelAhead(water, eye, along)
+    return level === null ? null : { level, floor: floorAhead(water, eye, along, level) }
   }
 
   /** Taken on the stream, a little ahead of the player: the reflections there matter most. */

@@ -5,12 +5,16 @@ import type { Frame, Studio, ViewPart } from './studio'
 export class GroundCoverPart implements ViewPart {
   readonly objects
   readonly hiddenInMirror
+  readonly hiddenInCube
   readonly rows
   private readonly cover: GroundCover
 
   constructor({ textures, preset }: Studio) {
     this.cover = new GroundCover(textures.leaves, preset.leavesPerMetre, preset.litter.reach)
-    this.objects = this.hiddenInMirror = [this.cover.group]
+    const { inland, waterside } = this.cover
+    this.objects = [inland, waterside]
+    this.hiddenInMirror = [inland]
+    this.hiddenInCube = [waterside]
     this.rows = this.cover.rows
   }
 

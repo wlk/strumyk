@@ -11,7 +11,7 @@ export class WaterPart implements ViewPart {
 
   constructor({ sim, preset }: Studio) {
     this.rain = sim.get(Rainwater)
-    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, this.rain.pools, preset.reflectionSize)
+    this.surface = new WaterSurface(sim.water.sim, sim.ground, sim.ice, sim.silt, this.rain.pools, preset)
     this.objects = this.hiddenInMirror = [this.surface.mesh]
   }
 

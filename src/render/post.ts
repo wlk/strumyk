@@ -1,6 +1,5 @@
 import * as THREE from 'three'
-
-export const FULLSCREEN = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`
+import { Fullscreen, pictureMaterial } from './fullscreen'
 
 const DEPTH = /* glsl */ `
 uniform sampler2D tDepth; uniform float uNear, uFar;
@@ -99,11 +98,13 @@ ${DEPTH}
 #include <common>
 ${GLSL_DEVELOPED}
 void main(){
-  vec3 color = texture2D(tColor, vUv).rgb;
+  vec4 seen = texture2D(tColor, vUv);
+  vec3 color = seen.rgb;
   if (uOcclusion > 0.0) {
     float z = viewZ(vUv);
     float clear = exp(-pow(uFogDensity * -z, 1.5));
-    color *= mix(1.0, pow(texture2D(tOcclusion, vUv).r, 1.5), uOcclusion * clear);
+    // What lies in muddy water is dark around it, but nobody sees that through the mud: the water leaves its clearness in the last number.
+    color *= mix(1.0, pow(texture2D(tOcclusion, vUv).r, 1.5), uOcclusion * clear * seen.a);
   }
   color += texture2D(tGlow, vUv).rgb * 0.16;
   gl_FragColor = vec4(developed(color, vUv), 1.0);
@@ -122,31 +123,26 @@ export class PostPipeline {
   private view: THREE.WebGLRenderTarget
   private occlusion: readonly [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]
   private glow: readonly [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]
-  private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
-  private readonly quadScene = new THREE.Scene()
-  private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private readonly screen = new Fullscreen()
   /** Drawn over the finished picture. */
   private readonly onLens = new THREE.Group()
   private readonly materials: Record<'reduce' | 'occlusion' | 'blur' | 'glow' | 'final', THREE.ShaderMaterial>
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly samples: number, private readonly useOcclusion: boolean, onLens: readonly THREE.Object3D[] = []) {
-    const make = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
-      new THREE.ShaderMaterial({ vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false })
     const depth = () => ({ tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 100 } })
     this.materials = {
-      reduce: make(REDUCE, depth()),
-      occlusion: make(OCCLUSION, { tView: { value: null }, uTexel: { value: new THREE.Vector2() }, uTangent: { value: new THREE.Vector2() }, uScale: { value: 1 } }),
-      blur: make(BLUR, { tView: { value: null }, tInput: { value: null }, uStep: { value: new THREE.Vector2() } }),
-      glow: make(GLOW, { tInput: { value: null }, uStep: { value: new THREE.Vector2() }, uFirst: { value: 0 } }),
-      final: make(FINAL, {
+      reduce: pictureMaterial(REDUCE, depth()),
+      occlusion: pictureMaterial(OCCLUSION, { tView: { value: null }, uTexel: { value: new THREE.Vector2() }, uTangent: { value: new THREE.Vector2() }, uScale: { value: 1 } }),
+      blur: pictureMaterial(BLUR, { tView: { value: null }, tInput: { value: null }, uStep: { value: new THREE.Vector2() } }),
+      glow: pictureMaterial(GLOW, { tInput: { value: null }, uStep: { value: new THREE.Vector2() }, uFirst: { value: 0 } }),
+      final: pictureMaterial(FINAL, {
         ...PICTURE, ...depth(), tOcclusion: { value: null }, tGlow: { value: null }, uOcclusion: { value: useOcclusion ? 1 : 0 },
         uFogDensity: { value: 0.03 }, uTime: { value: 0 }, uWarm: { value: 0 }, uSize: { value: new THREE.Vector2() },
       }),
     }
-    this.quad.frustumCulled = false
     this.onLens.visible = false
     this.onLens.add(...onLens)
-    this.quadScene.add(this.quad, this.onLens)
+    this.screen.quad.add(this.onLens)
     ;[this.scene, this.view, this.occlusion, this.glow] = this.allocate(1, 1)
   }
 
@@ -168,7 +164,7 @@ export class PostPipeline {
   dispose(): void {
     this.release()
     for (const material of Object.values(this.materials)) material.dispose()
-    this.quad.geometry.dispose()
+    this.screen.dispose()
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
@@ -177,9 +173,7 @@ export class PostPipeline {
   }
 
   private pass(material: THREE.ShaderMaterial, output: THREE.WebGLRenderTarget | null): void {
-    this.quad.material = material
-    this.renderer.setRenderTarget(output)
-    this.renderer.render(this.quadScene, this.quadCamera)
+    this.screen.draw(this.renderer, material, output)
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, look: { readonly fogDensity: number; readonly exposure: number; readonly time: number }): void {

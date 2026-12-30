@@ -60,6 +60,19 @@ export const shared = {
   ...shadowUniforms,
 }
 
+/** Draws something with other values than the forest has, which gets its own ones back. */
+export const withShared = (values: Readonly<Partial<Record<keyof typeof shared, unknown>>>, act: () => void): void => {
+  const uniforms: Readonly<Record<string, THREE.IUniform>> = shared
+  const names = Object.keys(values)
+  const before = names.map((name) => uniforms[name]!.value)
+  for (const name of names) uniforms[name]!.value = values[name as keyof typeof shared]
+  try {
+    act()
+  } finally {
+    names.forEach((name, n) => { uniforms[name]!.value = before[n] })
+  }
+}
+
 export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
 
 /**
