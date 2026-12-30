@@ -61,7 +61,7 @@ describe('a walker and the ice', () => {
     expect(player.standsOnIce).toBe(true)
     const { feet } = player
     const rest = (): void => {
-      expect(player.sitDown({ from: feet, boots: feet, top: add(feet, vec3(0.4, 0.45, 0)), yaw: -EAST, hangs: false, item: null }, Math.PI)).toBe(true)
+      expect(player.sitDown({ from: feet, boots: feet, top: add(feet, vec3(0.4, 0.45, 0)), yaw: -EAST, hangs: false, item: null, before: null, onGround: false }, Math.PI)).toBe(true)
       move(2)
       // The seat carries them, not the ice.
       expect(player.standsOnIce).toBe(false)

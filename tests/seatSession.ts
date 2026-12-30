@@ -1,5 +1,5 @@
 import type { Settings } from '../src/config/settings'
-import { clamp, turnBetween, type Vec3 } from '../src/core/math'
+import { clamp, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { Sitting } from '../src/game/systems/sitting'
 import { FILTER, STEP, type Owner } from '../src/physics/physicsWorld'
@@ -58,6 +58,17 @@ export const seatSession = async (settings: Partial<Settings> = {}) => {
     look.yaw = yaw
     go(seconds)
   }
+  /** Stands on whatever is highest there, up to `up` metres above the ground, and looks around. The poles of a deck have gaps. */
+  const standOn = (x: number, z: number, yaw: number, pitch: number, up = 2.6): Vec3 => {
+    sim.teleport(x, z)
+    const from = sim.ground.heightAt(x, z) + up
+    const heights = [-0.03, 0, 0.03].map((by) => sim.physics.castRay({ x: x + by, y: from, z: z + by }, { x: 0, y: -1, z: 0 }, up + 1, FILTER.boots)!.point.y)
+    sim.player.resume(vec3(x, Math.max(...heights), z), false)
+    look.yaw = yaw
+    look.pitch = pitch
+    go(0.8)
+    return sim.player.feet
+  }
   /** Sits down and comes to rest. */
   const sit = (spot: SeatSpot, seconds = 2.5): Seat => {
     standBefore(spot)
@@ -67,6 +78,6 @@ export const seatSession = async (settings: Partial<Settings> = {}) => {
     if (!seat) throw new Error('Nobody sits here')
     return seat
   }
-  return { ...session, sitting, look, go, standBefore, sit }
+  return { ...session, sitting, look, go, standBefore, standOn, sit }
 }
 export type SeatSession = Awaited<ReturnType<typeof seatSession>>

@@ -11,6 +11,7 @@ import { Figure } from '../src/player/figure'
 import type { MoveIntent } from '../src/player/player'
 import { SIDES, type FigurePose } from '../src/player/skeleton'
 import type { ItemKind } from '../src/world/layout'
+import { halfWidth, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { drawnPlayer } from './drawnPlayer'
 import { TestRelay, walker } from './roomRelay'
@@ -286,6 +287,23 @@ describe('what other players see of a player', () => {
     // The branch itself is told 15 times a second, and moves on by itself in between.
     expect(mean).toBeLessThan(0.03)
     sim.gear.putDown()
+  })
+
+  it('they sit down on the bank and stand up again', () => {
+    const { sim, there } = scene
+    const sitting = sim.get(Sitting)
+    const x = Array.from({ length: 20 }, (_, n) => 14 + n * 2).find((at) => {
+      sim.player.teleport(at, zAt(at, halfWidth(at) + 0.8))
+      scene.look(0, -0.6)
+      scene.go(1)
+      return sitting.canSit
+    })
+    expect(x).toBeDefined()
+    expectSame(() => { sitting.switch(); scene.go(2.2) })
+    expect(sitting.seat!.onGround).toBe(true)
+    expect(there.sim.companions.all[0]!.now.seat!.share).toBeGreaterThan(0.99)
+    expectSame(() => { sitting.switch(); scene.go(1.6) })
+    expect(sitting.isSitting).toBe(false)
   })
 
   it('they walk back and pull a rock along, which follows their hands', () => {

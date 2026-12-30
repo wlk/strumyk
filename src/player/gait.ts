@@ -165,9 +165,10 @@ const FASTEST = { roll: 16, lift: 4, swing: 6, perSpeed: 2, climbing: 1.5 } as c
 const HEEL_RATE = 7
 /**
  * The boots of somebody who sits are further apart, and closer to where they belong than those of somebody who stands: right behind them is
- * the seat. Those that hang leave the ground after this share of the way down, with the toes a little down. Metres, radians, per second.
+ * the seat. Those that hang leave the ground after this share of the way down, with the toes a little down if there is this much `free` room
+ * below them. Metres, radians, per second.
  */
-const SEATED = { apart: 0.125, distance: 0.05, leave: 0.6, tilt: 0.3, rate: 9 } as const
+const SEATED = { apart: 0.125, distance: 0.05, leave: 0.6, tilt: 0.3, free: 0.05, rate: 9 } as const
 /**
  * Whoever sits down turns their back to the seat, no faster than this, radians per second. If it is nearly as far either way they turn the way
  * the view does: the head must not go one way and the hips the other.
@@ -364,7 +365,10 @@ export class Gait {
     const { seat = null } = walk
     const apart = seat ? lerp(STANCE.apart, SEATED.apart, seat.share) : STANCE.apart
     const [below, yaw] = [this.below(side, walk, apart, STANCE.ahead - feetBehind(this.crouch, 0)), this.outward(side)]
-    if (seat && dangles(seat)) return { at: below, yaw, tilt: SEATED.tilt * smoothstep(SEATED.leave, 1, seat.share), slope: 0, lifted: this.roomBelow(below, walk), move: DANGLE }
+    if (seat && dangles(seat)) {
+      const lifted = this.roomBelow(below, walk)
+      return { at: below, yaw, tilt: SEATED.tilt * smoothstep(SEATED.leave, 1, seat.share) * smoothstep(0, SEATED.free, lifted), slope: 0, lifted, move: DANGLE }
+    }
     const hold = footholdToward(walk.footing, walk.lunge?.side === side ? add(below, walk.lunge.by) : below, below, yaw, walk.feet.y)
     return { ...hold, yaw, tilt: 0, lifted: 0, move: STAND }
   }

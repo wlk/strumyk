@@ -3,7 +3,7 @@ import { turnBetween, vec3 } from '../src/core/math'
 import { TurnToSeat } from '../src/game/shell/turnToSeat'
 import type { Seat } from '../src/player/sitting'
 
-const seatToward = (yaw: number): Seat => ({ from: vec3(0, 0, 0), boots: vec3(0, 0, 0), top: vec3(0, 0.5, -0.4), yaw, hangs: false, item: null })
+const seatToward = (yaw: number): Seat => ({ from: vec3(0, 0, 0), boots: vec3(0, 0, 0), top: vec3(0, 0.5, -0.4), yaw, hangs: false, item: null, before: null, onGround: false })
 /** Somebody in front of a seat, and how their view goes. `rate`: pictures per second. */
 const onlooker = (yaw: number, pitch: number, rate = 60) => {
   const turning = new TurnToSeat()

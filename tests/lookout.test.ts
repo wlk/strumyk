@@ -6,7 +6,8 @@ import { worksAround } from '../src/game/lookout/works'
 import { gazeOf } from '../src/game/ownPosture'
 import { SpareStones } from '../src/game/systems/spareStones'
 import { FILTER, STEP } from '../src/physics/physicsWorld'
-import { zAt } from '../src/world/stream'
+import { halfWidth, zAt } from '../src/world/stream'
+import { FOOTBRIDGE, JETTY } from '../src/world/structures'
 import { seatsAround, seatSession, type SeatSession, type SeatSpot } from './seatSession'
 
 /** Stretches of the stream with trunks, with boulders, at the bottom of the canyon, and on open ground. */
@@ -20,6 +21,13 @@ beforeAll(async () => {
   spots = PLACES.flatMap((x) => seatsAround(scene.sim, x, { most: 2, step: 1.6 }))
 }, 120_000)
 
+/** Where nobody has to look for a trunk to sit down: along the stream, from its middle, metres, and the way they look there, radians. */
+const HERE = [
+  ['the end of the jetty', JETTY.x, JETTY.reach[1] - 0.4, Math.PI, 0],
+  ['the footbridge', FOOTBRIDGE.x + 0.3, 0, -Math.PI / 2, 0],
+  ['the bank', 58, halfWidth(58) + 0.8, 0, -0.6],
+] as const
+
 const searchFrom = (): SpotSearch => {
   const { physics, ground, player } = scene.sim
   const { eye } = gazeOf(scene.sim, scene.look.yaw, scene.look.pitch)
@@ -27,24 +35,35 @@ const searchFrom = (): SpotSearch => {
 }
 
 describe('the view from above in the real forest', () => {
+  /** Sits down there, and looks for a place from where nothing hides the player. */
+  const expectPlaceOver = (where: string): void => {
+    scene.sitting.switch()
+    scene.go(2.5)
+    expect(scene.sitting.isSitting, where).toBe(true)
+    const [{ physics, ground }, search] = [scene.sim, searchFrom()]
+    while (!search.isDone) search.step()
+    const camera = cameraOn(search.found!)
+    expect(camera.y - ground.heightAt(camera.x, camera.z), where).toBeGreaterThan(3.9)
+    const way = sub(scene.sim.player.eye(), camera)
+    const hit = physics.castRay(camera, vec3(way.x / length(way), way.y / length(way), way.z / length(way)), length(way) - 0.4, FILTER.world, ({ radius }) => radius < 0.05)
+    expect(hit, where).toBeNull()
+  }
+
   it('finds a place over every seat, from where nothing hides the player', () => {
     let found = 0
     for (const spot of spots) {
       scene.standBefore(spot)
       // Some of these seats stand in the water.
       if (!scene.sitting.canSit) continue
-      scene.sitting.switch()
-      scene.go(2.5)
+      expectPlaceOver(JSON.stringify(spot.at))
       found++
-      const [{ physics, ground }, search] = [scene.sim, searchFrom()]
-      while (!search.isDone) search.step()
-      const camera = cameraOn(search.found!)
-      expect(camera.y - ground.heightAt(camera.x, camera.z)).toBeGreaterThan(3.9)
-      const way = sub(scene.sim.player.eye(), camera)
-      const hit = physics.castRay(camera, vec3(way.x / length(way), way.y / length(way), way.z / length(way)), length(way) - 0.4, FILTER.world, ({ radius }) => radius < 0.05)
-      expect(hit, JSON.stringify(spot.at)).toBeNull()
     }
     expect(found).toBeGreaterThan(5)
+  })
+
+  it.each(HERE)('finds one over whoever sits on %s', (where, x, distance, yaw, pitch) => {
+    scene.standOn(x, zAt(x, distance), yaw, pitch)
+    expectPlaceOver(where)
   })
 
   it('comes to somebody who sits there, and goes when they stand up', () => {
