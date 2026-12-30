@@ -51,9 +51,12 @@ Before you write a small helper, look here.
 | Meshes out of numbers, many of the same mesh, new numbers every picture, and a stand-in for what comes later | `render/geometry.ts` |
 | Numbers that shaders read as a texture | `render/dataTextures.ts` |
 | Numbers in the text of a shader, and changes to materials | `render/glsl.ts`, `render/shaderKit.ts` |
+| A picture made out of another one, and other values than those of the forest for a single drawing | `render/fullscreen.ts`, `withShared` in `render/shaderKit.ts` |
+| Who sees what: eyes, water and shadows; and water, drops and flakes, which cover without being solid | `render/layers.ts`, `render/seeThrough.ts` |
 | Panels that open and close, and are used with keys | `ui/dom.ts`, `ui/panelFocus.ts` |
 | Work for another core, also where browsers have no workers | `render/hire.ts` |
 | For tests: numbers in steps and how far they are spread, a season with its weather, places beside the stream, bones of a body, somebody with a shovel | `tests/measures.ts`, `tests/weather.ts`, `tests/alongStream.ts`, `tests/bones.ts`, `tests/handScene.ts` |
+| For tests of shaders: their functions, run with numbers and without a graphics card | `tests/shaderFunctions.ts` |
 | For browser tests: the pixels of the picture | `e2e/pixels.ts` |
 
 What runs for every tree, thing or leaf in every step keeps its formulas written out:

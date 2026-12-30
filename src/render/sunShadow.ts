@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { float } from './glsl'
-import { LAYERS } from './layers'
+import { SEEN_BY } from './layers'
 
 /** Where the sun stands, all year round. */
 export const SUN_DIRECTION = new THREE.Vector3(0.48, 0.62, -0.62).normalize()
@@ -15,8 +15,8 @@ export const SHADOW_STEP = { x: -SUN_DIRECTION.x / SUN_DIRECTION.y, z: -SUN_DIRE
  */
 const SQUARES = {
   // With more bias the shadow of a boot would begin beside the boot.
-  near: { reach: 26, ahead: 11, bias: 0.021, layer: LAYERS.fine },
-  far: { reach: 86, ahead: 58, bias: 0.12, layer: LAYERS.simple },
+  near: { reach: 26, ahead: 11, bias: 0.021, sees: SEEN_BY.shadowsNear },
+  far: { reach: 86, ahead: 58, bias: 0.12, sees: SEEN_BY.shadowsFar },
 } as const
 export type SquareName = keyof typeof SQUARES
 const NAMES: readonly SquareName[] = ['near', 'far']
@@ -106,7 +106,7 @@ class Square {
   private readonly away: number
 
   constructor(readonly name: SquareName, pixels: number, readonly viewport: THREE.Vector4) {
-    const { reach, layer } = SQUARES[name]
+    const { reach, sees } = SQUARES[name]
     const { camera } = this
     this.texel = (reach * 2) / pixels
     // On level ground a square is longer than wide, and the shadows of tall trees come from outside of it.
@@ -117,7 +117,7 @@ class Square {
     camera.right = camera.top = reach
     camera.near = 0
     camera.far = this.range
-    camera.layers.enable(layer)
+    for (const layer of sees) camera.layers.enable(layer)
     camera.updateProjectionMatrix()
   }
 

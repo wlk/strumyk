@@ -1,12 +1,14 @@
 import { clamp, fraction, lerp } from '../../core/math'
 import { noise2 } from '../../core/noise'
+import { TRAY } from '../../world/feeder/place'
 import type { Animal } from '../../sim/fauna/route'
+import type { Floor } from './footing'
 import type { Gait } from './gait'
 import { legJoints, LEGS, TAIL } from './quadruped'
 import type { Puppet } from './puppet'
 
-/** Where a body went since the last picture, in its own directions: metres ahead and to its right, and radians turned to the left. */
-export interface Step { readonly along: number; readonly aside: number; readonly turn: number }
+/** Where a body went since the last picture, in its own directions: metres ahead, to its right and up, and radians turned to the left. */
+export interface Step { readonly along: number; readonly aside: number; readonly rise: number; readonly turn: number }
 
 /** An animal at one moment. Seconds since it came; `seed` keeps those of a herd out of step; `carriage` is how much higher it carries its head, radians. */
 export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> {
@@ -20,6 +22,8 @@ export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> {
   readonly step: Step
   /** Metres that one unit of its body is long, tall and wide. */
   readonly size: readonly [long: number, tall: number, wide: number]
+  /** The ground below it and around. */
+  readonly floor: Floor
 }
 
 export interface MammalShape {
@@ -35,6 +39,8 @@ export interface MammalShape {
   readonly spine: number
   /** Radians by which chest, neck, throat and head go down to feed. */
   readonly feed: readonly [chest: number, neck: number, throat: number, head: number]
+  /** Of those that eat out of the feeder: height of the muzzle at rest, and how far it sinks when they feed from the ground, metres of the body. */
+  readonly muzzle?: readonly [height: number, sinks: number]
   readonly sits: 'upright' | 'low' | 'rolled up'
   /** Carries its tail: angle at its root, and how much it swings. */
   readonly tail: readonly [angle: number, swing: number]
@@ -78,13 +84,20 @@ const goAlong = (puppet: Puppet, { time, seed, carriage }: Moment, { go, haste, 
   for (const joint of ALONG) puppet.keepUp(joint, go)
 }
 
-const feedOn = (puppet: Puppet, { time, seed }: Moment, { feed }: MammalShape): void => {
+/** `share`: how far the head goes down, 1 to the ground. */
+const feedOn = (puppet: Puppet, { time, seed }: Moment, { feed }: MammalShape, share = 1): void => {
   const nibble = 0.05 * Math.sin(time * 7 + seed) * (Math.sin(time * 0.9 + seed * 5) > -0.2 ? 1 : 0)
-  puppet.bend('chest', feed[0])
-  puppet.bend('neck', feed[1], glance(time, seed, 3.4, 0.12))
-  puppet.bend('throat', feed[2])
-  puppet.bend('head', feed[3] + nibble)
+  puppet.bend('chest', feed[0] * share)
+  puppet.bend('neck', feed[1] * share, glance(time, seed, 3.4, 0.12))
+  puppet.bend('throat', feed[2] * share)
+  puppet.bend('head', feed[3] * share + nibble)
 }
+
+/** The muzzle is in the hay above the rim of the tray, metres. Small ones stretch instead of bending down, but only so far. */
+const HAY = { above: 0.05, stretch: -0.6 } as const
+/** How far the head goes down to eat from the tray, whatever the size of the animal. */
+const downToTray = ({ size: [, tall] }: Moment, { muzzle }: MammalShape): number =>
+  muzzle ? clamp((muzzle[0] - (TRAY.rim + HAY.above) / tall) / muzzle[1], HAY.stretch, 1) : 1
 
 /** Only spines are left to be seen. */
 const rollUp = (puppet: Puppet, leg: number): void => {
@@ -145,6 +158,7 @@ export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape, g
   if (!MOVING.has(action)) {
     puppet.bend('chest', 0.008 * breathOf(time, seed))
     if (action === 'graze') feedOn(puppet, moment, shape)
+    else if (action === 'feed') feedOn(puppet, moment, shape, downToTray(moment, shape))
     else if (action === 'watch') watchPlayer(puppet, moment)
     else if (action !== 'sit') lookAround(puppet, moment)
     else if (sits === 'rolled up') rollUp(puppet, leg)
@@ -154,6 +168,7 @@ export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape, g
   gait.carry(puppet, moment)
   gait.plant(puppet, moment)
   goAlong(puppet, moment, gait)
+  gait.level(puppet)
 }
 
 export interface BirdShape {

@@ -73,6 +73,8 @@ export interface ViewPart {
   /** Comes before every step of the simulation. */
   beforeStep?(): void
   handle?(event: GameEvent): void
+  /** Comes before and after the drawing of the mirror image, for what cannot be hidden as a whole. */
+  mirrored?(is: boolean): void
   update?(frame: Frame): void
   dispose?(): void
 }

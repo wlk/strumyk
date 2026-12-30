@@ -35,12 +35,21 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
   How long a stride is follows from speed and leg length by one law for all of them (Alexander 1984), with one number per kind.
   Then hips and shoulders are held above the feet, and every leg is bent until its foot is there.
   It reads only how far the body moved since the last picture (`trail.ts`), so it belongs to the picture and nothing of it is simulated, saved or sent.
-  Visits are rare by the table in `config/fauna.ts`: all kinds together about one every two minutes.
+- On a slope legs stand upright, not square to the ground (`render/animals/footing.ts`).
+  Along its back a body goes with the hill, sideways it stays nearly upright: legs on the upper side bend, feet lie flat, and neck and head keep the eyes level.
+  How much of a slope legs can make up for depends on how far they fold, so a hedgehog tips further than a deer.
+  Who sits or rolls up lies on a slope as on a meadow.
+  Feet stand on the ground as it is drawn (`render/frogs/drawnGround.ts`), because half a hand of difference shows below a hoof.
+- Uphill and downhill they are slower (`LOST_ON_SLOPES` in `sim/fauna/route.ts`), and where it is steeper than they like (`easy` in `walking.ts`) they go slantwise.
+  Who flees takes the shortest way and loses hardly any speed.
+- Visits are rare by the table in `config/fauna.ts`: all kinds together about one every two minutes.
 - **Whoever sits still is forgotten.**
   `Sitting.stillness` (`game/systems/sitting.ts`) goes from 0 to 1 while somebody sits, and animals get it with the place of the player (`Watcher.stillness`).
   With it they plan to pass closer, take flight later, come twice as often, and choose among several places one that nothing hides (`sim/fauna/trust.ts`): about one visit every minute instead of every two.
   A hedgehog walks up to the boots, and no bird flies through a face.
   For everybody who does not sit all of these factors are exactly 1, and the same animals come at the same moments as ever.
+- **Near the deer feeder some come more often, and every second of them to eat** ([feeder](feeder.md)).
+  `Wildlife.summon` asks `Guests` before the usual plan, and everywhere else gets no answer from it.
 - Songs are lists of notes (`audio/birdsong.ts`), written so that they can be tested without a browser.
   `audio/concert.ts` decides who sings when.
 
@@ -84,6 +93,9 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 | The deer at the beginning stands behind a trunk or down in the bed of the stream, and nobody notices it | All places around the middle of the view are compared: free sight, near, dry, not far below the eyes, also along the way it takes. The narrow view of an upright phone counts |
 | Animals walk through trunks, rocks or the tower | Ways are searched step by step in `Habitat`, tests follow whole visits |
 | Animals slide over the ground like toys on wheels, and their legs swing like sticks | Feet are planted in the world and legs are bent to reach them; a test measures every sole of every kind in every gait |
+| On a slope one side of a body sinks into the ground and the other hangs in the air | The body stays upright and every leg gets a foot on the ground of its own. Tests measure every sole of six kinds on five kinds of ground |
+| Uphill the back nods at every step, because the feet behind and below get out of reach | Feet are put down a little further uphill, steps are shorter, the body is carried lower, and it comes down before a foot is out of reach, not when it is |
+| Looking for gentle ways makes them go in a zigzag, or cut the corner of a cliff | A change of direction counts as well as the steepness, and a wall is looked for in the middle of a step too |
 | A new gait starts in the middle of a step, and legs jump | Ways of going are mixed over a moment, a foot in the air finishes its step, and who stops puts its feet in order one at a time |
 | Animals everywhere make the forest a zoo | One visit every two minutes or so for all kinds together; a test adds the table up for every season |
 | Whoever sits down is overrun by animals, or has a deer on the lap | Visits are only twice as many and keep about half of the usual distance; a test counts them and measures how near they come to the head |
@@ -108,5 +120,5 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 
 ## Tests
 
-- `npx vitest run fauna wildlife alongTheWay quietSitter flight opening individual animalBodies animalGait insects birdsong concert frog skyLife birdTrack`
+- `npx vitest run fauna wildlife alongTheWay quietSitter flight opening individual animalBodies animalGait animalRenderer steepGround insects birdsong concert frog skyLife birdTrack`
 - `npx playwright test animals frogs birds`

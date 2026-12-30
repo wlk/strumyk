@@ -1,5 +1,6 @@
-import { clamp, clamp01, ease, fraction } from '../../core/math'
+import { clamp, clamp01, ease, fraction, smoothstep } from '../../core/math'
 import type { Animal } from '../../sim/fauna/route'
+import type { Floor, Lie } from './footing'
 
 /** One way of putting four feet down. Feet are always named in this order: front right, front left, hind right, hind left. */
 export interface Pattern {
@@ -39,8 +40,8 @@ export interface Build {
   readonly leg: number
   /** Where the soles are when it stands: ahead of the middle and to its right. */
   readonly homes: readonly (readonly [x: number, z: number])[]
-  /** The top joint of every leg: how far ahead of the sole and how high above the lowest joint it is at rest, and how far the leg reaches. */
-  readonly tops: readonly (readonly [ahead: number, high: number, reach: number])[]
+  /** The top joint of every leg: how far ahead of the sole and how high above the lowest joint it is at rest, how far the leg reaches, and the share of the way to its foot that the joint glides along. */
+  readonly tops: readonly { readonly ahead: number; readonly high: number; readonly reach: number; readonly glides: number }[]
   /** Length of its strides compared to others with legs like these. */
   readonly stride: number
   /** How it runs; who cannot leap trots. */
@@ -57,10 +58,12 @@ export interface Motion {
   speed: number
   /** Height of its hips in metres: long legs take long steps. */
   height: number
-  /** Where the body went since the last time: ahead and to its right in its own units, and radians turned to the left. */
+  /** Where the body went since the last time: ahead, to its right and up in its own units, and radians turned to the left. */
   along: number
   aside: number
+  rise: number
   turn: number
+  floor: Floor
 }
 
 export interface Foot {
@@ -70,10 +73,12 @@ export interface Foot {
   z: number
   /** 0 on the ground; in the air the part of its way that is done. */
   air: number
-  /** In the air: where it left the ground and where it will meet it again. */
+  /** In the air: where it left the ground and where it will meet it again, and how high the ground is there. */
   fromX: number
+  fromY: number
   fromZ: number
   toX: number
+  toY: number
   toZ: number
 }
 interface Step extends Foot { /** Parts of a cycle that the way through the air takes. */ span: number; /** Back to where it stands at rest, in so many seconds. */ home: number }
@@ -85,8 +90,8 @@ const STRIDES = { factor: 2.3, power: 0.3, shortest: 0.45 } as const
 const CHANGE = { way: 5, go: 7, rest: 4 } as const
 /** A foot is not lifted for less than this part of its time in the air: it waits for the next cycle. */
 const WORTH = 0.35
-/** Left behind further than this, in parts of half a step, a foot is lifted at once. */
-const OVERDUE = 1.35
+/** Left behind further than this, in parts of half a step, a foot is lifted at once. So is one that is out of reach by this part of the leg. */
+const OVERDUE = { steps: 1.35, reach: 0.03 } as const
 /** Seconds: no foot hangs in the air longer than this, and one of somebody who has stopped comes down in this time. */
 const AIRBORNE = { longest: 0.55, stopping: 0.26 } as const
 /** At rest a foot further from its place than this, in parts of the leg, is put there in so many seconds, half as high as in a step, and the next one waits. */
@@ -103,12 +108,16 @@ const BEND = 0.5
  */
 const JUMP = { steps: 3, speeds: 3 } as const
 /**
- * No step is longer than the leg: at its ends the body may sink by this part of the leg, the leg is used up to this
- * share of its reach, and a step is never shorter than this part of the leg.
+ * No step is longer than the leg: at its ends the body may sink by this part of the leg, less where it is steep, the leg is used up to
+ * this share of its reach, and a step is never shorter than this part of the leg.
  */
 const WITHIN = { give: 0.04, reach: 0.97, least: 0.12 } as const
 /** Just off the ground. */
 const LIFTED = 1e-4
+/** On a slope a foot that steps up is raised in the first part of its way through the air, and one that steps down goes down in the last: neither meets an edge. */
+const LEDGE = 0.7
+/** Steps get shorter by this share where it is as steep as anybody walks. */
+const STEEP = 0.5
 
 const wayOf = (action: Animal['action'], leaps: boolean): Way | null =>
   action === 'walk' ? 'walk' : action === 'trot' ? 'trot' : action === 'run' || action === 'hop' || action === 'climb' ? (leaps ? 'leap' : 'trot') : null
@@ -137,42 +146,54 @@ export class Stride {
   private readonly patterns: readonly Pattern[]
   /** How much of each way of going there is in the steps of the moment. */
   private readonly shares: number[] = WAYS.map((way) => (way === 'walk' ? 1 : 0))
-  /** For every foot: half the way that it stands, and the part of a cycle that this takes. */
+  /** For every foot: half the way that it stands, how far ahead of its place at rest the middle of that way is, and the part of a cycle that it takes. */
   private readonly halves = [0, 0, 0, 0]
+  private readonly leans = [0, 0, 0, 0]
+  /** How far behind its place at rest a foot may be left. */
+  private readonly latest = [0, 0, 0, 0]
+  /** How fast the body goes ahead, in its own units per second. */
+  private pace = 0
   private readonly duties = [0, 0, 0, 0]
   /** The ways of going, mixed as they are in the steps of the moment. */
   private readonly now = { starts: [0, 0, 0, 0], down: 0, sweep: 0, lift: 0, crouch: 0, spring: 0 }
+  /** On a slope the back is tipped, and its joints are not above the same places as on a meadow: so much further ahead the feet belong. */
+  readonly shifts = [0, 0, 0, 0]
   private phase: number
   /** Length of a stride. */
   private length = 1
   private pause = 0
+  private floor: Floor = () => 0
 
-  constructor(private readonly build: Build) {
+  /** `lie`: how the ground is below the body. */
+  constructor(private readonly build: Build, private readonly lie: Pick<Lie, 'ahead' | 'right' | 'steep' | 'over'>) {
     this.patterns = [WALK, TROT, build.leap ?? TROT]
     this.phase = build.seed
-    this.steps = build.homes.map(([x, z]) => ({ x, y: 0, z, air: 0, fromX: x, fromZ: z, toX: x, toZ: z, span: 1, home: 0 }))
+    this.steps = build.homes.map(([x, z]) => ({ x, y: 0, z, air: 0, fromX: x, fromY: 0, fromZ: z, toX: x, toY: 0, toZ: z, span: 1, home: 0 }))
     this.feet = this.steps
-    this.stand()
   }
 
-  /** Everybody back to where they stand: after sitting or lying, feet are wherever they were put. */
-  stand(): void {
+  /** Everybody back to where they stand: after sitting or lying, feet are wherever they were put. `floor`: the ground there. */
+  stand(floor: Floor): void {
     this.steps.forEach((step, n) => {
-      step.x = this.build.homes[n]![0] + STANCE[n]! * this.build.leg
+      step.x = this.homeOf(n) + STANCE[n]! * this.build.leg
       step.z = this.build.homes[n]![1]
-      step.y = step.air = step.home = 0
+      step.y = floor(step.x, step.z)
+      step.air = step.home = 0
     })
   }
 
-  advance({ dt, action, speed, height, along, aside, turn }: Readonly<Motion>): void {
-    const way = wayOf(action, this.build.leap !== null)
+  /** Where the sole of a foot belongs below its shoulder or hip: ahead of the middle. */
+  private homeOf(n: number): number { return this.build.homes[n]![0] + this.shifts[n]! }
+
+  /** Put somewhere else: further than a step, and further than its speed could have brought it. */
+  isElsewhere({ dt, speed, height, along, aside }: Readonly<Motion>): boolean {
     const { leg } = this.build
-    // Put somewhere else: further than a step, and further than its speed could have brought it.
-    const isElsewhere = Math.hypot(along, aside) > Math.max(JUMP.steps * leg, (JUMP.speeds * speed * dt * leg) / height)
-    if (isElsewhere) {
-      this.stand()
-      along = aside = turn = 0
-    }
+    return Math.hypot(along, aside) > Math.max(JUMP.steps * leg, (JUMP.speeds * speed * dt * leg) / height)
+  }
+
+  advance({ dt, action, speed, height, along, aside, rise, turn, floor }: Readonly<Motion>): void {
+    this.floor = floor
+    const way = wayOf(action, this.build.leap !== null)
     const gone = Math.hypot(along, aside)
     if (way) for (let n = 0; n < WAYS.length; n++) this.shares[n]! += ((WAYS[n] === way ? 1 : 0) - this.shares[n]!) * ease(CHANGE.way, dt)
     this.go += ((way ? 1 : 0) - this.go) * ease(way ? CHANGE.go : CHANGE.rest, dt)
@@ -182,14 +203,15 @@ export class Stride {
     const cycles = gone / this.length
     this.phase += cycles
     if (gone > 1e-6) this.bend += (clamp((turn / gone) * swing, -BEND, BEND) - this.bend) * ease(CHANGE.way, dt)
+    this.pace = way && dt > 0 ? along / dt : 0
     this.pause -= dt
     let isWaiting = !way
     for (const { air } of this.steps) isWaiting &&= air === 0
     const sin = Math.sin(turn)
     const cos = Math.cos(turn)
     for (const n of FEET) {
-      if (this.steps[n]!.air === 0) this.standOn(n, along, aside, sin, cos, way !== null)
-      else this.swing(n, dt, along, aside, cycles, way !== null)
+      if (this.steps[n]!.air === 0) this.standOn(n, dt, along, aside, rise, sin, cos, cycles, way !== null)
+      else this.swing(n, dt, along, aside, rise, cycles, way !== null)
     }
     if (isWaiting) this.tidy(action)
     this.carry()
@@ -207,61 +229,93 @@ export class Stride {
     }
   }
 
+  /** How far the ground will carry a foot back in so many seconds, before it is lifted. */
+  willTrail(n: number, seconds: number): number {
+    const at = fraction(this.phase - this.now.starts[n]!)
+    const duty = this.duties[n]!
+    // One that was not lifted when its time came stays until it is far behind.
+    const due = at < duty ? (duty - at) * this.length : Infinity
+    return Math.max(0, Math.min(this.pace * seconds, due, this.steps[n]!.x - this.homeOf(n) - this.latest[n]!))
+  }
+
   /** How long strides and steps are at this speed. Returns how far a leg swings to each side. */
   private measure(speed: number, height: number): number {
-    const { leg, tops, stride } = this.build
-    this.length = Math.max(STRIDES.shortest, STRIDES.factor * ((speed * speed) / (GRAVITY * height)) ** STRIDES.power * stride) * leg
+    const { homes, leg, tops, stride } = this.build
+    const { ahead: rise, steep } = this.lie
+    this.length = Math.max(STRIDES.shortest, STRIDES.factor * ((speed * speed) / (GRAVITY * height)) ** STRIDES.power * stride) * leg * (1 - STEEP * steep)
     // Faster means longer strides, but a leg only swings and reaches so far: the rest of the way is flown.
     const swing = Math.min((this.now.down * this.length) / 2, leg * Math.sin(this.now.sweep))
-    const sunk = (this.now.crouch + WITHIN.give) * leg
+    const sunk = (this.now.crouch + WITHIN.give * (1 - steep)) * leg
     for (const n of FEET) {
-      const top = tops[n]!
-      const within = Math.sqrt(Math.max(0, (top[2] * WITHIN.reach) ** 2 - (top[1] - sunk) ** 2)) - Math.abs(top[0])
-      this.halves[n] = Math.min(swing, Math.max(within, WITHIN.least * leg))
-      this.duties[n] = (2 * this.halves[n]!) / this.length
+      const { ahead, high, reach, glides } = tops[n]!
+      const above = high - sunk + this.lie.over(homes[n]![0], homes[n]![1])
+      const follows = (1 - glides) ** 2
+      const flat = follows + rise * rise
+      const room = Math.sqrt(Math.max(0, flat * (reach * WITHIN.reach) ** 2 - follows * above * above)) / flat
+      const half = Math.min(swing, Math.max(room - Math.abs(ahead), WITHIN.least * leg))
+      // The ground comes toward a foot uphill and goes away from one downhill: there it would be out of reach, and the body would dive after it at every step.
+      const middle = (above * rise) / flat + ahead
+      this.halves[n] = half
+      this.leans[n] = clamp(0, Math.min(middle, middle - room + half), Math.max(middle, middle + room - half))
+      this.latest[n] = Math.max(this.leans[n]! - half * OVERDUE.steps, middle - room - OVERDUE.reach * leg)
+      this.duties[n] = (2 * half) / this.length
     }
     return swing
   }
 
   /** The ground carries a foot back while the body goes on and turns, until it is time to lift it. `sin`, `cos`: of the turn. */
-  private standOn(n: number, along: number, aside: number, sin: number, cos: number, isGoing: boolean): void {
+  private standOn(n: number, dt: number, along: number, aside: number, rise: number, sin: number, cos: number, cycles: number, isGoing: boolean): void {
     const step = this.steps[n]!
     const { x, z } = step
     step.x = x * cos - z * sin - along
     step.z = x * sin + z * cos - aside
+    // It stands where it stood, while the body goes up or down above it.
+    step.y -= rise
     if (!isGoing) return
     const duty = this.duties[n]!
     const at = fraction(this.phase - this.now.starts[n]!)
     const isDue = at >= duty && 1 - at > WORTH * (1 - duty)
-    const isLate = step.x < this.build.homes[n]![0] - this.halves[n]! * OVERDUE
-    if (isDue || isLate) this.leave(step, isDue ? 1 - at : 1 - duty, 0)
+    const late = this.homeOf(n) + this.latest[n]! - step.x
+    if (!isDue && late <= 0) return
+    // It left the ground between two pictures. One that is carried on until the picture comes would pull the whole body down, the more the faster it goes.
+    const since = clamp01(isDue ? (at - duty) / Math.max(cycles, 1e-9) : late / Math.max(along, 1e-9))
+    this.leave(step, 1 - duty, 0)
+    step.fromX += along * since
+    step.fromY += rise * since
+    step.fromZ += aside * since
+    this.swing(n, dt * since, along * since, aside * since, rise * since, cycles * since, isGoing)
   }
 
   private leave(step: Step, span: number, home: number): void {
     step.air = LIFTED
     step.fromX = step.x
+    step.fromY = step.y
     step.fromZ = step.z
     step.span = span
     step.home = home
   }
 
   /** Through the air to where the body will be above the foot in the middle of the next step, also when the way bends. */
-  private swing(n: number, dt: number, along: number, aside: number, cycles: number, isGoing: boolean): void {
+  private swing(n: number, dt: number, along: number, aside: number, rise: number, cycles: number, isGoing: boolean): void {
     const { leg, homes } = this.build
     const step = this.steps[n]!
-    const home = homes[n]!
+    const side = homes[n]![1]
     const isHoming = step.home > 0
     step.air += isHoming ? dt / step.home : Math.max(cycles / step.span, dt / (isGoing ? AIRBORNE.longest : AIRBORNE.stopping))
-    const ahead = home[0] + (isHoming ? STANCE[n]! * leg : this.halves[n]!)
+    const ahead = this.homeOf(n) + (isHoming ? STANCE[n]! * leg : this.leans[n]! + this.halves[n]!)
     const bend = isHoming ? 0 : this.bend
-    step.toX = ahead * Math.cos(bend) + home[1] * Math.sin(bend)
-    step.toZ = -ahead * Math.sin(bend) + home[1] * Math.cos(bend)
+    step.toX = ahead * Math.cos(bend) + side * Math.sin(bend)
+    step.toZ = -ahead * Math.sin(bend) + side * Math.cos(bend)
+    step.toY = this.floor(step.toX, step.toZ)
+    // The place it left goes along with the body, over ground that rises as it does here.
+    step.fromY += this.lie.ahead * along + this.lie.right * aside - rise
     if (step.air >= 1) {
       // It touched the ground between two pictures: since then the ground has carried it back.
       const since = isHoming || cycles < 1e-9 ? 0 : Math.min(1, ((step.air - 1) * step.span) / cycles)
       step.x = step.toX - along * since
       step.z = step.toZ - aside * since
-      step.y = step.air = step.home = 0
+      step.y = since > 0 ? this.floor(step.x, step.z) : step.toY
+      step.air = step.home = 0
       return
     }
     const u = step.air
@@ -270,7 +324,9 @@ export class Stride {
     const carried = isGoing && !isHoming ? -step.span * this.length * u * (1 - u) * (LEAVING * (1 - u) - u) : 0
     step.x = step.fromX + (step.toX - step.fromX) * smooth + carried
     step.z = step.fromZ + (step.toZ - step.fromZ) * smooth
-    step.y = this.now.lift * leg * Math.sin(Math.PI * u) * (isHoming ? TIDY.lift : 1)
+    const climb = step.toY - step.fromY
+    const line = step.fromY + climb * smoothstep(climb > 0 ? 0 : 1 - LEDGE, climb > 0 ? LEDGE : 1, u)
+    step.y = Math.max(line, this.floor(step.x, step.z)) + this.now.lift * leg * Math.sin(Math.PI * u) * (isHoming ? TIDY.lift : 1)
   }
 
   /** Whoever has stopped with a foot far from its place brings it there, one at a time, as animals do before they settle. */
@@ -280,7 +336,7 @@ export class Stride {
     let worst = 0
     let furthest = 0
     for (const n of FEET) {
-      const away = Math.hypot(this.steps[n]!.x - homes[n]![0] - STANCE[n]! * leg, this.steps[n]!.z - homes[n]![1])
+      const away = Math.hypot(this.steps[n]!.x - this.homeOf(n) - STANCE[n]! * leg, this.steps[n]!.z - homes[n]![1])
       if (away <= furthest) continue
       worst = n
       furthest = away
@@ -294,11 +350,11 @@ export class Stride {
   private weightOn(n: number): number {
     const step = this.steps[n]!
     const half = this.halves[n]!
-    return step.air > 0 ? 0 : Math.sin(Math.PI * clamp01((this.build.homes[n]![0] + half - step.x) / (2 * half))) ** 2
+    return step.air > 0 ? 0 : Math.sin(Math.PI * clamp01((this.homeOf(n) + this.leans[n]! + half - step.x) / (2 * half))) ** 2
   }
 
   private aheadOf(n: number): number {
-    return this.steps[n]!.x - this.build.homes[n]![0]
+    return this.steps[n]!.x - this.homeOf(n)
   }
 
   /** What the feet mean for the body above them. */

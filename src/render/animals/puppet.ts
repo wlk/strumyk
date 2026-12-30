@@ -81,6 +81,13 @@ export class Puppet {
     this.wanted[at + 2]! += (roll - this.wanted[at + 2]!) * share
   }
 
+  /** Bends a joint further than it was told, radians. */
+  add(joint: string, pitch: number, roll: number): void {
+    const at = this.numbers.get(joint)! * VALUES
+    this.wanted[at]! += pitch
+    this.wanted[at + 2]! += roll
+  }
+
   /** What a joint was told: writes it into `into`, as bones turn. */
   told(joint: string, into: THREE.Euler): THREE.Euler {
     const at = this.numbers.get(joint)! * VALUES

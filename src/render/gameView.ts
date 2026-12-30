@@ -1,28 +1,27 @@
 import * as THREE from 'three'
 import type { EnvironmentState } from '../config/environment'
-import { clamp, lerp, type Vec3 } from '../core/math'
+import { lerp, type Vec3 } from '../core/math'
 import type { GameEvent } from '../game/events'
 import type { Simulation } from '../game/simulation'
 import { daylightAt } from '../world/daylight'
 import type { Layout } from '../world/layout'
-import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
+import { centerZ, halfWidth } from '../world/stream'
 import { Eyes } from './eyes'
-import { LAYERS } from './layers'
+import { SEEN_BY } from './layers'
 import { Making } from './making'
+import { MirrorPass } from './mirrorPass'
 import { riseAbove, THIN } from './mist'
 import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
-import { LitterPart } from './parts/litterPart'
 import { PARTS } from './parts/parts'
 import { Studio, type Frame, type Pose, type ViewPart, type ViewPartType } from './parts/studio'
 import { WaterPart } from './parts/waterPart'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
-import { asMirrored, Reflection } from './reflection'
 import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
 import { shareEnvironment } from './shareEnvironment'
 import { Sky } from './sky'
-import { levelAhead } from './stillMirror'
+import { surfaceAhead, type Levels } from './stillMirror'
 import { SunShadow } from './sunShadow'
 import { texturesOf, type GameTextures, type TextureOrder } from './textures'
 import { Upkeep } from './upkeep'
@@ -33,8 +32,6 @@ const NEAR = 0.08
 const FAR = 190
 /** Strength of the sun from which on shadows are worth their time. */
 const SHADOW_SUN = 0.4
-/** The mirror image is made so far ahead of the player, and so far above bed and water, metres. */
-const MIRROR = { ahead: 2.5, aboveBed: 0.35, aboveWater: 0.25 } as const
 
 const createRenderer = (canvas: HTMLCanvasElement): THREE.WebGLRenderer => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
@@ -63,13 +60,14 @@ export class GameView {
   private readonly studio: Studio
   private readonly parts: readonly ViewPart[]
   private readonly making: Making
-  private readonly hiddenInMirror: readonly THREE.Object3D[]
+  private readonly mirror: MirrorPass
+  /** The water in the middle of the stream. */
+  private readonly stream: Levels
   private readonly noise: NoiseTextures = createNoiseTextures()
   private readonly sky: Sky
   private readonly shadow: SunShadow
   private readonly upkeep = new Upkeep()
   private readonly post: PostPipeline
-  private readonly reflection: Reflection
   private readonly sharpness: Sharpness | null
   private readonly eyes = new Eyes()
   private readonly spot = new THREE.Vector3()
@@ -94,14 +92,13 @@ export class GameView {
     shared.uFbm.value = this.noise.fbm
     this.shadow = new SunShadow(preset.shadowSize, preset.farShadowSize)
     this.sky = new Sky(renderer, this.scene, this.shadow)
-    this.camera.layers.enable(LAYERS.fine)
+    for (const layer of SEEN_BY.eyes) this.camera.layers.enable(layer)
     this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group), renderer)
     this.parts = PARTS.map((type) => this.get(type))
     this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
-    this.hiddenInMirror = this.parts.flatMap(({ hiddenInMirror }) => hiddenInMirror ?? [])
+    this.mirror = new MirrorPass(renderer, this.parts)
+    this.stream = { surfaceAt: (x) => sim.water.sim.surfaceAt(x, centerZ(x)), widthAt: halfWidth }
     for (const { objects } of this.parts) if (objects) this.scene.add(...objects)
-    const { surface } = this.get(WaterPart)
-    this.reflection = new Reflection(renderer, surface.probe, surface.probePosition)
     this.post = new PostPipeline(renderer, preset.samples, preset.occlusion, this.parts.flatMap(({ onLens }) => onLens ?? []))
     this.camera.rotation.order = 'YXZ'
   }
@@ -148,6 +145,9 @@ export class GameView {
     shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, height) * ratio)
   }
 
+  /** For the next picture nothing of the last ones is used, as when the eyes have just arrived from far away. */
+  forget(): void { this.making.forget() }
+
   /** Call before every physics step. */
   beforeStep(): void { for (const part of this.parts) part.beforeStep?.() }
 
@@ -166,13 +166,12 @@ export class GameView {
     if (!this.hasPrograms) this.askForPrograms(pose)
     const arrived = this.making.follow(pose.eye.x, pose.eye.z)
     for (const part of this.parts) part.update?.(frame)
-    const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun })
+    const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun, mirrorAge: this.mirrorAge(pose) })
     const square = chores.find((chore) => chore !== 'mirror')
     if (square) this.shadow.show(square)
     renderer.shadowMap.needsUpdate = square !== undefined
-    // The first picture of a place needs a complete mirror image; later one side now and then is enough.
     this.reflect(frame, chores.includes('mirror'), arrived)
-    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value })
+    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value, isFlying: pose.apart === true, hasJumped: arrived })
   }
 
   /**
@@ -195,7 +194,7 @@ export class GameView {
 
   /** Everything is drawn into a texture first. A shader that writes onto the screen itself would be another one. */
   private asDrawn<T>(ask: () => T): T {
-    this.renderer.setRenderTarget(this.get(WaterPart).surface.probe)
+    this.renderer.setRenderTarget(this.get(WaterPart).surface.still.target)
     const answer = ask()
     this.renderer.setRenderTarget(null)
     return answer
@@ -224,28 +223,16 @@ export class GameView {
     return this.eyes.look(daylightAt(pose.eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure, dt)
   }
 
-  /** What the water mirrors, `isDue`: in this picture it gets a new image, `whole`: all of it at once. */
-  private reflect({ pose, dt }: Frame, isDue: boolean, whole: boolean): void {
+  /** The mirror image serves somebody who walks for a while. A camera that flies never stops. */
+  private mirrorAge({ apart }: Pose): number { return apart ? 1 : this.get(WaterPart).surface.still.ageFor(this.camera) }
+
+  /** What the water mirrors. `isDue`: in this picture it gets a new image. */
+  private reflect({ pose: { eye, yaw }, dt }: Frame, isDue: boolean, hasJumped: boolean): void {
     const { surface } = this.get(WaterPart)
-    surface.fromAbove = pose.apart === true
-    if (pose.apart) surface.still.settle(this.levelBefore(pose), dt, whole)
-    else surface.still.rest()
-    if (!isDue) return
-    const draw = pose.apart ? () => surface.still.update(this.renderer, this.scene, this.camera) : () => this.mirror(pose, whole)
-    this.get(LitterPart).view.leaveOut(() => asMirrored(this.renderer, this.hiddenInMirror, draw))
-  }
-
-  private levelBefore({ eye, yaw }: Pose): number | null {
-    const { sim } = this.sim.water
-    return levelAhead({ surfaceAt: (x) => sim.surfaceAt(x, centerZ(x)), widthAt: halfWidth }, eye, -Math.sin(yaw))
-  }
-
-  /** Taken on the stream, a little ahead of the player: the reflections there matter most. */
-  private mirror({ eye, yaw }: Pose, whole: boolean): void {
-    const x = clamp(eye.x - Math.sin(yaw) * MIRROR.ahead, WORLD.minX, WORLD.maxX)
-    const z = centerZ(x)
-    const y = Math.max(bedHeight(x) + MIRROR.aboveBed, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + MIRROR.aboveWater)
-    this.reflection.update(this.renderer, this.scene, new THREE.Vector3(x, y, z), whole)
+    const { still } = surface
+    still.settle(surfaceAhead(this.stream, eye, -Math.sin(yaw)), dt, hasJumped)
+    if ((!isDue && still.ageFor(this.camera) <= 1) || !surface.isInView(this.camera)) return
+    this.mirror.draw(() => still.update(this.renderer, this.scene, this.camera))
   }
 
   /** Free the GPU before building a view with another quality. The renderer itself is kept. */

@@ -10,12 +10,16 @@ export interface Moment {
   readonly farShows: boolean
   /** How far the eyes have moved since the shadows far away were drawn, metres. */
   readonly outrun: number
+  /** How well what the water mirrors still suits the eyes: 0 it was made for them, 1 they would look past it. */
+  readonly mirrorAge: number
 }
 
 /** Without sun, shadows are drawn once in so many pictures. */
 const DULL = 120
 /** Shadows far away are drawn after so many metres, at most in every so many pictures, and anyway after some time, because trees sway and lose their leaves. */
 const FAR = { metres: 5, soonest: 8, latest: 90 } as const
+/** A mirror image that is younger than this is left alone every other time. */
+const YOUNG = 0.5
 
 /**
  * Shares out what need not be new in every picture. Shadows and mirror image cost about as much as the picture itself: they take
@@ -29,7 +33,10 @@ export class Upkeep {
     this.picture++
     this.since.near++
     this.since.far++
-    if (!moment.arrived) return this.picture % 2 === 0 ? this.shadows(moment) : ['mirror']
+    if (!moment.arrived) {
+      if (this.picture % 2 === 0) return this.shadows(moment)
+      return this.picture % 4 !== 1 && moment.mirrorAge < YOUNG ? [] : ['mirror']
+    }
     // The next picture is the turn of the shadows, and those far away have waited longest.
     this.picture = 1
     this.since.far = Infinity

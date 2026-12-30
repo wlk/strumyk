@@ -11,18 +11,12 @@ import type { TreeIndex } from '../world/woods'
 import { barkOf } from './barks'
 import { SHADOW_STEP } from './sunShadow'
 import { createNursery, resize, sizeOf, type Archetype, type Crowd } from './treeCrowds'
+import { lastSeen, MOST_AWAY, REASSIGN_DISTANCE, seeTrees, showsFarTwigs, versionsAt } from './treeDetail'
 
 const BARK_MOSS = { furrowed: 0.3, mossy: 0.55, smooth: 0.22 }
-/** With more than this share of the leaves on the trees, nobody sees fine twigs further away. */
-const LEAFY = 0.6
-/** Behind this distance only trunks and big limbs are drawn, and beyond the last nothing. */
-const SKETCH_DISTANCE = 46
-const LAST_DISTANCE = 125
-/** Low bushes are lost among the trunks sooner: metres, and as many more for every metre of their height. On the last few they shrink, so that none springs up. */
-const LOW = { least: 27, perMetre: 22, shrink: 9 } as const
-/** The lists are rebuilt after the player moved or turned this far. */
-const REASSIGN_DISTANCE = 1.2
+/** The lists are rebuilt after the player has turned this far, or the shadows have come so much closer with the sun. */
 const REASSIGN_ANGLE = 0.14
+const REASSIGN_SUN = 0.03
 /** Trees out of view are skipped, except close ones, which the water still mirrors, and those whose shadow lies in view. */
 const ALWAYS_DISTANCE = 26
 const VIEW_COS = Math.cos(THREE.MathUtils.degToRad(66))
@@ -44,7 +38,7 @@ const uploadFirst = (attribute: THREE.BufferAttribute, count: number): void => {
 /** The largest number of these trees that can be within reach at the same time. */
 const mostAtOnce = (trees: readonly TreePlacement[]): number => {
   const places = trees.map(({ x }) => x).toSorted((a, b) => a - b)
-  return Math.max(0, ...places.map((x, n) => countBelow(places, x + LAST_DISTANCE * 2 + 1) - n))
+  return Math.max(0, ...places.map((x, n) => countBelow(places, x + MOST_AWAY * 2 + 1) - n))
 }
 
 interface Spot { readonly x: number; readonly z: number }
@@ -58,10 +52,10 @@ const toShadow = (eye: Spot, foot: Spot, length: number): number => {
 interface Place { readonly crowd: Crowd; readonly slot: number }
 interface Shown { readonly id: number; readonly wood: readonly Place[]; readonly drops: Place | null }
 
-/** Draws the forest: full trees close by, simple ones in the distance. */
+/** Draws the forest: full trees close by, simple ones in the distance. Around the border between two versions a tree has both, see `treeDetail.ts`. */
 export class TreeRenderer {
   readonly group = new THREE.Group()
-  /** What the water does not show: it has simple trees of its own. */
+  /** What the water does not show: around the player it has simple trees of its own. */
   readonly unmirrored = new THREE.Group()
   private readonly droplets = new THREE.Group()
   private readonly archetypes = new Map<string, Archetype>()
@@ -73,7 +67,7 @@ export class TreeRenderer {
   private readonly changed = new Set<Crowd>()
   private readonly lastCenter = new THREE.Vector3(Infinity, 0, 0)
   private lastYaw = Infinity
-  private wasSunny = false
+  private lastSun = -1
 
   constructor(trees: readonly TreePlacement[], private readonly index: TreeIndex, sprays: THREE.Texture, private readonly nearDistance: number) {
     this.matrices = trees.map((tree) => {
@@ -89,51 +83,49 @@ export class TreeRenderer {
     }))
     this.unmirrored.add(this.droplets)
     this.group.add(this.unmirrored)
-    for (const { near, far, sketch, mirrored, droplets } of this.archetypes.values()) {
+    for (const { near, far, sketch, mirrored, droplets, isBush } of this.archetypes.values()) {
+      ;(isBush ? this.unmirrored : this.group).add(...sketch.meshes)
       this.group.add(...mirrored.meshes)
-      this.unmirrored.add(...[near, far, sketch].flatMap(({ meshes }) => meshes))
+      this.unmirrored.add(...[near, far].flatMap(({ meshes }) => meshes))
       this.droplets.add(...droplets.meshes)
     }
     this.crowds = [...this.archetypes.values()].flatMap(({ near, far, sketch, mirrored, droplets }) => [near, far, sketch, mirrored, droplets])
   }
 
-  /** Choose detailed or simple versions around the player. When the sun shines, a tree is as near as the nearest part of its shadow. */
-  assign(center: THREE.Vector3, yaw: number, sunny: boolean): void {
-    if (center.distanceTo(this.lastCenter) < REASSIGN_DISTANCE && Math.abs(yaw - this.lastYaw) < REASSIGN_ANGLE && sunny === this.wasSunny) return
+  /** Choose detailed or simple versions around the player. When the sun shines, a tree is as near as the nearest part of its shadow. `sunny`: 0..1. */
+  assign(center: THREE.Vector3, yaw: number, sunny: number): void {
+    seeTrees(center, sunny, this.nearDistance)
+    if (center.distanceTo(this.lastCenter) < REASSIGN_DISTANCE && Math.abs(yaw - this.lastYaw) < REASSIGN_ANGLE && Math.abs(sunny - this.lastSun) < REASSIGN_SUN) return
     this.lastCenter.copy(center)
     this.lastYaw = yaw
-    this.wasSunny = sunny
+    this.lastSun = sunny
     const [lookX, lookZ] = [-Math.sin(yaw), -Math.cos(yaw)]
     for (const crowd of this.crowds) resize(crowd, 0)
-    this.shown = this.index.between(center.x - LAST_DISTANCE, center.x + LAST_DISTANCE).flatMap((tree) => {
+    this.shown = this.index.between(center.x - MOST_AWAY, center.x + MOST_AWAY).flatMap((tree) => {
       const { id } = tree
       const species = SPECIES[tree.species]!
       const height = species.height * tree.scale
       const distance = Math.hypot(tree.x - center.x, tree.z - center.z)
-      const last = LOW.least + LOW.perMetre * height
-      if (distance > Math.min(LAST_DISTANCE, last)) return []
-      const shadow = sunny ? height : 0
+      if (distance > lastSeen(height) + REASSIGN_DISTANCE) return []
+      const shadow = height * sunny
       const nearest = toShadow(center, tree, shadow)
       /** Whether this part of the shadow can be in the picture; 0 is the foot of the tree. */
       const isInView = (part: number): boolean => {
         const [x, z] = [tree.x + SHADOW_STEP.x * shadow * part - center.x, tree.z + SHADOW_STEP.z * shadow * part - center.z]
         return x * lookX + z * lookZ > Math.hypot(x, z) * VIEW_COS
       }
-      if (nearest > ALWAYS_DISTANCE && !isInView(0) && !(sunny && (isInView(0.5) || isInView(1)))) return []
-      const size = Math.min(1, (last - distance) / LOW.shrink)
-      const { near, far, sketch, mirrored, isMirroredAfar, droplets } = this.archetypes.get(`${tree.species}:${tree.shape}`)!
-      const isNear = distance < this.nearDistance
+      if (nearest > ALWAYS_DISTANCE && !isInView(0) && !(sunny > 0 && (isInView(0.5) || isInView(1)))) return []
+      const archetype = this.archetypes.get(`${tree.species}:${tree.shape}`)!
+      const versions = versionsAt({ foot: distance, nearest }, this.nearDistance, archetype.isBush)
       const moss = BARK_MOSS[species.bark] + ((id * 0.37) % 0.3)
       const place = (into: Crowd): Place => {
         const at = sizeOf(into)
         this.matrices[id]!.toArray(into.matrix.array, at * 16)
-        if (size < 1) for (let n = 0; n < 12; n++) into.matrix.array[at * 16 + n]! *= size
         into.look.setXYZW(at, barkOf(species, id), 0, height, species.understorey ? 2 + ((id * 0.61) % 1) : moss)
         resize(into, at + 1)
         return { crowd: into, slot: at }
       }
-      const wood = [isNear ? near : nearest < SKETCH_DISTANCE ? far : sketch, ...(isNear || isMirroredAfar ? [mirrored] : [])]
-      return [{ id, wood: wood.map(place), drops: distance < DROPLET_RANGE ? place(droplets) : null }]
+      return [{ id, wood: versions.map((version) => place(archetype[version])), drops: distance < DROPLET_RANGE ? place(archetype.droplets) : null }]
     })
     for (const crowd of this.crowds) {
       uploadFirst(crowd.matrix, sizeOf(crowd))
@@ -166,10 +158,10 @@ export class TreeRenderer {
     for (const { species, leaves, farTwigs, paint } of this.archetypes.values()) {
       const left = leavesLeft(species, env)
       paint?.(env)
-      if (farTwigs) farTwigs.visible = left < LEAFY
-      for (const { mesh, count } of leaves) {
+      if (farTwigs) farTwigs.visible = showsFarTwigs(left)
+      for (const { mesh, countOf } of leaves) {
         // The rest is missing leaf by leaf, see `isGone` in foliage.ts.
-        const shown = Math.ceil(count * Math.sqrt(left))
+        const shown = countOf(this.nearDistance, left)
         mesh.visible = shown > 0
         mesh.geometry.setDrawRange(0, shown * 6)
       }

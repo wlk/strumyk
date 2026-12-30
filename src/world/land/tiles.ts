@@ -1,4 +1,5 @@
 import { clamp } from '../../core/math'
+import { DEEPEST, litterDepth } from '../litter'
 import { litterBelow } from '../litterKinds'
 import { WORLD } from '../stream'
 import { prepareLand, terrainHeight, terrainMasks } from '../terrain'
@@ -25,6 +26,16 @@ const AT_ONCE = 70
 /** Neither at the edge nor at the foot of a cut, see `StripPoints.cover`. */
 const LEVEL_GROUND = 0.5
 
+/** Drifts of leaves are hardly longer than the widest meshes. So every point stands for all the ground around it, looked at every so many metres, or tiles far away would have them elsewhere. */
+const DRIFTS_EVERY = 1
+const litterAround = (x: number, z: number, mesh: number): number => {
+  const looks = Math.max(1, Math.round(mesh / DRIFTS_EVERY))
+  const aside = (n: number): number => ((n + 0.5) / looks - 0.5) * mesh
+  let sum = 0
+  for (let i = 0; i < looks; i++) for (let k = 0; k < looks; k++) sum += litterDepth(x + aside(i), z + aside(k))
+  return sum / looks ** 2
+}
+
 /** Points of one tile, row by row, with a hem all around. Its number and row say where it lies. */
 export function* makeLandTile(trees: TreeIndex, minX: number, minZ: number, mesh: number): Generator<void, StripPoints> {
   const cells = LAND_TILE / mesh
@@ -36,7 +47,7 @@ export function* makeLandTile(trees: TreeIndex, minX: number, minZ: number, mesh
   const count = lines * lines
   const points: StripPoints = {
     rows: lines, columns: lines, even: [0, lines - 1],
-    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), cover: new Uint8Array(count * 4), shade: new Float32Array(count).fill(1), level: new Float32Array(count),
+    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), cover: new Uint8Array(count * 4), shade: new Float32Array(count).fill(1), level: new Float32Array(count), litter: new Float32Array(count),
   }
   const litterAt = litterBelow(trees, minX, minX + LAND_TILE, [minZ, minZ + LAND_TILE])
   const isHem = (n: number): boolean => n === 0 || n === lines - 1
@@ -54,6 +65,7 @@ export function* makeLandTile(trees: TreeIndex, minX: number, minZ: number, mesh
     points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, litterAt(x, z, m.litter) * 255], v * 4)
     points.cover.set([m.mud * 255, m.trodden * 255, m.turf * 255, LEVEL_GROUND * 255], v * 4)
     points.level[v] = up
+    points.litter[v] = litterAround(x, z, mesh) / DEEPEST
   }
   yield
   darkenFeet(points, { xs, zs, margin: 0 }, trees)

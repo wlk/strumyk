@@ -10,7 +10,9 @@ export class GroundCoverPart implements ViewPart {
 
   constructor({ textures, preset }: Studio) {
     this.cover = new GroundCover(textures.leaves, preset.leavesPerMetre, preset.litter.reach)
-    this.objects = this.hiddenInMirror = [this.cover.group]
+    const { inland, waterside } = this.cover
+    this.objects = [inland, waterside]
+    this.hiddenInMirror = [inland]
     this.rows = this.cover.rows
   }
 

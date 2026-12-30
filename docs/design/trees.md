@@ -42,6 +42,11 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 - People saw trees off low and storms break them higher: stumps are flat, snags and broken logs have splinters.
 - No tree stands in a pond or in the lake, nor so low beside one that its roots would drown (`isFlooded` in `world/pools.ts`).
   The dead trees of the beavers stand along the shore.
+- **Nobody sees how a tree gets simpler with the distance** (`render/treeDetail.ts`).
+  Its leaves have no versions: their number follows the distance, one by one, and the fewer there are the larger is each, so that the crown stays as dense.
+  Its wood has three: with all twigs close by, with every third one, bolder, further away, and a sketch from 46 m on.
+  Where one takes over from another both are there for a metre and a half, and twigs and branches come and go one after the other.
+  The graphics card works this out for every tree in every picture; the lists of trees only say which versions may be needed until they are made anew.
 - A new kind of tree goes to the end of `SPECIES`, because the seeds of the shapes count the places there.
   It needs a row in `BARKS`, and one in `LEAVES_BELOW` if its leaves should cover the ground.
 
@@ -74,7 +79,9 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 | More kinds mean more draw calls, and there were none to spare | The water has trees of its own (`mirrored`, in `LAYERS.simple`): one coarse mesh of wood and one of leaves for each kind, and bushes only close by. A bush draws its twigs with its wood and casts a shadow only close by. Drops are left out on dry days |
 | Every kind and level of detail is a crowd whose numbers go to the graphics card in every frame | Only crowds in which a tree has moved, or got wetter or whiter, are sent again (`NOTICED`). Trees rest most of the time |
 | Coarse trees in the water look thin when they are bare | They keep all their branches, as ribbons. Only the finest twigs are missing |
-| Low bushes in the distance cost as much as trees and nobody sees them | They end sooner the lower they are (`LOW`), and shrink on the last metres, so that none springs up |
+| Low bushes in the distance cost as much as trees and nobody sees them | They end sooner the lower they are (`LOW`), and lose their leaves one by one on the last metres, so that none springs up |
+| A tree is exchanged for another one when somebody gets closer | It was: leaves of another size and number, other twigs, all at once at 20 m. Now everything changes bit by bit, and `tests/treeDetail.test.ts` walks up to a tree and allows no step |
+| All sixteen places for numbers of a corner are in use, and the shader has to know how much a twig matters | It is told by whole turns of the phase in which the wood sways, which make no difference there (`phaseOf`) |
 | Dark leaves mirror the sky, and a whole twig looks like grey paper, or white against the sun | Every leaf of a bush turns its own way (`uTurn`), and no leaf at all is lit as if it faced away from the eye |
 | A rod passes right through the face of whoever walks into it | Twigs part beside the middle of the body (`PARTING`), most of them to the side of their own trunk, and mostly to the sides instead of ahead. Tests walk through rods at every distance |
 | A twig is torn apart where the push changes, or folds back on itself | The push has no jumps and ends softly at 1.15 m. A test compares neighbours, and none may pass another |
@@ -91,7 +98,7 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
 - `npx vitest run uprooted uprootedWalk`: walls of earth that stick in the ground, hollows behind them, and somebody who walks around both.
 - `npx vitest run bushes`: the outline of each kind, where it grows, room around it, and which leaves stay.
-- `npx vitest run treeRenderer`: which trees the picture draws, which the water, and that resting trees are not sent again.
+- `npx vitest run treeRenderer treeDetail`: which trees the picture draws, which the water, that resting trees are not sent again, and that nothing changes at once for somebody who walks up to a tree.
 - `npx vitest run undergrowth`: the small plants below them, see [places](places.md).
 - Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.
 - Look at each bush in all five seasons: dogwood is red in the snow, hawthorn white in May, juniper always green.

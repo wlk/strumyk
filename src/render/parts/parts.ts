@@ -7,6 +7,7 @@ import { CliffsPart } from './cliffsPart'
 import { ClodsPart } from './clodsPart'
 import { DriftPart } from './driftPart'
 import { EffectsPart } from './effectsPart'
+import { FeederPart } from './feederPart'
 import { FrogsPart } from './frogsPart'
 import { GroundCoverPart } from './groundCoverPart'
 import { InsectsPart } from './insectsPart'
@@ -46,6 +47,7 @@ export const PARTS: readonly ViewPartType[] = [
   BendingPart,
   MushroomsPart,
   RuinsPart,
+  FeederPart,
   MudPart,
   // Things, and the hands that hold them.
   ThingsPart,

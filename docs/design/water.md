@@ -40,6 +40,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
   Whatever touches it (`disturb`, a changed bed) wakes it, and `sim/rainPools.ts` puts it to rest again when it is calm.
 - The picture draws the moving water of each column, and beside it the puddles, in pieces (`render/waterBands.ts`).
   Water that rests is smooth, and dark like everything that stands on old leaves.
+  What it mirrors is told in [picture](picture-and-sound.md).
 - Water that has run the same way for a while is worked out in every fourth step only, column by column in turns (`WaterSim.takeTurns`).
   Whatever changes the water from outside has to `stir` it there: `WaterSim` does that by itself for water that is added, for splashes and for a new flow, `StreamWater` for a new bed.
   Things that come and go need not: they close the way of the water bit by bit, so steady water notices them within four steps.

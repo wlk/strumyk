@@ -3,9 +3,11 @@ import type { EnvironmentState } from '../config/environment'
 import { countBelow } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { Rolling } from '../core/rolling'
+import { wornAtFeeder } from '../world/feeder/trail'
+import { wornOnLand } from '../world/land/trail'
 import { isIndoors, onTrail } from '../world/site'
 import { barrenAt } from '../world/spots/ground'
-import { wornAt } from '../world/spots/path'
+import { wornInValley } from '../world/spots/path'
 import { halfWidth, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { wallowAt } from '../world/wallow'
@@ -146,11 +148,13 @@ export function* scatter({ scale, accept }: Kind, tries: number, somewhere: () =
     const place = somewhere()
     if (!place || !accept(place[0], place[2], random)) continue
     const [x, z] = place
-    if (isIndoors(x, z) || Math.max(onTrail(x, z), wornAt(x, z), barrenAt(x, z), wallowAt(x, z)) > TRODDEN) continue
-    plants.push({
+    if (isIndoors(x, z) || Math.max(onTrail(x, z), wornInValley(x, z), wornOnLand(x, z), barrenAt(x, z), wallowAt(x, z)) > TRODDEN) continue
+    const plant = {
       rank: random() * 0.88,
       matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.005, z), layOnGround(x, z, random, 0.12), new THREE.Vector3().setScalar(between(random, ...scale))),
-    })
+    }
+    // The trail to the feeder came later. What stood on it has used its random numbers all the same, or everything after it would grow elsewhere.
+    if (wornAtFeeder(x, z) <= TRODDEN) plants.push(plant)
   }
   return plants
 }

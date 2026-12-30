@@ -37,8 +37,8 @@ const bird = (body: () => Body, shape: Partial<BirdShape>, pose = poseBird): Mod
 const GALLOP = [0.08, 0.5] as const
 const BOUND = [0.03, 0.56] as const
 
-const DEER: MammalShape = { leg: 0.62, stride: 1, leap: 0.2, bound: GALLOP, spine: 0.28, feed: [-0.1, -1.05, -1, 0.95], sits: 'low', tail: [0, 0] }
-const BOAR: MammalShape = { leg: 0.5, stride: 1, leap: 0.06, bound: GALLOP, spine: 0.3, feed: [-0.06, -0.24, -0.22, -0.22], sits: 'low', tail: [0, 0.35] }
+const DEER: MammalShape = { leg: 0.62, stride: 1, leap: 0.2, bound: GALLOP, spine: 0.28, feed: [-0.1, -1.05, -1, 0.95], muzzle: [0.92, 0.77], sits: 'low', tail: [0, 0] }
+const BOAR: MammalShape = { leg: 0.5, stride: 1, leap: 0.06, bound: GALLOP, spine: 0.3, feed: [-0.06, -0.24, -0.22, -0.22], muzzle: [0.43, 0.33], sits: 'low', tail: [0, 0.35] }
 const SQUIRREL: MammalShape = { leg: 0.056, stride: 1.5, leap: 0.5, bound: BOUND, spine: 0.9, feed: [-0.15, -0.45, -0.35, 0.1], sits: 'upright', tail: [-0.12, 0.04] }
 
 const CRANE: Partial<BirdShape> = { beats: 2.3, bursts: false, upright: 0.3, longLegs: true, reach: 0.5 }

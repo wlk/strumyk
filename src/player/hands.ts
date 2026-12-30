@@ -197,6 +197,12 @@ export class Hands {
     const { pulling } = this
     return this.things.filter((item) => item.body.isEnabled() && item !== pulling)
   }
+  /** What hangs in these hands. Not what they only reach for, and no branch: one end of it stays on the ground, whether it is pulled or stood up. */
+  get aloft(): readonly Item[] {
+    const { taken, launch, laying, raising, packing: { work } } = this
+    const held = [taken, work.left, work.right].flatMap((pickUp) => (pickUp && isHeld(pickUp) ? [pickUp.item] : []))
+    return [...held, launch?.item, laying?.item, raising?.item.kind === 'stick' ? raising.item : null].flatMap((item) => item ?? [])
+  }
   /** The thing is in front of the body, and no hand is missing: nobody strikes with what still lies on the ground. */
   get isReady(): boolean {
     const { taken, packing } = this

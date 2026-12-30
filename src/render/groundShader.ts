@@ -50,9 +50,10 @@ const vec2 FRESHER = vec2(1.5, 1.0);
 vec2 litterTile(float kind, float rotten){ return rotten > 0.5 ? LITTER_DARK : ${CHOICE}; }
 /**
  * Fallen leaves. Two shifted copies take turns by a slow noise, so that the picture does not repeat visibly. Both are only
- * read near the border between them.
+ * read near the border between them. "hidden" is how much of them loose leaves hide that are too far away to be drawn: so far the picture keeps
+ * its pattern, and has the colour of these, "loose". Its own mean is what its smallest copy shows. "below" is the light on what lies between them.
  */
-Soil litterAt(Spot s, float kind, float rotten){
+Soil litterAt(Spot s, float kind, float rotten, float hidden, vec3 loose, vec3 below){
   vec2 tile = litterTile(kind, rotten), uv = s.at.xz / tile.y, dx = s.dx.xz / tile.y, dy = s.dy.xz / tile.y;
   float n = vnoise(uv * 0.72) * 7.0, i = floor(n), f = n - i;
   bool isBorder = f > 0.32 && f < 0.68;
@@ -61,7 +62,8 @@ Soil litterAt(Spot s, float kind, float rotten){
     Skin next = groundSkin(s, uv + sin(vec2(3.0, 7.0) * (i + 1.0)) * 3.7, dx, dy, tile.x);
     k = mixSkins(k, next, smoothstep(0.42, 0.58, f + 0.3 * (next.height - k.height)));
   }
-  float tone = rotten > 0.5 ? mix(FRESHER.x, FRESHER.y, smoothstep(0.5, 0.85, rotten)) : 1.0;
+  vec3 tone = below * (rotten > 0.5 ? mix(FRESHER.x, FRESHER.y, smoothstep(0.5, 0.85, rotten)) : 1.0);
+  if (hidden > 0.0) tone = mix(tone, loose / textureLod(uAlbedo, vec3(0.5, 0.5, tile.x), 99.0).rgb, hidden);
   return Soil(k.color * tone, k.height, vec3(k.lean.x, 0.0, k.lean.y));
 }
 

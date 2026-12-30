@@ -13,6 +13,8 @@ import { LEVEL } from './streamScene'
 
 const layout = createLayout()
 let sim: Simulation
+/** Logs around the player when the walk begins. */
+let first: ReturnType<typeof places>
 
 const steps = (count: number, each: () => void = () => undefined) => {
   for (let n = 0; n < count; n++) {
@@ -30,11 +32,19 @@ const places = (items: readonly Item[]) => items.map(({ id, body }) => ({ id, at
 beforeAll(async () => {
   await loadRapier()
   sim = new Simulation(layout, DEFAULT_SETTINGS, undefined, 0)
+  first = places([...sim.physics.nearby].filter(({ kind, body }) => kind === 'log' && distance(body.translation(), sim.player.feet) < 14))
   // What lies on the slope of the mountain rolls for the first quarter of a minute.
   run(16)
 }, 60_000)
 
 describe('things on the rough ground of the forest', () => {
+  // It is chance whether a log that leans on a trunk holds. Another order of the solid things in the forest can already change it: see `createLayout`.
+  it('lie still where the walk begins: no log slides through the first picture', () => {
+    expect(first.length).toBeGreaterThan(3)
+    const left = first.filter(({ id, at }) => distance(at, sim.physics.items.get(id)!.body.translation()) > 0.6)
+    expect(left.map(({ id }) => id)).toEqual([])
+  })
+
   it('fall asleep: hardly any of them trembles for ever', () => {
     const heavy = [...sim.physics.nearby].filter(isHeavy)
     expect(heavy.length).toBeGreaterThan(80)

@@ -6,6 +6,7 @@ import { float } from './glsl'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
 import { GLSL_SUN_SHADOW, shadowUniforms } from './sunShadow'
+import { detailUniforms } from './treeDetail'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -22,6 +23,8 @@ export const shared = {
   /** How deep loose leaves lie around the player; where that is (x, z), how far they reach, and the share of them in this season. */
   uLitterMap: { value: null as THREE.DataTexture | null },
   uLitterAround: { value: new THREE.Vector4(0, 0, 1, 0) },
+  /** How many of them lie above every place where they are deepest, and how bright they are, for the picture of the ground further away. */
+  uLitterCover: { value: new THREE.Vector2(0, 1) },
   uHerbs: { value: 0 },
   uFlowers: { value: 0 },
   uLeafA: { value: new THREE.Color(1, 1, 1) },
@@ -58,6 +61,20 @@ export const shared = {
   ...gapUniforms,
   ...shadeUniforms,
   ...shadowUniforms,
+  ...detailUniforms,
+}
+
+/** Draws something with other values than the forest has, which gets its own ones back. */
+export const withShared = (values: Readonly<Partial<Record<keyof typeof shared, unknown>>>, act: () => void): void => {
+  const uniforms: Readonly<Record<string, THREE.IUniform>> = shared
+  const names = Object.keys(values)
+  const before = names.map((name) => uniforms[name]!.value)
+  for (const name of names) uniforms[name]!.value = values[name as keyof typeof shared]
+  try {
+    act()
+  } finally {
+    names.forEach((name, n) => { uniforms[name]!.value = before[n] })
+  }
 }
 
 export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
@@ -88,6 +105,11 @@ uniform vec4 uDugRect;
 float dugAt(vec2 p){
   vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
   return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? smoothTexel(uDugMap, uv).r : 0.0;
+}
+/** The same for the whole cell, in one look instead of four on phones: enough for whoever only asks what is in the way. */
+float dugAbout(vec2 p){
+  vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
+  return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? texelFetch(uDugMap, ivec2(uv * vec2(textureSize(uDugMap, 0))), 0).r : 0.0;
 }
 `
 

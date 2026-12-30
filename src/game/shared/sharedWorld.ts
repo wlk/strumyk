@@ -3,6 +3,7 @@ import type { Link } from '../../net/link'
 import { MOST_PLAYERS } from '../../net/wire'
 import { STEP } from '../../physics/physicsWorld'
 import type { Daub } from '../../world/daub'
+import { besideFeeder } from '../../world/feeder/place'
 import { BEHIND, stepAt } from '../companions'
 import { concernsOthers, type GameEvent, type Told } from '../events'
 import type { Simulation } from '../simulation'
@@ -524,7 +525,7 @@ export class SharedWorld {
     this.hooks.onClimate({ climate, byItself }, true)
     sim.ground.applyEdits(ground)
     const angle = this.me * 2.4
-    sim.teleport(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE)
+    sim.teleport(...besideFeeder(spot.x + Math.cos(angle) * BESIDE, spot.z + Math.sin(angle) * BESIDE))
     this.things.adopt(ledger, things)
     // Which things it holds is told with them. Others may only have come to lie on it.
     this.daub.apply(mud, 'before')

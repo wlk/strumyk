@@ -82,7 +82,10 @@ export class Sky {
     this.sun.shadow = shadow
     this.sun.position.copy(SUN_DIRECTION)
     scene.add(this.dome, this.sun, this.sun.target)
-    scene.fog = new THREE.FogExp2(0xffffff, 0.03)
+    const fog = new THREE.FogExp2(0xffffff, 0.03)
+    scene.fog = fog
+    // The mirror image is drawn no further up than there can be water. Waves smear it a little across that line, and what lies there must not be black.
+    scene.background = fog.color
   }
 
   apply(env: EnvironmentState, dt: number): void {

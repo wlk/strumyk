@@ -57,6 +57,8 @@ What boots do to the ground, and what comes down on it.
 | Every pixel of the ground pays for prints that are hardly anywhere | Only deep mud asks for them; elsewhere the shader does not even read their map |
 | Thousands of loose leaves cost too much | Only within 5 to 8 m, in squares of 2 m with one draw call each; the graphics card reads the numbers of the simulation as they are. Further away the picture on the ground stands for them |
 | One sees where the loose leaves end | The higher a leaf lies in its pile, the nearer to the player it shrinks away: deep piles get lower with the distance until only the ground is left. Kicked leaves go last, or on phones they would vanish where they land |
+| A circle of another colour goes along with the player: the photo of the ground is paler and greyer than the leaves on it | Where they are not drawn, the ground takes on their mean colour (`LOOSE_TONE`), by the share of it that they would hide: `litterOver` tells every point of the ground how deep they lie there. Weak computers draw fewer leaves, so there the share is smaller (`layersOf`) |
+| Leaves and the photo below them are darker and paler in other places | Both ask `patchy` |
 | Kicked leaves pile up to towers | A leaf counts for the height of the heap as soon as it touches down, and slips down where the heap is steep |
 | At the foot of a wall leaves dance on the spot: no leaves lie on the wall, so it looks like the lowest side of the heap | Sides that rise like a wall are left out when a leaf slips |
 | Falling leaves are too far away to be noticed | Trees nearby lose more than those at the edge of the 26 m; the air is full of them already when the player arrives |

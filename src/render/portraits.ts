@@ -5,8 +5,9 @@ import type { ItemSpec } from '../physics/physicsWorld'
 import { createRockMaterial } from './boulders'
 import { createShovelMaterial, itemGeometry, lookOf } from './objects'
 import { LOOKS_DOWN, poseFor, type Portrait } from './portraitPose'
-import { FULLSCREEN, GLSL_FILM } from './post'
-import { shared } from './shaderKit'
+import { Fullscreen, pictureMaterial } from './fullscreen'
+import { GLSL_FILM } from './post'
+import { shared, withShared } from './shaderKit'
 import { Sky } from './sky'
 import { createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 
@@ -48,19 +49,6 @@ void main(){
   gl_FragColor = vec4(sRGBTransferOETF(vec4(color, 1.0)).rgb, seen.a);
 }`
 
-/** The forest gets its own values back. */
-const withShared = (values: Readonly<Record<string, unknown>>, act: () => void): void => {
-  const uniforms: Readonly<Record<string, THREE.IUniform>> = shared
-  const names = Object.keys(values)
-  const before = names.map((name) => uniforms[name]!.value)
-  for (const name of names) uniforms[name]!.value = values[name]
-  try {
-    act()
-  } finally {
-    names.forEach((name, n) => { uniforms[name]!.value = before[n] })
-  }
-}
-
 /** Takes pictures of single things, made of the same shapes and materials as those in the forest. */
 export class Portraits {
   private readonly scene = new THREE.Scene()
@@ -70,22 +58,19 @@ export class Portraits {
   private readonly materials = { rock: createRockMaterial(), shovel: createShovelMaterial(), wood: createWoodMaterial() }
   private readonly light = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, samples: SAMPLES })
   private readonly print = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false })
-  private readonly film = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    vertexShader: FULLSCREEN, fragmentShader: DEVELOP, uniforms: { tColor: { value: this.light.texture }, uExposure: { value: LIGHT.exposure } },
-    depthTest: false, depthWrite: false, toneMapped: false,
-  }))
-  private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private readonly film = pictureMaterial(DEVELOP, { tColor: { value: this.light.texture }, uExposure: { value: LIGHT.exposure } })
+  private readonly pass = new Fullscreen()
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
-    this.film.frustumCulled = false
     const { shadow } = new THREE.DirectionalLight()
     shadow.mapSize.set(SHADOW.size, SHADOW.size)
     shadow.radius = SHADOW.radius
     this.sky = new Sky(renderer, this.scene, shadow)
     // It also tells the shaders how strong the sun is, but the sky of the forest does so again before every picture.
     this.sky.apply(LIGHT, 0)
-    // The light of the sky, but nothing behind the thing.
+    // The light of the sky, but nothing behind the thing: neither the sky nor the mist.
     this.sky.dome.visible = false
+    this.scene.background = null
     this.camera.rotation.set(-LOOKS_DOWN, YAW, 0, 'YXZ')
     this.camera.position.copy(PLACE)
     this.camera.updateMatrixWorld()
@@ -154,15 +139,14 @@ export class Portraits {
     renderer.shadowMap.needsUpdate = true
     renderer.setRenderTarget(this.light)
     renderer.render(this.scene, this.camera)
-    renderer.setRenderTarget(this.print)
-    renderer.render(this.film, this.flat)
+    this.pass.draw(renderer, this.film, this.print)
     renderer.setRenderTarget(null)
     renderer.setClearAlpha(alpha)
   }
 
   dispose(): void {
-    for (const material of [...Object.values(this.materials), this.depth, this.film.material, this.sky.dome.material].flat()) material.dispose()
-    this.film.geometry.dispose()
+    for (const material of [...Object.values(this.materials), this.depth, this.film, this.sky.dome.material].flat()) material.dispose()
+    this.pass.dispose()
     this.sky.dome.geometry.dispose()
     this.light.dispose()
     this.print.dispose()

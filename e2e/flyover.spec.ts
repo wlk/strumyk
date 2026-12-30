@@ -95,6 +95,47 @@ test.describe('the flight over the forest', () => {
     expect(flying).toBeNull()
   })
 
+  test('shows the forest as it is, though every picture is made of the last ones', async ({ game: { page } }) => {
+    await page.goto(START_PAGE)
+    await page.getByTestId('start-demo').click()
+    await aloft(page)
+    const seen = await page.evaluate(async () => {
+      const g = window.__strumyk!
+      // Small pictures: what differs is where things are and how bright, and not the grain, which is why the last pictures are kept.
+      const [view, wide, high] = [document.querySelector<HTMLCanvasElement>('#view')!, 160, 102]
+      const pen = new OffscreenCanvas(wide, high).getContext('2d', { willReadFrequently: true })!
+      pen.imageSmoothingQuality = 'high'
+      // From here on time only passes with this clock: otherwise no two pictures would show the same moment.
+      const [waits, waiting]: [typeof requestAnimationFrame, FrameRequestCallback[]] = [window.requestAnimationFrame.bind(window), []]
+      window.requestAnimationFrame = (draw) => waiting.push(draw)
+      await new Promise(waits)
+      let now = performance.now()
+      const after = (pictures: number): readonly number[] => {
+        for (let n = 0; n < pictures; n++) {
+          now += 1000 / 60
+          for (const draw of waiting.splice(0)) draw(now)
+        }
+        // At once: when the browser has shown a picture it is gone.
+        pen.drawImage(view, 0, 0, wide, high)
+        return Array.from(pen.getImageData(0, 0, wide, high).data.filter((_, i) => i % 4 < 3))
+      }
+      const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length
+      // Over the pond, in the snow, and in the canyon.
+      return [97, 160, 246].map((seconds) => {
+        g.skipFlight(seconds)
+        const flown = after(60)
+        g.forgetPictures()
+        g.skipFlight(g.state().flight!.seconds - 1 / 60)
+        const alone = after(1)
+        return { seconds, brighter: mean(flown) / mean(alone), off: mean(flown.map((v, i) => Math.abs(v - alone[i]!))) }
+      })
+    })
+    // Black dots that spread, or water that loses its light a little with every picture.
+    for (const { seconds, brighter } of seen) expect(Math.abs(brighter - 1), `brightness after ${seconds} s`).toBeLessThan(0.03)
+    // Of 255. It was 2.2, and 3.8 when the last pictures were not moved to where things are now.
+    expect(seen.reduce((sum, { off }) => sum + off, 0) / seen.length).toBeLessThan(3)
+  })
+
   test('turns round at the spring, and over the lake, and goes on without end', async ({ game, page }) => {
     await page.goto(`${START_PAGE}&walk=demo`)
     await aloft(page)

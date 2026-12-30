@@ -61,6 +61,8 @@ const ofGame = ({ game, sim }: Inside) => ({
   expectOthers: () => { sim().companions.expected = true },
   /** For measuring: lets a script switch parts of the picture off. */
   view: () => game.gameView,
+  /** The next picture is made without the ones before: they are kept to calm it, and to mirror it in the water. */
+  forgetPictures: () => game.gameView?.forget(),
   /** The flight over the forest goes on from so many seconds after its beginning: nobody waits minutes for the spring. */
   skipFlight: (seconds: number) => game.flyover.skip(seconds),
   set: (patch: Partial<Settings>) => game.change(patch),
@@ -187,6 +189,12 @@ const ofGround = ({ sim }: Inside) => ({
   dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),
   /** Raise or lower the ground without walking there. */
   heap: (x: number, distance: number, volume: number) => sim().ground.heap(x, zAt(x, distance), volume),
+  dig: (x: number, distance: number) => sim().ground.dig(x, zAt(x, distance)),
+  /** Pour out so many cubic metres of water. */
+  pour(x: number, distance: number, volume: number) {
+    const field = sim().water.sim
+    field.addWater(field.indexAt(x, zAt(x, distance)), volume / field.cell ** 2)
+  },
   marks: () => sim().marks.slots.filter((mark) => mark !== null),
   /** Water that splashed onto dry ground and has not dried yet, and how many marks there have been in all. */
   wetMarks: () => ({ marks: sim().wetMarks.all, landed: sim().wetMarks.landed }),

@@ -24,7 +24,7 @@
   The simulation makes the forest alive where the camera is instead of around the player (`game/systems/watching.ts`): things lie there, the water runs, animals show themselves to it.
   So the flight needs nothing of its own in water, physics or picture.
   Only animals and birds know that it is a camera: it comes by so quickly that they have to be there before it (see [animals](animals.md)).
-  And the picture does: seen from above, the water needs a mirror image of its own and shadows have to reach further (see [picture](picture-and-sound.md)).
+  And the picture does: shadows have to reach further, and it keeps something of the last pictures, or all leaves and twigs would flicker (see [picture](picture-and-sound.md)).
   It is only for somebody who walks alone and has not begun: others in a room count on this forest being alive around its player.
 - Where the camera jumps, to the lake and back, the forest is made at once, but no time passes for it there by itself: seconds of water without the things that hold it back would empty the pond behind a dam of an earlier walk.
   The picture stays dark for a moment instead, while the steps go on as always (`game/flyover/show.ts`).
@@ -44,9 +44,11 @@
 | The first leaves of spring are brown, because their colour is still on its way from winter | They get their colour in the first fifth of the change, while there are next to none |
 | The sky does not follow, because it is painted anew only while season or weather change | `soon` is the forest a second later: as long as it differs from now, the sky is painted often |
 | The forest is made more slowly than the camera flies, and water and shadows change in view | It flies a tenth slower than at first, up to 7 m/s, and everything it needs lies further ahead than for somebody on foot |
+| Leaves, twigs and the ground flicker below a camera that flies past them | Every picture is mixed with the last ones, in which each place is looked up where it was then (`render/steadier.ts`). Measured from picture to picture, the ground changes a third to a fifth as much as before |
+| Trees and the forest floor change their shape and colour a few metres ahead of the camera, like a circle that flies along | Trees lose their leaves one by one with the distance ([trees](trees.md)), and the ground takes on the colour of the leaves that are not drawn there ([leaves](leaves-and-tracks.md)) |
 | The camera flies over a forest where nothing lies and no water runs | The live part of the simulation follows the camera, with three portions of new forest per step instead of one; a test flies at full speed and checks water and things ahead |
 
 ## Tests
 
 - `npx vitest run flyover flightShow flightYear glide onlooker`: the way keeps away from everything and glides, the show in its order, the year, and a forest that is alive where the camera is.
-- `npx playwright test flyover`
+- `npx playwright test flyover`: the show on the page, and that a picture made of the last ones looks like one that is made alone.

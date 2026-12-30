@@ -11,4 +11,5 @@ export class BouldersPart implements ViewPart {
   }
 
   update({ sight }: Frame): void { this.boulders.assign(sight) }
+  mirrored(is: boolean): void { this.boulders.showMirrored(is) }
 }

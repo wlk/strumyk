@@ -1,8 +1,9 @@
+import { FEEDER } from './feeder/place'
 import { SAND_PIT } from './land/forms'
 import { MOUNTAIN } from './land/mountain'
 import { zAt } from './stream'
 
-export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'path' | 'brook' | 'shelter' | 'pile' | 'peak' | 'crag' | 'mound' | 'gully' | 'shovel'
+export type LandmarkKind = 'falls' | 'trunk' | 'roots' | 'tangle' | 'tree' | 'pond' | 'path' | 'brook' | 'shelter' | 'pile' | 'peak' | 'crag' | 'mound' | 'gully' | 'feeder' | 'shovel'
 
 /** A place worth finding. The map shows it once the player has been there. */
 export interface Landmark {
@@ -45,6 +46,8 @@ const ON_LAND: readonly (readonly [id: string, name: string, kind: LandmarkKind,
   ['humps', 'Low humps', 'mound', -398, 29, 9],
   ['ledges', 'Rock ledges', 'crag', -297, 26, 8],
   ['dryGully', 'Dry gully', 'gully', -21.4, -28, 7],
+  // As far as to the hide, from where people see it first.
+  ['feeder', 'Deer feeder', 'feeder', FEEDER.x, FEEDER.z, 17.5],
   ['hollowWay', 'Hollow way', 'path', 36, -34, 6],
   ['rockyTop', 'Rocky top', 'peak', MOUNTAIN.x, MOUNTAIN.z, 8],
   ['meadowHill', 'Meadow hill', 'peak', 226, 33, 8],

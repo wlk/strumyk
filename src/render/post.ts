@@ -1,6 +1,11 @@
 import * as THREE from 'three'
+import { Fullscreen, pictureMaterial } from './fullscreen'
+import { GLSL_SOLID } from './seeThrough'
+import { shared } from './shaderKit'
+import { seenThrough, seesNothing, Steadier } from './steadier'
 
-export const FULLSCREEN = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`
+/** How much is left of the last pictures while the camera flies. */
+const KEPT = 0.8
 
 const DEPTH = /* glsl */ `
 uniform sampler2D tDepth; uniform float uNear, uFar;
@@ -45,6 +50,16 @@ void main(){
     sum += max(0.0, dot(d, n) / max(l, 1e-4) - 0.09) * (1.0 - smoothstep(reach * 0.35, reach * 1.6, l));
   }
   gl_FragColor = vec4(vec3(clamp(1.0 - sum * 2.0 / float(COUNT), 0.0, 1.0)), 1.0);
+}`
+
+/** What of the light occlusion leaves at a place. */
+const SHADE = /* glsl */ `
+uniform sampler2D tOcclusion; uniform float uOcclusion, uFogDensity, uIce;
+float shadeAt(vec2 uv, float depth, float solid){
+  if (uOcclusion == 0.0) return 1.0;
+  float clear = exp(-pow(uFogDensity * -toViewZ(depth), 1.5));
+  // What lies in muddy water is dark around it, but nobody sees that through the mud. Ice carries things, and has their shade on it.
+  return mix(1.0, pow(texture2D(tOcclusion, uv).r, 1.5), uOcclusion * clear * max(solid, uIce));
 }`
 
 const BLUR = /* glsl */ `
@@ -94,18 +109,15 @@ export const PICTURE = { tColor: { value: null as THREE.Texture | null }, uExpos
 
 const FINAL = /* glsl */ `
 varying vec2 vUv;
-uniform sampler2D tColor, tOcclusion, tGlow; uniform float uOcclusion, uFogDensity, uTime, uExposure, uWarm; uniform vec2 uSize;
+uniform sampler2D tColor, tGlow; uniform float uTime, uExposure, uWarm; uniform vec2 uSize;
 ${DEPTH}
+${GLSL_SOLID}
+${SHADE}
 #include <common>
 ${GLSL_DEVELOPED}
 void main(){
-  vec3 color = texture2D(tColor, vUv).rgb;
-  if (uOcclusion > 0.0) {
-    float z = viewZ(vUv);
-    float clear = exp(-pow(uFogDensity * -z, 1.5));
-    color *= mix(1.0, pow(texture2D(tOcclusion, vUv).r, 1.5), uOcclusion * clear);
-  }
-  color += texture2D(tGlow, vUv).rgb * 0.16;
+  vec4 seen = texture2D(tColor, vUv);
+  vec3 color = seen.rgb * shadeAt(vUv, texture2D(tDepth, vUv).x, solidIn(seen)) + texture2D(tGlow, vUv).rgb * 0.16;
   gl_FragColor = vec4(developed(color, vUv), 1.0);
   #include <colorspace_fragment>
   float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 91.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -115,6 +127,9 @@ void main(){
 const target = (w: number, h: number, type: THREE.TextureDataType = THREE.HalfFloatType): THREE.WebGLRenderTarget =>
   new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type, depthBuffer: false })
 
+/** `isFlying`: leaves and twigs far away would glitter if every picture stood for itself. `hasJumped`: the last ones show another place. */
+export interface Look { readonly fogDensity: number; readonly exposure: number; readonly time: number; readonly isFlying: boolean; readonly hasJumped: boolean }
+
 /** Scene in linear light, then occlusion, glow and one film-like conversion to the screen. */
 export class PostPipeline {
   private scene: THREE.WebGLRenderTarget
@@ -122,31 +137,30 @@ export class PostPipeline {
   private view: THREE.WebGLRenderTarget
   private occlusion: readonly [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]
   private glow: readonly [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]
-  private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
-  private readonly quadScene = new THREE.Scene()
-  private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private readonly screen = new Fullscreen()
   /** Drawn over the finished picture. */
   private readonly onLens = new THREE.Group()
+  private readonly steadier: Steadier
+  private readonly seen = seesNothing()
+  private isSteady = false
   private readonly materials: Record<'reduce' | 'occlusion' | 'blur' | 'glow' | 'final', THREE.ShaderMaterial>
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly samples: number, private readonly useOcclusion: boolean, onLens: readonly THREE.Object3D[] = []) {
-    const make = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
-      new THREE.ShaderMaterial({ vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false })
-    const depth = () => ({ tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 100 } })
+    const depth = { tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 100 } }
+    const shade = { tOcclusion: { value: null }, uFogDensity: { value: 0.03 }, uIce: shared.uIce }
+    this.steadier = new Steadier(false, { glsl: `${DEPTH}${SHADE}`, uniforms: { ...depth, ...shade, uOcclusion: { value: Number(useOcclusion) } } })
     this.materials = {
-      reduce: make(REDUCE, depth()),
-      occlusion: make(OCCLUSION, { tView: { value: null }, uTexel: { value: new THREE.Vector2() }, uTangent: { value: new THREE.Vector2() }, uScale: { value: 1 } }),
-      blur: make(BLUR, { tView: { value: null }, tInput: { value: null }, uStep: { value: new THREE.Vector2() } }),
-      glow: make(GLOW, { tInput: { value: null }, uStep: { value: new THREE.Vector2() }, uFirst: { value: 0 } }),
-      final: make(FINAL, {
-        ...PICTURE, ...depth(), tOcclusion: { value: null }, tGlow: { value: null }, uOcclusion: { value: useOcclusion ? 1 : 0 },
-        uFogDensity: { value: 0.03 }, uTime: { value: 0 }, uWarm: { value: 0 }, uSize: { value: new THREE.Vector2() },
+      reduce: pictureMaterial(REDUCE, depth),
+      occlusion: pictureMaterial(OCCLUSION, { tView: { value: null }, uTexel: { value: new THREE.Vector2() }, uTangent: { value: new THREE.Vector2() }, uScale: { value: 1 } }),
+      blur: pictureMaterial(BLUR, { tView: { value: null }, tInput: { value: null }, uStep: { value: new THREE.Vector2() } }),
+      glow: pictureMaterial(GLOW, { tInput: { value: null }, uStep: { value: new THREE.Vector2() }, uFirst: { value: 0 } }),
+      final: pictureMaterial(FINAL, {
+        ...PICTURE, ...depth, ...shade, tGlow: { value: null }, uOcclusion: { value: 0 }, uTime: { value: 0 }, uWarm: { value: 0 }, uSize: { value: new THREE.Vector2() },
       }),
     }
-    this.quad.frustumCulled = false
     this.onLens.visible = false
     this.onLens.add(...onLens)
-    this.quadScene.add(this.quad, this.onLens)
+    this.screen.quad.add(this.onLens)
     ;[this.scene, this.view, this.occlusion, this.glow] = this.allocate(1, 1)
   }
 
@@ -168,7 +182,8 @@ export class PostPipeline {
   dispose(): void {
     this.release()
     for (const material of Object.values(this.materials)) material.dispose()
-    this.quad.geometry.dispose()
+    this.steadier.dispose()
+    this.screen.dispose()
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
@@ -177,22 +192,20 @@ export class PostPipeline {
   }
 
   private pass(material: THREE.ShaderMaterial, output: THREE.WebGLRenderTarget | null): void {
-    this.quad.material = material
-    this.renderer.setRenderTarget(output)
-    this.renderer.render(this.quadScene, this.quadCamera)
+    this.screen.draw(this.renderer, material, output)
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, look: { readonly fogDensity: number; readonly exposure: number; readonly time: number }): void {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, look: Look): void {
     const { renderer, materials } = this
     renderer.setRenderTarget(this.scene)
     renderer.render(scene, camera)
     const shadows = renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate = false
-    for (const m of [materials.reduce, materials.final]) {
-      m.uniforms.tDepth!.value = this.scene.depthTexture
-      m.uniforms.uNear!.value = camera.near
-      m.uniforms.uFar!.value = camera.far
-    }
+    const f = materials.final.uniforms
+    f.tDepth!.value = this.scene.depthTexture
+    f.uNear!.value = camera.near
+    f.uFar!.value = camera.far
+    f.uFogDensity!.value = look.fogDensity
     if (this.useOcclusion) {
       const [a, b] = this.occlusion
       const [across, up] = [camera.projectionMatrix.elements[0]!, camera.projectionMatrix.elements[5]!]
@@ -204,24 +217,40 @@ export class PostPipeline {
       this.pass(materials.occlusion, a)
       this.blur(materials.blur, a, b)
     }
+    f.tOcclusion!.value = this.occlusion[0].texture
+    // Where pictures come to rest, the shade is in them already.
+    f.uOcclusion!.value = Number(this.useOcclusion && !look.isFlying)
+    const picture = this.settled(camera, look)
     const [g, h] = this.glow
     materials.glow.uniforms.uFirst!.value = 1
-    this.spread(materials.glow, this.scene.texture, g, 1 / g.width, 0)
+    this.spread(materials.glow, picture, g, 1 / g.width, 0)
     materials.glow.uniforms.uFirst!.value = 0
     this.spread(materials.glow, g.texture, h, 0, 1 / g.height)
     this.spread(materials.glow, h.texture, g, 2.6 / g.width, 0)
     this.spread(materials.glow, g.texture, h, 0, 2.6 / g.height)
-    const f = materials.final.uniforms
-    PICTURE.tColor.value = this.scene.texture
+    PICTURE.tColor.value = picture
     PICTURE.uExposure.value = look.exposure
-    f.tOcclusion!.value = this.occlusion[0].texture
     f.tGlow!.value = h.texture
-    f.uFogDensity!.value = look.fogDensity
     f.uTime!.value = look.time
     this.onLens.visible = true
     this.pass(materials.final, null)
     this.onLens.visible = false
     renderer.shadowMap.autoUpdate = shadows
+  }
+
+  /** The scene, or what has come to rest of it and the last ones. */
+  private settled(camera: THREE.PerspectiveCamera, { isFlying, hasJumped }: Look): THREE.Texture {
+    const { steadier, scene, seen } = this
+    if (!isFlying) {
+      if (this.isSteady) steadier.free()
+      this.isSteady = false
+      return scene.texture
+    }
+    this.isSteady = true
+    if (hasJumped) steadier.forget()
+    seenThrough(seen, camera)
+    steadier.mix(this.renderer, scene, seen, KEPT)
+    return steadier.texture
   }
 
   private blur(material: THREE.ShaderMaterial, a: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget): void {

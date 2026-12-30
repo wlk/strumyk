@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { QUALITY } from '../src/render/quality'
 import { shared } from '../src/render/shaderKit'
 import { WaterSurface } from '../src/render/waterSurface'
 import { loadRapier } from '../src/physics/physicsWorld'
@@ -22,7 +23,7 @@ describe('the surface of the water', () => {
     const water = new StreamWater(ground)
     water.open(0, water.sim.nx, FLOOD)
     water.settle(FLOOD, 1)
-    const surface = new WaterSurface(water.sim, ground, new IceSheet(water.sim), new Silt(water.sim), { eachSpan: () => undefined }, 64)
+    const surface = new WaterSurface(water.sim, ground, new IceSheet(water.sim), new Silt(water.sim), { eachSpan: () => undefined }, QUALITY.low)
     surface.update(1, LAKE)
     const { sim } = water
     const { index, drawRange } = surface.mesh.geometry
@@ -46,7 +47,7 @@ describe('the surface of the water', () => {
     const { nx, nz, cell, minX, minZ } = ground
     const sim = new WaterSim({ nx, nz, cell, minX, minZ, bed: (x, z) => 1 - 0.2 * Math.max(0, 1 - (x - 10) ** 2 - (z + 6) ** 2) })
     const pools = new RainPools(sim, { isOutlet: (_, k) => k > nz - 5, catches: () => 1, isDug: () => false })
-    const surface = new WaterSurface(sim, ground, new IceSheet(sim), new Silt(sim), pools, 64)
+    const surface = new WaterSurface(sim, ground, new IceSheet(sim), new Silt(sim), pools, QUALITY.low)
     const quads = (): readonly string[] => {
       const { index, drawRange } = surface.mesh.geometry
       const used = (index!.array as Uint32Array).subarray(0, drawRange.count)
@@ -80,7 +81,7 @@ describe('the surface of the water', () => {
       water.open(0, water.sim.nx, FLOW)
       water.settle(FLOW, 1)
       const { sim } = water
-      const surface = new WaterSurface(sim, ground, new IceSheet(sim), new Silt(sim), { eachSpan: () => undefined }, 64)
+      const surface = new WaterSurface(sim, ground, new IceSheet(sim), new Silt(sim), { eachSpan: () => undefined }, QUALITY.low)
       return places.map((x) => {
         for (let n = 0; n < 4; n++) sim.step(1 / 60, FLOW * 3)
         sim.disturb(88, 0, 0.6, 0.05)

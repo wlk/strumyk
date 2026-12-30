@@ -19,6 +19,9 @@ export class Making {
     }
   }
 
+  /** The next picture counts as one from a place where nobody has been before. */
+  forget(): void { this.madeFor = { x: Infinity, z: 0 } }
+
   /** Make what comes into reach and give up what is left behind. Returns whether the player just arrived from far away. */
   follow(x: number, z: number): boolean {
     const all = Math.hypot(x - this.madeFor.x, z - this.madeFor.z) > JUMP

@@ -18,7 +18,9 @@ import { shared } from './shaderKit'
  * with the distance and ends as the picture on the ground. Each one shrinks over a part of the way before that. Leaves that
  * somebody moved go last, wherever they lay before: on phones a kick would throw them to where they vanish.
  */
-const FADE = { highest: 0.5, lowest: 0.98, over: 0.14 } as const
+const FADE = { highest: 0.6, lowest: 1, over: 0.32 } as const
+/** As good as no reach at all, metres. */
+const NOWHERE = 1e-3
 /** Room above and around a tile for leaves that fly, metres. */
 const AIR = 1
 
@@ -27,8 +29,9 @@ const MOVABLE: LeafPlacing = {
   key: 'moved-leaf',
   vertexHead: /* glsl */ `
 attribute vec4 aSpot, aTurn; attribute float aSize, aRank;`,
+  place: 'aSpot.xz',
   vertexLocal: /* glsl */ `
-      float away = distance(cameraPosition.xz, aSpot.xz) / uReach;
+      float away = distance(cameraPosition.xz, place) / uReach;
       bool moved = aSpot.w > ${float(MOVED)};
       float gone = mix(${float(FADE.lowest)}, ${float(FADE.highest)}, moved ? 0.0 : aRank);
       transformed = aSpot.xyz + turnedBy(aTurn, transformed * aSize * (1.0 - smoothstep(gone - ${float(FADE.over)}, gone, away)));
@@ -69,13 +72,17 @@ export class LitterView {
   private readonly material: THREE.MeshStandardMaterial
   private readonly shape = leafGeometry(2, 2)
   private readonly drawn = new Map<LeafTile, Drawn>()
-  private readonly map = new LitterMap()
+  private readonly map: LitterMap
   private mapped = 0
+  /** How far the leaves reach, while a picture without them is drawn. */
+  private reach = NOWHERE
 
-  constructor(texture: THREE.Texture, private readonly sim: Simulation, plan: LeafPlan) {
+  /** `isShaded`: see `LitterMap`. */
+  constructor(texture: THREE.Texture, private readonly sim: Simulation, plan: LeafPlan, isShaded: boolean) {
     this.litter = new LeafLitter({ ground: sim.ground, water: sim.water.sim, depthAt: litterDepth }, plan)
     this.things = new ThingsInLeaves(this.litter)
     this.others = new OthersInLeaves(this.litter)
+    this.map = new LitterMap(plan, isShaded)
     this.material = createLeafMaterial(texture, plan.reach, MOVABLE)
   }
 
@@ -110,13 +117,11 @@ export class LitterView {
     return loft * this.bare * clamp01((FADE.lowest - away) / (FADE.lowest - FADE.highest))
   }
 
-  /** For pictures without these leaves, like the mirror image: the ground below them is not dark there. */
-  leaveOut(draw: () => void): void {
+  /** For pictures without these leaves, like the mirror image: there the picture on the ground stands for them everywhere. */
+  leaveOut(is: boolean): void {
     const { value } = shared.uLitterAround
-    const share = value.w
-    value.w = 0
-    draw()
-    value.w = share
+    if (is) this.reach = value.z
+    value.z = is ? NOWHERE : this.reach
   }
 
   private show(tile: LeafTile, eye: THREE.Vector3): void {

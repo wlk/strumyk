@@ -25,6 +25,7 @@ const SIGNS: Readonly<Record<LandmarkKind, readonly Stroke[]>> = {
   crag: [area('M2.5 20 4.5 11.5 9.5 8 12.6 13V20Z'), area('M14 20V9.5L17.6 4.5 21.5 12V20Z')],
   mound: [line('M2 19Q7.5 7 13 19M11.5 15Q15.5 5 22 19')],
   gully: [line('M3 4Q9.5 7 9.5 20.5M21 4Q14.5 7 14.5 20.5'), line('M12 7V9.5M12 13V15.5M12 19V20.5', 1.8)],
+  feeder: [line('M2.5 10.5 12 3.5 21.5 10.5', 2.6), line('M6.5 9V21M17.5 9V21', 2), line('M4.5 16H19.5', 3.4)],
   shovel: [line('M12 3V13M8.5 3H15.5'), area('M7.5 12.5H16.5V17Q12 24 7.5 17Z')],
 }
 

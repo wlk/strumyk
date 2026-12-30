@@ -60,7 +60,7 @@ export interface BushTint { readonly leaves: LeafTint; readonly wood: TwigLook; 
 export const createBushTint = (species: Species, { fresh, full, turned, twigs, berries = [0, 0, 0] }: BushLook): BushTint => {
   const uTwig = { value: new THREE.Color(...twigs) }
   const leaves = { uLeafA: { value: new THREE.Color() }, uLeafB: { value: new THREE.Color() }, uLeafing: { value: new THREE.Vector2() }, uTurn: { value: TURN }, uStalk: uTwig }
-  const wood = { uTwig, uFruit: { value: new THREE.Vector4(...berries, 0) } }
+  const wood = { uTwig, uFruit: { value: new THREE.Vector4(...berries, 0) }, uHides: { value: 0 } }
   return {
     leaves, wood,
     update: (env) => {

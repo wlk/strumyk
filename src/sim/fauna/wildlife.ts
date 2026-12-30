@@ -6,6 +6,7 @@ import type { TreePlacement } from '../../world/layout'
 import { alarmAt, lookBeforeFlight } from './alarm'
 import { alongTheWay, headsFor, isTurning, whoIsMet } from './alongTheWay'
 import { climbAway, escapeUpTree, isBehindTrunk } from './climbing'
+import { appetite, Guests } from './feeding'
 import { flyAway } from './flying'
 import type { Habitat } from './habitat'
 import { individual } from './individual'
@@ -87,6 +88,7 @@ export class Wildlife {
   private untilMet = 0
   private lastId = 0
   private readonly pace = new Pace()
+  private readonly guests = new Guests()
 
   constructor(private readonly habitat: Habitat, private readonly random: Random) {}
 
@@ -117,7 +119,9 @@ export class Wildlife {
 
   /** Somebody comes right now if there is a place for them. */
   summon(kind: AnimalKind, season: Season, scene: Scene): boolean {
-    return this.bring(kind, PLANS[kind](scene, season))
+    const isHere = this.bring(kind, this.guests.plan(kind, scene, season) ?? PLANS[kind](scene, season))
+    if (isHere) this.guests.came(kind)
+    return isHere
   }
 
   /**
@@ -169,7 +173,7 @@ export class Wildlife {
     if (this.untilRetry > 0) return
     this.untilRetry += RETRY
     const passed = RETRY * eagerness(scene.watcher)
-    this.due = new Map([...this.due].map(([kind, seconds]) => [kind, seconds - passed]))
+    this.due = new Map([...this.due].map(([kind, seconds]) => [kind, seconds - passed * appetite(kind, scene.watcher)]))
     if (this.visitors.length > CROWD) return
     const here = new Set(this.visitors.map(({ kind }) => kind))
     // At most one plan at a time: looking for a way takes a moment. Who waits longest comes first.

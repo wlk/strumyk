@@ -1,14 +1,19 @@
+import { WORLD } from '../../world/stream'
 import { AnimalRenderer } from '../animals/animalRenderer'
+import { drawnHeightAt } from '../frogs/drawnGround'
 import type { Frame, Studio, ViewPart } from './studio'
 
 export class AnimalsPart implements ViewPart {
   readonly objects
-  readonly hiddenInMirror
   private readonly animals: AnimalRenderer
 
   constructor(private readonly studio: Studio) {
-    this.animals = new AnimalRenderer(studio.preset.furLayers)
-    this.objects = this.hiddenInMirror = [this.animals.group]
+    const { preset, sim: { ground } } = studio
+    const drawn = { cell: preset.terrainCell, heightAt: (x: number, z: number) => ground.heightAt(x, z) }
+    // Beside the valley the ground is made of the very triangles that are drawn.
+    const isInValley = (z: number): boolean => Math.abs(z) < WORLD.halfZ - preset.terrainCell
+    this.animals = new AnimalRenderer(preset.furLayers, (x, z) => (isInValley(z) ? drawnHeightAt(drawn, x, z) : ground.heightAt(x, z)))
+    this.objects = [this.animals.group]
   }
 
   update({ alpha, dt, pose }: Frame): void { this.animals.update(this.studio.sim.wildlife.animals, alpha, dt, pose.eye) }

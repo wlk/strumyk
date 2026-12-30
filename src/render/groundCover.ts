@@ -37,7 +37,9 @@ export const kindsOfPlants = (amount: number): readonly Kind[] => [
 
 /** Everything small that covers the forest floor around the player. */
 export class GroundCover {
-  readonly group = new THREE.Group()
+  /** What stands in the water, and is seen in it. */
+  readonly waterside = new THREE.Group()
+  readonly inland = new THREE.Group()
   readonly rows: readonly AnyRow[]
   private readonly leaves: LooseLeaves
   private readonly plants: readonly Plants[]
@@ -47,10 +49,14 @@ export class GroundCover {
   constructor(texture: THREE.Texture, density: number, reach: number) {
     this.leaves = new LooseLeaves(texture, density, reach)
     const kinds = kindsOfPlants(Math.min(1, density / 30))
-    this.plants = kinds.map((kind) => new Plants(kind))
+    this.plants = kinds.map((kind) => {
+      const plants = new Plants(kind)
+      ;(kind.wading ? this.waterside : this.inland).add(plants.group)
+      return plants
+    })
     this.land = new LandPlants(kinds)
     this.rows = [...this.leaves.rows, ...this.plants.map(({ row }) => row), ...this.land.rows]
-    this.group.add(this.leaves.group, ...this.plants.map(({ group }) => group), this.land.group)
+    this.inland.add(this.leaves.group, this.land.group)
   }
 
   /** What the strips share; it is not in the scene where no strip is. */

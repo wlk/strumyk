@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { DROP } from '../sim/spatter'
 import { changing, manyOf, square } from './geometry'
 import { float } from './glsl'
+import { SEE_THROUGH } from './seeThrough'
 import { shared } from './shaderKit'
 
 /** `spray` is the water of a splash: drops like those from the trees, but seen from close by, where they are no streaks. */
@@ -109,7 +110,7 @@ export class Particles {
     this.delay = new Float32Array(capacity)
     this.life = new Float32Array(capacity)
     this.mesh = new THREE.Mesh(manyOf(square(), { aPlace: this.place, aMotion: this.motion }), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, vertexShader: VERTEX, fragmentShader: FRAGMENT,
+      ...SEE_THROUGH, side: THREE.DoubleSide, fog: true, vertexShader: VERTEX, fragmentShader: FRAGMENT,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: shared.uTime, uPixel: shared.uPixel, uSunPower: shared.uSunPower },
     }))
     this.mesh.frustumCulled = false

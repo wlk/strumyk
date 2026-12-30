@@ -114,6 +114,7 @@ How the code is divided stands in [CLAUDE.md](../../CLAUDE.md), names are in [na
 | Five wrong passwords shut the room for ten minutes, also for those who know the right one | Accepted: the other way round, guessing would only be slowed by the limit of knocks per address |
 | Others see an arm stop short in the middle of a throw | What goes fast in the hands is told with every step, and the step before the hand opens is told as well |
 | A player moves what somebody else carries | A thing goes with the hands of the one player who has it in the book, whatever the others say about it |
+| Whoever arrives stands a step beside somebody else, and that place is inside a wall when they sit in the hide | `besideFeeder` puts them right beside it ([feeder](feeder.md)) |
 | The host is in another tab, sending the address, while the guest arrives | Each player shows themselves to whoever comes in, without waiting for their own next step |
 | Every change of the game ends all rooms, because the relay is published with it | The relay is published only when its bundle has changed (`tools/publish_relay.sh`) |
 | A blocker of scripts or ads stops the way to the relay, and the player thinks that the rooms are broken | When nobody answers, `net/reach.ts` asks once whether anything at all comes from that address while the page itself still answers. If not, the message names the address to allow |
