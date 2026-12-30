@@ -38,11 +38,11 @@ const solidTo = (x: number, side: number): number => Math.ceil((Math.max(rangeAt
 const withinReach = ({ x, z }: TreePlacement): boolean => x >= WORLD.minX && x <= WORLD.maxX && Math.abs(z) <= rangeAt(x, Math.sign(z)) + LAND.beyond
 
 /** `placeOf` tells where along the stream a thing comes to life, or null if it does not lie in the forest at all. */
-const divide = ({ wood, trees, boulders, items, ruins }: Layout, placeOf: (item: ItemSpawn) => number | null): ((n: number) => Section) => {
+const divide = ({ wood, trees, boulders, items, ruins, feeder }: Layout, placeOf: (item: ItemSpawn) => number | null): ((n: number) => Section) => {
   const parts = {
     wood: Map.groupBy(wood.filter((w) => w.solid), (w) => sectionOf(w.nodes[0]!.x)), trees: Map.groupBy(trees.filter(withinReach), (t) => sectionOf(t.x)),
     boulders: Map.groupBy(boulders, (b) => sectionOf(b.x)), items: Map.groupBy(items, (i) => { const x = placeOf(i); return x === null ? NOWHERE : sectionOf(x) }),
-    walls: Map.groupBy(ruins.solids, ({ center }) => sectionOf(center.x)),
+    walls: Map.groupBy([...ruins.solids, ...feeder.solids], ({ center }) => sectionOf(center.x)),
   }
   return (n) => ({
     wood: parts.wood.get(n) ?? [], trees: parts.trees.get(n) ?? [], boulders: parts.boulders.get(n) ?? [], items: parts.items.get(n) ?? [], walls: parts.walls.get(n) ?? [],

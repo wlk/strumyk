@@ -4,6 +4,7 @@ import { plantBushes } from './bushes'
 import { isOnCliff } from './canyon'
 import { crossings, makeWood } from './deadwood'
 import { fallenBlocks, offTheWalls } from './fallenBlocks'
+import { createFeeder, type Feeder } from './feeder'
 import { scatterFinds } from './finds'
 import type { ItemKind } from './kinds'
 import { createLand } from './land'
@@ -92,6 +93,7 @@ export interface Layout {
   readonly ruins: Ruins
   /** What the places of the photos 3 to 11 have besides wood and trees. */
   readonly spots: Spots
+  readonly feeder: Feeder
 }
 
 const SHOVEL_SPOTS: readonly (readonly [x: number, distance: number])[] = [[-41, -2.6], [-20.5, 2.2], [26.5, -4.4], [45.5, 3.6], [84.5, -4.2], [113, 3.4], [134, 7.2]]
@@ -133,5 +135,7 @@ export const createLayout = (seed = 7): Layout => {
   // Bushes know of everything else, and nothing else of them.
   const isFull: Occupies = (x, z, size) => isTaken(x, z, size) || isFlooded(x, z) || isOpen(x, z, size) || isOnWood(x, z, size) || isCrossing(x, z, size)
   const bushes = plantBushes({ ...before, isTaken: isFull }, seed + 5)
-  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, wood: [...fallen, ...wood, ...spotWood, ...land.wood] }
+  // It stands where there was room, and nothing makes room for it: see `feeder/place.ts`.
+  const feeder = createFeeder()
+  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, feeder, wood: [...fallen, ...wood, ...spotWood, ...land.wood, ...feeder.wood] }
 }
