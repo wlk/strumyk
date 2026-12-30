@@ -253,7 +253,7 @@ export class StillMirror implements Seen {
     renderer.setRenderTarget(null)
   }
 
-  /** Nobody looks at it any more. The image is given back until somebody does: some fifty megabytes, which a phone needs for other things. */
+  /** Nobody looks at it any more. The image is given back until somebody does: a phone needs these twenty megabytes for other things, and on a large screen it is six times as much. */
   rest(): void {
     if (this.surface === null) return
     this.surface = null
