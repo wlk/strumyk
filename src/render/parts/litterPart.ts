@@ -10,7 +10,8 @@ export class LitterPart implements ViewPart {
   readonly view: LitterView
 
   constructor(private readonly studio: Studio) {
-    this.view = new LitterView(studio.textures.leaves, studio.sim, studio.preset.litter)
+    const { textures, sim, preset } = studio
+    this.view = new LitterView(textures.leaves, sim, preset.litter, preset.occlusion)
     this.objects = this.hiddenInMirror = [this.view.group]
   }
 

@@ -72,13 +72,15 @@ export class LitterView {
   private readonly material: THREE.MeshStandardMaterial
   private readonly shape = leafGeometry(2, 2)
   private readonly drawn = new Map<LeafTile, Drawn>()
-  private readonly map = new LitterMap()
+  private readonly map: LitterMap
   private mapped = 0
 
-  constructor(texture: THREE.Texture, private readonly sim: Simulation, plan: LeafPlan) {
+  /** `isShaded`: see `LitterMap`. */
+  constructor(texture: THREE.Texture, private readonly sim: Simulation, plan: LeafPlan, isShaded: boolean) {
     this.litter = new LeafLitter({ ground: sim.ground, water: sim.water.sim, depthAt: litterDepth }, plan)
     this.things = new ThingsInLeaves(this.litter)
     this.others = new OthersInLeaves(this.litter)
+    this.map = new LitterMap(plan, isShaded)
     this.material = createLeafMaterial(texture, plan.reach, MOVABLE)
   }
 

@@ -57,9 +57,9 @@ uniform vec4 uWaterRect;
 ${CONSTANTS}${GLSL_MUD}${GLSL_DUG}
 ${GLSL_NOISE}
 ${GLSL_BOOT_MARKS}
+${GLSL_FLOOR}
 ${GLSL_UNDER_LEAVES}
 ${GLSL_SPILLED}
-${GLSL_FLOOR}
 ${GLSL_GROUND}
 ${GLSL_TRACKS}
 ${GLSL_PIT}${GLSL_DUG_EARTH}
@@ -139,7 +139,7 @@ const SURFACE = /* glsl */ `
       // What deep leaves cover is old, dark and damp.
       float away = leavesAway(p.xz);
       vec3 below = mix(vec3(1.0), vec3(0.4, 0.34, 0.3), underLeaves(away < 1.0 ? mix(looseAt(p.xz), vLitter, away) : vLitter));
-      top = litterAt(spot, kind, rotten, away * coveredBy(vLitter), below);
+      top = litterAt(spot, kind, rotten, away * coveredBy(vLitter), leavesThere(), below);
       top.color *= uLitterTint * broad;
     }
     if (soil > 0.01) {
