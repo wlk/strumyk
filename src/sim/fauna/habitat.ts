@@ -49,9 +49,12 @@ export class Habitat {
     this.cells = Map.groupBy(circles, ({ x, z }) => keyOf(Math.floor(x / CELL), Math.floor(z / CELL)))
   }
 
+  /** Whether a wall of the canyon or the tower is so close. */
+  isWall(x: number, z: number, room = 0): boolean { return distanceToWalls(x, z) < room || isOnCliff(x, z, room) }
+
   /** Whether something this wide can stand here without touching a trunk, a rock, a wall of the canyon or the tower. */
   isFree(x: number, z: number, room: number): boolean {
-    if (x < WORLD.playMinX - EDGE.x || x > WORLD.playMaxX + EDGE.x || Math.abs(z) > EDGE.z || distanceToWalls(x, z) < room || isOnCliff(x, z, room)) return false
+    if (x < WORLD.playMinX - EDGE.x || x > WORLD.playMaxX + EDGE.x || Math.abs(z) > EDGE.z || this.isWall(x, z, room)) return false
     const [i, k] = [Math.floor(x / CELL), Math.floor(z / CELL)]
     for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
       for (const circle of this.cells.get(keyOf(i + di, k + dk)) ?? []) {

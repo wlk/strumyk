@@ -1,5 +1,5 @@
 import type { AnimalKind, Voice } from '../../config/fauna'
-import { levelDistance, vec3 } from '../../core/math'
+import { levelDistance, turnBetween, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Habitat } from './habitat'
 import { move, stay, UP, type Gait, type Leg, type Rest, type Waypoint } from './route'
@@ -29,6 +29,8 @@ export interface Walker {
   readonly swims?: boolean
   /** Steepest way, rise per run. */
   readonly steep: number
+  /** Where it is steeper than this it goes slantwise, rise per run. */
+  readonly easy: number
   /** It never plans to come closer to the player than this. */
   readonly shy: number
   /** How far from the player it crosses the view. */
@@ -44,19 +46,24 @@ export interface Walker {
 export type Runner = Extract<AnimalKind, 'squirrel' | 'roeDeer' | 'wildBoar' | 'fox' | 'hare' | 'hedgehog' | 'blackbird' | 'mallards'>
 
 export const WALKERS: Readonly<Record<Runner, Walker>> = {
-  squirrel: { room: 0.12, depth: 0.01, steep: 1.1, shy: 2.5, focus: [5, 13], slow: ['hop', 1.7], quick: ['run', 3], flight: ['run', 4.2], stops: [2, 4], seconds: [1.5, 5], rest: ['sit', 'graze', 'sit'] },
-  roeDeer: { room: 0.42, depth: 0.4, steep: 0.75, shy: 11, focus: [14, 25], slow: ['walk', 1.05], quick: ['trot', 3], flight: ['run', 8.5], stops: [2, 4], seconds: [5, 13], rest: ['graze', 'stand', 'graze'] },
-  wildBoar: { room: 0.5, depth: 0.45, steep: 0.7, shy: 12, focus: [15, 26], slow: ['walk', 0.95], quick: ['trot', 2.6], flight: ['run', 6.5], stops: [2, 4], seconds: [6, 14], rest: ['graze', 'graze', 'stand'] },
-  fox: { room: 0.25, depth: 0.12, steep: 0.9, shy: 9, focus: [12, 21], slow: ['walk', 1.1], quick: ['trot', 2.7], flight: ['run', 8], stops: [1, 3], seconds: [2, 5], rest: ['stand', 'graze'] },
-  hare: { room: 0.2, depth: 0.02, steep: 0.9, shy: 7, focus: [10, 18], slow: ['hop', 1.1], quick: ['run', 4.5], flight: ['run', 10], stops: [2, 4], seconds: [3, 8], rest: ['graze', 'sit', 'stand'] },
-  hedgehog: { room: 0.16, depth: 0.01, steep: 0.5, shy: 3, focus: [16, 24], slow: ['walk', 0.2], quick: ['walk', 0.32], flight: ['walk', 0.32], stops: [4, 7], seconds: [3, 9], rest: ['graze', 'stand'] },
-  blackbird: { room: 0.1, depth: 0.015, steep: 0.6, shy: 3.5, focus: [5, 13], slow: ['hop', 0.9], quick: ['hop', 1.4], flight: ['hop', 1.6], stops: [3, 6], seconds: [1, 3.5], rest: ['peck', 'perch'] },
-  mallards: { room: 0.3, depth: 0.12, swims: true, steep: 9, shy: 6, focus: [9, 34], slow: ['swim', 0.38], quick: ['swim', 0.6], flight: ['swim', 1.1], stops: [2, 4], seconds: [4, 12], rest: ['float'] },
+  squirrel: { room: 0.12, depth: 0.01, steep: 1.1, easy: 0.5, shy: 2.5, focus: [5, 13], slow: ['hop', 1.7], quick: ['run', 3], flight: ['run', 4.2], stops: [2, 4], seconds: [1.5, 5], rest: ['sit', 'graze', 'sit'] },
+  roeDeer: { room: 0.42, depth: 0.4, steep: 0.75, easy: 0.3, shy: 11, focus: [14, 25], slow: ['walk', 1.05], quick: ['trot', 3], flight: ['run', 8.5], stops: [2, 4], seconds: [5, 13], rest: ['graze', 'stand', 'graze'] },
+  wildBoar: { room: 0.5, depth: 0.45, steep: 0.7, easy: 0.3, shy: 12, focus: [15, 26], slow: ['walk', 0.95], quick: ['trot', 2.6], flight: ['run', 6.5], stops: [2, 4], seconds: [6, 14], rest: ['graze', 'graze', 'stand'] },
+  fox: { room: 0.25, depth: 0.12, steep: 0.9, easy: 0.38, shy: 9, focus: [12, 21], slow: ['walk', 1.1], quick: ['trot', 2.7], flight: ['run', 8], stops: [1, 3], seconds: [2, 5], rest: ['stand', 'graze'] },
+  hare: { room: 0.2, depth: 0.02, steep: 0.9, easy: 0.38, shy: 7, focus: [10, 18], slow: ['hop', 1.1], quick: ['run', 4.5], flight: ['run', 10], stops: [2, 4], seconds: [3, 8], rest: ['graze', 'sit', 'stand'] },
+  hedgehog: { room: 0.16, depth: 0.01, steep: 0.5, easy: 0.2, shy: 3, focus: [16, 24], slow: ['walk', 0.2], quick: ['walk', 0.32], flight: ['walk', 0.32], stops: [4, 7], seconds: [3, 9], rest: ['graze', 'stand'] },
+  blackbird: { room: 0.1, depth: 0.015, steep: 0.6, easy: 0.35, shy: 3.5, focus: [5, 13], slow: ['hop', 0.9], quick: ['hop', 1.4], flight: ['hop', 1.6], stops: [3, 6], seconds: [1, 3.5], rest: ['peck', 'perch'] },
+  mallards: { room: 0.3, depth: 0.12, swims: true, steep: 9, easy: 9, shy: 6, focus: [9, 34], slow: ['swim', 0.38], quick: ['swim', 0.6], flight: ['swim', 1.1], stops: [2, 4], seconds: [4, 12], rest: ['float'] },
 }
 
 /** Ways are looked for step by step, metres, turning as little as possible, radians. */
 export const STEP = 0.8
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6] as const
+/**
+ * What makes a step on a steep slope worse, in radians of a turn that would be as bad: every metre per metre above what is easy, and a part of
+ * the turn from the step before. Without the second they would go up in a zigzag.
+ */
+const WEIGHTS = { steep: 7, bend: 0.3 } as const
 
 export const toward = (from: Place, to: Place): number => Math.atan2(to.z - from.z, to.x - from.x)
 /** The direction in which the player looks, as an angle from +x to +z. */
@@ -69,18 +76,37 @@ export const isPassable = ({ habitat, watcher }: Scene, walker: Walker, at: Plac
   return walker.swims ? depth >= walker.depth : depth <= walker.depth
 }
 
+/** The next step of a way: `course` is the direction of the one before. */
+const nextStep = (scene: Scene, walker: Walker, here: Place, wanted: number, course: number): { readonly there: Place; readonly course: number } | null => {
+  const { habitat } = scene
+  const height = habitat.heightAt(here.x, here.z)
+  let best = null
+  let least = Infinity
+  for (const turn of TURNS) {
+    // The others turn even further.
+    if (Math.abs(turn) >= least) break
+    const there = aside(here, wanted + turn, STEP)
+    const rise = walker.swims ? 0 : Math.abs(habitat.heightAt(there.x, there.z) - height) / STEP
+    const cost = Math.abs(turn) + WEIGHTS.steep * Math.max(0, rise - walker.easy) + WEIGHTS.bend * Math.abs(turnBetween(course, wanted + turn))
+    // Whether something is in the way takes longest to find out. The edge of a cliff may be narrower than a step.
+    if (rise > walker.steep || cost >= least || habitat.isWall((here.x + there.x) / 2, (here.z + there.z) / 2) || !isPassable(scene, walker, there)) continue
+    best = { there, course: wanted + turn }
+    least = cost
+  }
+  return best
+}
+
 /** A way around trunks, rocks, deep water and steep banks. It ends early where nothing leads on. */
 export const findWay = (scene: Scene, walker: Walker, from: Place, heading: (at: Place) => number, metres: number, isDone: (at: Place) => boolean = () => false): readonly Place[] => {
   const way: Place[] = [from]
-  const { habitat } = scene
+  let course = heading(from)
   for (let n = 0; n < metres / STEP; n++) {
     const here = way.at(-1)!
     if (isDone(here)) break
-    const [wanted, height] = [heading(here), habitat.heightAt(here.x, here.z)]
-    const next = TURNS.values().map((turn) => aside(here, wanted + turn, STEP)).find((there) =>
-      isPassable(scene, walker, there) && (walker.swims || Math.abs(habitat.heightAt(there.x, there.z) - height) <= walker.steep * STEP))
+    const next = nextStep(scene, walker, here, heading(here), course)
     if (!next) break
-    way.push(next)
+    way.push(next.there)
+    course = next.course
   }
   return way
 }
@@ -171,8 +197,8 @@ const FAR_ENOUGH = 30
 
 /** Away from the player, as far as the forest allows. */
 export const runAway = (scene: Scene, walker: Walker, from: Place, pace: Pace): Leg | null => {
-  // Somebody surprised closer than it likes must still be able to leave.
-  const bold = { ...walker, shy: 0, room: walker.room * 0.6 }
+  // Somebody surprised closer than it likes must still be able to leave, by the shortest way.
+  const bold = { ...walker, shy: 0, room: walker.room * 0.6, easy: walker.steep }
   const away = toward(scene.watcher, from)
   let best: readonly Place[] = []
   for (const turn of ESCAPES) {

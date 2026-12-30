@@ -78,6 +78,8 @@ const RESPONSE = 5
 const CREEP = 0.12
 /** In the air there is no slowing down from far away. */
 const AIRBORNE: ReadonlySet<Gait> = new Set(['fly', 'glide'])
+/** Up or down a slope legs take shorter steps: the share of the speed that would be lost on a wall. Who flees does not care much. */
+const LOST_ON_SLOPES: Partial<Record<Gait, number>> = { walk: 0.85, hop: 0.7, trot: 0.7, run: 0.35 }
 
 /** On level feet: a bird that lands does not go on pointing at the ground. */
 const upright = (forward: Vec3, up: Vec3): Vec3 => {
@@ -106,7 +108,7 @@ export const advance = (animal: Animal, dt: number): Animal => {
     return progress < leg.seconds ? now : { ...now, legs: rest, progress: 0 }
   }
   const [length, stops] = [lengthOf(leg), rest[0]?.type === 'stay' && !AIRBORNE.has(leg.gait)]
-  const usual = leg.speed * animal.pace
+  const usual = leg.speed * animal.pace * (1 - (LOST_ON_SLOPES[leg.gait] ?? 0) * Math.abs(animal.forward.y))
   const wanted = stops ? Math.min(usual, Math.sqrt(2 * RESPONSE * Math.max(0, length - animal.progress)) + CREEP) : usual
   const speed = animal.speed + Math.max(-RESPONSE * 3 * dt, Math.min(RESPONSE * dt, wanted - animal.speed))
   const step = Math.min(speed * dt, length - animal.progress)
