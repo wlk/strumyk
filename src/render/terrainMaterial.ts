@@ -3,11 +3,15 @@ import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { GLSL_DUG_EARTH, GLSL_PIT } from './dugShader'
 import { float } from './glsl'
 import { GLSL_GROUND } from './groundShader'
+import { GLSL_FLOOR } from './leafShader'
 import { GLSL_UNDER_LEAVES } from './litterMap'
 import { GLSL_DUG, GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_TRACKS } from './trackMap'
 import { SHALLOW_MUD } from '../world/terrain'
 import { GLSL_SPILLED, SOAK } from './wetMap'
+
+/** The relief of the ground gets flatter with the distance, metres and what is left of it, and ends softly where the pictures of it are not read any more. */
+const RELIEF = { from: 6, to: 34, left: 0.35, fades: 9, ends: 45 } as const
 
 /** How deep a boot goes in, metres. */
 const PRINT_DEPTH = { snow: 0.03, earth: 0.02 } as const
@@ -30,6 +34,7 @@ const MIRE = {
 } as const
 
 const CONSTANTS = Object.entries({
+  RELIEF_SPAN: [RELIEF.from, RELIEF.to].map(float).join(), RELIEF_LEFT: RELIEF.left, RELIEF_FADES: float(RELIEF.fades), RELIEF_ENDS: float(RELIEF.ends),
   SNOW_DEPTH: PRINT_DEPTH.snow, EARTH_DEPTH: PRINT_DEPTH.earth, SPILL_SOAKED: SOAK.soaked, SPILL_RAGGED: SOAK.ragged, SPILL_GRAIN: float(SOAK.grain),
   SHALLOW_MUD, MIRE_PRINT: MIRE.print, MIRE_POOLS: MIRE.pools.join(), MIRE_SIZE: MIRE.size, MIRE_DARK: MIRE.dark, MIRE_ROUGH: MIRE.rough, MIRE_FILM: MIRE.film, MIRE_RELIEF: MIRE.relief, MIRE_MURKY: MIRE.murky.join(),
   MIRE_FROST: MIRE.frost.join(), MIRE_MILKY: MIRE.milky.join(), MIRE_FROZEN: MIRE.frozen,
@@ -41,7 +46,7 @@ const CONSTANTS = Object.entries({
  * Taken where the triangle covers the pixel. In the middle of a pixel at the edge of a hill they would be guessed far beyond the
  * triangle, and a shade of 20 instead of 1 is a white spark.
  */
-const VARYINGS = 'centroid varying vec4 vMask, vCover; centroid varying float vShade, vLevel; centroid varying vec2 vTilt;'
+const VARYINGS = 'centroid varying vec4 vMask, vCover; centroid varying float vShade, vLevel, vLitter; centroid varying vec2 vTilt;'
 
 const FRAGMENT_HEAD = /* glsl */ `
 ${VARYINGS}
@@ -54,6 +59,7 @@ ${GLSL_NOISE}
 ${GLSL_BOOT_MARKS}
 ${GLSL_UNDER_LEAVES}
 ${GLSL_SPILLED}
+${GLSL_FLOOR}
 ${GLSL_GROUND}
 ${GLSL_TRACKS}
 ${GLSL_PIT}${GLSL_DUG_EARTH}
@@ -80,10 +86,10 @@ const SURFACE = /* glsl */ `
     pit = pitAt(p.xz, change);
     gNormal = leaning(gNormal, vTilt, pit.slope);
   }
-  Spot spot = Spot(p + vec3(bend.x, 0.0, bend.y), px, py, viewDistance > 45.0);
+  Spot spot = Spot(p + vec3(bend.x, 0.0, bend.y), px, py, viewDistance > RELIEF_ENDS);
 
   float ragged = (fbm(p.xz * 3.0) - 0.47) * 0.9;
-  float silty = fbm(p.xz * vec2(1.1, 2.4) + 4.0), broad = fbm(p.xz * 0.35);
+  float silty = fbm(p.xz * vec2(1.1, 2.4) + 4.0), broad = patchy(p.xz);
   float sand = clamp(vMask.x + ragged * vMask.x * (1.0 - vMask.x) * 3.0, 0.0, 1.0);
   float soil = clamp(vMask.y + ragged * 0.6 * step(0.02, vMask.y), 0.0, 1.0);
   float moss = clamp(vMask.z + ragged * step(0.02, vMask.z), 0.0, 1.0);
@@ -130,10 +136,11 @@ const SURFACE = /* glsl */ `
       // Trees nearby decide on the kind, and here and there the wind. In hollows and by the water old leaves rot.
       float kind = vMask.w + (vnoise(p.xz * 0.55 + 7.0) - 0.5) * 0.7 + ragged * 0.35;
       float rotten = vnoise(p.xz * 0.38 + 51.0) * 0.55 + (0.5 - vCover.w) * 0.7 + mud * 0.4 + ragged * 0.3;
-      top = litterAt(spot, kind, rotten);
-      top.color *= uLitterTint * (0.78 + 0.46 * broad);
       // What deep leaves cover is old, dark and damp.
-      top.color *= mix(vec3(1.0), vec3(0.4, 0.34, 0.3), underLeaves(p.xz));
+      float away = leavesAway(p.xz);
+      vec3 below = mix(vec3(1.0), vec3(0.4, 0.34, 0.3), underLeaves(away < 1.0 ? mix(looseAt(p.xz), vLitter, away) : vLitter));
+      top = litterAt(spot, kind, rotten, away * coveredBy(vLitter), below);
+      top.color *= uLitterTint * broad;
     }
     if (soil > 0.01) {
       Soil earth;
@@ -190,7 +197,7 @@ const SURFACE = /* glsl */ `
   // Water gathers in the prints.
   rough = mix(rough, 0.22, pressed * wet * 0.8);
 
-  vec3 lean = top.lean * mix(1.0, 0.35, smoothstep(6.0, 34.0, viewDistance)) * (1.0 - 0.6 * under);
+  vec3 lean = top.lean * mix(1.0, RELIEF_LEFT, smoothstep(RELIEF_SPAN, viewDistance)) * (1.0 - smoothstep(RELIEF_ENDS - RELIEF_FADES, RELIEF_ENDS, viewDistance)) * (1.0 - 0.6 * under);
   vec3 bumped = normalize(gNormal + lean * mix(1.0, MIRE_RELIEF, deep) - vec3(dent.x, 0.0, dent.y) * EARTH_DEPTH * mix(1.0, MIRE_PRINT, deep));
 
   // Deep mud never dries, it only freezes: a film of water on it shines, and in its hollows and in the prints water stands.
@@ -246,8 +253,8 @@ const SURFACE = /* glsl */ `
 
 export const createTerrainMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'terrain', {
-    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; ${VARYINGS}\n${GLSL_DUG}`,
-    vertexLocal: 'vMask = aMask; vCover = aCover; vShade = aShade; vLevel = aLevel; transformed.y += dugAt(position.xz);',
+    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel, aLitter; ${VARYINGS}\n${GLSL_DUG}`,
+    vertexLocal: 'vMask = aMask; vCover = aCover; vShade = aShade; vLevel = aLevel; vLitter = aLitter; transformed.y += dugAt(position.xz);',
     vertexWorld: /* glsl */ `
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;
       vTilt = tilt;

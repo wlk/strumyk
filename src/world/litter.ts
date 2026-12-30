@@ -1,4 +1,4 @@
-import { clamp, smoothstep } from '../core/math'
+import { clamp, lerp, smoothstep } from '../core/math'
 import { fbm2 } from '../core/noise'
 import { isOnCliff } from './canyon'
 import { isIndoors, leafShare } from './site'
@@ -56,4 +56,27 @@ export const litterDepth = (x: number, z: number): number => {
   const covered = smoothstep(SHORE.edge, SHORE.full, fromWater) * (1 - smoothstep(BARE.from, BARE.to, Math.max(sand, soil)))
   const depth = Math.max(LITTER.single, covered === 0 ? 0 : covered * lyingAt(x, z))
   return depth * stayingShare(x, z) * (1 - (1 - MOSS_KEEPS) * moss) * (1 - (1 - MEADOW_KEEPS) * meadowWeight(x))
+}
+
+/** Metres between the places where `litterOver` looks. */
+const LOOK_EVERY = 0.5
+/**
+ * How deep they lie on a piece of ground, for its picture: that has so many points that each of them only gets what lies between the nearest
+ * places where it was looked up. Those are the same for every piece, so that neighbours agree at their border.
+ */
+export const litterOver = (minX: number, maxX: number, [minZ, maxZ]: readonly [number, number]): ((x: number, z: number) => number) => {
+  const [firstX, firstZ] = [Math.floor(minX / LOOK_EVERY), Math.floor(minZ / LOOK_EVERY)]
+  const columns = Math.ceil(maxZ / LOOK_EVERY) - firstZ + 2
+  const known = new Float32Array((Math.ceil(maxX / LOOK_EVERY) - firstX + 2) * columns).fill(NaN)
+  // Only when somebody asks: all at once would hold up the picture.
+  const at = (r: number, k: number): number => {
+    const c = r * columns + k
+    if (Number.isNaN(known[c]!)) known[c] = litterDepth((firstX + r) * LOOK_EVERY, (firstZ + k) * LOOK_EVERY)
+    return known[c]!
+  }
+  return (x, z) => {
+    const [fr, fk] = [x / LOOK_EVERY - firstX, z / LOOK_EVERY - firstZ]
+    const [r, k] = [Math.floor(fr), Math.floor(fk)]
+    return lerp(lerp(at(r, k), at(r, k + 1), fk - k), lerp(at(r + 1, k), at(r + 1, k + 1), fk - k), fr - r)
+  }
 }

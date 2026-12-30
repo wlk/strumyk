@@ -6,7 +6,8 @@ import { kindOf } from '../sim/leafKinds'
 import { stayingShare } from '../world/litter'
 import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
-import { GLSL_LEAF } from './leafShader'
+import { float } from './glsl'
+import { GLSL_FLOOR, GLSL_LEAF } from './leafShader'
 import { layOnGround } from './onGround'
 import { GLSL_DUG, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_SPILLED } from './wetMap'
@@ -18,6 +19,11 @@ const VIEW = 30
 /** With this much snow no loose leaf can be seen. */
 export const SNOWED_UNDER = 0.92
 const AT_ONCE = 60
+/** Where still leaves take the place of those that boots can move, in parts of their reach. */
+const COMES = [0.6, 1] as const
+/** They get smaller toward the end of what is drawn of them, metres: a whole piece would come at once. */
+const GOES = [VIEW - 12, VIEW] as const
+const span = ([from, to]: readonly [number, number]): string => `${float(from)}, ${float(to)}`
 
 /** A leaf as a bent sheet lying in the xz plane, stem at -z. */
 export const leafGeometry = (across: number, along: number): THREE.BufferGeometry => {
@@ -26,32 +32,37 @@ export const leafGeometry = (across: number, along: number): THREE.BufferGeometr
   return geometry
 }
 
-/** The part of the shader that puts a leaf in its place. It may set `light`, the share of the light that reaches the leaf. */
-export interface LeafPlacing { readonly key: string; readonly vertexHead: string; readonly vertexLocal: string }
+/**
+ * The part of the shader that puts a leaf in its place, and `place`, which says where that is on the ground. It may set `light`, the share of the
+ * light that reaches the leaf.
+ */
+export interface LeafPlacing { readonly key: string; readonly vertexHead: string; readonly place: string; readonly vertexLocal: string }
 
 /** Leaves that lie still. Within `uReach` of the player those that boots can move are there instead, except in the stream. */
 const STILL: LeafPlacing = {
   key: 'ground-leaf',
   vertexHead: `attribute float aStays;\n${GLSL_DUG}`,
+  place: 'instanceMatrix[3].xz',
   vertexLocal: /* glsl */ `
-      transformed *= step(abs(dugAt(instanceMatrix[3].xz)), 0.006);
-      transformed *= max(aStays, smoothstep(0.72, 0.98, distance(cameraPosition.xz, instanceMatrix[3].xz) / uReach));`,
+      float away = distance(cameraPosition.xz, place);
+      transformed *= step(abs(dugAt(place)), 0.006) * max(aStays, smoothstep(${span(COMES)}, away / uReach)) * (1.0 - smoothstep(${span(GOES)}, away));`,
 }
 
-export const createLeafMaterial = (texture: THREE.Texture, reach: number, { key, vertexHead, vertexLocal }: LeafPlacing): THREE.MeshStandardMaterial => {
+export const createLeafMaterial = (texture: THREE.Texture, reach: number, { key, vertexHead, place, vertexLocal }: LeafPlacing): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
   material.alphaToCoverage = true
   patchMaterial(material, key, {
     uniforms: { uLeaves: { value: texture }, uReach: { value: reach } },
-    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${GLSL_LEAF}\n${vertexHead}`,
+    vertexHead: `attribute vec4 aLeaf; varying vec2 vLeafUv; varying vec3 vLeaf; uniform float uSnow, uReach;\n${GLSL_NOISE}\n${GLSL_FLOOR}\n${GLSL_LEAF}\n${vertexHead}`,
     vertexLocal: /* glsl */ `
+      vec2 place = ${place};
       float curl = aLeaf.y, light = 1.0;
       transformed.y += leafBend(position.xz, curl, aLeaf.w);
       transformed *= 1.0 - smoothstep(aLeaf.w * 0.75, aLeaf.w * 0.75 + 0.2, uSnow);
       ${vertexLocal}`,
     vertexWorld: /* glsl */ `
       vLeafUv = leafUv(aLeaf.x, uv);
-      vLeaf = vec3(aLeaf.z, aLeaf.w, light);`,
+      vLeaf = vec3(aLeaf.z, aLeaf.w, light * patchy(place));`,
     fragmentHead: `uniform sampler2D uLeaves; uniform float uWet, uSnow; uniform vec3 uLitterTint; varying vec2 vLeafUv; varying vec3 vLeaf;\n${GLSL_NOISE}\n${GLSL_SPILLED}`,
     surface: /* glsl */ `
       vec4 tex = texture2D(uLeaves, vLeafUv);

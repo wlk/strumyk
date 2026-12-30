@@ -9,19 +9,23 @@ import { shared } from './shaderKit'
 const SIZE = 64
 const PER_TILE = NODES - 1
 const STEP = TILE / PER_TILE
+/** Where they lie deepest there are so many leaves above every place. */
+const LAYERS = 2.5
 const wrap = (n: number): number => ((n % SIZE) + SIZE) % SIZE
 
 /**
- * underLeaves(p): how dark the ground is below the loose leaves around the player, 0..1. Further away the picture on the ground
- * stands for the leaves themselves.
+ * What the ground knows about loose leaves. `away` is 0 where they are drawn, around the player, and 1 where the picture on the ground stands for
+ * them. `depth` is a share of the deepest.
+ * leavesAway(p): how much that is so at a place. coveredBy(depth): share of the ground that they hide. underLeaves(depth): how dark it is
+ * between them, 0..1.
  */
 export const GLSL_UNDER_LEAVES = /* glsl */ `
 uniform sampler2D uLitterMap;
 uniform vec4 uLitterAround;
-float underLeaves(vec2 p){
-  float near = 1.0 - smoothstep(0.55, 0.95, distance(p, uLitterAround.xy) / uLitterAround.z);
-  return near > 0.0 ? near * smoothstep(0.12, 0.5, texture2D(uLitterMap, (p.yx / ${float(STEP)} + 0.5) / ${float(SIZE)}).r * uLitterAround.w) : 0.0;
-}
+float leavesAway(vec2 p){ return smoothstep(0.55, 0.95, distance(p, uLitterAround.xy) / uLitterAround.z); }
+float coveredBy(float depth){ return 1.0 - exp(-${float(LAYERS)} * depth * uLitterAround.w); }
+float underLeaves(float depth){ return smoothstep(0.12, 0.5, depth * uLitterAround.w); }
+float looseAt(vec2 p){ return texture2D(uLitterMap, (p.yx / ${float(STEP)} + 0.5) / ${float(SIZE)}).r; }
 `
 
 /** How deep leaves lie around the player, as a small texture for the ground below them. */

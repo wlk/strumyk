@@ -1,5 +1,6 @@
 import { clamp, clamp01 } from '../core/math'
 import { gridStops, LEVELS } from './gridLevels'
+import { DEEPEST, litterOver } from './litter'
 import { litterBelow } from './litterKinds'
 import { WORLD } from './stream'
 import { drawnHeight, terrainMasks } from './terrain'
@@ -57,6 +58,8 @@ export interface StripPoints {
   readonly shade: Float32Array
   /** How level the ground is around, up to 1: like the height of the normal, but without the steps of the grid. */
   readonly level: Float32Array
+  /** How deep loose leaves lie, as a share of the deepest: 0..1. */
+  readonly litter: Float32Array
 }
 
 /** The points with a margin around them, which slopes and shade are worked out from. */
@@ -118,9 +121,10 @@ export const darkenFeet = ({ shade, rows }: Pick<StripPoints, 'rows' | 'shade'>,
   }
 }
 
-type LitterAt = ReturnType<typeof litterBelow>
+/** What fallen leaves on a piece of ground are like, and how deep they lie. */
+interface Litter { readonly kindAt: ReturnType<typeof litterBelow>; readonly depthAt: ReturnType<typeof litterOver> }
 
-const writeRow = (points: StripPoints, patch: Patch, litterAt: LitterAt, r: number): void => {
+const writeRow = (points: StripPoints, patch: Patch, { kindAt, depthAt }: Litter, r: number): void => {
   const { xs, zs, heights, margin } = patch
   const nz = zs.length
   const row = r + margin
@@ -135,10 +139,11 @@ const writeRow = (points: StripPoints, patch: Patch, litterAt: LitterAt, r: numb
     points.normal.set([-sx / l, 1 / l, -sz / l], v * 3)
     const m = terrainMasks(xs[row]!, zs[k]!, 1 / l)
     const rise = riseAt(patch, row, k)
-    points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, litterAt(xs[row]!, zs[k]!, m.litter) * 255], v * 4)
+    points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, kindAt(xs[row]!, zs[k]!, m.litter) * 255], v * 4)
     points.cover.set([m.mud * 255, m.trodden * 255, m.turf * 255, placeInCut(rise) * 255], v * 4)
     points.shade[v] = hollowShade(rise)
     points.level[v] = levelAround(patch, row, k)
+    points.litter[v] = depthAt(xs[row]!, zs[k]!) / DEEPEST
   }
 }
 
@@ -151,11 +156,12 @@ export function* makeStrip(grid: TerrainGrid, trees: TreeIndex, n: number, coars
   const first = grid.even[0]
   const points: StripPoints = {
     rows, columns, even: coarse ? [first, columns - 1 - first] : grid.even,
-    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), cover: new Uint8Array(count * 4), shade: new Float32Array(count), level: new Float32Array(count),
+    position: new Float32Array(count * 3), normal: new Float32Array(count * 3), mask: new Uint8Array(count * 4), cover: new Uint8Array(count * 4), shade: new Float32Array(count), level: new Float32Array(count), litter: new Float32Array(count),
   }
-  const litterAt = litterBelow(trees, patch.xs[patch.margin]!, patch.xs[patch.margin + rows - 1]!, [grid.across[0]!, grid.across.at(-1)!])
+  const [from, to, across] = [patch.xs[patch.margin]!, patch.xs[patch.margin + rows - 1]!, [grid.across[0]!, grid.across.at(-1)!] as const]
+  const litter: Litter = { kindAt: litterBelow(trees, from, to, across), depthAt: litterOver(from, to, across) }
   for (let r = 0; r < rows; r++) {
-    writeRow(points, patch, litterAt, r)
+    writeRow(points, patch, litter, r)
     yield
   }
   darkenFeet(points, patch, trees)
