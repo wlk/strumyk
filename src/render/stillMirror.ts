@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { clamp01, lerp } from '../core/math'
 import { Fullscreen, pictureMaterial } from './fullscreen'
 import { float } from './glsl'
-import { LAYERS } from './layers'
+import { SEEN_BY } from './layers'
 import { withShared } from './shaderKit'
 import { Steadier, type Seen } from './steadier'
 
@@ -199,7 +199,7 @@ export class StillMirror implements Seen {
     this.near = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false })
     this.uniforms = { uStill: { value: this.steadier.texture }, uStillNear: { value: this.near.texture }, uStillView: { value: new THREE.Matrix4() }, uStillEye: { value: this.camera.position } }
     this.nearness = pictureMaterial(NEARNESS, { uDepth: { value: this.target.depthTexture }, uBack: { value: this.back }, uTexel: { value: new THREE.Vector2() } })
-    this.camera.layers.enable(LAYERS.simple)
+    for (const layer of SEEN_BY.water) this.camera.layers.enable(layer)
   }
 
   /** From a place in the forest, seen from `eye`, to where it is in the image and how deep, 0..1. */
@@ -219,10 +219,11 @@ export class StillMirror implements Seen {
     }
   }
 
-  /** These eyes would look past the image. */
-  isOutdated(eyes: THREE.PerspectiveCamera): boolean {
+  /** How well the image suits these eyes: 0 it was made for them, from 1 on they look past it. */
+  ageFor(eyes: THREE.PerspectiveCamera): number {
     eyes.matrixWorld.extractBasis(RIGHT, UP, BACK)
-    return this.made.toward.dot(BACK) < Math.cos(DOES_FOR.turn) || this.made.from.distanceTo(MIDDLE.setFromMatrixPosition(eyes.matrixWorld)) > DOES_FOR.move
+    const moved = this.made.from.distanceTo(MIDDLE.setFromMatrixPosition(eyes.matrixWorld))
+    return Math.max(this.made.toward.angleTo(BACK) / DOES_FOR.turn, moved / DOES_FOR.move)
   }
 
   update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eyes: THREE.PerspectiveCamera): void {

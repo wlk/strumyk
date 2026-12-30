@@ -7,7 +7,7 @@ import { daylightAt } from '../world/daylight'
 import type { Layout } from '../world/layout'
 import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
 import { Eyes } from './eyes'
-import { LAYERS } from './layers'
+import { SEEN_BY } from './layers'
 import { Making } from './making'
 import { riseAbove, THIN } from './mist'
 import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
@@ -95,7 +95,7 @@ export class GameView {
     shared.uFbm.value = this.noise.fbm
     this.shadow = new SunShadow(preset.shadowSize, preset.farShadowSize)
     this.sky = new Sky(renderer, this.scene, this.shadow)
-    this.camera.layers.enable(LAYERS.fine)
+    for (const layer of SEEN_BY.eyes) this.camera.layers.enable(layer)
     this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group), renderer)
     this.parts = PARTS.map((type) => this.get(type))
     this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
@@ -168,7 +168,7 @@ export class GameView {
     if (!this.hasPrograms) this.askForPrograms(pose)
     const arrived = this.making.follow(pose.eye.x, pose.eye.z)
     for (const part of this.parts) part.update?.(frame)
-    const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun })
+    const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun, mirrorAge: this.mirrorAge(pose) })
     const square = chores.find((chore) => chore !== 'mirror')
     if (square) this.shadow.show(square)
     renderer.shadowMap.needsUpdate = square !== undefined
@@ -226,6 +226,11 @@ export class GameView {
     return this.eyes.look(daylightAt(pose.eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure, dt)
   }
 
+  /** The still image serves somebody who walks for a while. A camera that flies never stops, and from the cube one side is due each time. */
+  private mirrorAge({ apart }: Pose): number {
+    return !apart && this.preset.mirror.onFoot ? this.get(WaterPart).surface.still.ageFor(this.camera) : 1
+  }
+
   /** What the water mirrors, `isDue`: in this picture it gets a new image, `whole`: all of it at once. */
   private reflect({ pose, dt }: Frame, isDue: boolean, whole: boolean): void {
     const { surface } = this.get(WaterPart)
@@ -234,7 +239,7 @@ export class GameView {
     surface.isStill = isStill
     if (isStill) still.settle(this.waterBefore(pose), dt, whole)
     else still.rest()
-    const isNeeded = isStill ? (isDue || still.isOutdated(this.camera)) && surface.isInView(this.camera) : isDue
+    const isNeeded = isStill ? (isDue || still.ageFor(this.camera) > 1) && surface.isInView(this.camera) : isDue
     if (!isNeeded) return
     const draw = isStill ? () => still.update(this.renderer, this.scene, this.camera) : () => this.mirror(pose, whole)
     this.get(LitterPart).view.leaveOut(() => asMirrored(this.renderer, isStill ? this.hiddenInMirror : this.hiddenInCube, draw))

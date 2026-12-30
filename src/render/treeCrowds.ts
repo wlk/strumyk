@@ -5,37 +5,33 @@ import type { Species, TreeSkeleton } from '../world/treeSkeleton'
 import { BUSH_LOOKS, createBushTint } from './bushLooks'
 import { createDropletMaterial, createFoliageDepthMaterial, createFoliageMaterial, dropletGeometry, foliageGeometry } from './foliage'
 import { LAYERS } from './layers'
-import { berriesOf, ribbonsOf, tubesOf, type Detail } from './treeTubes'
+import { mostLeaves, type Version } from './treeDetail'
+import { berriesOf, ribbonsOf, tubesOf, type Detail, type Twigs } from './treeTubes'
 import { buildTubes } from './tubes'
 import { createTwigMaterial, createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 
-/** How finely the wood is drawn close by, further away, in the distance, and for the water and for shadows far away: there with all branches, or the bare forest looks thin. */
-interface Levels { readonly near: Detail; readonly far: Detail; readonly sketch: Detail; readonly mirrored: Detail }
+/** How finely the wood is drawn close by, further away, in the distance, and close by for the water and for shadows far away: with all branches, or the bare forest looks thin. */
+type Levels = Readonly<Record<Version, Detail>>
 const TREE_LEVELS: Levels = {
   near: { sides: [18, 7, 4, 3], skip: [1, 1, 1, 1], roots: 7 },
-  far: { sides: [9, 4, 3, 2], skip: [2, 2, 3, 3], roots: 4 },
+  far: { sides: [9, 4, 3, 2], skip: [2, 2, 3, 3], roots: 4, thin: 3 },
   sketch: { sides: [5, 3, 2, 2], skip: [3, 3, 3, 3], levels: 2 },
   mirrored: { sides: [5, 2, 2, 2], skip: [3, 3, 4, 4] },
 }
 /** Young trees, hazels and shrubs: their limbs are no thicker than a finger, and look round with few corners. */
 const LOW_LEVELS: Levels = {
   near: { sides: [18, 5, 3, 2], skip: [1, 1, 1, 1], roots: 6 },
-  far: { sides: [9, 3, 2, 2], skip: [2, 3, 3, 3], roots: 3 },
+  far: { sides: [9, 3, 2, 2], skip: [2, 3, 3, 3], roots: 3, thin: 3 },
   sketch: { sides: [5, 2, 2], skip: [3, 4, 4], levels: 2 },
   mirrored: { sides: [5, 2, 2, 2], skip: [3, 4, 4, 4] },
 }
 /** Bushes are nothing but such thin wood. */
 const BUSH_LEVELS: Levels = {
   near: { sides: [12, 4, 3, 2], skip: [2, 2, 2, 1] },
-  far: { sides: [8, 2, 2, 2], skip: [4, 4, 3, 3] },
+  far: { sides: [8, 2, 2, 2], skip: [4, 4, 3, 3], thin: 2 },
   sketch: { sides: [5, 2], skip: [6, 4], levels: 1 },
   mirrored: { sides: [5, 2, 2, 2], skip: [4, 4, 4, 4] },
 }
-/** Share of the leaves that is drawn, by distance: fewer and larger ones. */
-const LEAVES = { near: 1, far: 0.3, sketch: 0.12 } as const
-/** In the distance only every n-th of the finest twigs is drawn. */
-const FAR_TWIGS = 3
-
 /** Trees of one kind and one level of detail: wood, twigs and leaves stand in the same places, so they share the numbers of each tree. */
 export interface Crowd {
   readonly meshes: readonly THREE.InstancedMesh[]
@@ -69,7 +65,8 @@ const sameShape = ({ index, attributes }: THREE.BufferGeometry): THREE.BufferGeo
 }
 export const sizeOf = ({ meshes }: Crowd): number => meshes[0]!.count
 /** Leaves come first in a crowd. */
-const leavesOf = ({ meshes }: Crowd, { cards }: { readonly cards: number }): Archetype['leaves'][number] => ({ mesh: meshes[0]!, count: cards })
+const leavesOf = (crowds: Readonly<Record<Version, Crowd>>, cards: number): Archetype['leaves'] =>
+  (Object.keys(crowds) as Version[]).map((version) => ({ mesh: crowds[version].meshes[0]!, countOf: (near, left) => Math.ceil(cards * mostLeaves(version, near, left)) }))
 export const resize = ({ meshes }: Crowd, count: number): void => { for (const mesh of meshes) mesh.count = count }
 
 /** All trees of one species and shape. */
@@ -78,13 +75,13 @@ export interface Archetype {
   readonly near: Crowd
   readonly far: Crowd
   readonly sketch: Crowd
-  /** All of them once more, as the water shows them and as they stand in the light of the sun far away. */
+  /** `near` and `far` once more, as the water shows them and as they stand in the light of the sun far away. */
   readonly mirrored: Crowd
-  /** Bushes further away are lost among the reflections of trunks. */
-  readonly isMirroredAfar: boolean
+  readonly isBush: boolean
   /** On the closest trees only, so they are counted on their own. */
   readonly droplets: Crowd
-  readonly leaves: readonly { readonly mesh: THREE.InstancedMesh; readonly count: number }[]
+  /** `countOf`: how many cards one of these trees may show at most, where so many of its leaves are left. */
+  readonly leaves: readonly { readonly mesh: THREE.InstancedMesh; readonly countOf: (near: number, left: number) => number }[]
   /** Fine twigs further away, which are hidden behind leaves. Those of bushes are part of their wood: one mesh less for each of them. */
   readonly farTwigs?: THREE.InstancedMesh
   /** Bushes have colours of their own. */
@@ -95,46 +92,44 @@ export interface Archetype {
 export interface Nursery { grow(species: Species, skeleton: TreeSkeleton, capacity: number): Archetype }
 
 export const createNursery = (sprays: THREE.Texture): Nursery => {
-  const [near, far, twig, depth] = [createWoodMaterial(false), createWoodMaterial(true), createTwigMaterial(), createWoodDepthMaterial()]
-  const [leaf, leafDepth, droplet] = [createFoliageMaterial(sprays), createFoliageDepthMaterial(sprays), createDropletMaterial()]
+  const each = <T>(make: (version: Version) => T): Readonly<Record<Version, T>> => ({ near: make('near'), far: make('far'), sketch: make('sketch'), mirrored: make('mirrored') })
+  const [leaf, leafDepth] = [each((version) => createFoliageMaterial(sprays, version)), each((version) => createFoliageDepthMaterial(sprays, version))]
+  const [bark, depth, twig] = [each((version) => createWoodMaterial(version !== 'near', undefined, version)), each((version) => createWoodDepthMaterial(version)), each(createTwigMaterial)]
+  const droplet = createDropletMaterial()
   const dropletsOn = (species: Species, skeleton: TreeSkeleton, capacity: number): Crowd => crowdOf(capacity, [{ geometry: dropletGeometry(skeleton, species), material: droplet }])
 
   const growTree = (species: Species, skeleton: TreeSkeleton, capacity: number): Archetype => {
     const levels = species.understorey ? LOW_LEVELS : TREE_LEVELS
-    const wood = (detail: Detail): THREE.BufferGeometry => buildTubes(tubesOf(skeleton, species, detail))
-    const [all, some, few] = [LEAVES.near, LEAVES.far, LEAVES.sketch].map((share) => foliageGeometry(skeleton, species, share))
-    const twigs = (every: number): Drawn => ({ geometry: buildTubes(ribbonsOf(skeleton, every)), material: twig, isShaded: true })
+    const { geometry, cards } = foliageGeometry(skeleton, species)
+    const leaves = (version: Version): Drawn => ({ geometry: sameShape(geometry), material: leaf[version], depth: leafDepth[version] })
+    const wood = (version: Version): Drawn => ({ geometry: buildTubes(tubesOf(skeleton, species, levels[version])), material: bark[version], depth: depth[version] })
     // Twigs are too thin to cast a shadow, but they lie in that of others.
+    const twigs = (version: Version, which: Twigs): Drawn => ({ geometry: buildTubes(ribbonsOf(skeleton, which)), material: twig[version], isShaded: true })
     const crowds = {
-      near: crowdOf(capacity, [{ geometry: all!.geometry, material: leaf, depth: leafDepth }, { geometry: wood(levels.near), material: near, depth }, twigs(1)]),
-      far: crowdOf(capacity, [{ geometry: some!.geometry, material: leaf, depth: leafDepth }, { geometry: wood(levels.far), material: far, depth }, twigs(FAR_TWIGS)]),
-      sketch: crowdOf(capacity, [{ geometry: few!.geometry, material: leaf, isShaded: true }, { geometry: wood(levels.sketch), material: far, isShaded: true }]),
-      mirrored: crowdOf(capacity, [{ geometry: sameShape(few!.geometry), material: leaf, depth: leafDepth }, { geometry: wood(levels.mirrored), material: far, depth }], LAYERS.simple),
+      near: crowdOf(capacity, [leaves('near'), wood('near'), twigs('near', 'all')]),
+      far: crowdOf(capacity, [leaves('far'), wood('far'), twigs('far', 'few')]),
+      sketch: crowdOf(capacity, [leaves('sketch'), wood('sketch')], LAYERS.distant),
+      mirrored: crowdOf(capacity, [leaves('mirrored'), wood('mirrored')], LAYERS.simple),
     }
-    return {
-      species, ...crowds, isMirroredAfar: true, droplets: dropletsOn(species, skeleton, capacity), farTwigs: crowds.far.meshes[2]!,
-      leaves: [leavesOf(crowds.near, all!), leavesOf(crowds.far, some!), leavesOf(crowds.sketch, few!), leavesOf(crowds.mirrored, few!)],
-    }
+    return { species, ...crowds, isBush: false, droplets: dropletsOn(species, skeleton, capacity), farTwigs: crowds.far.meshes[2]!, leaves: leavesOf(crowds, cards) }
   }
 
   const growBush = (species: Species, skeleton: TreeSkeleton, capacity: number): Archetype => {
     const bush = BUSH_LOOKS[species.name as BushName]
     const tint = createBushTint(species, bush)
-    const wood = (detail: Detail, every: number): THREE.BufferGeometry =>
-      buildTubes([...tubesOf(skeleton, species, detail), ...(every > 0 ? ribbonsOf(skeleton, every) : []), ...(every > 0 && bush.berries ? berriesOf(skeleton, every) : [])])
-    const [all, some, few] = [LEAVES.near, LEAVES.far, LEAVES.sketch].map((share) => foliageGeometry(skeleton, species, share, bush.cards))
-    const [ownLeaf, ownDepth, simple] = [createFoliageMaterial(sprays, tint.leaves), createFoliageDepthMaterial(sprays, tint.leaves), createWoodMaterial(true, tint.wood)]
+    const { geometry, cards } = foliageGeometry(skeleton, species, bush.cards)
+    const shape = (version: Version, which?: Twigs): THREE.BufferGeometry =>
+      buildTubes([...tubesOf(skeleton, species, BUSH_LEVELS[version]), ...(which ? ribbonsOf(skeleton, which) : []), ...(which && bush.berries ? berriesOf(skeleton, which) : [])])
     // Their shadows end sooner than those of trees: further away nobody misses them.
-    const crowds = {
-      near: crowdOf(capacity, [{ geometry: all!.geometry, material: ownLeaf, depth: ownDepth }, { geometry: wood(BUSH_LEVELS.near, 1), material: createWoodMaterial(false, tint.wood), depth }]),
-      far: crowdOf(capacity, [{ geometry: some!.geometry, material: ownLeaf, isShaded: true }, { geometry: wood(BUSH_LEVELS.far, FAR_TWIGS), material: simple, isShaded: true }]),
-      sketch: crowdOf(capacity, [{ geometry: few!.geometry, material: ownLeaf, isShaded: true }, { geometry: wood(BUSH_LEVELS.sketch, 0), material: simple, isShaded: true }]),
-      mirrored: crowdOf(capacity, [{ geometry: sameShape(few!.geometry), material: ownLeaf, isShaded: true }, { geometry: wood(BUSH_LEVELS.mirrored, 0), material: simple, isShaded: true }], LAYERS.simple),
+    const crowd = (version: Version, which?: Twigs, layer?: number): Crowd => {
+      const isCasting = version === 'near'
+      return crowdOf(capacity, [
+        { geometry: sameShape(geometry), material: createFoliageMaterial(sprays, version, tint.leaves), isShaded: true, ...(isCasting && { depth: createFoliageDepthMaterial(sprays, version, tint.leaves) }) },
+        { geometry: shape(version, which), material: createWoodMaterial(version !== 'near', tint.wood, version), isShaded: true, ...(isCasting && { depth: createWoodDepthMaterial(version, tint.wood) }) },
+      ], layer)
     }
-    return {
-      species, ...crowds, isMirroredAfar: false, droplets: dropletsOn(species, skeleton, capacity), paint: tint.update,
-      leaves: [leavesOf(crowds.near, all!), leavesOf(crowds.far, some!), leavesOf(crowds.sketch, few!), leavesOf(crowds.mirrored, few!)],
-    }
+    const crowds = { near: crowd('near', 'all'), far: crowd('far', 'few'), sketch: crowd('sketch'), mirrored: crowd('mirrored', undefined, LAYERS.simple) }
+    return { species, ...crowds, isBush: true, droplets: dropletsOn(species, skeleton, capacity), paint: tint.update, leaves: leavesOf(crowds, cards) }
   }
   return { grow: (species, skeleton, capacity) => (species.name in BUSH_LOOKS ? growBush : growTree)(species, skeleton, capacity) }
 }

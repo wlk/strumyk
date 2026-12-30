@@ -137,10 +137,11 @@ describe('where things in the mirror image are', () => {
 
   it('is out of date for eyes that have turned or moved on', () => {
     const still = stillOf(eyesAt(0, 8, 0, 1, -0.2))
-    expect(still.isOutdated(eyesAt(0.1, 8, 0, 1.01, -0.2))).toBe(false)
-    expect(still.isOutdated(eyesAt(0, 8, 0, 1.2, -0.2))).toBe(true)
-    expect(still.isOutdated(eyesAt(3, 8, 0, 1, -0.2))).toBe(true)
-    expect(new StillMirror({ share: 0.5, most: 1920 }).isOutdated(EYES[0]!)).toBe(true)
+    expect(still.ageFor(eyesAt(0, 8, 0, 1, -0.2))).toBeCloseTo(0, 3)
+    expect(still.ageFor(eyesAt(0.1, 8, 0, 1.01, -0.2))).toBeLessThan(0.5)
+    expect(still.ageFor(eyesAt(0, 8, 0, 1.2, -0.2))).toBeGreaterThan(1)
+    expect(still.ageFor(eyesAt(3, 8, 0, 1, -0.2))).toBeGreaterThan(1)
+    expect(new StillMirror({ share: 0.5, most: 1920 }).ageFor(EYES[0]!)).toBeGreaterThan(1)
   })
 })
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { LAYERS } from './layers'
+import { SEEN_BY } from './layers'
 
 /** Draws a mirror image: without these objects, and with the shadows as they are. */
 export const asMirrored = (renderer: THREE.WebGLRenderer, hidden: readonly THREE.Object3D[], draw: () => void): void => {
@@ -25,7 +25,7 @@ export class Reflection {
     this.cube = new THREE.CubeCamera(0.15, 160, target)
     this.cube.coordinateSystem = renderer.coordinateSystem
     this.cube.updateCoordinateSystem()
-    this.cube.layers.enable(LAYERS.simple)
+    for (const layer of SEEN_BY.water) this.cube.layers.enable(layer)
   }
 
   /** Go on with the next face, or, for the first picture of a place, make the whole mirror image at once. */

@@ -7,22 +7,30 @@ import { GLSL_CROWN_GAP } from './crownGap'
 import { geometryOf, squares } from './geometry'
 import { patchMaterial, type Patch } from './shaderKit'
 import { SPRAYS, TONES } from './sprays'
+import { GLSL_TREE_DETAIL, versionUniforms, type Version } from './treeDetail'
 import { freedomOf } from './tubes'
 import { SWAY, SWAY_ORIGIN } from './woodMaterial'
 
+/** aTurn = the tip of the twig that a card hangs on, and its turn: the last ones go first where a tree is further away. */
 const VERTEX_HEAD = /* glsl */ `
-attribute vec4 aCard, aShake, aLook;
+attribute vec4 aCard, aShake, aLook, aTurn;
 varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
 uniform float uTime, uWind; uniform vec2 uLeafing;
 ${SWAY}
+${GLSL_TREE_DETAIL}
+`
+const VERTEX_LOCAL = /* glsl */ `
+  ${SWAY_ORIGIN}
+  float leafing = aLook.w >= 2.0 ? uLeafing.y : uLeafing.x;
+  float grown = cardSize(awayFrom(root, aLook.z), aLook.z, aTurn.w, sqrt(leafing));
+  if (grown <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  transformed = mix(aTurn.xyz, transformed, grown);
 `
 /** `left`: the share of the leaves that the season has left, which the edge of a gap may lower. */
 const vertexWorld = (left: string): string => /* glsl */ `
-  ${SWAY_ORIGIN}
   world.xyz += sway(world.xyz, vec2(1.0), aCard.y, aShake, aLook.z, root);
   float flutter = uWind * 0.05 + aShake.z * 0.1;
   world.xyz += vec3(sin(uTime * 5.0 + aCard.y * 9.0), sin(uTime * 6.3 + aCard.y * 5.0), cos(uTime * 4.6 + aCard.y * 7.0)) * flutter * aCard.x;
-  float leafing = aLook.w >= 2.0 ? uLeafing.y : uLeafing.x;
   vCardUv = uv; vCard = vec4(aCard.zw, fract(root.x * 3.1 + root.z * 1.7), sqrt(${left})); vLoad = aShake.w;
 `
 
@@ -85,9 +93,9 @@ export interface LeafTint {
 }
 const PLAIN = { uTurn: { value: 0 }, uStalk: { value: new THREE.Color(0.1, 0.075, 0.06) } } as const
 
-const patchFor = (sprays: THREE.Texture, tint?: LeafTint): Patch => ({
-  uniforms: { uSprays: { value: sprays }, ...PLAIN, ...tint },
-  vertexHead: `${VERTEX_HEAD}${GLSL_CROWN_GAP}`, vertexWorld: vertexWorld('leafing * (1.0 - inTheWay(world.xyz))'),
+const patchFor = (sprays: THREE.Texture, version: Version, tint?: LeafTint): Patch => ({
+  uniforms: { uSprays: { value: sprays }, ...PLAIN, ...tint, ...versionUniforms(version) },
+  vertexHead: `${VERTEX_HEAD}${GLSL_CROWN_GAP}`, vertexLocal: VERTEX_LOCAL, vertexWorld: vertexWorld('leafing * (1.0 - inTheWay(world.xyz))'),
   fragmentHead: /* glsl */ `
     uniform sampler2D uSprays; uniform vec3 uLeafA, uLeafB, uStalk, uSun; uniform float uSunPower, uWet, uTurn;
     varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
@@ -95,15 +103,15 @@ const patchFor = (sprays: THREE.Texture, tint?: LeafTint): Patch => ({
   surface: SURFACE,
 })
 
-export const createFoliageMaterial = (sprays: THREE.Texture, tint?: LeafTint): THREE.MeshStandardMaterial => {
+export const createFoliageMaterial = (sprays: THREE.Texture, version: Version, tint?: LeafTint): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0 })
   material.alphaToCoverage = true
-  return patchMaterial(material, 'foliage', patchFor(sprays, tint))
+  return patchMaterial(material, 'foliage', patchFor(sprays, version, tint))
 }
 
 /** Leaves that make way for a camera still throw their shadows: the light below stays as it is for whoever sits there. */
-export const createFoliageDepthMaterial = (sprays: THREE.Texture, tint?: LeafTint): THREE.MeshDepthMaterial => {
-  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', { ...patchFor(sprays, tint), vertexHead: VERTEX_HEAD, vertexWorld: vertexWorld('leafing') })
+export const createFoliageDepthMaterial = (sprays: THREE.Texture, version: Version, tint?: LeafTint): THREE.MeshDepthMaterial => {
+  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', { ...patchFor(sprays, version, tint), vertexHead: VERTEX_HEAD, vertexWorld: vertexWorld('leafing') })
   const compile = material.onBeforeCompile
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer)
@@ -130,21 +138,21 @@ const YOUNG_CARDS: CardPlan = { ...CROWN_CARDS, perTip: 1, size: [0.28, 0.46], c
 const STRAY = [0.12, 0.6] as const
 
 /** Leaf cards at the twig tips, in random order: drawing the first n gives any density. */
-export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share: number, plan = species.understorey ? YOUNG_CARDS : CROWN_CARDS): { readonly geometry: THREE.BufferGeometry; readonly cards: number } => {
+export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, plan = species.understorey ? YOUNG_CARDS : CROWN_CARDS): { readonly geometry: THREE.BufferGeometry; readonly cards: number } => {
   const random = createRandom(species.name.length * 97 + skeleton.tips.length)
   const { perTip, size: [least, most], cells, rise, side } = plan
-  const cards = Math.max(8, Math.floor(skeleton.tips.length * perTip * share))
-  const grow = share < 0.2 ? 2.6 : share < 1 ? 1.75 : 1
+  const cards = Math.max(8, Math.floor(skeleton.tips.length * perTip))
   const position = new Float32Array(cards * 12)
   const normal = new Float32Array(cards * 12)
   const uv = new Float32Array(cards * 8)
   const card = new Float32Array(cards * 16)
+  const turn = new Float32Array(cards * 16)
   const crown = skeleton.height * 0.62
   const direction = new THREE.Vector3()
   const across = new THREE.Vector3()
   for (let n = 0; n < cards; n++) {
     const tip = skeleton.tips[Math.floor(random() * skeleton.tips.length)]!
-    const size = grow * between(random, least, most)
+    const size = between(random, least, most)
     const stray = lerp(STRAY[1], STRAY[0], species.flat)
     direction.set(tip.direction.x + between(random, -0.6, 0.6), tip.direction.y * rise + between(random, -1, 0.6) * stray, tip.direction.z + between(random, -0.6, 0.6)).normalize()
     // Straight up, but for a tilt of its own.
@@ -166,9 +174,10 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
       normal.set([n3.x, n3.y, n3.z], at * 3)
       uv.set([(cell + u) / SPRAYS.all, v], at * 2)
       card.set([v * size, phase, shade, random()], at * 4)
+      turn.set([x, y, z, n / cards], at * 4)
     }
   }
-  return { geometry: geometryOf({ position: [position, 3], normal: [normal, 3], uv: [uv, 2], aCard: [card, 4] }, squares(cards)), cards }
+  return { geometry: geometryOf({ position: [position, 3], normal: [normal, 3], uv: [uv, 2], aCard: [card, 4], aTurn: [turn, 4] }, squares(cards)), cards }
 }
 
 /** Water hanging from the undersides of twigs, as on the photos of location 2. */

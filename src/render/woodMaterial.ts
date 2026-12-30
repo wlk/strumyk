@@ -5,6 +5,7 @@ import { float } from './glsl'
 import { GLSL_RUBBED } from './rubbedBark'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
+import { GLSL_TREE_DETAIL, versionUniforms, type Version, type VersionUniforms } from './treeDetail'
 import { FRUIT, GLSL_FREEDOM } from './tubes'
 import { GLSL_SPILLED } from './wetMap'
 
@@ -13,12 +14,13 @@ import { GLSL_SPILLED } from './wetMap'
  *   aShake = sway x, sway z, jitter, snow load (below 0: as much as lies on the ground there)
  *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
  * Things that can be carried do not sway: their aShake starts with the direction of the snowy side.
- * aTwig = radius, how freely it moves (see `freedomOf`; below 0: this corner shows another texture layer, see `faceOf`), phase, height above the foot (below 0: a berry)
+ * aTwig = radius, how freely it moves (see `freedomOf`; below 0: this corner shows another texture layer, see `faceOf`), phase and how much it matters (see `phaseOf`), height above the foot (below 0: a berry)
  */
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 aTwig, aShake, aLook;
 varying vec4 vLook, vSpot; varying vec3 vSky; varying vec2 vBarkUv; varying float vLoad, vCover, vRadius, vRise, vFace;
-uniform float uTime, uWind, uPixel;
+uniform float uTime, uWind, uPixel, uHides; uniform vec2 uLeafing;
+${GLSL_TREE_DETAIL}
 `
 
 /** Added to the number of the layer: wood that lost its bark years ago, bleached by sun and rain. */
@@ -53,8 +55,17 @@ const ORIGIN = /* glsl */ `
   #endif
 `
 
-const vertexWorld = (thicken: boolean): string => /* glsl */ `
+/** What is not there at this distance costs next to nothing. In its shadow a piece of wood is there or not. */
+const vertexLocal = (thicken: boolean): string => /* glsl */ `
   ${ORIGIN}
+  float there = 1.0;
+  if (uVersion > -0.5) {
+    there = woodAt(awayFrom(root, aLook.z), aLook.z, aTwig.z, uHides * (aLook.w >= 2.0 ? uLeafing.y : uLeafing.x));
+    if (there <= ${thicken ? '0.0' : '0.5'}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  }
+`
+
+const vertexWorld = (thicken: boolean): string => /* glsl */ `
   float real = aTwig.x * size;
   vCover = 1.0;
   #ifdef USE_INSTANCING
@@ -74,7 +85,8 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
   ${thicken ? /* glsl */ `
   // Never thinner than a pixel: fade it instead, or distant twigs flicker.
   float least = length(cameraPosition - world.xyz) * uPixel;
-  if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }` : ''}
+  if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }
+  vCover = min(1.0, vCover * there);` : ''}
   world.xyz += sway(world.xyz, freedomOf(aTwig.y), aTwig.z, aShake, aLook.z, root);
   vLook = aLook; vBarkUv = uv; vLoad = aShake.w; vRadius = real; vRise = aTwig.w * size; vFace = aTwig.y;
   // Moss, snow and stains stick to things that move; w tells them apart.
@@ -188,31 +200,38 @@ const TWIG_SURFACE = /* glsl */ `
 `
 
 /** What thin wood looks like: its colour, and that of berries on it with how ripe they are, 0..1. */
-export interface TwigLook { readonly uTwig: THREE.IUniform<THREE.Color>; readonly uFruit: THREE.IUniform<THREE.Vector4> }
+export interface TwigLook {
+  readonly uTwig: THREE.IUniform<THREE.Color>
+  readonly uFruit: THREE.IUniform<THREE.Vector4>
+  /** 1: far away its leaves hide the twigs. */
+  readonly uHides: THREE.IUniform<number>
+}
 /** Purple-brown twigs without any berries. */
-const PLAIN: TwigLook = { uTwig: { value: new THREE.Color(0.105, 0.082, 0.07) }, uFruit: { value: new THREE.Vector4() } }
+const PLAIN: TwigLook = { uTwig: { value: new THREE.Color(0.105, 0.082, 0.07) }, uFruit: { value: new THREE.Vector4() }, uHides: { value: 1 } }
 
-const patch = (thicken: boolean, look = PLAIN): Patch => ({
-  uniforms: { ...look },
-  vertexHead: VERTEX_HEAD + SWAY, vertexWorld: vertexWorld(thicken), fragmentHead: FRAGMENT_HEAD, surface: SURFACE,
+const patch = (thicken: boolean, uniforms: TwigLook & VersionUniforms): Patch => ({
+  uniforms: { ...uniforms },
+  vertexHead: VERTEX_HEAD + SWAY, vertexLocal: vertexLocal(thicken), vertexWorld: vertexWorld(thicken), fragmentHead: FRAGMENT_HEAD, surface: SURFACE,
 })
 
 /** Kinds of trees with twigs of their own colour share the program with all others. */
-export const createWoodMaterial = (ribbons = false, look = PLAIN): THREE.MeshStandardMaterial => {
+export const createWoodMaterial = (ribbons = false, look = PLAIN, version?: Version): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ metalness: 0, side: ribbons ? THREE.DoubleSide : THREE.FrontSide })
   material.alphaToCoverage = true
-  return patchMaterial(material, `wood-${ribbons}`, patch(true, look))
+  return patchMaterial(material, `wood-${ribbons}`, patch(true, { ...look, ...versionUniforms(version) }))
 }
 
 /** For ribbons only. They always turn their front to the eye. */
-export const createTwigMaterial = (): THREE.MeshStandardMaterial => {
+export const createTwigMaterial = (version: Version): THREE.MeshStandardMaterial => {
   const material = new THREE.MeshStandardMaterial({ metalness: 0 })
   material.alphaToCoverage = true
-  return patchMaterial(material, 'wood-twigs', { ...patch(true), surface: TWIG_SURFACE })
+  return patchMaterial(material, 'wood-twigs', { ...patch(true, { ...PLAIN, ...versionUniforms(version) }), surface: TWIG_SURFACE })
 }
 
 /** Shadow pass: same movement, true thickness. */
-export const createWoodDepthMaterial = (): THREE.MeshDepthMaterial =>
-  patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'wood-depth', { vertexHead: VERTEX_HEAD + SWAY, vertexWorld: vertexWorld(false) })
+export const createWoodDepthMaterial = (version?: Version, { uHides } = PLAIN): THREE.MeshDepthMaterial =>
+  patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'wood-depth', {
+    uniforms: { uHides, ...versionUniforms(version) }, vertexHead: VERTEX_HEAD + SWAY, vertexLocal: vertexLocal(false), vertexWorld: vertexWorld(false),
+  })
 
 export const SWAY_ORIGIN = ORIGIN

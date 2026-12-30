@@ -4,6 +4,7 @@ import { swellAt, type Flare } from '../world/treeFoot'
 import type { BranchNode } from '../world/treeSkeleton'
 import { atRest, geometryOf } from './geometry'
 import { acrossClod, bendNormals, lumpAt, TILE, type Across } from './tubeBark'
+import { phaseOf, WOOD } from './treeDetail'
 import { addCap, addCorner, addFace, addTear, type End, type Growing } from './tubeEnds'
 
 export interface Tube {
@@ -13,6 +14,8 @@ export interface Tube {
   /** Keep every n-th node. */
   readonly skip?: number
   readonly phase?: number
+  /** How soon it goes where its tree is far away, see `WOOD`. */
+  readonly matters?: number
   readonly flex?: readonly [number, number]
   /** Swelling at the foot of a trunk, with a ridge above every main root. */
   readonly flare?: Flare
@@ -80,14 +83,16 @@ interface Course {
   readonly repeats: number
   readonly across: Across | null
   readonly phase: number
+  /** The phase as corners have it. */
+  readonly coded: number
   readonly flex: readonly [number, number]
 }
 const courseOf = (tube: Tube): Course => {
-  const { sides, skip = 1, phase = 0, flex = [0, 0] } = tube
+  const { sides, skip = 1, phase = 0, flex = [0, 0], matters = WOOD.always } = tube
   const thinned = tube.nodes.filter((_, i) => i % skip === 0 || i === tube.nodes.length - 1)
   const nodes = tube.flare ? withFoot(thinned) : thinned
   const widest = Math.max(...nodes.map(({ r }) => r))
-  return { tube, nodes, ring: sides === 2 ? 2 : sides + 1, repeats: Math.max(1, Math.round((2 * Math.PI * widest) / TILE)), across: acrossClod(tube.nodes, tube.rough), phase, flex }
+  return { tube, nodes, ring: sides === 2 ? 2 : sides + 1, repeats: Math.max(1, Math.round((2 * Math.PI * widest) / TILE)), across: acrossClod(tube.nodes, tube.rough), phase, coded: phaseOf(phase, matters), flex }
 }
 
 /** Across the branch in the direction `dir`, as close as possible to what it was at the last ring, so that the tube does not twist. */
@@ -108,7 +113,7 @@ const radiusAt = ({ tube: { flare, rough, sides }, nodes, phase }: Course, i: nu
 
 /** Ring after ring from the foot to the tip. Returns how far the texture has come. */
 const addRings = (mesh: Growing, course: Course): number => {
-  const { tube: { sides, nodes: [foot], isFruit }, nodes, ring, repeats, across, phase, flex: [f0, f1] } = course
+  const { tube: { sides, nodes: [foot], isFruit }, nodes, ring, repeats, across, phase, coded, flex: [f0, f1] } = course
   const circle = circleOf(sides)
   const { index } = mesh
   let along = phase * 1.7
@@ -130,7 +135,7 @@ const addRings = (mesh: Growing, course: Course): number => {
       const at = sides === 2 ? node : vec3(node.x + out.x * r, node.y + out.y * r, node.z + out.z * r)
       const facing = sides === 2 ? scale(dir, s === 0 ? -RIBBON : RIBBON) : out
       const [u, v] = across?.(at) ?? [(s / sides) * repeats, along / TILE]
-      addCorner(mesh, at, facing, u, v, [r, freedom, phase, height])
+      addCorner(mesh, at, facing, u, v, [r, freedom, coded, height])
     }
     if (i === 0) return
     for (let a = start - ring, b = start; b < start + ring - 1; a++, b++) index.push(a, a + 1, b, a + 1, b + 1, b)
@@ -139,7 +144,7 @@ const addRings = (mesh: Growing, course: Course): number => {
 }
 
 /** Both ends of a tube whose first ring begins at the corner `first`. */
-const addEnds = (mesh: Growing, { tube, nodes, ring, across, phase, flex }: Course, first: number, along: number): void => {
+const addEnds = (mesh: Growing, { tube, nodes, ring, across, coded, flex }: Course, first: number, along: number): void => {
   const [begin, last] = [nodes[0]!, nodes.at(-1)!]
   const dir = normalize(sub(last, nodes.at(-2)!))
   for (const isFar of [true, false]) {
@@ -147,7 +152,7 @@ const addEnds = (mesh: Growing, { tube, nodes, ring, across, phase, flex }: Cour
     const freedom = tube.ends === undefined ? freedomOf(flex[isFar ? 1 : 0], node.gives) : faceOf(tube.ends)
     const end: End = {
       node, isFar, sides: tube.sides, out: scale(dir, isFar ? 1 : -1), rim: first + (isFar ? (nodes.length - 1) * ring : 0),
-      twig: [node.r, freedom, phase, Math.max(0, node.y - tube.nodes[0]!.y)],
+      twig: [node.r, freedom, coded, Math.max(0, node.y - tube.nodes[0]!.y)],
     }
     if (tube.ends === undefined) addCap(mesh, end, ...(across?.(node) ?? [0.5, along / TILE] as const))
     else if (tube.broken?.[isFar ? 1 : 0]) addTear(mesh, end)

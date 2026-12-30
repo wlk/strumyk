@@ -6,6 +6,7 @@ import { float } from './glsl'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
 import { GLSL_SUN_SHADOW, shadowUniforms } from './sunShadow'
+import { detailUniforms } from './treeDetail'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -58,6 +59,7 @@ export const shared = {
   ...gapUniforms,
   ...shadeUniforms,
   ...shadowUniforms,
+  ...detailUniforms,
 }
 
 /** Draws something with other values than the forest has, which gets its own ones back. */
