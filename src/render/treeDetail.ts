@@ -84,7 +84,7 @@ export const phaseOf = (phase: number, matters: number): number => Math.min(6.28
 
 /** Shared by all pictures of a moment, also the mirror image and the shadows: they show what the eyes see. */
 export const detailUniforms = {
-  uEyes: { value: new THREE.Vector3() },
+  uSeenFrom: { value: new THREE.Vector3() },
   /** From the foot of a tree to the end of its shadow (x, z), for every metre of its height. */
   uShadowWay: { value: new THREE.Vector2() },
   /** Up to where trees have all their twigs, metres. */
@@ -92,7 +92,7 @@ export const detailUniforms = {
 }
 /** `sunny`: 0..1. As the sun comes out, trees whose shadow falls close by get theirs one after the other. */
 export const seeTrees = ({ x, y, z }: { readonly x: number; readonly y: number; readonly z: number }, sunny: number, near: number): void => {
-  detailUniforms.uEyes.value.set(x, y, z)
+  detailUniforms.uSeenFrom.value.set(x, y, z)
   detailUniforms.uShadowWay.value.set(SHADOW_STEP.x, SHADOW_STEP.z).multiplyScalar(sunny)
   detailUniforms.uNearTrees.value = near
 }
@@ -106,9 +106,9 @@ export const versionUniforms = (version?: Version): VersionUniforms => ({ uVersi
  * - `woodAt(...)`: how much there is of a piece of wood, 0..1, or more for a twig that stands for others. `leafing`: share of the leaves that hide it.
  */
 export const GLSL_TREE_DETAIL = /* glsl */ `
-uniform vec3 uEyes; uniform vec2 uShadowWay; uniform float uNearTrees, uVersion;
+uniform vec3 uSeenFrom; uniform vec2 uShadowWay; uniform float uNearTrees, uVersion;
 vec2 awayFrom(vec3 foot, float height){
-  vec2 way = uShadowWay * height, back = uEyes.xz - foot.xz;
+  vec2 way = uShadowWay * height, back = uSeenFrom.xz - foot.xz;
   return vec2(length(back), length(back - way * clamp(dot(back, way) / max(dot(way, way), 1e-4), 0.0, 1.0)));
 }
 float notTheLast(float away, float height){
