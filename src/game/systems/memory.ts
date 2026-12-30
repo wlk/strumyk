@@ -64,9 +64,10 @@ export class Memory {
 
   /** The player and everything that belongs to no place in the forest. */
   resume(walk: SavedWalk): void {
-    const { stage, stage: { player, physics, layout } } = this
-    const [x, z] = besideFeeder(walk.player.x, walk.player.z)
-    player.resume({ x, y: walk.player.y, z }, walk.player.crouching)
+    const { stage, stage: { player, physics, layout, ground } } = this
+    const { x, y, z, crouching } = walk.player
+    const [toX, toZ] = besideFeeder(x, z, y - ground.heightAt(x, z))
+    player.resume({ x: toX, y, z: toZ }, crouching)
     const { feet } = player
     for (const id of carriedIds(walk)) if (id !== stage.get(ShovelPlace).id) physics.addItem(thingOf(layout, id)!, feet, quatFromYaw(0))
     stage.get(Handiwork).gear.resume(walk)

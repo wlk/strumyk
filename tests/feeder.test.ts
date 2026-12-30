@@ -168,6 +168,20 @@ describe('a walk from before there was a feeder', () => {
     for (const a of as) for (const b of bs) expect(goOnAt(...placeIn(frame, a, b)), `${a}, ${b}`).toBeGreaterThan(1.2)
   }, 120_000)
 
+  it('goes on up on the roof of the hide if somebody has climbed there', () => {
+    const { sim, go } = scene
+    for (const [a, b] of [[0, -0.3], [-0.6, -0.1], [0.5, 0.1]] as const) {
+      const [[x, z], level] = [placeIn(HIDE, a, b), terrainHeight(HIDE.x, HIDE.z)]
+      sim.player.resume(vec3(x, level + 2.5, z), false)
+      go(1)
+      const { feet } = sim.player
+      expect(feet.y - level, `${a}, ${b}`).toBeGreaterThan(1.6)
+      sim.get(Memory).resume(sim.remember({ yaw: 0, pitch: 0 }))
+      go(0.5)
+      expect(distance(sim.player.feet, feet), `${a}, ${b}`).toBeLessThan(0.1)
+    }
+  })
+
   it('goes on exactly where it ended anywhere else, also right in front of the tray and of the bench', () => {
     for (const [x, z] of [placeIn(FEEDER, 0.3, -0.8), placeIn(FEEDER, -1.4, 0), placeIn(HIDE, 0.2, 0.5), placeIn(HIDE, 0, -1), [beginning.x, beginning.z] as const]) expect(besideFeeder(x, z)).toEqual([x, z])
   })

@@ -32,11 +32,15 @@ const BUILT_OVER = [
   { frame: HIDE, half: 1.4, across: [-0.65, 0.2], to: [-0.75, 0.5] },
 ] as const
 
+/** Whoever is higher above the ground than this has climbed onto the roof of the hide, and is not in the way of anything: metres. */
+const ON_TOP = 1.35
+
 /**
  * Saved walks did not end when the feeder was built, because the forest stayed the same. Some may have stopped right where it stands now, and
- * nobody gets out of solid wood by walking: they go on beside it. Everywhere else this is the same place.
+ * nobody gets out of solid wood by walking: they go on beside it. Everywhere else this is the same place. `up`: metres above the ground.
  */
-export const besideFeeder = (x: number, z: number): Spot => {
+export const besideFeeder = (x: number, z: number, up = 0): Spot => {
+  if (up > ON_TOP) return [x, z]
   for (const { frame, half, across: [from, until], to: [before, behind] } of BUILT_OVER) {
     const [a, b] = localOf(frame, x, z)
     if (Math.abs(a) < half && b > from && b < until) return placeIn(frame, a, b - before < behind - b ? before : behind)
