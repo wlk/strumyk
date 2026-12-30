@@ -1,4 +1,4 @@
-import type { Frame, Spot } from '../site'
+import { localOf, placeIn, type Frame, type Spot } from '../site'
 
 /**
  * Where a feeder for deer stands on the land above the left bank, between the dry gully and the hollow way, and the hide from which people watch
@@ -22,3 +22,24 @@ export const FEEDER: Frame = { x: FEEDER_AT[0], z: FEEDER_AT[1], yaw: HIDE.yaw +
  * for fawns, and the rim is higher than a step, or people would walk onto the hay.
  */
 export const TRAY = { halfA: 0.8, halfB: 0.37, floor: 0.36, rim: 0.5 } as const
+
+/**
+ * Where nobody can stand since these were built, in the axes of each, metres: half of the length along a, and from where to where across it. `to`:
+ * the nearest places across it that are free, also for elbows. In the hide that is all from behind the wall to the front of the bench.
+ */
+const BUILT_OVER = [
+  { frame: FEEDER, half: 1.2, across: [-0.7, 0.7], to: [-0.8, 0.8] },
+  { frame: HIDE, half: 1.4, across: [-0.65, 0.2], to: [-0.75, 0.5] },
+] as const
+
+/**
+ * Saved walks did not end when the feeder was built, because the forest stayed the same. Some may have stopped right where it stands now, and
+ * nobody gets out of solid wood by walking: they go on beside it. Everywhere else this is the same place.
+ */
+export const besideFeeder = (x: number, z: number): Spot => {
+  for (const { frame, half, across: [from, until], to: [before, behind] } of BUILT_OVER) {
+    const [a, b] = localOf(frame, x, z)
+    if (Math.abs(a) < half && b > from && b < until) return placeIn(frame, a, b - before < behind - b ? before : behind)
+  }
+  return [x, z]
+}

@@ -1,5 +1,6 @@
 import { quatFromYaw } from '../../core/math'
 import type { Item } from '../../physics/physicsWorld'
+import { besideFeeder } from '../../world/feeder/place'
 import { thingOf } from '../../world/thingNumbers'
 import { carriedIds, type LyingThing, type SavedWalk } from '../savedWalk'
 import { Approach } from './approach'
@@ -64,7 +65,8 @@ export class Memory {
   /** The player and everything that belongs to no place in the forest. */
   resume(walk: SavedWalk): void {
     const { stage, stage: { player, physics, layout } } = this
-    player.resume(walk.player, walk.player.crouching)
+    const [x, z] = besideFeeder(walk.player.x, walk.player.z)
+    player.resume({ x, y: walk.player.y, z }, walk.player.crouching)
     const { feet } = player
     for (const id of carriedIds(walk)) if (id !== stage.get(ShovelPlace).id) physics.addItem(thingOf(layout, id)!, feet, quatFromYaw(0))
     stage.get(Handiwork).gear.resume(walk)

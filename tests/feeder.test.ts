@@ -2,11 +2,13 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { add, distance, levelDistance, normalize, quatFromYaw, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
 import { cameraOn, SpotSearch } from '../src/game/lookout/spot'
 import { gazeOf } from '../src/game/ownPosture'
+import { Memory } from '../src/game/systems/memory'
 import { FILTER } from '../src/physics/physicsWorld'
 import { roomFor } from '../src/player/climb'
 import { aheadOf } from '../src/player/head'
 import { findSeat } from '../src/player/seats'
 import { FEEDER, HIDE, TRAY } from '../src/world/feeder'
+import { besideFeeder } from '../src/world/feeder/place'
 import { TO_BENCH, TO_FEEDER, WAY_UP, wornAtFeeder } from '../src/world/feeder/trail'
 import { limitToRange } from '../src/world/land/range'
 import { createLayout } from '../src/world/layout'
@@ -139,6 +141,35 @@ describe('the feeder', () => {
       const isAbove = y - terrainHeight(FEEDER.x, FEEDER.z) > 1.55
       expect(isAbove || fromTray(x, z) > 0.05, `${localOf(FEEDER, x, z).join()} at ${y - terrainHeight(FEEDER.x, FEEDER.z)}`).toBe(true)
     }
+  })
+})
+
+describe('a walk from before there was a feeder', () => {
+  let scene: SeatSession
+  beforeAll(async () => { scene = await seatSession() }, 120_000)
+
+  /** A walk goes on that ended here, on the ground. How far the player gets in whichever direction is free, metres. */
+  const goOnAt = (x: number, z: number): number => {
+    const { sim, look, go } = scene
+    sim.get(Memory).resume({ ...sim.remember({ yaw: 0, pitch: 0 }), player: { x, y: terrainHeight(x, z), z, yaw: 0, pitch: 0, crouching: false } })
+    const { feet } = sim.player
+    expect(levelDistance(feet, { x, z }), 'not far from where it ended').toBeLessThan(0.95)
+    let most = 0
+    for (let n = 0; n < 8 && most < 1.2; n++) {
+      sim.player.resume(feet, false)
+      look.yaw = (n / 8) * Math.PI * 2
+      go(1.2, { forward: 1 })
+      most = Math.max(most, levelDistance(sim.player.feet, feet))
+    }
+    return most
+  }
+
+  it.each([['the feeder', FEEDER, [-1.1, -0.6, 0, 0.6, 1.1], [-0.65, -0.3, 0, 0.3, 0.65]], ['the hide', HIDE, [-1.3, -0.7, 0, 0.7, 1.3], [-0.6, -0.36, -0.1, 0.1, 0.5]]] as const)('goes on beside %s if it ended where that stands now', (_, frame, as, bs) => {
+    for (const a of as) for (const b of bs) expect(goOnAt(...placeIn(frame, a, b)), `${a}, ${b}`).toBeGreaterThan(1.2)
+  }, 120_000)
+
+  it('goes on exactly where it ended anywhere else, also right in front of the tray and of the bench', () => {
+    for (const [x, z] of [placeIn(FEEDER, 0.3, -0.8), placeIn(FEEDER, -1.4, 0), placeIn(HIDE, 0.2, 0.5), placeIn(HIDE, 0, -1), [beginning.x, beginning.z] as const]) expect(besideFeeder(x, z)).toEqual([x, z])
   })
 })
 
