@@ -33,7 +33,7 @@ Here is what concerns the whole picture and all sound.
   The water has waves and steps, and the image may be a few pictures old. So its shader follows each mirrored ray to where it meets something (`stillAlong`): a small second picture says how far away things are.
   A trunk therefore stands on its own mirror image, also where the stream falls.
 - Eyes below the water look through the banks, which have no underside, and see the sky there.
-  So a ray first asks the height map of the ground whether it meets the bank beside the stream (`toBank` in `render/waterSurface.ts`), and only a ray that goes over it looks for things in the image.
+  So a ray first asks the height maps of the ground, the original one and what was dug or heaped up, whether it meets the bank beside the water (`toBank` in `render/waterSurface.ts`), and only a ray that goes over it looks for things in the image.
 - Everybody gets this mirror image, with fewer pixels at lower quality and on phones, and walkers as well as a camera that flies.
   Somebody who walks used to see a cube of pictures instead, one side of it after the other, because that was thought to be less work for weak computers. Measured at low quality with a processor four times slower, it was more.
 - What the image leaves out is a matter of its parts (`render/mirrorPass.ts`).
@@ -92,14 +92,15 @@ Here is what concerns the whole picture and all sound.
 | Trees in the water bend like bananas, or do not stand where they grow | A cube knows directions, but not how far away things are. The image of `stillMirror.ts` does, and the ray of every pixel is followed to what it meets |
 | Eyes close to the water, or in front of a step, see white water below dark banks | The camera of the image was above the plane where its picture begins, and then what is far away hides what is near. It always stays below that plane (`UNDER`), and water as high as the eyes does not count for its level |
 | White flecks with hard edges on waves below steep banks | There the image shows the sky, through earth that has no underside. The ray meets the height map of the ground before it looks into the image |
-| A stone in the hand hovers over the water, held by nobody | The body is not in the mirror image, so what it holds is left out as well |
+| Water in a hole that somebody dug shows trees right up to its far edge, instead of the earth there | It lies below the original ground, and that alone was asked. What was dug counts as well (`dugAbout`) |
+| A stone in the hand hovers over the water, held by nobody | The body is not in the mirror image, so what hangs in its hands is left out as well (`Hands.aloft`). What a hand only reaches for stays: it still lies there |
 | Water far away gets dark at the horizon | Above it the image was empty, and the smear of the waves took that black in. Now it has the colour of the mist there |
 | The water looks painted with a broad brush, always in the same direction | The waves of the ripples ran mostly one way. A tile of its own (`core/rippleTile.ts`) has as many in every direction, and knows how steep it is where it is seen smaller |
 | All water pulses about every two thirds of a second | Two copies of the ripples take turns, and halfway both are there. They are weighted by sine and cosine, so that together they are as strong at every moment |
 | Calm pictures drag ghosts behind them: leaves in the air, a branch that has passed, black dots that grow | What is kept has to lie among the colours that are there now, and as near as before (`sameThing`). A browser test compares a picture that has come to rest with one that is made alone |
 | Calm pictures are soft | The last picture is read as sharply as it was drawn (Catmull and Rom), and not more than four fifths of it stay: with 0.88 the bark was visibly softer |
 | Leaves that are blended instead of cut out would be calm by themselves | Tried: 20 ms more for a picture at 3840 × 2160 |
-| The mirror image and the calm pictures take graphics memory | At 3840 × 2160 the mirror image takes about 90 MB, and on a phone 12 MB. The calm pictures take 130 MB, but only while the camera flies: then they are given back |
+| The mirror image and the calm pictures take graphics memory | At 3840 × 2160 the mirror image takes about 90 MB, on a phone 12 MB and on a tablet 18 MB, whichever way it is held. The calm pictures take 130 MB, but only while the camera flies: then they are given back |
 | Drawing the forest twice halves the picture rate | The image is renewed in every other picture at most, and in every fourth while the eyes rest. It has its own coarse trees and boulders, two samples for a pixel instead of four, and no pixels above the horizon, where there is no water |
 | One pixel that is not a number makes a whole pond black or white: the mirror image is blurred, and the blur spreads it | At the edge of a thing the distance for the mist was guessed beyond the thing and fell below zero. It is taken where the thing covers the pixel (`withinTriangle`), and the water never lets it be negative |
 | Waves in the picture of the water jump whenever its map moves on | The map keeps what it knew of the columns that stay (`shift`), and its last rows are faded out |
@@ -123,8 +124,8 @@ Here is what concerns the whole picture and all sound.
 
 ## Tests
 
-- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror mirrorPass steadier rippleTile upkeep viewParts particles noiseTile`
-- `npx playwright test stream`: the water below a steep bank shows its earth.
+- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror mirrorPass mirrorParts steadier rippleTile upkeep viewParts particles noiseTile`
+- `npx playwright test stream`: the water below a steep bank shows its earth, and so does the water in a pool that somebody dug.
 - What a shader works out with single numbers can be tested without a graphics card: `tests/shaderFunctions.ts` runs its functions in the page.
 - `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert hearing audio`
 - `npx playwright test settings`: all looks.
