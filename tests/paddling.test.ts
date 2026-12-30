@@ -94,17 +94,17 @@ describe('boots in the water', () => {
   })
 
   it('a kick sends the water ahead, and on dry ground there is none', () => {
-    standAt({ x: PUDDLE.x - 0.4, z: PUDDLE.z })
-    const kick = () => {
+    const kickAt = (place: { readonly x: number; readonly z: number }): readonly SplashEvent[] => {
+      standAt(place)
       sim.footwork.kick()
       return splashesOf(session.run(0.8, { yaw: EAST }))
     }
-    const [splash, ...more] = kick()
-    expect(more).toHaveLength(0)
-    const ahead = splash!.drops.filter(({ landing }) => landing.x > splash!.position.x)
-    expect(ahead.length).toBeGreaterThan(splash!.drops.length * 0.65)
-    standAt(DRY)
-    expect(kick()).toHaveLength(0)
+    // Where single drops fly is chance: of 25 that a kick throws up, 14 to 24 go ahead.
+    const kicks = Array.from({ length: 10 }, () => kickAt({ x: PUDDLE.x - 0.4, z: PUDDLE.z }))
+    for (const splashes of kicks) expect(splashes).toHaveLength(1)
+    const isAhead = kicks.flat().flatMap(({ position, drops }) => drops.map(({ landing }) => landing.x > position.x))
+    expect(isAhead.filter(Boolean).length).toBeGreaterThan(isAhead.length * 0.65)
+    expect(kickAt(DRY)).toHaveLength(0)
   })
 
   it('a stick that is swung over the water does not splash: only boots do', () => {
