@@ -43,7 +43,7 @@ describe('building in a room', () => {
 
   it('a stick that one stands up stands for the other too', () => {
     const { x, z } = thing(a, stick).body.translation()
-    a.sim.player.teleport(x, z + 0.7)
+    a.sim.player.teleport(x, z + 0.5)
     expect(a.sim.gear.hands.take(stick, thing(a, stick).body.translation())).toBe('held')
     pass(1.5)
     expect(a.sim.gear.canStandUp).toBe(true)

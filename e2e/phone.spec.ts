@@ -251,6 +251,30 @@ test('sits down where there is a seat, looks around there, and stands up again',
   await expect(page.getByTestId('touch-jump')).toBeVisible()
 })
 
+test('a tap brings the camera back that rose over somebody who sat there and did nothing', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await goToSeat(game)
+  await page.getByTestId('touch-sit').tap()
+  await untilSitting(game, true)
+  await expect.poll(async () => {
+    await game.advance(2)
+    return (await game.state()).lookout.on
+  }, { timeout: 40_000 }).toBe(true)
+  await game.advance(9)
+  await expect(page.getByTestId('lookout').getByText('Tap to go back')).toBeVisible()
+  // Where the button to stand up was, or that for the settings: they are not what the tap is for.
+  for (const button of ['touch-sit', 'touch-menu']) {
+    await expect.poll(async () => {
+      await game.advance(4)
+      return eyeHeight(game)
+    }, { timeout: 40_000 }).toBeGreaterThan(4)
+    await page.getByTestId(button).tap({ force: true })
+    await expect.poll(() => eyeHeight(game), { timeout: 10_000 }).toBeLessThan(1.5)
+    expect(await game.state()).toMatchObject({ sitting: true, playing: true })
+  }
+})
+
 test('settings and backpack open and close with a tap, and a held thumb does not walk on', async ({ game }) => {
   const { page } = game
   const fingers = new Fingers(page)
@@ -274,6 +298,25 @@ test('settings and backpack open and close with a tap, and a held thumb does not
   await page.getByTestId('backpack-close').tap()
   expect((await game.state()).playing).toBe(true)
   await expect(page.getByTestId('keyboard')).not.toBeFocused()
+})
+
+test('a tap on the picture beside the settings goes on, but not the thumb that still walks when they open', async ({ game }) => {
+  const { page } = game
+  // Upright, the settings cover the whole screen of a phone.
+  await page.setViewportSize({ width: 844, height: 390 })
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  const [x, y] = at(page, 0.44, 0.7)
+  await fingers.down(1, x, y)
+  await page.getByTestId('touch-menu').tap()
+  await expect(page.getByTestId('play')).toBeVisible()
+  await fingers.up(1, x, y)
+  await expect(page.getByTestId('play')).toBeVisible()
+  await fingers.down(2, x, y)
+  await fingers.up(2, x, y)
+  await expect(page.getByTestId('play')).toBeHidden()
+  expect((await game.state()).playing).toBe(true)
+  await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
 })
 
 test('a room is opened, shown as a code, locked and left again with taps alone', async ({ game }) => {
@@ -341,6 +384,47 @@ test('everything fits on every screen, lying and upright', async ({ game }) => {
     expect(canvas.width).toBe(width)
     expect(canvas.drawn).toBeCloseTo(canvas.shown, 1)
   }
+})
+
+test('the settings lead to the cheats, and a tap brings a heap of stones', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await game.openGround()
+  await page.evaluate(() => {
+    const g = window.__strumyk!
+    const { feet } = g.state()
+    g.lookAt(feet.x + 2.5, feet.y, feet.z)
+    g.advance(0.05)
+  })
+  const stones = () => page.evaluate(() => {
+    const g = window.__strumyk!
+    const { shovelId } = g.state()
+    return g.items().filter(({ id }) => id > shovelId).length
+  })
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    await page.getByTestId('touch-menu').tap()
+    await page.getByTestId('cheats').tap()
+    await expect(page.getByTestId('terminal')).toBeVisible()
+    // A text field with the focus would bring up the keyboard of the phone.
+    await expect(page.getByTestId('terminal-line')).toBeHidden()
+    for (const name of ['cheat-give-me-stones', 'terminal-close']) {
+      const box = (await page.getByTestId(name).boundingBox())!
+      expect(Math.min(box.x, box.y, width - box.x - box.width, height - box.y - box.height), `${name} at ${width} × ${height}`).toBeGreaterThanOrEqual(0)
+      expect(Math.round(box.height), name).toBeGreaterThanOrEqual(44)
+    }
+    // The place under the crosshair stays in sight.
+    expect((await page.getByTestId('cheat-give-me-stones').boundingBox())!.y, `${width} × ${height}`).toBeGreaterThan(height / 2)
+    await page.getByTestId('terminal-close').tap()
+    await expect(page.getByTestId('terminal')).toBeHidden()
+  }
+  expect(await stones()).toBe(0)
+  await page.getByTestId('touch-menu').tap()
+  await page.getByTestId('cheats').tap()
+  await page.getByTestId('cheat-give-me-stones').tap()
+  await expect(page.getByTestId('terminal')).toBeHidden()
+  await game.advance(3)
+  expect(await stones()).toBeGreaterThan(8)
 })
 
 test('the ways to begin fit on every screen, and a tap begins the walk', async ({ game }) => {

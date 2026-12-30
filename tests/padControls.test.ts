@@ -34,6 +34,24 @@ const player = (place: Place = 'forest') => {
 }
 
 describe('walking with a controller', () => {
+  it('does not begin with a stick that was pushed to end what somebody watched, until it is let go', () => {
+    const one = player('nowhere')
+    const pushed = pad({ move: { x: 0, y: -1 }, look: { x: 1, y: 0 } })
+    one.hold(pushed)
+    expect(one.uses).toBe(1)
+    one.goTo('forest')
+    one.hold(pushed, 0.5)
+    expect(one.steering).toBeNull()
+    expect(one.looked).toEqual({ yaw: 0, pitch: 0 })
+    // Buttons count meanwhile: they were not held.
+    one.hold(pad({ ...pushed, pressed: new Set(['a']) }))
+    expect(one.heard).toEqual(['jump'])
+    one.hold(NO_PAD)
+    one.hold(pushed, 0.1)
+    expect(one.steering!.forward).toBe(1)
+    expect(one.looked.yaw).not.toBe(0)
+  })
+
   it('gives every button its action, once for each press', () => {
     const expected: readonly (readonly [PadButton, string])[] = [
       ['a', 'jump'], ['rightGrip', 'jump'], ['b', 'crouch'], ['y', 'stow'], ['lt', 'secondary'], ['rightStick', 'sit'], ['up', 'prop'], ['down', 'drop'], ['left', 'previous'], ['right', 'next'], ['view', 'backpack'], ['menu', 'menu'],

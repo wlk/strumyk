@@ -98,7 +98,7 @@ export class Simulation {
   /** All that the player changed, to go on later. See `Memory`. */
   remember(view: { readonly yaw: number; readonly pitch: number }, far: readonly LyingThing[] = []): SavedWalk { return this.get(Memory).remember(view, far) }
   /** For a player who comes back into a room: the forest is told by the others then. Only before the first step. */
-  recall(walk: Pick<SavedWalk, 'places' | 'sights' | 'seconds'>): void { this.get(Memory).recall(walk) }
+  recall(walk: Pick<SavedWalk, 'places' | 'sights' | 'seconds' | 'logged'>): void { this.get(Memory).recall(walk) }
 
   /** Jump to another place, for tests and pictures. */
   teleport(x: number, z: number): void {

@@ -1,7 +1,7 @@
 import { clamp01, lerp, smoothstep } from '../core/math'
 import { fbm2, noise2 } from '../core/noise'
 import {
-  bankHeight, barHeight, BED_HOLLOW, bedHeight, gorgeWeight, halfWidth, islandHeight, openWeight, outerBank, pondWeight, ravineWeight, SOURCE_X, streamDistance, valleyHeight,
+  bankHeight, barHeight, BED_HOLLOW, bedHeight, gorgeWeight, halfWidth, islandHeight, openWeight, outerBank, pondWeight, ravineWeight, SOURCE_X, streamDistance, valleyHeight, wornDown,
 } from './stream'
 
 /** Zero before the start, then bends smoothly into a straight slope. */
@@ -30,8 +30,17 @@ export const hillside = (x: number, distance: number, ravine: number): number =>
 /** The valley ends in a rocky slope above the source. */
 export const headwall = (x: number, z: number): number => crest(ramp(SOURCE_X - 0.7 - x + noise2(z * 0.35, 5) * 0.8, 1.1) * 0.72, 10)
 
+/** Heights of the bed and of the valley beside it. */
+interface Bed { readonly bed: (x: number) => number; readonly valley: (x: number) => number }
+const NOW: Bed = { bed: bedHeight, valley: valleyHeight }
+const AT_FIRST: Bed = { bed: (x) => bedHeight(x) + wornDown.bed(x), valley: (x) => valleyHeight(x) + wornDown.valley(x) }
+
 /** The ground before anybody built on it, dug in it or walked a path into it. */
-export const naturalHeight = (x: number, z: number): number => {
+export const naturalHeight = (x: number, z: number): number => groundOver(NOW, x, z)
+/** The same before the stream wore some of its steps down. */
+export const firstHeight = (x: number, z: number): number => groundOver(AT_FIRST, x, z)
+
+const groundOver = ({ bed, valley }: Bed, x: number, z: number): number => {
   const ravine = ravineWeight(x)
   const raw = streamDistance(x, z)
   const side = raw >= 0 ? 1 : -1
@@ -47,7 +56,7 @@ export const naturalHeight = (x: number, z: number): number => {
   const dish = a < width ? -BED_HOLLOW * channel * (1 - (a / width) ** 2) : 0
   // Steps in the bed fade out beside the water; dams reach from bank to bank.
   const beside = smoothstep(width + 0.1, width + 2.2, a)
-  const base = lerp(bedHeight(x) - barHeight(x, 0), valleyHeight(x), beside) + barHeight(x, side * a)
+  const base = lerp(bed(x) - barHeight(x, 0), valley(x), beside) + barHeight(x, side * a)
   const away = smoothstep(width + 0.2, width + 2.4, a)
   const floor = fbm2(x * 0.13, z * 0.13, 3) * 0.5 * away * lerp(0.35, 1, ravine) + fbm2(x * 0.8, z * 0.8, 3) * 0.11 * away
   const rough = noise2(x * 3.1, z * 3.1) * 0.018 * (0.35 + away)

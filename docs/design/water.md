@@ -25,6 +25,8 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 - Whoever comes down in water after a jump, runs through it or kicks it makes a splash like any other (`systems/paddling.ts`).
   Calm steps only make rings: a walk stays quiet.
   Only boots do that, and only where they reach the water: not a stick that is swung over it, nor a kick on the footbridge.
+  The splash of a kick follows the boot (`Footwork.kickedTip`, `player/kickedBoot.ts`): it comes in the step in which the toes leave the water or something stops them, at that place and with their speed.
+  A kick that meets nothing else sweeps low through shallow water, as it does through leaves.
 - Rain stands in the hollows of the ground and in holes that somebody dug (`systems/rainwater.ts`).
   There is one number for the whole forest, how many metres of rain have gathered (`sim/rainfall.ts`); it follows the weather, and every season has some that never dries (`standingRain`).
   How high the water stands in a hollow follows from that number and the shape of the hollow, so nothing is kept for single puddles: a saved walk holds the one number, and so does the answer to a player who comes into a room.
@@ -59,6 +61,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 | Floating sticks block the flow that moves them | Only items that lie still hold back water |
 | Dams leak because the table of blocked cells is full | Capacity test on the full world |
 | Wet marks are smaller than the cells of the ground, and hundreds dry at once | A map of 2 cm cells around the player holds for each cell the reading of `dried` at which it is dry. Drying is one number for the shaders; the oldest of 2048 marks goes first |
+| The water flies up before the boot is there | The event that a leg begins to swing comes a tenth of a second before the boot is ahead of the body, so nothing may splash on that. A test compares place and moment of the splash with the boot that is drawn |
 | Marks of a splash lie where no drop fell | The drops are simulated, not drawn at random: picture and marks use the same flights. Price: a hundred flights are followed in the step of the splash |
 | Silt would have to be moved in every cell of a stream of 1.1 km | Only the cells between the first and last muddy one of each column are looked at, 15 times a second, and none while the water is clear |
 | Somebody in a room sends steps without end, and every one of them goes on giving off silt | A bed is churned up at a hundred places at most, the newest ones: more than four runners cause |

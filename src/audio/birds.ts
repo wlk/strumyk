@@ -7,6 +7,7 @@ import { playFrom, type Listener } from './fromAfar'
 const LOUDNESS: Readonly<Record<Voice, number>> = {
   greatTit: 0.05, chaffinch: 0.06, chiffchaff: 0.045, blackbird: 0.075, robin: 0.045, cuckoo: 0.11, woodPigeon: 0.13, oriole: 0.09, drumming: 0.13, bullfinch: 0.05,
   raven: 0.12, jay: 0.1, crane: 0.17, goose: 0.15, buzzard: 0.09, mallard: 0.09, grasshopper: 0.012, boar: 0.12, moorFrog: 0.04, waterFrog: 0.035,
+  swallow: 0.04, gull: 0.12, rook: 0.11, fieldfare: 0.07, heron: 0.12,
 }
 /** Songs that are kept for each voice. The first ones are new, later they return in another order. */
 const VARIANTS = 4

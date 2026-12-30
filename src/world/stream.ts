@@ -48,11 +48,13 @@ interface Fall { readonly x: number; readonly drop: number; /** Pool washed out 
 const fall = (x: number, drop: number, pool = 0.14, reach = 0.55): Fall => ({ x, drop, pool, reach })
 /** Rock steps: the stream falls over them. */
 export const FALLS: readonly Fall[] = [
-  fall(SOURCE_X + 1.5, 0.34, 0.12, 0.4), fall(-458.5, 0.22), fall(-452, 0.3), fall(-445.5, 0.2),
-  fall(-326, 0.4), fall(-317.5, 0.5, 0.2, 0.7), fall(-309, 0.42), fall(-298, 1.55, 0.55, 1.9), fall(-287, 0.45), fall(-279, 0.36), fall(-270.5, 0.5, 0.2, 0.7), fall(-261, 0.34),
+  fall(SOURCE_X + 1.5, 0.34, 0.12, 0.4), fall(-452, 0.3),
+  fall(-326, 0.4), fall(-317.5, 0.5, 0.2, 0.7), fall(-298, 1.55, 0.55, 1.9), fall(-287, 0.45), fall(-270.5, 0.5, 0.2, 0.7),
   fall(-52, 0.42), fall(-43, 0.3), fall(-34, 0.38), fall(-25.5, 0.28), fall(-17, 0.32), fall(-8.5, 0.24),
   fall(362, 0.26), fall(379, 0.34), fall(393, 0.22), fall(411, 0.38), fall(424, 0.24),
 ]
+/** Steps between those near the spring. There were too many of them, one after the other, and the stream has worn these down. */
+const WORN_DOWN: readonly Fall[] = [fall(-458.5, 0.22), fall(-445.5, 0.2), fall(-309, 0.42), fall(-279, 0.36), fall(-261, 0.34)]
 const FALL_LENGTH = 0.17
 /** Beside the water a step is worn down to a slope this long. */
 const FALL_BESIDE = 2.6
@@ -148,7 +150,7 @@ export const outerBank = (x: number, side: number): number => clamp01(0.32 - loo
 /** The bed is hollow: its middle lies this much below the edges, metres. */
 export const BED_HOLLOW = 0.035
 
-const fallsAt = (x: number, length: number): number => FALLS.reduce((sum, { x: at, drop, pool, reach }) => {
+const fallsAt = (x: number, length: number, falls = FALLS): number => falls.reduce((sum, { x: at, drop, pool, reach }) => {
   const t = (x - at - 0.25 - reach) / reach
   return sum + drop * (1 - smoothstep(at - length, at + length, x)) - (Math.abs(t) < 4 ? pool * Math.exp(-t * t) : 0)
 }, 0)
@@ -182,6 +184,12 @@ export const bedHeight = tabled(
 
 /** The same for the ground beside the water, where steps are worn down and nothing holds the water back. */
 export const valleyHeight = tabled((x) => slopeSum(x) + 0.022 * fbm2(x * 0.45, 77, 3) + fallsAt(x, FALL_BESIDE) - hollowAt(x), 0.25)
+
+/** How much higher bed and valley were before those steps were worn down, metres. */
+export const wornDown = {
+  bed: (x: number): number => fallsAt(x, FALL_LENGTH, WORN_DOWN),
+  valley: (x: number): number => fallsAt(x, FALL_BESIDE, WORN_DOWN),
+} as const
 
 /** Where the valley is wider: how much, and where that begins, is reached, ends. Metres. */
 interface Clearing { readonly side: 1 | -1; readonly from: number; readonly wide: number; readonly narrow: number; readonly to: number; readonly room: number }

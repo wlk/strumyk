@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isBetweenWalls } from '../src/world/canyon'
 import { discover, LANDMARKS, type Landmark, type LandmarkKind } from '../src/world/landmarks'
 import { createLayout } from '../src/world/layout'
 import { START } from '../src/world/places'
@@ -36,7 +37,7 @@ const PROOF: Readonly<Record<Exclude<LandmarkKind, 'shovel'>, (mark: Landmark) =
   shelter: (mark) => woodNear(mark, 2).filter(({ nodes }) => nodes.length === 4 && nodes.at(-1)!.y - nodes[0]!.y > 1.2).length > 15,
   pile: (mark) => woodNear(mark, 2).filter(({ solid, nodes }) => solid && nodes[0]!.r > 0.045).length > 12,
   peak: (mark) => aboveAround(mark, 16) > 2.5,
-  crag: ({ x, z }) => layout.boulders.filter((stone) => stone.scale > 3 && Math.hypot(stone.x - x, stone.z - z) < 14).length > 7,
+  crag: ({ x, z }) => isBetweenWalls(x, z) || layout.boulders.filter((stone) => stone.scale > 3 && Math.hypot(stone.x - x, stone.z - z) < 14).length > 7,
   mound: (mark) => rangeAround(mark, 8) > 1.8,
   gully: ({ x, z }) => Math.max(...[0, 1, 2, 3].map((n) => (n / 4) * Math.PI).map((turn) => Math.min(...[-1, 1].map((side) => terrainHeight(x + Math.cos(turn) * side * 6, z + Math.sin(turn) * side * 6))))) - terrainHeight(x, z) > 1,
   pond: ({ x, z }) => pondWeight(x) > 0.9 && Math.abs(streamDistance(x, z)) < 3,

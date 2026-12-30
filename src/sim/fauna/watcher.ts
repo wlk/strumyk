@@ -14,6 +14,8 @@ export interface Watcher {
   readonly stillness?: number
   /** Nobody stands there: a camera flies over the forest, and frightens nobody. */
   readonly isCamera?: boolean
+  /** Height of the eyes, metres, if they are not those of somebody who stands on the ground there. */
+  readonly eye?: number
 }
 /** Where the player stands and looks. */
 export type Standpoint = Omit<Watcher, 'speedX' | 'speedZ'>

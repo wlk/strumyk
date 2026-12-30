@@ -13,9 +13,27 @@ Here is what concerns the whole picture and all sound.
   Write few turns out as calls, look first whether there is anything to do at all, and measure where the new thing is *not*.
 - Short sounds have a limit of their own (`SOUNDS` in `audio/ambience.ts`), whoever caused them.
   What one player may send was enough for thousands of sounds in one step, and 7500 pieces of breaking ice stood for four seconds.
+- Twigs rustle by the way that a body goes along them (`BRUSH`): leaves rush softly, bare twigs tick.
 - What is decided is plain code: which piece, which notes, which sound when, and every sample.
   Only `Instruments`, `MusicPlayer`, `Surroundings`, `Echo`, `Ambience` and `playFrom` know the browser, and their tests run with `tests/fakeAudio.ts`.
 - Music and sounds follow the place where the ears are: the head of the player, or a camera on its flight.
+
+### Shadows and mirror images
+
+- The sun has two squares of shadows (`render/sunShadow.ts`): a small one of 52 m around the eyes, where every twig has its shadow, and a wide one of 172 m for all that lies beyond.
+  Both share one picture of depths, one goes over into the other, and at the end of the wide one the shadows fade: nowhere is a line where they stop.
+  Whatever three.js does not light asks `sunAt`, so nothing glitters in the shade.
+  They lie around the ground in front of the eyes, however high up those are: at the height of a camera that hangs over the player the sun would move them ten metres aside.
+- What need not be new in every picture takes turns (`render/upkeep.ts`): the shadows close by, those far away, and what the water mirrors.
+  Each costs about as much as the picture itself, and pictures at an uneven pace look worse than fewer of them.
+- Trees are there twice (`render/layers.ts`): as finely as eyes see them, and with all branches but few corners for the water and for shadows far away.
+- The water mirrors a cube of pictures around somebody who walks (`render/reflection.ts`), one side after the other.
+  A camera that flies covers six metres in a second and has left that place before the cube is complete.
+  For it the forest is drawn once more from below the water (`render/stillMirror.ts`), at the height of the water ahead.
+  That image is given back after the flight, because it takes some fifty megabytes.
+- The map of the moving water covers 96 m of the stream.
+  It fades toward both ends, and for a camera that looks along the stream from above it lies further ahead.
+- The mist gets thinner for eyes high above the ground (`render/mist.ts`), and more so for the [view from above](lookout.md): all that it shows lies below the mist.
 
 ### Music
 
@@ -54,6 +72,10 @@ Here is what concerns the whole picture and all sound.
 | --- | --- |
 | LOD change loses snow or shake | State is keyed by tree id, not by instance slot |
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
+| Below a camera that flies the water changes its colour at once, shines and blinks | Its mirror image was a cube made around a place far behind; now it is one for this very picture |
+| One pixel that is not a number makes a whole pond black or white: the mirror image is blurred, and the blur spreads it | At the edge of a thing the distance for the mist was guessed beyond the thing and fell below zero. It is taken where the thing covers the pixel (`withinTriangle`), and the water never lets it be negative |
+| Waves in the picture of the water jump whenever its map moves on | The map keeps what it knew of the columns that stay (`shift`), and its last rows are faded out |
+| Shadows end a few steps ahead, and spring up as one walks or flies on | The wide square goes on to where the mist takes them. It is drawn anew after five metres, and moves in whole pixels, or all edges would crawl |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
 | Differences of a few percent drown in the noise of the measurement | Draw a hundred pictures without waiting for the screen, and take turns between the old and the new text of the shader within one running page |
 | The walk stops when the first thing is picked up, because the graphics card gets new shaders | The pictures use the same lights and kinds of meshes as the forest, and so the same shaders. The few others are rehearsed behind the loading screen |
@@ -67,12 +89,13 @@ Here is what concerns the whole picture and all sound.
 | Notes of old pieces go on unheard and use the processor | They are stopped when their piece has faded, and the nodes that it played through are disconnected |
 | New instruments make some lands louder than others | Chords and drone have a factor for each land (`loud`); measured, all pieces of a season lie within a few decibels |
 | Heavy rain hisses and covers everything | It is made of what it falls on, leaves, ground, water and hood, and is softer than before |
+| Noises fill the memory: every grain had a length of its own, was a new one, and was kept for ever, 400 MB after an hour in the leaves | Lengths are rounded (`GRAIN_STEP`), so that there are a few dozen of them. A test walks for a long time and counts |
 | Making a sound holds up the picture | Every sound is made in a few milliseconds when it is first needed, and a few of each kind are kept. Only one murmur begins at a time, and a bar is composed so early that its plucked notes are made one by one |
 | Plucked notes in all keys fill the memory of a phone | They are made at 24 kHz, and only the last 32 are remembered |
 
 ## Tests
 
-- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade viewParts particles noiseTile`
+- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror upkeep viewParts particles noiseTile`
 - `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert hearing audio`
 - `npx playwright test settings`: all looks.
 - `npx playwright test backpack`: the pictures of things.

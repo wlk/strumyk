@@ -55,6 +55,9 @@ describe('what is left on fallen wood', () => {
     for (const trunk of of('trunk')) for (const { nodes } of grownOn(trunk)) {
       const { at, along } = nearestOn(trunk, nodes[0]!)
       if (length(sub(nodes[0]!, at)) > 1e-3) continue
+      // A stem that has sunk into the ground: what grows out of it lies beside it.
+      const { x, y, z, r } = nodes[1]!
+      if (y < terrainHeight(x, z) + r) continue
       const way = normalize(sub(nodes[1]!, nodes[0]!))
       const side = normalize(cross(along, vec3(0, 1, 0)))
       const up = cross(side, along)

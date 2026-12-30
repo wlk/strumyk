@@ -117,7 +117,7 @@ describe('the way of the walker is the way of the rock', () => {
 })
 
 describe('hands that pull', () => {
-  it.each([5, 12, 20, 34])('are around both sides of a rock of about %d kg, as far as wrists allow', (mass) => {
+  it.each([3.5, 4, 4.5, 5, 12, 20, 34])('are around both sides of a rock of about %d kg, as far as wrists allow', (mass) => {
     const stone = stoneOf(mass)
     const moments = pushed(sim, { stone, holds: 4, during: () => BACK }).filter(({ time }) => time > 2)
     for (const { pose, stone: middle } of moments) {

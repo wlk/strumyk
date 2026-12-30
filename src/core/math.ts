@@ -22,6 +22,8 @@ export const softMin = (a: number, b: number, soft: number): number => {
   const h = Math.max(soft - Math.abs(a - b), 0) / soft
   return Math.min(a, b) - h * h * soft * 0.25
 }
+/** The larger one, in the same way. */
+export const softMax = (a: number, b: number, soft: number): number => -softMin(-a, -b, soft)
 const TURN = 2 * Math.PI
 /** The short way round from one direction to another, radians. */
 export const turnBetween = (from: number, to: number): number => ((((to - from + Math.PI) % TURN) + TURN) % TURN) - Math.PI

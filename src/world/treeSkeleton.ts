@@ -2,7 +2,11 @@ import type { Vec3 } from '../core/math'
 
 export { growTree } from './treeGrowth'
 
-export interface BranchNode extends Vec3 { readonly r: number }
+export interface BranchNode extends Vec3 {
+  readonly r: number
+  /** How far it goes along with somebody who pushes it, 0..1. Wood on the ground, which has none, stays where it is. */
+  readonly gives?: number
+}
 export interface Branch {
   readonly nodes: readonly BranchNode[]
   /** 0 = trunk, higher = thinner. */
@@ -14,7 +18,7 @@ export interface Branch {
 }
 export interface TwigTip { readonly position: Vec3; readonly direction: Vec3 }
 /** The finest twigs, too many for the simulation: only the picture shows them. */
-export interface Twig { readonly from: Vec3; readonly to: Vec3; readonly r: number; readonly phase: number }
+export interface Twig { readonly from: Vec3 & Pick<BranchNode, 'gives'>; readonly to: Vec3; readonly r: number; readonly phase: number }
 /** A main root. The trunk has a ridge above it. */
 export interface Root {
   /** Which of the stems it belongs to. */

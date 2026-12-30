@@ -2,21 +2,27 @@ import { quatFromYaw, type Vec3 } from '../core/math'
 import { STEP } from '../physics/physicsWorld'
 import type { AnimalKind } from '../config/fauna'
 import type { Settings } from '../config/settings'
+import type { Manner, SkyBird } from '../config/skyBirds'
 import type { ParticleKind } from '../render/particles'
 import { EffectsPart } from '../render/parts/effectsPart'
 import { InsectsPart } from '../render/parts/insectsPart'
 import { LeafFallPart } from '../render/parts/leafFallPart'
+import { LensPart } from '../render/parts/lensPart'
 import { LitterPart } from '../render/parts/litterPart'
 import { MudPart } from '../render/parts/mudPart'
 import { MushroomsPart } from '../render/parts/mushroomsPart'
 import { OthersPart } from '../render/parts/othersPart'
 import { PlayerPart } from '../render/parts/playerPart'
+import { SelfPart } from '../render/parts/selfPart'
 import type { ViewPart, ViewPartType } from '../render/parts/studio'
+import { birdAt, birdSpot } from '../sim/birds/flight'
 import { sightThrough } from '../sim/fauna/watcher'
 import { bedHeight, streamDistance, zAt } from '../world/stream'
 import { eyesAt } from '../player/head'
 import type { Bone } from '../player/skeleton'
 import type { Game } from './game'
+import { Bending } from './systems/bending'
+import { Birdlife } from './systems/birdlife'
 import { Boots } from './systems/boots'
 import { Building } from './systems/building'
 import { Frogs } from './systems/frogs'
@@ -44,7 +50,7 @@ export const createTestApi = (game: Game) => {
         fps: game.framesPerSecond, gpu: game.gameView?.gpu, draw: game.gameView?.drawInfo,
         room: game.room, look: s.companions.ownLook, dirt: s.get(Boots).dirt,
         /** The flight over the forest, and where the picture is taken from: the eyes of the player, or the camera of the flight. */
-        flight: game.flyover.state, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
+        flight: game.flyover.state, lookout: { on: game.lookout.on, height: game.lookout.height }, camera: game.gameView ? { x: game.gameView.camera.position.x, y: game.gameView.camera.position.y, z: game.gameView.camera.position.z } : null,
         companions: s.companions.all.map(({ id, now: { feet: place, yaw, held } }) => ({ id, ...place, yaw, held: held[0]?.id ?? null, name: s.companions.nameOf(id), look: s.companions.lookOf(id) })),
       }
     },
@@ -56,7 +62,13 @@ export const createTestApi = (game: Game) => {
     view: () => game.gameView,
     /** The own body and the other players, as they are drawn. */
     body: () => seen(PlayerPart)?.body ?? null,
+    /** The own figure is seen from outside, and has a head. */
+    seenWhole: () => seen(SelfPart)?.view.group.visible === true && seen(PlayerPart)?.body.group.visible === false,
     others: () => seen(OthersPart)?.walkers ?? null,
+    /** What sticks to the lens: `marks` tells, `catch` puts something there. */
+    lens: () => seen(LensPart)?.lens ?? null,
+    /** Where twigs and plants give way to somebody right now. */
+    bends: () => sim().get(Bending).twigs.bendsAt(1),
     particles: (kind: ParticleKind) => seen(EffectsPart)?.particles.countOf(kind) ?? 0,
     /** Fallen leaves that move at the moment. They only do so in pictures, not while time passes without drawing. */
     leavesInMotion: () => seen(LitterPart)?.view.litter.flying ?? 0,
@@ -68,7 +80,7 @@ export const createTestApi = (game: Game) => {
     /** How high loose leaves lie at world x, z, metres. */
     leavesAt: (x: number, z: number) => seen(LitterPart)?.view.litter.loftAt(x, z) ?? 0,
     teleport: (x: number, distance: number) => sim().teleport(x, zAt(x, distance)),
-    /** The flight over the forest goes on from so many seconds after its beginning: nobody waits three minutes for its end. */
+    /** The flight over the forest goes on from so many seconds after its beginning: nobody waits minutes for the spring. */
     skipFlight: (seconds: number) => game.flyover.skip(seconds),
     standAt: (x: number, z: number) => sim().teleport(x, z),
     /** On top of whatever lies there and can be stood on, up to so many metres above the ground: a trunk, a floor of the tower. */
@@ -123,6 +135,16 @@ export const createTestApi = (game: Game) => {
       const { wildlife, player: { feet: { x, z } }, environment } = sim()
       return wildlife.summon(kind, game.settings.season, wildlife.sceneAt({ x, z, yaw: game.input.yaw, range: sightThrough(environment.fogDensity) }))
     },
+    /** Birds in the air at the moment. */
+    birds() {
+      const { sky } = sim().get(Birdlife)
+      return sky.passages.flatMap((passage) => passage.members.flatMap((member) => {
+        const spot = birdSpot()
+        return birdAt(passage, member, sky.time, null, spot) ? [{ bird: passage.bird, flock: passage.id, x: spot.x, y: spot.y, z: spot.z, size: spot.size }] : []
+      }))
+    },
+    /** The same for somebody who passes in the air. */
+    summonBirds: (bird: SkyBird, manner: Manner): boolean => sim().get(Birdlife).summon(bird, manner, game.input.yaw),
     trees: () => sim().layout.trees.map(({ id, x, y, z, species, scale, leanX, leanZ }) => ({ id, x, y, z, species, scale, leanX, leanZ })),
     /** Metres of soil taken (-) or added (+) at world x, z. */
     dugAt: (x: number, z: number) => sim().ground.changeAt(x, z),

@@ -1,11 +1,13 @@
 import { quatFromYaw } from '../../core/math'
 import type { Item } from '../../physics/physicsWorld'
+import { thingOf } from '../../world/thingNumbers'
 import { carriedIds, type LyingThing, type SavedWalk } from '../savedWalk'
 import { Approach } from './approach'
 import { Building } from './building'
 import { Clock } from './clock'
 import { Discoveries } from './discoveries'
 import { Handiwork } from './handiwork'
+import { Logbook } from './logbook'
 import { LostThings } from './lostThings'
 import { Rainwater } from './rainwater'
 import { ShovelPlace } from './shovelPlace'
@@ -26,6 +28,7 @@ export class Memory {
     return {
       ...carried,
       seconds: stage.get(Clock).time,
+      logged: stage.get(Logbook).logged,
       player: { ...player.foothold, yaw, pitch, crouching: player.isCrouching },
       soil: ground.changes(),
       mud: [...stage.get(Building).daub.all],
@@ -63,15 +66,16 @@ export class Memory {
     const { stage, stage: { player, physics, layout } } = this
     player.resume(walk.player, walk.player.crouching)
     const { feet } = player
-    for (const id of carriedIds(walk)) if (id !== stage.get(ShovelPlace).id) physics.addItem(layout.items[id]!, feet, quatFromYaw(0))
+    for (const id of carriedIds(walk)) if (id !== stage.get(ShovelPlace).id) physics.addItem(thingOf(layout, id)!, feet, quatFromYaw(0))
     stage.get(Handiwork).gear.resume(walk)
     this.recall(walk)
   }
 
   /** What the player knows of the forest and how long they have walked. */
-  recall({ places, sights, seconds }: Pick<SavedWalk, 'places' | 'sights' | 'seconds'>): void {
+  recall({ places, sights, seconds, logged }: Pick<SavedWalk, 'places' | 'sights' | 'seconds' | 'logged'>): void {
     this.stage.get(Discoveries).recall(places)
     this.stage.get(Sightseeing).recall(sights)
     this.stage.get(Clock).set(seconds)
+    this.stage.get(Logbook).recall(logged)
   }
 }

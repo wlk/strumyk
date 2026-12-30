@@ -9,18 +9,25 @@
 
 **So are controllers:** an Xbox controller works at once, a [Steam Controller](#steam-controller) after one click, in Chrome or Edge.
 
+**Walk together:** up to four people share one forest, on any mix of computers, phones and tablets. Choose *Walk together* at
+the start and send the address, or let the others scan it from your screen. They need no account and install nothing. You see
+each other walk, carry, throw and dig, build one dam or one shelter with all hands, and there is one shovel for everybody.
+[More about it](#walking-together).
+
 [![CI](https://github.com/wlk/strumyk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wlk/strumyk/actions/workflows/ci.yml)
 
 A first-person walk along a small forest stream, in the browser. The forest is modelled on photos of eleven real
 places, above all a ravine with eroded banks and a flat floodplain with a winding, muddy stream. Around them the stream
-runs 1.1 kilometres, from its source between mossy rocks to a small lake. You can pick things up, throw them, shake trees,
-dig, build shelters from branches and mud, and dams that really hold back the water.
+runs 1.1 kilometres, from its source between mossy rocks through a canyon with cliffs to a small lake. You can pick
+things up, throw them, shake trees, dig, build shelters from branches and mud, and dams that really hold back the water.
 
 ![The ruin of a water mill with its broken wheel beside the stream, under orange trees](docs/screenshots/mill.webp)
 
 | ![A thin stream comes out between mossy boulders in a green hollow](docs/screenshots/source.webp) | ![Water falls between boulders into a pool, bare trees in the mist](docs/screenshots/cascades.webp) |
 | --- | --- |
 | The source in spring | The high fall of the cascades, late autumn |
+| ![The stream leaves between two mossy walls of rock, orange trees at their foot](docs/screenshots/canyon.webp) | ![Seen from above, somebody sits on a boulder beside the stream, above them a dam of soil and rocks](docs/screenshots/from-above.webp) |
+| The canyon in autumn | Resting beside a dam, seen from above |
 | ![A dome of snowy sticks in a frozen pond while it snows](docs/screenshots/beaver-lodge.webp) | ![Water runs over a dam of gnawed sticks, orange trees behind it](docs/screenshots/beaver-dam.webp) |
 | The beaver lodge in the snow | The beaver dam in autumn |
 | ![A wooden footbridge over the clear stream between eroded banks](docs/screenshots/footbridge.webp) | ![A ruined tower deep in ivy, a fallen tree leans against it](docs/screenshots/tower.webp) |
@@ -72,9 +79,10 @@ When the forest has grown, you stand in it and the game asks how you want to wal
   room in the settings at any time.
 - **Walk together.** A [room](#walking-together) is opened around your forest, and the settings open with its address,
   to copy or to scan. **Continue** begins the walk; the others can come while you already walk. If the rooms cannot be
-  reached, the settings say so, and you walk alone.
-- **Watch the flyover.** A camera shows the forest from the lake up to the spring, see
-  [What you can do](#what-you-can-do). Afterwards the game asks again.
+  reached, the settings say so, and you walk alone. If a blocker of scripts or ads in your browser keeps the game from the
+  address of the rooms, the game names that address: allow it and try again.
+- **Watch the flyover.** A camera shows the forest from the lake up to the spring and back, round after round, see
+  [What you can do](#what-you-can-do). When you end it, the game asks again.
 
 With the keyboard, `Enter` takes the first one, and the arrow keys or `Tab` lead to the others. A controller moves and
 presses as in the settings. The forest does not wait meanwhile: the stream runs and leaves fall.
@@ -108,7 +116,11 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `1` to `8` | take from that backpack slot, press again to put it back |
 | `I` | open or close the backpack |
 | `N` / `B` | next season / next weather |
+| `/` | [cheats](#cheats): a line to type a command into |
 | `Tab`, `M` or `Esc` | settings |
+
+Settings, backpack and cheats close with the key that opened them, with `Esc`, or with a click or tap on the forest beside
+them, and the walk goes on.
 
 If the browser does not allow the mouse to be captured, drag with the left button to look around.
 
@@ -213,19 +225,20 @@ on for another 30 to 40 metres until thickets close it off. From upstream to dow
 
 1. the source, where the water comes out between rocks
 2. a narrow brook through wet ground with ferns
-3. cascades between rock walls, with a high fall
-4. a beaver pond with its dam, lodge and gnawed stumps
-5. a wooded valley with a footbridge
-6. a gorge with small falls
-7. the ravine (location 1 of the photos)
-8. the floodplain (location 2 of the photos), with the ruins of a tower
-9. a shallow pond with rushes, and its outlet
-10. a meadow with tall grass and flowers
-11. the ruin of a water mill
-12. rapids between large boulders
-13. a wide stretch with islands
-14. an old forest with fallen giants
-15. a lake with reeds and a jetty
+3. a canyon: cliffs of sandstone on both sides, and between them a wide floor where the stream winds from one wall to the other
+4. cascades between rock walls, with a high fall
+5. a beaver pond with its dam, lodge and gnawed stumps
+6. a wooded valley with a footbridge
+7. a gorge with small falls
+8. the ravine (location 1 of the photos)
+9. the floodplain (location 2 of the photos), with the ruins of a tower
+10. a shallow pond with rushes, and its outlet
+11. a meadow with tall grass and flowers
+12. the ruin of a water mill
+13. rapids between large boulders
+14. a wide stretch with islands
+15. an old forest with fallen giants
+16. a lake with reeds and a jetty
 
 Beside the stream lie more places from the photos, from upstream to downstream:
 
@@ -249,6 +262,10 @@ about a minute. Straight up it is steeper, and toward the stream the last edge t
 Rocks and logs lie along that edge: kick them, or push the heavy ones, and they roll down through the forest, some as far as
 the stream.
 
+**Walk through the canyon.** Upstream of the cascades the stream comes out between cliffs ten metres high. Both banks lead
+through between the water and the rock, steps and voices echo there, and blocks lie where they broke off the walls. From the
+ridge above, reached at both ends, you look down over the edge. It holds you back, so you cannot fall.
+
 **Look at what grows.** Every kind of bush and small plant has places that suit it: dogwood with its red twigs, sedge and
 horsetail by the water, brambles, hawthorn and nettles where light comes in, ivy and young beeches below the old trees, and
 juniper and bilberry on dry slopes. Lily of the valley flowers in spring. In late autumn little of all this is green, and the
@@ -256,12 +273,14 @@ young beeches keep their copper leaves through the winter. You can walk through 
 bushes.
 
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
-water, from the lake up to the spring, in a little more than three minutes. On its way it turns to 26 places and shows
-the name of each, and a whole year passes: it begins in spring, goes through summer, autumn and snow, and ends in spring
-again, always in clear weather. The season and the weather that you chose are back when the flight ends. The water runs
-below it as it does on a walk, and you hear the forest from where the camera is. Any key, a click, a tap or a button of
-a controller ends the flight, and you choose again how to begin. You stay where the walk begins meanwhile, and the
-flight finds nothing for you: the map only shows where you have been on foot. The flight is for those who walk alone.
+water, from the lake up to the spring, turns around there and comes back. That takes a little less than eight minutes, and
+then it begins again, for as long as you like. On its way it turns to the places worth a look and shows the name of each,
+and on each way a whole year passes: from spring through summer, autumn and snow to spring again, always in clear weather.
+Deer, boar, foxes and hares feed beside the stream or cross it, ducks swim on the ponds, and birds pass or hunt over
+them. The season and the weather that you chose are back when the flight ends. The water runs below it as it does on a
+walk, and you hear the forest from where the camera is. Any key, a click, a tap or a button of a controller ends the
+flight, and you choose again how to begin. You stay where the walk begins meanwhile, and the flight finds nothing for
+you: the map only shows where you have been on foot. The flight is for those who walk alone.
 
 **See yourself.** You look out of the eyes of a person with a body. Your hands close around what you hold, pull
 or push. With nothing to do your arms hang low and swing with your steps, and leave the view free. Look down to see
@@ -288,15 +307,22 @@ it was: whoever loses the balance on it lands in the leaves. What you throw or k
 hands on the bark, one foot up and the other one after it. On top you keep your balance along the trunk and your feet stay
 dry.
 
-**Sit down.** Fallen trunks, logs, stumps and boulders that are about as high as a chair are good to sit on. Stand before
-one and press `Z`: you turn round and sit down, with your hands on your legs or around what they hold. Look around as you
+**Sit down.** Fallen trunks, logs, stumps and boulders that are about as high as a chair are good to sit on, as long as they
+are dry and firm: not a log out in the pond, nor a thin one that would roll away under you. Stand before one and press `Z`:
+you turn round and sit down, with your hands on your legs or around what they hold. Look around as you
 like, and stay as long as you like. After a quarter of a minute the forest has got used to you. Animals come closer, and a
 little more often. You hear what is lost between your steps: the stream from further away, the wind in the crowns, birds in
 the distance, and the music steps back. Any step, a jump, a kick or `Z` again, and you stand up. You also do when the water
 rises to your seat, or when what you sit on is taken away. Hands and tools have to wait until then.
 
-**Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
-run; big ones move only a little and slow you down, and you can step onto them.
+**See yourself from above.** Sit for 15 seconds without touching anything, and your view rises gently out of your head until
+it hangs over you like a bird: there you sit, with everything around you that you have dug, heaped up and built. Leaves that
+are in the way make room. Any key, click, tap or button brings you back, and does nothing else.
+
+**Push with your legs.** What lies on the ground has settled there and does not move when you only touch it. Go on walking
+against a log and after about half a second it comes loose: it rolls slowly ahead of you, and stops when you stop. Bare
+soil holds it longer, and mud longest: there a thick log does not give way at all, and you step onto it. Whoever runs into
+a small log takes it along at once. Sticks and twigs are only scuffed aside.
 
 ### Leaves
 
@@ -348,8 +374,8 @@ thick trunk stops your boot and hardly moves. A tree shakes, ice breaks, and lea
 the boot lands about a third of a second later. One leg has to carry you meanwhile: if you walk, you make one more quick
 step and go slowly until the other foot is back on the ground.
 
-Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a hand's width
-aside, and you step over or onto the others. To move a rock, push or pull it, kick it or pick it up.
+Rocks stay where they lie when you only walk into them: the ground holds them. A small one is scuffed a little
+aside if you keep walking, and you step over or onto the others. To move a rock, push or pull it, kick it or pick it up.
 
 **Push and pull a rock.** Hold `X`, or **Kick / push** on a touch screen, in front of a rock: you bend down behind it, put your
 hands on it and lean into it. It grinds over the ground ahead of you, and you follow without pressing anything else. Look
@@ -400,10 +426,15 @@ toward the tree, and the closest trunk to the middle of the picture is the one. 
 drops snow. It needs new rain or snow before it works again. With something in one hand you push with the other one, and
 with both hands full you lean against the trunk.
 
-**Brush through wet twigs.** In rain and in mist the water hangs on leaves and twigs. Walk through the low branches of a
-young tree or a hazel and it comes down around you, most of it from twigs full of leaves. The ones you touched are empty
-then: rain fills them again in about a minute, mist takes a few. Duck, and you slip through below a hazel; the twigs of a
-young tree hang lower, but you touch fewer of them. Under a grey sky without rain there are only a few drops.
+**Brush through twigs.** Low branches, bushes and high plants give way when you walk through them: they rustle, part before
+your face and swing back behind you. In rain and in mist water hangs on them. Walk through a young tree or a hazel and it
+comes down around you, most of it from twigs full of leaves. The ones you touched are empty then: rain fills them again in
+about a minute, mist takes a few. Duck, and you slip through below a hazel; the twigs of a young tree hang lower, but you
+touch fewer of them. Under a grey sky without rain there are only a few drops.
+
+**A drop on the lens.** Now and then something sticks to the picture for a few seconds, near its edges and out of focus: a
+drop of rain or of a splash, a flake that melts, a speck of mud from digging or running, a bit of a leaf that brushed your
+face.
 
 **Drag branches and logs.** They are too long for one hand. Hold `E` and both hands take hold of one, where it is balanced
 if that is close to the place you look at. Taken by one end it slopes: the other end stays on the ground and swings around
@@ -465,6 +496,9 @@ have seen them. No two look quite the same.
   the trees they rub it off on.
 - They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,
   and a deer in flight gathers and stretches its body with every leap.
+- Look up now and then: birds pass over the forest, along the stream and between the trunks, about one flock a minute on a
+  fine day. Rooks, ravens and fieldfares in the cold months, wood pigeons, mallards, herons and starlings, with luck a
+  stork or an eagle in circles. Swallows and gulls hunt over the lake and the ponds. In mist they fly low, in rain few fly.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
   bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.
@@ -492,6 +526,20 @@ fell off and lie on the ground. Snow buries mushrooms on the ground, and they ar
 
 The forest itself is always the same. What you change in it is [saved](#saved-walks).
 
+### Cheats
+
+Press `/` and a line opens in the corner of the picture. Type a command and press `Enter`. `Tab` completes it, and `↑`
+brings back the last one. On a phone or with a controller, press **Cheats** at the end of the settings and then the command.
+
+| Command | What it does |
+| --- | --- |
+| `/give-me-stones` | A small heap of 16 stones where you look, enough for a small dam |
+| `/help` | Explains the line |
+
+The stones want level, open ground close to you, or shallow water. On a steep slope, against a wall or in deep water the
+heap looks for room nearby, and if there is none the game says so. They are stones like all others: throw them, build with
+them, share them. Each walker gets up to twelve heaps in one walk.
+
 ## Saved walks
 
 There is nothing to do for it: the walk is saved every 20 seconds, when you open the settings, and when you leave the page. The
@@ -501,7 +549,9 @@ What is kept: where you stand and look, the backpack and the thing in your hand,
 heaped up, your shelters, the water behind your dams, and the places on the map. Tracks, leaves that you walked through,
 broken ice and wet or snowy trees are not kept.
 
-*Saved walks* in the settings (`Tab`, or the button in the upper left corner) has a list of up to ten walks:
+*Saved walks* in the settings (`Tab`, or the button in the upper left corner) has a list of up to ten walks. Each says where
+you stopped, how long you have played it and how far you walked, and the last line adds up all of them. Time in the settings
+and during the flyover does not count.
 
 | Button | What it does |
 | --- | --- |

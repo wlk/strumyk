@@ -1,4 +1,5 @@
 import { smoothstep } from '../../core/math'
+import { betweenWalls } from '../../world/canyon'
 import { extentOf, type PlaceName } from '../../world/places'
 import { isIndoors } from '../../world/site'
 import { BARS, FALLS, fenWeight, gorgeWeight, halfWidth, meadowWeight, streamDistance, treeDensity } from '../../world/stream'
@@ -49,7 +50,7 @@ export const landAt = (x: number, z: number): Land => {
   return {
     trees: treeDensity(x),
     grass: Math.max(meadowWeight(x), REEDS * fenWeight(x)),
-    walls: isIndoors(x, z) ? MASONRY : gorgeWeight(x) * (1 - smoothstep(...WALLS, Math.abs(across))),
+    walls: isIndoors(x, z) ? MASONRY : Math.max(gorgeWeight(x) * (1 - smoothstep(...WALLS, Math.abs(across))), betweenWalls(x, z)),
     stillWater,
     falls,
     waterSide,

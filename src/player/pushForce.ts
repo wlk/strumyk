@@ -52,12 +52,12 @@ export const pushOn = ({ body, mass }: Item, { way, ahead, into, up, strength, r
   const used = length(force)
   // Down where the ground holds it: pushed at its middle it rolled over at every bump.
   body.applyImpulseAtPoint(scale(add(force, vec3(0, used * STRENGTH.lift, 0)), dt), add(body.worldCom(), vec3(0, -half, 0)), true)
-  steady(body, ahead, into, up, dt)
+  keepFromRolling(body, { ahead, into, up }, dt)
   return used
 }
 
 /** Wrists keep the rock from rolling, and turn it along. */
-const steady = (body: Item['body'], ahead: Vec3, into: Vec3, up: Vec3, dt: number): void => {
+export const keepFromRolling = (body: Item['body'], { ahead, into, up }: Pick<PushOn, 'ahead' | 'into' | 'up'>, dt: number): void => {
   const [now, top] = [rotate(body.rotation(), into), rotate(body.rotation(), up)]
   const off = Math.atan2(cross(now, ahead).y, dot(now, ahead))
   const lean = cross(top, vec3(0, 1, 0))

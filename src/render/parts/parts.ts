@@ -1,6 +1,9 @@
 import { AnimalsPart } from './animalsPart'
+import { BendingPart } from './bendingPart'
+import { BirdsPart } from './birdsPart'
 import { BladeSoilPart } from './bladeSoilPart'
 import { BouldersPart } from './bouldersPart'
+import { CliffsPart } from './cliffsPart'
 import { ClodsPart } from './clodsPart'
 import { DriftPart } from './driftPart'
 import { EffectsPart } from './effectsPart'
@@ -8,6 +11,7 @@ import { FrogsPart } from './frogsPart'
 import { GroundCoverPart } from './groundCoverPart'
 import { InsectsPart } from './insectsPart'
 import { LeafFallPart } from './leafFallPart'
+import { LensPart } from './lensPart'
 import { LitterPart } from './litterPart'
 import { MarksPart } from './marksPart'
 import { MudPart } from './mudPart'
@@ -17,6 +21,7 @@ import { PlayerPart } from './playerPart'
 import { PortraitsPart } from './portraitsPart'
 import { PrecipitationPart } from './precipitationPart'
 import { RuinsPart } from './ruinsPart'
+import { SelfPart } from './selfPart'
 import type { ViewPartType } from './studio'
 import { TerrainPart } from './terrainPart'
 import { ThingsPart } from './thingsPart'
@@ -32,11 +37,13 @@ import { WoodPart } from './woodPart'
 export const PARTS: readonly ViewPartType[] = [
   // The forest.
   TerrainPart,
+  CliffsPart,
   ClodsPart,
   BouldersPart,
   WoodPart,
   TreesPart,
   GroundCoverPart,
+  BendingPart,
   MushroomsPart,
   RuinsPart,
   MudPart,
@@ -44,6 +51,7 @@ export const PARTS: readonly ViewPartType[] = [
   ThingsPart,
   PortraitsPart,
   PlayerPart,
+  SelfPart,
   OthersPart,
   BladeSoilPart,
   // Leaves, after the boots that go through them.
@@ -51,6 +59,7 @@ export const PARTS: readonly ViewPartType[] = [
   LeafFallPart,
   // Animals.
   AnimalsPart,
+  BirdsPart,
   TracksPart,
   FrogsPart,
   InsectsPart,
@@ -60,4 +69,6 @@ export const PARTS: readonly ViewPartType[] = [
   DriftPart,
   EffectsPart,
   PrecipitationPart,
+  // Before the eyes.
+  LensPart,
 ]

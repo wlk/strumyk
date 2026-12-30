@@ -85,7 +85,7 @@ describe('the forest while a camera flies over it', () => {
   let sim: Simulation
   const heard: Settings[] = []
   const X = 60
-  const over = { x: X, z: centerZ(X), yaw: 0 }
+  const over = { x: X, y: 5, z: centerZ(X), yaw: 0 }
   const run = (time: number, each: () => void = () => undefined): void => { for (let t = 0; t < time; t += STEP) { each(); sim.step(IDLE, 0); sim.takeEvents() } }
   const snowOnTrees = (): number => Math.max(...sim.trees.between(X - 8, X + 8).map(({ id }) => sim.forest.load(id).snow))
 

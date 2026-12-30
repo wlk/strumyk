@@ -1,6 +1,8 @@
 import { Adrift } from './adrift'
 import { Animals } from './animals'
 import { Approach } from './approach'
+import { Bending } from './bending'
+import { Birdlife } from './birdlife'
 import { Blows } from './blows'
 import { Boots } from './boots'
 import { Brushing } from './brushing'
@@ -18,6 +20,7 @@ import { Footsteps } from './footsteps'
 import { Frogs } from './frogs'
 import { Gaze } from './gaze'
 import { Handiwork } from './handiwork'
+import { Logbook } from './logbook'
 import { LostThings } from './lostThings'
 import { Paddling } from './paddling'
 import { Puddles } from './puddles'
@@ -29,6 +32,7 @@ import { Sightseeing } from './sightseeing'
 import { Sitting } from './sitting'
 import { Skies } from './skies'
 import { SnowOnThings } from './snowOnThings'
+import { SpareStones } from './spareStones'
 import type { SystemType } from './stage'
 import { Stream } from './stream'
 import { Treading } from './treading'
@@ -49,11 +53,13 @@ export const SYSTEMS: readonly SystemType[] = [
   Walking,
   Gaze,
   Handiwork,
+  SpareStones,
   Footsteps,
   Treading,
   Paddling,
   Boots,
   Sitting,
+  Logbook,
   // The stream, and everything that can move.
   Adrift,
   Stream,
@@ -64,6 +70,7 @@ export const SYSTEMS: readonly SystemType[] = [
   // What weather, water and time do to the forest.
   Woods,
   Brushing,
+  Bending,
   SnowOnThings,
   Puddles,
   Erosion,
@@ -72,6 +79,7 @@ export const SYSTEMS: readonly SystemType[] = [
   Flock,
   Discoveries,
   Animals,
+  Birdlife,
   Frogs,
   // Out of sight.
   ShovelPlace,

@@ -4,7 +4,9 @@ import { loadRapier } from '../src/physics/physicsWorld'
 import { LANDMARKS } from '../src/world/landmarks'
 import type { ItemSpawn } from '../src/world/layout'
 import { START } from '../src/world/places'
+import { zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
+import { spareStones } from '../src/world/thingNumbers'
 import { LAYOUT, TestRelay, together, walker, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
@@ -15,6 +17,12 @@ const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 }
 const apart = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const at = ({ sim }: Walker, id: number): Point => sim.physics.items.get(id)!.body.translation()
 const lying = (things: readonly LyingThing[], id: number): Point => things.find((thing) => thing.id === id)!.position
+
+/** Stones that somebody asked for on an earlier walk, and left behind in a row. */
+const stonesLeftAt = (x: number): readonly LyingThing[] => spareStones(LAYOUT).slice(0, 3).map(({ id }, n) => {
+  const place = { x: x + n * 0.7, z: zAt(x, 7) }
+  return { id, position: { ...place, y: terrainHeight(place.x, place.z) + 0.15 }, rotation: UPRIGHT, awake: false, fast: false }
+})
 
 describe('a saved walk as the forest of a room', () => {
   it('lies as it was left for whoever comes later, also far away, and also once the one who left it so is gone', () => {
@@ -58,13 +66,68 @@ describe('a saved walk as the forest of a room', () => {
     const third = walker()
     // The third one was in this room before: the map and the time are their own, the forest is told by the others.
     const place = LANDMARKS.at(-1)!
-    third.sim.recall({ seconds: 500, places: [place.id], sights: [] })
+    third.sim.recall({ seconds: 500, logged: { seconds: 400, metres: 900 }, places: [place.id], sights: [] })
     third.enter(relay)
     together(relay, [guest, third], 1.5)
     expect(third.said).toEqual(['arrived'])
     expect(third.sim.discovered).toContainEqual(place)
     expect(third.sim.remember(VIEW).seconds).toBeGreaterThan(500)
+    expect(third.sim.remember(VIEW).logged).toMatchObject({ metres: expect.closeTo(900, 0) })
     expect(apart(at(third, near.id), at(guest, near.id))).toBeLessThan(0.05)
     expect(apart(lying(third.shared.farThings, far.id), far.position)).toBeLessThan(0.01)
   }, 180_000)
+
+  it('holds the stones that somebody asked for, each of them once, also if another player moves one before their owner comes back to it', () => {
+    const relay = new TestRelay()
+    const x = START.x + 260
+    const stones = stonesLeftAt(x)
+    const guest = walker()
+    const untouched = guest.sim.remember(VIEW)
+    const host = walker({}, 0, readWalk(writeWalk({ ...untouched, things: [...untouched.things, ...stones] }), LAYOUT)!)
+    host.enter(relay)
+    guest.enter(relay)
+    together(relay, [host, guest], 1)
+    guest.sim.teleport(x, zAt(x, 9))
+    const [{ id, position: before }] = stones as [LyingThing]
+    guest.sim.physics.items.get(id)!.body.setTranslation({ ...before, y: before.y + 0.4, z: before.z + 1.2 }, true)
+    together(relay, [host, guest], 2)
+    expect(apart(at(guest, id), before)).toBeGreaterThan(0.8)
+    // The host only hears of it, so far.
+    expect(apart(at(host, id), at(guest, id))).toBeLessThan(0.05)
+    const ids = (): readonly number[] => host.sim.remember(VIEW, host.shared.farThings).things.map((thing) => thing.id)
+    expect(ids()).toHaveLength(new Set(ids()).size)
+    host.sim.teleport(x, zAt(x, 10))
+    together(relay, [host, guest], 0.5)
+    expect(ids()).toHaveLength(new Set(ids()).size)
+    expect(ids()).toEqual(expect.arrayContaining(stones.map((stone) => stone.id)))
+    expect(apart(at(host, id), at(guest, id))).toBeLessThan(0.05)
+  }, 120_000)
+
+  it('finds a stone where a guest left it who took it along in the backpack, before its owner ever came back to it', () => {
+    const relay = new TestRelay()
+    const x = START.x + 260
+    const stones = stonesLeftAt(x)
+    const guest = walker()
+    const untouched = guest.sim.remember(VIEW)
+    const host = walker({}, 0, readWalk(writeWalk({ ...untouched, things: [...untouched.things, ...stones] }), LAYOUT)!)
+    host.enter(relay)
+    guest.enter(relay)
+    together(relay, [host, guest], 1)
+    guest.sim.teleport(x, zAt(x, 9))
+    together(relay, [host, guest], 0.5)
+    const [{ id }] = stones as [LyingThing]
+    guest.sim.gear.resume({ pack: { slots: [[id], null, null, null, null, null, null, null], soil: 0 }, hand: null })
+    together(relay, [host, guest], 0.5)
+    guest.sim.teleport(START.x + 6, zAt(START.x + 6, 8))
+    together(relay, [host, guest], 0.5)
+    const { x: leftX, z: leftZ } = guest.sim.player.feet
+    guest.leave()
+    together(relay, [host], 2)
+    const kept = host.sim.remember(VIEW, host.shared.farThings).things.filter((thing) => thing.id === id)
+    expect(kept).toHaveLength(1)
+    // It falls from the backpack, and may roll a little down the bank.
+    expect(Math.hypot(kept[0]!.position.x - leftX, kept[0]!.position.z - leftZ)).toBeLessThan(3)
+    // It lies there to be picked up, and not only in the book.
+    expect(host.sim.physics.items.has(id)).toBe(true)
+  }, 120_000)
 })

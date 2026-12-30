@@ -24,16 +24,19 @@ export interface Body { readonly radius: number; readonly half: number }
 
 /**
  * What somebody gets onto: a trunk, or a loose stone that is too thick for the boots alone. No leg pushes one of those out of the way,
- * and against its round side the body stood still for a second or two before it got up by itself. `height`: of its top above the
- * feet, metres. A stone that is higher than a walker gets is not climbed at all: the hint for the jump key speaks of a trunk.
+ * and against its round side the body stood still for a second or two before it got up by itself. The same goes for a log that has turned
+ * out to be `firm`. `height`: of its top above the feet, metres. A stone that is higher than a walker gets is not climbed at all: the hint
+ * for the jump key speaks of a trunk.
  */
-const isClimbed = (world: PhysicsWorld, owner: Owner, height: number): boolean =>
-  owner.type === 'wood' || (owner.type === 'item' && height <= CLIMB.walking && world.items.get(owner.id)?.kind === 'rock')
+const isClimbed = (world: PhysicsWorld, owner: Owner, height: number, firm?: ReadonlySet<number>): boolean =>
+  owner.type === 'wood' || (owner.type === 'item' && height <= CLIMB.walking && (world.items.get(owner.id)?.kind === 'rock' || firm?.has(owner.id) === true))
 
 const isSameThing = (a: Owner, b: Owner): boolean => a.type === 'item' && b.type === 'item' && a.id === b.id
 
 /** Finds the top of a trunk or of a stone right ahead, with room to stand on it: `point` is the place for the feet. */
-export const findTrunkTop = (world: PhysicsWorld, feet: Vec3, yaw: number, reach: number, body: Body, isStuck = false): RayHit | null => {
+export const findTrunkTop = (
+  world: PhysicsWorld, feet: Vec3, yaw: number, reach: number, body: Body, { isStuck = false, firm }: { readonly isStuck?: boolean; readonly firm?: ReadonlySet<number> } = {},
+): RayHit | null => {
   const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)]
   let best: RayHit | null = null
   const lowest = isStuck ? STUCK.lowest : CLIMB.lowest
@@ -44,7 +47,7 @@ export const findTrunkTop = (world: PhysicsWorld, feet: Vec3, yaw: number, reach
     // a tree or a stone, to a trunk behind it. Rising ground in front of a trunk is not in the way.
     const isInside = hit !== null && hit.distance < 0.015
     if (!hit || (hit.owner.type === 'ground' && !isInside)) continue
-    if (!isClimbed(world, hit.owner, hit.point.y - feet.y) || isInside) {
+    if (!isClimbed(world, hit.owner, hit.point.y - feet.y, firm) || isInside) {
       // The round side of a stone whose top is too high is no place to stand.
       if (best && isSameThing(best.owner, hit.owner)) best = null
       break

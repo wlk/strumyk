@@ -331,7 +331,7 @@ describe('a forest that gets used to somebody', () => {
     go(0.1)
     expect(sitting.stillness).toBeGreaterThan(0.4)
     expect(known()).toEqual([sitting.stillness, sitting.stillness])
-    sim.get(Watching).watch({ x: sim.player.feet.x + 5, z: 4, yaw: 0 })
+    sim.get(Watching).watch({ x: sim.player.feet.x + 5, y: 5, z: 4, yaw: 0 })
     go(0.1)
     expect(known()).toEqual([0, 0])
     sim.get(Watching).watch(null)

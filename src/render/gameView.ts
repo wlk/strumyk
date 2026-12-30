@@ -5,8 +5,9 @@ import type { GameEvent } from '../game/events'
 import type { Simulation } from '../game/simulation'
 import { daylightAt } from '../world/daylight'
 import type { Layout } from '../world/layout'
-import { bedHeight, centerZ, WORLD } from '../world/stream'
+import { bedHeight, centerZ, halfWidth, WORLD } from '../world/stream'
 import { Eyes } from './eyes'
+import { LAYERS } from './layers'
 import { Making } from './making'
 import { riseAbove, THIN } from './mist'
 import { createNoiseTextures, type NoiseTextures } from './noiseTextures'
@@ -16,12 +17,15 @@ import { Studio, type Frame, type Pose, type ViewPart, type ViewPartType } from 
 import { WaterPart } from './parts/waterPart'
 import { PostPipeline } from './post'
 import type { QualityPreset } from './quality'
-import { Reflection } from './reflection'
+import { asMirrored, Reflection } from './reflection'
 import { fieldOfView, pixelRatio, Sharpness } from './screenFit'
 import { installShaderChunks, shared } from './shaderKit'
 import { shareEnvironment } from './shareEnvironment'
 import { Sky } from './sky'
+import { levelAhead } from './stillMirror'
+import { SunShadow } from './sunShadow'
 import { loadTextures, type GameTextures } from './textures'
+import { Upkeep } from './upkeep'
 
 export type { Pose } from './parts/studio'
 
@@ -29,10 +33,6 @@ const NEAR = 0.08
 const FAR = 190
 /** Strength of the sun from which on shadows are worth their time. */
 const SHADOW_SUN = 0.4
-/** Shadows are drawn in the first pictures, and then in every so many, with sun and without. */
-const SHADOWS = { first: 3, sunny: 2, dull: 120 } as const
-/** One side of the mirror image in every so many pictures. */
-const MIRROR_EVERY = 2
 /** The mirror image is made so far ahead of the player, and so far above bed and water, metres. */
 const MIRROR = { ahead: 2.5, aboveBed: 0.35, aboveWater: 0.25 } as const
 
@@ -66,6 +66,8 @@ export class GameView {
   private readonly hiddenInMirror: readonly THREE.Object3D[]
   private readonly noise: NoiseTextures = createNoiseTextures()
   private readonly sky: Sky
+  private readonly shadow: SunShadow
+  private readonly upkeep = new Upkeep()
   private readonly post: PostPipeline
   private readonly reflection: Reflection
   private readonly sharpness: Sharpness | null
@@ -74,7 +76,6 @@ export class GameView {
   /** CSS pixels, and drawn pixels for each of them. */
   private size = { width: 0, height: 0, ratio: 0 }
   private mist = 0
-  private frame = 0
 
   static async create(canvas: HTMLCanvasElement, sim: Simulation, layout: Layout, preset: QualityPreset, renderer = createRenderer(canvas)): Promise<GameView> {
     const textures = await loadTextures(preset, Math.min(8, renderer.capabilities.getMaxAnisotropy()))
@@ -89,7 +90,9 @@ export class GameView {
     shared.uRelief.value = textures.relief
     shared.uNoise.value = this.noise.value
     shared.uFbm.value = this.noise.fbm
-    this.sky = new Sky(renderer, this.scene, preset.shadowSize)
+    this.shadow = new SunShadow(preset.shadowSize, preset.farShadowSize)
+    this.sky = new Sky(renderer, this.scene, this.shadow)
+    this.camera.layers.enable(LAYERS.fine)
     this.studio = new Studio(sim, layout, preset, textures, this.camera, (group) => this.compiled(group), renderer)
     this.parts = PARTS.map((type) => this.get(type))
     this.making = new Making(this.parts.flatMap(({ rows }) => rows ?? []))
@@ -97,7 +100,7 @@ export class GameView {
     for (const { objects } of this.parts) if (objects) this.scene.add(...objects)
     const { surface } = this.get(WaterPart)
     this.reflection = new Reflection(renderer, surface.probe, surface.probePosition)
-    this.post = new PostPipeline(renderer, preset.samples, preset.occlusion)
+    this.post = new PostPipeline(renderer, preset.samples, preset.occlusion, this.parts.flatMap(({ onLens }) => onLens ?? []))
     this.camera.rotation.order = 'YXZ'
   }
 
@@ -150,7 +153,6 @@ export class GameView {
 
   render(pose: Pose, alpha: number, dt: number, unseen = false): void {
     const { renderer, scene, camera } = this
-    this.frame++
     if (this.sharpness?.tick(dt)) this.resize(this.size.width, this.size.height)
     renderer.info.reset()
     shared.uTime.value += dt
@@ -158,12 +160,15 @@ export class GameView {
     const { env } = frame
     shareEnvironment(env)
     this.sky.apply(env, dt)
-    this.sky.follow(pose.eye)
+    this.shadow.follow(pose.eye, pose.yaw, this.sim.ground.heightAt(pose.eye.x, pose.eye.z))
     const arrived = this.making.follow(pose.eye.x, pose.eye.z)
     for (const part of this.parts) part.update?.(frame)
-    renderer.shadowMap.needsUpdate = this.frame < SHADOWS.first || this.frame % (frame.sunny ? SHADOWS.sunny : SHADOWS.dull) === 0
+    const chores = this.upkeep.next({ arrived, sunny: frame.sunny, farShows: this.sky.hasFarShadows, outrun: this.shadow.outrun })
+    const square = chores.find((chore) => chore !== 'mirror')
+    if (square) this.shadow.show(square)
+    renderer.shadowMap.needsUpdate = square !== undefined
     // The first picture of a place needs a complete mirror image; later one side now and then is enough.
-    if (arrived || this.frame % MIRROR_EVERY === 0) this.mirror(pose, arrived)
+    this.reflect(frame, chores.includes('mirror'), arrived)
     this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value })
   }
 
@@ -184,16 +189,16 @@ export class GameView {
     this.camera.position.copy(eye)
     this.camera.rotation.set(pitch, yaw, roll)
     this.camera.updateMatrixWorld()
-    const env = this.seenFrom(eye)
+    const env = this.seenFrom(eye, lerp(THIN.high, THIN.above, pose.above?.share ?? 0))
     this.mist = env.fogDensity
     return { pose, sight: { x: eye.x, z: eye.z, yaw }, alpha, dt, env, sunny: env.sunIntensity > SHADOW_SUN, unseen }
   }
 
   /** The mist lies low: from high up one looks over a part of it. */
-  private seenFrom(eye: THREE.Vector3): EnvironmentState {
+  private seenFrom(eye: THREE.Vector3, thin: number): EnvironmentState {
     const env = this.sim.environment
     const rise = riseAbove(eye.y - this.sim.ground.heightAt(eye.x, eye.z))
-    return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, THIN, rise) }
+    return rise === 0 ? env : { ...env, fogDensity: env.fogDensity * lerp(1, thin, rise) }
   }
 
   private exposure({ pose, env, dt }: Frame): number {
@@ -201,13 +206,28 @@ export class GameView {
     return this.eyes.look(daylightAt(pose.eye), ((red + green + blue) / 3) * env.ambientIntensity * env.exposure, dt)
   }
 
+  /** What the water mirrors, `isDue`: in this picture it gets a new image, `whole`: all of it at once. */
+  private reflect({ pose, dt }: Frame, isDue: boolean, whole: boolean): void {
+    const { surface } = this.get(WaterPart)
+    surface.fromAbove = pose.apart === true
+    if (pose.apart) surface.still.settle(this.levelBefore(pose), dt, whole)
+    else surface.still.rest()
+    if (!isDue) return
+    const draw = pose.apart ? () => surface.still.update(this.renderer, this.scene, this.camera) : () => this.mirror(pose, whole)
+    this.get(LitterPart).view.leaveOut(() => asMirrored(this.renderer, this.hiddenInMirror, draw))
+  }
+
+  private levelBefore({ eye, yaw }: Pose): number | null {
+    const { sim } = this.sim.water
+    return levelAhead({ surfaceAt: (x) => sim.surfaceAt(x, centerZ(x)), widthAt: halfWidth }, eye, -Math.sin(yaw))
+  }
+
   /** Taken on the stream, a little ahead of the player: the reflections there matter most. */
   private mirror({ eye, yaw }: Pose, whole: boolean): void {
     const x = Math.min(WORLD.maxX, Math.max(WORLD.minX, eye.x - Math.sin(yaw) * MIRROR.ahead))
     const z = centerZ(x)
     const y = Math.max(bedHeight(x) + MIRROR.aboveBed, (this.sim.water.sim.surfaceAt(x, z) ?? -Infinity) + MIRROR.aboveWater)
-    const { view: litter } = this.get(LitterPart)
-    litter.leaveOut(() => this.reflection.update(this.renderer, this.scene, new THREE.Vector3(x, y, z), this.hiddenInMirror, whole))
+    this.reflection.update(this.renderer, this.scene, new THREE.Vector3(x, y, z), whole)
   }
 
   /** Free the GPU before building a view with another quality. The renderer itself is kept. */

@@ -2,6 +2,7 @@ import { clamp } from '../core/math'
 import { noise2 } from '../core/noise'
 import { eachInRuns, toRuns, type Runs } from '../core/runs'
 import { lossRate } from './looseSoil'
+import { isOnCliff } from './canyon'
 import { bitten, CRUMBS, crumbled, piled, type CellAt } from './scoops'
 import { WORLD } from './stream'
 import { terrainHeight } from './terrain'
@@ -145,8 +146,8 @@ export class Ground {
     return ((base[c]! + change[c]!) * (1 - v) + (base[c + 1]! + change[c + 1]!) * v) * (1 - u) + ((base[d]! + change[d]!) * (1 - v) + (base[d + 1]! + change[d + 1]!) * v) * u
   }
 
-  /** Whether the shovel can work here: not at the very edge of the grid. */
-  canChange(x: number, z: number): boolean { return this.areaAround(x, z, HEAP_RADIUS) !== null }
+  /** Whether the shovel can work here: not at the very edge of the grid, and not in rock. */
+  canChange(x: number, z: number): boolean { return this.areaAround(x, z, HEAP_RADIUS) !== null && !isOnCliff(x, z, HEAP_RADIUS) }
 
   private areaAround(x: number, z: number, radius: number): Area | null {
     const { cell, nx, nz } = this

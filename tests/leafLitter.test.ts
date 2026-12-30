@@ -97,6 +97,14 @@ describe('fallen leaves around the player', () => {
     expect(within(leaves, at.x, at.z, 0.2)).toHaveLength(0)
   })
 
+  it('do not hang on a wall of rock, though they lie at its foot and stay on a bank', () => {
+    const slope = (steep: number) => carpet({ ground: { ...LEVEL, nearHeight: (x) => Math.max(0, x - 0.5) * steep } })
+    const [wall, bank] = [slope(4), slope(1)]
+    expect(all(wall).filter(({ x }) => x > 0.51)).toEqual([])
+    expect(within(all(wall), 0, 0, 0.45).length).toBeGreaterThan(100)
+    expect(all(bank).filter(({ x }) => x > 0.51).length).toBeGreaterThan(1000)
+  })
+
   it('do not lie where water flows', () => {
     const leaves = all(carpet({ water: { surfaceAt: (_, z) => (z < -0.7 ? 0.1 : null), velocityAt: () => ({ x: 0.2, z: 0 }) } }))
     expect(leaves.length).toBeGreaterThan(5000)
@@ -232,6 +240,28 @@ describe('a boot in the leaves', () => {
     // The place itself is nearly bare now.
     const bare = (leaves: readonly LooseLeaf[]) => within(leaves, 0, -0.35, 0.12).filter(({ lift }) => lift > 0.03).length
     expect(bare(after)).toBeLessThan(bare(before) * 0.45)
+  })
+
+  it('that kicks them against a wall of rock lets none lie on it: they fall down at its foot', () => {
+    const foot = -0.8
+    const litter = carpet({ ground: { ...LEVEL, nearHeight: (_, z) => Math.max(0, foot - z) * 4 } })
+    const before = all(litter)
+    let last = before
+    let most = 0
+    const steps = Math.round(KICK_SECONDS / PICTURE)
+    // On a heap some slip from side to side for up to five seconds.
+    for (let n = 0; n <= steps + 400; n++) {
+      litter.update(PICTURE, [n <= steps ? kickFrom(0, 0)(n / steps) : AWAY], AUTUMN)
+      const now = all(litter)
+      if (n > steps) most = Math.max(most, ...now.map((leaf, k) => leaf.y - last[k]!.y))
+      last = now
+    }
+    expect(last.length).toBe(before.length)
+    expect(ways(before, last).filter((way) => way > 0.3).length).toBeGreaterThan(20)
+    expect(last.every(({ isResting }) => isResting)).toBe(true)
+    // The ground below none of them is much higher than a hand is wide, and none was lifted up the wall at once.
+    expect(Math.max(...last.map(({ y, lift }) => y - lift))).toBeLessThan(0.12)
+    expect(most).toBeLessThan(0.08)
   })
 
   it('throws them further the faster it is', () => {

@@ -118,7 +118,7 @@ describe('a tree that was torn out with its roots', () => {
   })
 
   it('changes nothing that saved walks count on', () => {
-    // The mark of the forest since there is land beside the valley. Another one ends every walk of the players.
-    expect(forestMark(layout)).toBe('1ezldw4')
+    // The mark of the forest since there is land beside the valley, and no tree stands in a pond. Another one ends every walk of the players.
+    expect(forestMark(layout)).toBe('1gaskep')
   })
 })

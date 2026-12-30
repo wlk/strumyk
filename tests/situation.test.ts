@@ -107,7 +107,7 @@ describe('what the player hears', () => {
     expect(soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0))).toMatchObject({ onFoot: true, sky: 1 })
     sim.teleport(TOWER.x, TOWER.z)
     expect(soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0)).sky).toBeLessThan(0.7)
-    sim.get(Watching).watch({ x: feet.x, z: feet.z, yaw: 0 })
+    sim.get(Watching).watch({ x: feet.x, y: 5, z: feet.z, yaw: 0 })
     expect(soundscapeOf(sim, DEFAULT_SETTINGS, { x: feet.x, z: feet.z, yaw: 0 })).toMatchObject({ onFoot: false, sky: 1 })
     sim.get(Watching).watch(null)
   })

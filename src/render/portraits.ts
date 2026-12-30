@@ -14,7 +14,7 @@ import { createWoodDepthMaterial, createWoodMaterial } from './woodMaterial'
 const SIZE = 192
 const SAMPLES = 4
 /** Shadows of a thing on itself. */
-const SHADOW = { size: 256, bias: -0.004, normalBias: 0.02 } as const
+const SHADOW = { size: 256, bias: -0.004, normalBias: 0.02, radius: 2.2 } as const
 /** The sun stands so far from the thing, metres. */
 const SUN_AWAY = 10
 /** The camera looks this way, radians: the sun is on its left, and behind it. */
@@ -32,9 +32,9 @@ const LIGHT: EnvironmentState = {
 const SPARE: ItemSpec = { id: 0, kind: 'rock', variant: 0, scale: 1 }
 /**
  * Neither wet nor under snow. And twigs as thin as they are: in the forest those thinner than a pixel are widened and fade instead,
- * but here the edge of a thing is where the picture ends, and faded twigs would come out pale.
+ * but here the edge of a thing is where the picture ends, and faded twigs would come out pale. Its shadow has a picture of its own.
  */
-const ALONE = { uPixel: 0, uSnow: 0, uWet: 0.15 } as const
+const ALONE = { uPixel: 0, uSnow: 0, uWet: 0.15, uFarSun: 0, uShadowCells: new THREE.Vector4(1, 0, 0, 0) } as const
 
 const DEVELOP = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tColor; uniform float uExposure;
@@ -49,14 +49,15 @@ void main(){
 }`
 
 /** The forest gets its own values back. */
-const withShared = (values: Readonly<Partial<Record<keyof typeof ALONE, number>>>, act: () => void): void => {
-  const names = Object.keys(values) as (keyof typeof ALONE)[]
-  const before = names.map((name) => shared[name].value)
-  for (const name of names) shared[name].value = values[name]!
+const withShared = (values: Readonly<Record<string, unknown>>, act: () => void): void => {
+  const uniforms: Readonly<Record<string, THREE.IUniform>> = shared
+  const names = Object.keys(values)
+  const before = names.map((name) => uniforms[name]!.value)
+  for (const name of names) uniforms[name]!.value = values[name]
   try {
     act()
   } finally {
-    names.forEach((name, n) => { shared[name].value = before[n]! })
+    names.forEach((name, n) => { uniforms[name]!.value = before[n] })
   }
 }
 
@@ -77,7 +78,10 @@ export class Portraits {
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     this.film.frustumCulled = false
-    this.sky = new Sky(renderer, this.scene, SHADOW.size)
+    const { shadow } = new THREE.DirectionalLight()
+    shadow.mapSize.set(SHADOW.size, SHADOW.size)
+    shadow.radius = SHADOW.radius
+    this.sky = new Sky(renderer, this.scene, shadow)
     // It also tells the shaders how strong the sun is, but the sky of the forest does so again before every picture.
     this.sky.apply(LIGHT, 0)
     // The light of the sky, but nothing behind the thing.

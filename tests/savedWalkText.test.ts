@@ -46,6 +46,16 @@ describe('the text of a saved walk', () => {
     expect(readWalk(JSON.stringify({ ...before, rain: 1e6 }), layout)!.rain).toBeLessThan(5)
   })
 
+  it('may be from before anybody counted the metres', () => {
+    const { logged: _, ...before } = JSON.parse(text) as Record<string, unknown>
+    // The clock of the forest is the best that is known of the time.
+    expect(readWalk(JSON.stringify({ ...before, seconds: 321 }), layout)!.logged).toEqual({ seconds: 321, metres: 0 })
+    for (const logged of [3, {}, { seconds: 'long', metres: 1 }, { seconds: 1, metres: null }]) {
+      expect(readWalk(JSON.stringify({ ...before, logged }), layout), JSON.stringify(logged)).toBeNull()
+    }
+    expect(readWalk(JSON.stringify({ ...before, logged: { seconds: -5, metres: -1 } }), layout)!.logged).toEqual({ seconds: 0, metres: 0 })
+  })
+
   it('wakes what lay on a bank that deep mud has worn down since, and nothing else', () => {
     const at = (fromWater: number) => ({ x: 82.4, y: 0, z: zAt(82.4, -(halfWidth(82.4) + fromWater)) })
     // On the mud, in the bed beside it, where the ground is what it was, and far from the water.

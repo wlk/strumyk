@@ -236,6 +236,7 @@ player can touch.
 | --- | --- |
 | Setting | `config/settings.ts` (type, default, range or switch, `parseSettings`), `ui/menu.ts`, `tests/settings.test.ts`, README table |
 | Key or action | `player/input.ts`, `COMMANDS` in `game/shell/commands.ts`, `player/padControls.ts`, the lists in `ui/controls.ts`, `ui/hints.ts`, `ui/touchButtons.ts`, `ui/padTexts.ts`, `ui/padPictures.ts`, all README tables |
+| Command to type after `/` | `CHEATS` in `ui/commandLine.ts`, `DOES` in `game/shell/cheats.ts`, the README table, [cheats](docs/design/cheats.md) |
 | Text that names a key | a version for touch in `ui/messages.ts`, or `keys-only`, `touch-only` and `pad-only`; the key in `ui/padTexts.ts` |
 | Way to begin a walk | `StartId` with its texts and place in `ui/startChoices.ts`, `Game.beginnings`, `tests/startChoices.test.ts`, `e2e/start.spec.ts`, README |
 | Kind of thing to pick up | `ItemKind` and all its tables, among them `POSES` for its picture in the bar, hints, a test for floating or sinking |

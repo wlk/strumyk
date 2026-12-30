@@ -7,7 +7,7 @@ import { WORLD } from '../stream'
 import { wholeHeight } from '../terrain'
 import type { TreeIndex } from '../woods'
 import { BROW, fromTop, MOUNTAIN } from './mountain'
-import { isBlocked, walkedAt } from './room'
+import { isBlocked, randomOf, walkedAt } from './room'
 
 type Thing = Omit<ItemSpawn, 'id'>
 type Plan = Readonly<{ dense: number; scale: readonly [number, number]; room: number; steepest: number }>
@@ -87,9 +87,10 @@ const layOnTop = (isTaken: Occupies, random: Random): readonly Thing[] => {
 
 /** Loose things on the land beside the valley, and on the top of the mountain. */
 export const strewLand = (trees: TreeIndex, isTaken: Occupies, seed: number): readonly Thing[] => {
-  const random = createRandom(seed)
-  const things: Thing[] = [...layOnTop(isTaken, random)]
-  for (let from = WORLD.playMinX + 4; from + SECTION < WORLD.playMaxX - 4; from += SECTION) for (const side of [-1, 1]) {
+  const things: Thing[] = [...layOnTop(isTaken, createRandom(seed))]
+  const begin = WORLD.playMinX + 4
+  for (let n = 0; begin + (n + 1) * SECTION < WORLD.playMaxX - 4; n++) for (const side of [-1, 1]) {
+    const [from, random] = [begin + n * SECTION, randomOf(seed, n, side)]
     for (const [kind, { dense, scale, room, steepest }] of Object.entries(PLANS) as [ItemKind, Plan][]) {
       const wanted = Math.floor(dense + random())
       const here: Thing[] = []

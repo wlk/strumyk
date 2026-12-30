@@ -62,7 +62,7 @@ const THROUGH = 0.28
 /** The whole body helps: back a little and forward again in a throw, and into the knees with something heavy. Metres. */
 const LEAN = { back: 0.05, into: 0.12, down: 0.09 } as const
 /** Whoever drags wood goes slower for every kilogram of it: shares of the usual speed. */
-const DRAGGED = { perKilogram: 0.065, least: 0.46, most: 0.88 } as const
+const DRAGGED = { perKilogram: 0.045, least: 0.57, most: 0.92 } as const
 /** Whoever carries a heavy stone stays behind its weight: metres for every kilogram, and at most. */
 const AGAINST = { perKilogram: 0.002, most: 0.06 } as const
 /** Nobody walks fast while bending down: share of the speed that is left, but never less than this, m/s, and how far bent it counts fully, metres. */

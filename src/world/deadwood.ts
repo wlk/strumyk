@@ -201,10 +201,13 @@ const makeRoots = (x: number, distance: number, count: number, random: Random): 
   })
 }
 
-/** Dead trees that drowned when the beavers raised the water: x, distance, radius, height, lean. */
+/**
+ * Dead trees on the shore of the beaver pond, whose roots drowned when the water rose: x, distance, radius, height, lean. None of them stands
+ * in the water: poles in the middle of a pond look put there.
+ */
 const SNAGS: readonly (readonly [number, number, number, number, number])[] = [
-  [-229, 2.6, 0.15, 5.2, 0.06], [-221, -2.9, 0.11, 3.1, -0.12], [-214, 3.4, 0.2, 6.4, 0.03], [-209.5, 2.2, 0.09, 2.2, 0.2], [-199, 3.1, 0.13, 4.4, -0.05],
-  [-193, -3.3, 0.17, 5.6, 0.04], [-187, 2.6, 0.1, 1.6, -0.1], [-181, -2.2, 0.14, 3.8, 0.1], [-177, 3.2, 0.12, 4.9, -0.07],
+  [-229, 6.2, 0.15, 5.2, 0.06], [-221, -8, 0.11, 3.1, -0.12], [-214, 5.7, 0.2, 6.4, 0.03], [-209.5, -8, 0.09, 2.2, 0.2], [-199, 11.4, 0.13, 4.4, -0.05],
+  [-193, -6.2, 0.17, 5.6, 0.04], [-187, 7.8, 0.1, 1.6, -0.1], [-181, 7, 0.14, 3.8, 0.1], [-177, 8.6, 0.12, 4.9, -0.07],
 ]
 
 export const makeWood = (random: Random): readonly FallenWood[] => [

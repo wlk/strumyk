@@ -14,9 +14,21 @@ export type TwigWeather = Pick<EnvironmentState, 'rainRate' | 'foliage' | 'under
 export interface Body { readonly feet: Vec3; readonly eyes: number }
 /** Drops that let go of one twig in one step. */
 export interface Sprinkle { readonly position: Vec3; readonly drops: number }
+/** What a body goes through in one step, wet or dry. */
+export interface Brushed {
+  readonly sprinkles: readonly Sprinkle[]
+  /** How far it moved along twigs with leaves and along bare ones, metres, all of them added up. */
+  readonly leaves: number
+  readonly twigs: number
+  /** A twig that touches the face: how many of its leaves it has and how much snow lies on it, 0..1. */
+  readonly face: { readonly position: Vec3; readonly leaves: number; readonly snow: number } | null
+}
+const NOTHING: Brushed = { sprinkles: [], leaves: 0, twigs: 0, face: null }
 
 /** What a body touches: twigs this far from its middle, from the shins to a little above the eyes, metres. A spray of leaves is half as wide. */
 const TOUCH = { around: 0.42, above: 0.25, overhead: 0.1 } as const
+/** A twig that comes so close to the eyes brushes the face, metres. */
+const FACE = 0.4
 /**
  * A twig takes the others beside it along, up to this far from the body, metres, and less the further away they are. Without
  * them all drops would fall behind somebody who walks, where they never see them.
@@ -64,24 +76,31 @@ export class WetTwigs {
 
   step(dt: number, weather: TwigWeather): void { this.fallen += refillRate(weather) * dt }
 
-  /** What falls from the twigs that a walker has moved through since the last call. */
-  brushedBy(walker: number, { feet, eyes }: Body, weather: TwigWeather): readonly Sprinkle[] {
+  /** Which twigs a walker has moved through since the last call, and what falls from them. */
+  brushedBy(walker: number, { feet, eyes }: Body, weather: TwigWeather): Brushed {
     const known = this.walkers.get(walker)
     const way = known ? wayBetween(known.feet, feet) : Infinity
     const isNear = known !== undefined && wayBetween(known.lookedAt, feet) < LOOK.again
     const { lookedAt, twigs } = isNear ? known : { lookedAt: feet, twigs: this.twigsAround(feet) }
     this.walkers.set(walker, { feet, lookedAt, twigs })
-    if (way < STANDS || way > JUMP) return []
+    if (way < STANDS || way > JUMP) return NOTHING
     const distanceTo = ({ position: { x, y, z } }: Twig): number =>
       Math.hypot(x - feet.x, y - clamp(y, feet.y + TOUCH.above, feet.y + eyes + TOUCH.overhead), z - feet.z)
-    const touched = new Set(twigs.filter((twig) => distanceTo(twig) < TOUCH.around).map(({ tree }) => tree.id))
-    if (touched.size === 0) return []
-    return twigs.flatMap((twig) => {
-      const strength = touched.has(twig.tree.id) ? 1 - smoothstep(TOUCH.around, SHAKES, distanceTo(twig)) : 0
-      if (strength === 0) return []
-      const drops = this.take(twig, 1 - Math.exp((-way * strength) / LETS_GO), weather)
-      return drops > 0 ? [{ position: twig.position, drops }] : []
-    })
+    const touched = twigs.filter((twig) => distanceTo(twig) < TOUCH.around)
+    if (touched.length === 0) return NOTHING
+    const trees = new Set(touched.map(({ tree }) => tree.id))
+    const leaves = touched.reduce((sum, { tree }) => sum + leavesLeft(SPECIES[tree.species]!, weather), 0)
+    const atFace = touched.find(({ position: { x, y, z } }) => Math.hypot(x - feet.x, y - feet.y - eyes, z - feet.z) < FACE)
+    return {
+      leaves: way * leaves, twigs: way * (touched.length - leaves),
+      face: atFace ? { position: atFace.position, leaves: leavesLeft(SPECIES[atFace.tree.species]!, weather), snow: this.loadOf(atFace.tree.id).snow } : null,
+      sprinkles: twigs.flatMap((twig) => {
+        const strength = trees.has(twig.tree.id) ? 1 - smoothstep(TOUCH.around, SHAKES, distanceTo(twig)) : 0
+        if (strength === 0) return []
+        const drops = this.take(twig, 1 - Math.exp((-way * strength) / LETS_GO), weather)
+        return drops > 0 ? [{ position: twig.position, drops }] : []
+      }),
+    }
   }
 
   /** Whole drops: what is left over decides how likely one more is. */

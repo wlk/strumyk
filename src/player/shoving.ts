@@ -7,7 +7,7 @@ import type { View } from './hands'
 import { aheadOf } from './head'
 import { mannerFor, wayOfLead, type Lead, type Manner } from './leading'
 import { poseOf } from './pickUp'
-import { canMove, holdStill, letGoOf, pushOn, STRENGTH } from './pushForce'
+import { canMove, holdStill, keepFromRolling, letGoOf, pushOn, STRENGTH } from './pushForce'
 import { SIDES, type BonePose } from './skeleton'
 import { FIXED } from './still'
 import { levelEyes, shouldersOf, withRoom, yawOf } from './stoop'
@@ -218,8 +218,11 @@ export const shoveOn = (world: PhysicsWorld, last: Shoving, { view, lead, isWait
   // Hands that only hold the rock begin to pull from nothing.
   const leaning = before.way ? before.leaning + (isThere ? dt : 0) : 0
   const force = isThere ? push({ ...before, leaning }, view, ahead, dt) : 0
-  // One hand holds it while the other one takes hold anew.
-  if (item && before.again && !isThere && !before.way && canMove(item.mass)) holdStill(item, STRENGTH.most, dt)
+  // One hand holds it while the other one takes hold anew. A small rock that rolled on meanwhile was never where the hands were going.
+  if (item && before.again && !isThere && canMove(item.mass)) {
+    if (before.way) keepFromRolling(item.body, { ahead, into: before.into, up: before.up }, dt)
+    else holdStill(item, STRENGTH.most, dt)
+  }
   const strain = lerp(before.strain, force, ease(FEELS, dt))
   const down = isThere || before.again ? lerp3(before.bend, goal, before.leaning > 0 || before.again ? ease(FOLLOWING, dt) : 1) : scale(goal, minimumJerk(time / reaching))
   return { ...before, time, reaching, leaning, strain, goal, bend: down, stuck: leaning > LEANING && speedOf(item) < STUCK ? before.stuck + dt : 0 }

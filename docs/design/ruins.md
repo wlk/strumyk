@@ -14,6 +14,7 @@ Everything about them is in `world/ruins`, and `world/site.ts` says where they s
 - Nobody falls from the tower.
   That is a rule of the body and not a wall (`player/brink.ts`): in the tower it does not go where nothing carries a foot within a metre below the last foothold, so it follows the floors, stairs and walls as they are built, and things still fly over every edge.
   The fallen tree is left out: there one balances.
+  The edge of the [canyon](canyon.md) holds people back in the same way.
 
 ## Risks
 

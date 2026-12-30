@@ -14,10 +14,19 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
   - Below the crown the shade killed the limbs: only stubs are left (`stubs`).
   - Main roots leave the trunk as ridges and dive into the ground.
 - Trunks below 3 m and the nodes of solid wood belong to physics, water and saved walks.
-  Everything else on trees and wood is only drawn: nobody bumps into a twig.
+  Everything else on trees and wood is only drawn: a twig stops nobody, but it gives way.
+- **Nobody walks through twigs as if they were not there** (`sim/bentTwigs.ts`, `game/systems/bending.ts`).
+  They are taken along and pushed aside, part before the face, and swing back behind the walker.
+  Which twigs there are is not known to the simulation: it only says around which places they bend, at most twelve, and `bentAside` says how.
+  The shaders of wood, leaves and small plants do the same for every corner of them (`render/bending.ts`), so nothing is worked out twig by twig.
+- How far wood gives way follows from how thin it is there and how far it is from what holds it (`gives` of a node): trunks stand, rods and twigs go along, and leaves with their twig.
+  Plants on the ground lean over as a whole, away from the feet.
+- What is nearer to the eyes than a hand is long fades (`CLOSE`): the camera would cut it open.
+- Others in a room bend twigs too, and so does the camera of the flight. Nothing of it is saved or sent, because everybody knows where the others are.
 - Whoever moves through wet twigs brushes the water off them (`sim/wetTwigs.ts`, `game/systems/brushing.ts`).
   What a tree carries is in `Forest`; `WetTwigs` only knows which of its twigs somebody has emptied, and fills them as fast as rain and mist fill a shaken tree.
   Drops are counted by the way that a body goes along a twig, not by time: whoever stands still brushes nothing off.
+  The same way makes them rustle, and a twig that touches the face now and then leaves a bit of itself on the [lens](lens.md).
 - `woodDetail` has random numbers of its own, made from the place of the wood.
   So limbs and stubs can change without moving the forest, and no saved walk ends.
 - Solid wood is drawn as thick as its nodes say (`render/woodTubes.ts`), because bodies, water and fungi go by them.
@@ -31,6 +40,8 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
   Behind it, where the tree stood, is a small hollow that fills with leaves. `hollowDepth` is part of `terrainHeight`, so feet, things and picture agree.
 - The wall is a surface of its own (`world/rootWall.ts`, `render/earthWall.ts`), and most roots are only drawn (`world/plateRoots.ts`). Solid is what is inside the wall: thin capsules, close enough that nobody gets through. Their number belongs to saved walks, so they end a little inside the jagged edge, and a stone can fly through its outermost peaks.
 - People saw trees off low and storms break them higher: stumps are flat, snags and broken logs have splinters.
+- No tree stands in a pond or in the lake, nor so low beside one that its roots would drown (`isFlooded` in `world/pools.ts`).
+  The dead trees of the beavers stand along the shore.
 - A new kind of tree goes to the end of `SPECIES`, because the seeds of the shapes count the places there.
   It needs a row in `BARKS`, and one in `LEAVES_BELOW` if its leaves should cover the ground.
 
@@ -60,16 +71,23 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 | Drops from touched twigs fall behind somebody who walks, who never sees them | A touched twig shakes those beside it on the same tree, up to about a metre around the body (`SHAKES`) |
 | Looking for touched twigs costs time in every step | The twigs within reach are looked for once per metre, and the high ones are left out before anything is turned |
 | Birds sit on twigs that cannot carry them | Twigs are kept apart from `branches`, where birds look for a perch |
-| More kinds mean more draw calls, and there were none to spare | The water has trees of its own (`mirrored`, in `MIRROR_LAYER`): one coarse mesh of wood and one of leaves for each kind, and bushes only close by. A bush draws its twigs with its wood and casts a shadow only close by. Drops are left out on dry days |
+| More kinds mean more draw calls, and there were none to spare | The water has trees of its own (`mirrored`, in `LAYERS.simple`): one coarse mesh of wood and one of leaves for each kind, and bushes only close by. A bush draws its twigs with its wood and casts a shadow only close by. Drops are left out on dry days |
 | Every kind and level of detail is a crowd whose numbers go to the graphics card in every frame | Only crowds in which a tree has moved, or got wetter or whiter, are sent again (`NOTICED`). Trees rest most of the time |
 | Coarse trees in the water look thin when they are bare | They keep all their branches, as ribbons. Only the finest twigs are missing |
 | Low bushes in the distance cost as much as trees and nobody sees them | They end sooner the lower they are (`LOW`), and shrink on the last metres, so that none springs up |
-| Dark leaves mirror the sky, and a whole twig looks like grey paper | Every leaf of a bush turns its own way, and none faces away from the eye (`uTurn`) |
+| Dark leaves mirror the sky, and a whole twig looks like grey paper, or white against the sun | Every leaf of a bush turns its own way (`uTurn`), and no leaf at all is lit as if it faced away from the eye |
+| A rod passes right through the face of whoever walks into it | Twigs part beside the middle of the body (`PARTING`), most of them to the side of their own trunk, and mostly to the sides instead of ahead. Tests walk through rods at every distance |
+| A twig is torn apart where the push changes, or folds back on itself | The push has no jumps and ends softly at 1.15 m. A test compares neighbours, and none may pass another |
+| Twigs jump when somebody turns round, or time runs back between two pictures | What takes them along follows the body with a delay, and the loop never hands out an earlier moment than before (`game/shell/loop.ts`) |
+| Every corner of the forest asks whether somebody is near | One comparison with a circle around all of them is enough for nearly all (`nobodyNear`) |
 | Berries need a material of their own | They are pieces of ribbon, told from wood by a height below the foot (`FRUIT`). A mark in the texture coordinates turned stumps black, whose bark is laid out by the place in the world |
 
 ## Tests
 
 - `npx vitest run wetTwigs brushing`: which twigs drop how much on whom, alone and in a room.
+- `npx vitest run bentTwigs`: how they give way, part before the face and swing back.
+  In the forest: walk into the hazel at `__strumyk.standAt(14.8, -11)`, and look back at it.
+- `npx vitest run pools`: which trees stand near still water.
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
 - `npx vitest run uprooted uprootedWalk`: walls of earth that stick in the ground, hollows behind them, and somebody who walks around both.
 - `npx vitest run bushes`: the outline of each kind, where it grows, room around it, and which leaves stay.

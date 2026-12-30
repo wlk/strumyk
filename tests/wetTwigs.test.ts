@@ -18,7 +18,8 @@ const treeOf = (species: string): TreePlacement => ({ id: 5, species: speciesInd
 /** One tree in the middle, and somebody who goes past it along +x, an arm's length beside its stem. */
 const besideTree = ({ species = 'sapling', load = SOAKED, weather = RAIN }: { species?: string; load?: TreeLoad; weather?: TwigWeather } = {}) => {
   const twigs = new WetTwigs(new TreeIndex([treeOf(species)]), () => load)
-  const at = (feet: Vec3, eyes = UPRIGHT, walker = 0) => twigs.brushedBy(walker, { feet, eyes }, weather)
+  const brush = (feet: Vec3, eyes = UPRIGHT, walker = 0) => twigs.brushedBy(walker, { feet, eyes }, weather)
+  const at = (...body: Parameters<typeof brush>) => brush(...body).sprinkles
   const pass = ({ eyes = UPRIGHT, speed = WALK, walker = 0 } = {}) => {
     const fallen: { readonly position: Vec3; readonly drops: number; readonly x: number }[] = []
     for (let x = -2; x < 2; x += speed * STEP) {
@@ -28,7 +29,13 @@ const besideTree = ({ species = 'sapling', load = SOAKED, weather = RAIN }: { sp
     return fallen
   }
   const wait = (seconds: number): void => { for (let t = 0; t < seconds; t += STEP) twigs.step(STEP, weather) }
-  return { at, pass, wait }
+  /** What the body goes along on the way past the tree, metres, and in how many steps something touches the face. */
+  const touch = ({ eyes = UPRIGHT, speed = WALK } = {}) => {
+    const all = Array.from({ length: Math.round(4 / (speed * STEP)) }, (_, n) => brush(vec3(-2 + n * speed * STEP, 0, 0.35), eyes))
+    const sum = (of: 'leaves' | 'twigs'): number => all.reduce((total, brushed) => total + brushed[of], 0)
+    return { leaves: sum('leaves'), twigs: sum('twigs'), faces: all.flatMap(({ face }) => (face ? [face] : [])) }
+  }
+  return { at, pass, touch, wait }
 }
 const dropsOf = (fallen: readonly { readonly drops: number }[]): number => fallen.reduce((sum, { drops }) => sum + drops, 0)
 
@@ -117,5 +124,44 @@ describe('wet twigs', () => {
 
   it('of tall trees are out of reach', () => {
     expect(besideTree({ species: 'oak' }).pass()).toEqual([])
+    expect(besideTree({ species: 'oak' }).touch()).toEqual({ leaves: 0, twigs: 0, faces: [] })
+  })
+})
+
+describe('twigs that somebody goes through', () => {
+  const DRY: TreeLoad = { wet: 0, snow: 0 }
+
+  it('are touched when they are dry, too: leaves in summer, bare twigs in winter', () => {
+    const [summer, winter] = [1, 0].map((understorey) => besideTree({ load: DRY, weather: { ...MIST, understorey } }).touch())
+    expect(summer!.leaves).toBeGreaterThan(1)
+    expect(summer!.twigs).toBeLessThan(summer!.leaves * 0.2)
+    expect(winter!.leaves).toBeLessThan(0.01)
+    expect(winter!.twigs).toBeGreaterThan(1)
+  })
+
+  it('are as many for somebody who runs as for somebody who sneaks', () => {
+    const [slow, fast] = [1, 4.3].map((speed) => besideTree().touch({ speed }).leaves)
+    expect(fast! / slow!).toBeGreaterThan(0.8)
+    expect(fast! / slow!).toBeLessThan(1.25)
+  })
+
+  it('brush the face at the height of the eyes, and carry snow there in winter', () => {
+    const { faces } = besideTree({ load: { wet: 0, snow: 0.7 } }).touch()
+    expect(faces.length).toBeGreaterThan(3)
+    for (const { position, leaves, snow } of faces) {
+      expect(Math.abs(position.y - UPRIGHT)).toBeLessThan(0.45)
+      expect(leaves).toBeGreaterThan(0.5)
+      expect(snow).toBe(0.7)
+    }
+  })
+
+  it('leave the face of somebody alone who ducks below them', () => {
+    expect(besideTree({ species: 'hazel' }).touch({ eyes: 0.86 })).toEqual({ leaves: 0, twigs: 0, faces: [] })
+  })
+
+  it('are not touched by somebody who stands', () => {
+    const { touch } = besideTree()
+    touch()
+    expect(touch({ speed: 0.05 }).leaves).toBe(0)
   })
 })

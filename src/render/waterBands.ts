@@ -49,6 +49,16 @@ export class Bands {
     counts[n] = count - (after - first) + 1
   }
 
+  /** The map moves on by so many columns: number n is now what n + by was. Nothing is known yet about those that are new. */
+  shift(by: number): void {
+    const { columns, counts, ends } = this
+    const kept = Math.max(0, columns - Math.abs(by))
+    const [to, from] = [Math.max(0, -by), Math.max(0, by)]
+    counts.copyWithin(to, from, from + kept)
+    ends.copyWithin(to * MOST * 2, from * MOST * 2, (from + kept) * MOST * 2)
+    counts.fill(0, by > 0 ? kept : 0, by > 0 ? columns : columns - kept)
+  }
+
   /** The pieces of column `m` of another map, each by `wider` rows on both sides. */
   addAll(n: number, other: Bands, m: number, wider: number): void {
     for (let piece = 0; piece < other.count(m); piece++) this.add(n, other.from(m, piece) - wider, other.to(m, piece) + wider)

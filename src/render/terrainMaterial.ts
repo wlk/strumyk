@@ -36,10 +36,14 @@ const CONSTANTS = Object.entries({
   SPILL_SHINE: SPILL.shine.join(), SPILL_DARK: SPILL.dark, SPILL_DEEP: SPILL.deep, SPILL_ROUGH: SPILL.rough,
 }).map(([name, value]) => `#define ${name} ${value}\n`).join('')
 
+/**
+ * Taken where the triangle covers the pixel. In the middle of a pixel at the edge of a hill they would be guessed far beyond the
+ * triangle, and a shade of 20 instead of 1 is a white spark.
+ */
+const VARYINGS = 'centroid varying vec4 vMask, vCover; centroid varying float vShade, vLevel; centroid varying vec2 vTilt;'
+
 const FRAGMENT_HEAD = /* glsl */ `
-varying vec4 vMask, vCover;
-varying float vShade, vLevel;
-varying vec2 vTilt;
+${VARYINGS}
 uniform float uTime, uSnow, uWet, uSunPower, uRain, uHerbs, uIce;
 uniform vec3 uLitterTint;
 uniform sampler2D uWaterMap;
@@ -241,7 +245,7 @@ const SURFACE = /* glsl */ `
 
 export const createTerrainMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'terrain', {
-    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; varying vec4 vMask, vCover; varying float vShade, vLevel; varying vec2 vTilt;\n${GLSL_DUG}`,
+    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; ${VARYINGS}\n${GLSL_DUG}`,
     vertexLocal: 'vMask = aMask; vCover = aCover; vShade = aShade; vLevel = aLevel; transformed.y += dugAt(position.xz);',
     vertexWorld: /* glsl */ `
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;

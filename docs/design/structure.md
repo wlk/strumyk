@@ -13,6 +13,7 @@ Two features that are written at the same time then seldom change the same lines
 - **The picture is a list of parts**, in the same way, in `render/parts`.
   A part says what is in the scene (`objects`), hears of events (`handle`), follows the simulation (`update`) and gives back what the scene does not (`dispose`).
   One that has to make something first which would stop the picture says so (`isReady`), and the loading screen waits for it.
+  What lies on the finished picture and not in the forest goes into `onLens` ([lens](lens.md)).
   `PARTS` in `parts.ts` is the list.
 - **Parts find each other by their class.**
   `stage.get(Woods)` gives the only `Woods` there is, and makes it if nobody has asked before.
@@ -46,6 +47,7 @@ Two features that are written at the same time then seldom change the same lines
 | Something that others in the room must hear of | the same, and a line in `ToldEvents` and `TOLD`, a check in `game/shared/messages.ts`, a price in `game/shared/hearing.ts`, a line in `systems/hearsay.ts` |
 | Something that the player can do | a line in `Action`, its keys in `player/input.ts`, a line in `COMMANDS`, buttons in `ui/touchButtons.ts` and `player/padControls.ts` |
 | Something around the simulation | a file in `game/shell`, and `Game` connects it |
+| A command to type | see [cheats](cheats.md) |
 
 ## Risks
 

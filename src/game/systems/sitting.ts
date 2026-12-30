@@ -1,5 +1,6 @@
 import { add, clamp01, turnBetween, type Vec3 } from '../../core/math'
 import { FILTER, STEP } from '../../physics/physicsWorld'
+import { isAboveFlood, isDrySeat, type Wet } from '../../player/drySeat'
 import { Aside } from '../../player/lookingAround'
 import type { MoveIntent } from '../../player/player'
 import { findSeat } from '../../player/seats'
@@ -19,11 +20,6 @@ const MOVED = { by: 0.02, turned: 0.03 } as const
 const SLOW = { sits: 0.35, told: 0.5 } as const
 /** Whoever asks for it on the way sits down as soon as they stand, if that is no later than this, seconds. */
 const PATIENCE = 0.7
-/**
- * Nobody sits down with the boots in deeper water than this, or where it comes closer to the seat than this. Whoever sits there already gets
- * up only when it has risen `more`: a wave is no flood. Metres.
- */
-const WATER = { boots: 0.3, below: 0.05, more: 0.04 } as const
 /** Nobody sits down on somebody else: metres from head to head, seen from above. */
 const TAKEN = 0.55
 /** A seat that is this much higher or lower than it was carries nobody any more, metres. */
@@ -83,7 +79,7 @@ export class Sitting implements System {
   private stay(seat: Seat): void {
     this.offered = null
     this.wish = 0
-    if (this.often() && !(this.carries(seat) && this.isDry(seat, WATER.more))) this.rise()
+    if (this.often() && !(this.carries(seat) && isAboveFlood(this.water, seat))) this.rise()
   }
 
   private carries({ item, top }: Seat): boolean {
@@ -130,15 +126,14 @@ export class Sitting implements System {
   }
 
   private find(yaw: number): Seat | null {
-    const { physics, player } = this.stage
-    const seat = findSeat(physics, player.feet, yaw, this.stage.get(Treading).footwork.carrying)
-    return seat && this.isDry(seat) && !this.isOccupied(seat) ? seat : null
+    const [{ physics, player }, { water }] = [this.stage, this]
+    return findSeat(physics, player.feet, yaw, this.stage.get(Treading).footwork.carrying, (seat) => isDrySeat(water, seat) && !this.isOccupied(seat))
   }
 
-  private isDry({ boots, top }: Seat, more = 0): boolean {
+  private get water(): Wet {
     const { sim } = this.stage.water
-    const above = ({ x, y, z }: Vec3): number => (sim.surfaceAt(x, z) ?? -Infinity) - y
-    return above(boots) < WATER.boots + more && above(top) < more - WATER.below
+    const { carrying } = this.stage.get(Treading).footwork
+    return { surfaceAt: (x, z) => sim.surfaceAt(x, z), depthAt: (x, z) => sim.depthAt(x, z), carriesAt: (x, z) => carrying(x, z, true) !== null }
   }
 
   private isOccupied({ top }: Seat): boolean {

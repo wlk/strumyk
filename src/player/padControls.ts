@@ -40,6 +40,8 @@ const REPEAT = { first: 0.4, next: 0.14 } as const
 /** Pixels: per second with the stick at the rim, and for half of a touch pad. */
 const SCROLL = { stick: 900, swipe: 320 } as const
 
+/** One of the sticks, so far that somebody must mean it. */
+const isPushed = ({ move, look }: PadState): boolean => pullOf(move) > MEANT || pullOf(look) > MEANT
 const same = (a: Steering, b: Steering): boolean => a.forward === b.forward && a.right === b.right && a.slow === b.slow && a.run === b.run
 
 /** Turns what fingers do on a controller into what the player does. It uses the same actions as keys and touch. */
@@ -52,6 +54,8 @@ export class PadControls {
   /** Running after a click of the stick, until it no longer points ahead. */
   private sprinting = false
   private crouched = false
+  /** A stick was pushed where nothing works, to end what somebody watched: both count again once they have been let go. */
+  private leftOver = false
   /** The direction that is held in a panel. `walked`: it was held before the panel opened and does not count there. */
   private held: Direction | 'walked' | null = null
   private untilRepeat = 0
@@ -74,12 +78,13 @@ export class PadControls {
     }
     const fresh = [...this.pressed].filter((button) => !before.has(button))
     const ended = [...before].filter((button) => !this.pressed.has(button))
-    if (fresh.length > 0 || pullOf(now.move) > MEANT || pullOf(now.look) > MEANT || pullOf(now.swipe) > 0) {
+    if (fresh.length > 0 || isPushed(now) || pullOf(now.swipe) > 0) {
       // First, because changing the device lets go of everything.
       this.callbacks.onUse()
       this.inHand = true
     }
-    const meant = this.inHand ? now : NO_PAD
+    this.leftOver = (place === 'nowhere' || this.leftOver) && isPushed(now)
+    const meant = this.inHand && !this.leftOver ? now : NO_PAD
     if (place === 'forest') this.play(meant, fresh, ended, seconds)
     else if (place === 'panel') this.browse(meant, fresh, seconds)
   }

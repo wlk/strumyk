@@ -30,7 +30,8 @@ const places = (items: readonly Item[]) => items.map(({ id, body }) => ({ id, at
 beforeAll(async () => {
   await loadRapier()
   sim = new Simulation(layout, DEFAULT_SETTINGS, undefined, 0)
-  run(12)
+  // What lies on the slope of the mountain rolls for the first quarter of a minute.
+  run(16)
 }, 60_000)
 
 describe('things on the rough ground of the forest', () => {
