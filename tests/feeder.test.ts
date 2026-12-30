@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { add, distance, levelDistance, normalize, quatFromYaw, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { between, createRandom } from '../src/core/random'
 import { cameraOn, SpotSearch } from '../src/game/lookout/spot'
 import { gazeOf } from '../src/game/ownPosture'
 import { Memory } from '../src/game/systems/memory'
@@ -7,6 +8,8 @@ import { FILTER } from '../src/physics/physicsWorld'
 import { roomFor } from '../src/player/climb'
 import { aheadOf } from '../src/player/head'
 import { findSeat } from '../src/player/seats'
+import { kindsOfPlants } from '../src/render/groundCover'
+import { scatter, type Place } from '../src/render/plants'
 import { FEEDER, HIDE, TRAY } from '../src/world/feeder'
 import { besideFeeder } from '../src/world/feeder/place'
 import { TO_BENCH, TO_FEEDER, WAY_UP, wornAtFeeder } from '../src/world/feeder/trail'
@@ -77,6 +80,23 @@ describe('the place of the feeder', () => {
     for (const [x, z] of gridOn(FEEDER, 0.8, 0.4)) expect(wornAt(x, z)).toBeGreaterThan(0.8)
     // Elsewhere the ground is as it was.
     for (const [x, z] of [[9.6, -1.5], [20, -20], [-24, -30], [1, -34], [-8, -26]] as const) expect(wornAtFeeder(x, z)).toBe(0)
+  })
+
+  it('leaves all small plants beside the trail where they grew before', () => {
+    // They take their numbers one after the other from the same row: one that is missing must not change those after it.
+    const kind = { ...kindsOfPlants(1)[0]!, accept: () => true }
+    const growing = ([x, z]: Spot) => {
+      const random = createRandom(5)
+      const places = [[x, z, -20] as Place].values()
+      const growth = scatter(kind, 60, () => places.next().value ?? [between(random, 20, 30), between(random, -30, -20), -20], random)
+      for (;;) {
+        const { done, value } = growth.next()
+        if (done) return value
+      }
+    }
+    const [onTrail, elsewhere] = [growing(WAY_UP[8]!), growing([25, -25])]
+    expect(elsewhere.length).toBe(60)
+    expect(onTrail).toEqual(elsewhere.slice(1))
   })
 })
 

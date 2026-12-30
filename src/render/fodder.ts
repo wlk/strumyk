@@ -171,11 +171,12 @@ const addCob = (sheets: Sheets, at: Vec3, turn: Quat, kind: number, open: number
 
 /** So deep are stalks and cobs on the ground below the snow of the winter, metres. */
 const BURIED = 0.07
+/** What fell to the ground sinks in when it snows, and its shadow with it. */
+const SINK = `transformed.y -= ${float(BURIED)} * step(1.5, aFeed.x) * smoothstep(0.3, 0.7, uSnow);`
 
 const createMaterial = (): THREE.MeshStandardMaterial => patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0, side: THREE.DoubleSide }), 'fodder', {
   vertexHead: 'attribute vec3 aTint; attribute vec4 aFeed; varying vec3 vTint; varying vec4 vFeed; uniform float uSnow;',
-  // What fell to the ground is buried when it snows.
-  vertexLocal: `vTint = aTint; vFeed = aFeed; transformed.y -= ${float(BURIED)} * step(1.5, aFeed.x) * smoothstep(0.3, 0.7, uSnow);`,
+  vertexLocal: `vTint = aTint; vFeed = aFeed; ${SINK}`,
   fragmentHead: `varying vec3 vTint; varying vec4 vFeed; uniform float uWet, uSnow;\n${GLSL_NOISE}`,
   // vFeed: what it is, across and along it, and how much of the sky it sees.
   surface: /* glsl */ `
@@ -195,6 +196,9 @@ const createMaterial = (): THREE.MeshStandardMaterial => patchMaterial(new THREE
     sOcclusion = vFeed.w;`,
 })
 
+const createDepthMaterial = (): THREE.MeshDepthMaterial =>
+  patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'fodder-depth', { vertexHead: 'attribute vec4 aFeed; uniform float uSnow;', vertexLocal: SINK })
+
 /** `lush`: the share of the stalks that is drawn, 0..1. Fewer of them are wider. */
 export const createFodder = (lush: number, seed = 71): THREE.Mesh => {
   const [random, sheets, share] = [createRandom(seed), new Sheets(), clamp(lush, FEWEST, 1)]
@@ -212,6 +216,7 @@ export const createFodder = (lush: number, seed = 71): THREE.Mesh => {
     addCob(sheets, vec3(x, terrainHeight(x, z) + COB.r, z), quatFromYaw(random() * Math.PI * 2), KIND.cobOutside, 1, random)
   }
   const mesh = new THREE.Mesh(sheets.geometry, createMaterial())
+  mesh.customDepthMaterial = createDepthMaterial()
   mesh.castShadow = mesh.receiveShadow = true
   return mesh
 }
