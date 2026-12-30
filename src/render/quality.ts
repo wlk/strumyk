@@ -41,7 +41,7 @@ export const QUALITY: Record<Quality, QualityPreset> = {
 
 /** All surfaces at 1024 pixels fill 240 MB of graphics memory. Phones close pages that take so much, and small screens do not show the difference. */
 const HANDHELD_TEXTURES = { colors: 768, relief: 512, farShadows: 1024 } as const
-/** The mirror image in the water has at most so many pixels in a row there: it takes about 12 MB then. */
+/** The mirror image in the water is at most so many pixels wide there, or high on an upright screen: then it takes about 12 MB, and 18 MB on a tablet. */
 const HANDHELD_MIRROR = 800
 
 const HANDHELD_PIXELS: Readonly<Record<Quality, number>> = { low: 600_000, medium: 900_000, high: 1_400_000 }

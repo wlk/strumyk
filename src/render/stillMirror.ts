@@ -34,7 +34,7 @@ const KEPT = 0.8
 /** One pixel of the map of distances for so many of the image, along each side. */
 const COARSER = 4
 
-/** How finely the image is drawn: pixels for every pixel along a side of the picture, and at most so many in a row. */
+/** How finely the image is drawn: pixels for every pixel along a side of the picture, and at most so many along its longer side. */
 export interface MirrorPlan { readonly share: number; readonly most: number }
 /** The lowest that the mirror shows: its height below the eyes, and how much it rises for every metre along x. The bed and what lies on it would hide the forest from a camera below. */
 export interface Floor { readonly height: number; readonly slope: number }
@@ -255,8 +255,8 @@ export class StillMirror implements Seen {
     this.made.toward.copy(BACK)
     if (share === 0) return
     const { x: width, y: height } = renderer.getDrawingBufferSize(SIZE)
-    const wide = Math.max(1, Math.round(Math.min(this.plan.most, width * this.plan.share * WIDER)))
-    const high = Math.max(1, Math.round((wide / Math.max(1, width)) * height))
+    const finely = Math.min(this.plan.share * WIDER, this.plan.most / Math.max(1, width, height))
+    const [wide, high] = [Math.max(1, Math.round(width * finely)), Math.max(1, Math.round(height * finely))]
     const [room, rows] = [Math.ceil(high * ROOM), Math.min(Math.ceil(high * ROOM), Math.ceil(high * share))]
     target.setSize(wide, room)
     near.setSize(Math.ceil(wide / COARSER), Math.ceil(room / COARSER))

@@ -150,6 +150,16 @@ describe('where things in the mirror image are', () => {
     expect(widthFor(7680, 4320)).toBe(1920)
   })
 
+  it('takes no more memory on a phone that is held upright than on one held sideways', () => {
+    const still = new StillMirror({ share: 0.5, most: 800 })
+    still.settle({ level: LEVEL, floor: FLOOR }, 0, true)
+    const pixelsFor = (width: number, height: number): number => {
+      still.update(renderer(width, height), new THREE.Scene(), EYES[1]!)
+      return still.target.width * still.target.height
+    }
+    expect(pixelsFor(829, 1688)).toBeLessThan(pixelsFor(1688, 829) * 1.01)
+  })
+
   it('is out of date for eyes that have turned or moved on', () => {
     const still = stillOf(eyesAt(0, 8, 0, 1, -0.2))
     expect(still.ageFor(eyesAt(0, 8, 0, 1, -0.2))).toBeCloseTo(0, 3)
