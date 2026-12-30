@@ -61,6 +61,8 @@ const ofGame = ({ game, sim }: Inside) => ({
   expectOthers: () => { sim().companions.expected = true },
   /** For measuring: lets a script switch parts of the picture off. */
   view: () => game.gameView,
+  /** The next picture is made without the ones before: they are kept to calm it, and to mirror it in the water. */
+  forgetPictures: () => game.gameView?.forget(),
   /** The flight over the forest goes on from so many seconds after its beginning: nobody waits minutes for the spring. */
   skipFlight: (seconds: number) => game.flyover.skip(seconds),
   set: (patch: Partial<Settings>) => game.change(patch),

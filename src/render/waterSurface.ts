@@ -42,7 +42,7 @@ const AHEAD = 28
 /** The water fades toward the ends of the map, from so far from its middle until there is none, metres. Its last row would jump whenever the map moves on. */
 const ENDS = { from: 40, until: 45.5 } as const
 /** Slopes of the small waves: on water that rests, on a slow stream, and so much more where it is fast. Above `moves`, m/s, water does not rest. */
-const WAVES = { resting: 0.022, slow: 0.085, fast: 0.42, moves: 0.012 } as const
+const WAVES = { resting: 0.018, slow: 0.07, fast: 0.345, moves: 0.012 } as const
 const DRY = -999
 /** In a cube of pictures everything is taken to be so far away, metres, and is so blurred: on water that rests, on fast water and on ice, in levels of detail. */
 const CUBE = { away: 13, still: 0.6, busy: 1.6, ice: 3 } as const
@@ -139,12 +139,14 @@ void main(){
   if (depth < 0.0004) discard;
   vec3 view = normalize(cameraPosition - vPos);
   float speed = length(vVel);
-  // Ripples travel with the current: two copies fade in and out so they never stretch.
+  // Ripples travel with the current: two copies fade in and out so they never stretch. Sine and cosine: together they are as strong at any
+  // moment. Added up evenly they were a third weaker halfway, and all of the water pulsed.
   float period = 1.3;
   float p0 = fract(uTime / period), p1 = fract(uTime / period + 0.5);
   vec2 q = vPos.xz;
   vec4 r0 = ripple(q - vVel * (p0 - 0.5) * period), r1 = ripple(q - vVel * (p1 - 0.5) * period + 0.43);
-  vec4 waves = mix(r0, r1, abs(1.0 - 2.0 * p0));
+  vec2 part = sin(vec2(p0, p1) * ${float(Math.PI)}), share = part * part;
+  vec4 waves = vec4(r0.xy * part.x + r1.xy * part.y, r0.zw * share.x + r1.zw * share.y);
   float busy = smoothstep(0.02, 0.75, speed);
   float steep = length(vGrad);
   float far = smoothstep(5.0, 30.0, vFogDepth);

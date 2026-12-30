@@ -150,6 +150,9 @@ export class GameView {
     shared.uPixel.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / (Math.max(1, height) * ratio)
   }
 
+  /** For the next picture nothing of the last ones is used, as when the eyes have just arrived from far away. */
+  forget(): void { this.making.forget() }
+
   /** Call before every physics step. */
   beforeStep(): void { for (const part of this.parts) part.beforeStep?.() }
 

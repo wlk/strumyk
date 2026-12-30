@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Fullscreen, pictureMaterial } from './fullscreen'
 import { GLSL_SOLID } from './seeThrough'
+import { shared } from './shaderKit'
 import { seenThrough, seesNothing, Steadier } from './steadier'
 
 /** How much is left of the last pictures while the camera flies. */
@@ -53,12 +54,12 @@ void main(){
 
 /** What of the light occlusion leaves at a place. */
 const SHADE = /* glsl */ `
-uniform sampler2D tOcclusion; uniform float uOcclusion, uFogDensity;
+uniform sampler2D tOcclusion; uniform float uOcclusion, uFogDensity, uIce;
 float shadeAt(vec2 uv, float depth, float solid){
   if (uOcclusion == 0.0) return 1.0;
   float clear = exp(-pow(uFogDensity * -toViewZ(depth), 1.5));
-  // What lies in muddy water is dark around it, but nobody sees that through the mud.
-  return mix(1.0, pow(texture2D(tOcclusion, uv).r, 1.5), uOcclusion * clear * solid);
+  // What lies in muddy water is dark around it, but nobody sees that through the mud. Ice carries things, and has their shade on it.
+  return mix(1.0, pow(texture2D(tOcclusion, uv).r, 1.5), uOcclusion * clear * max(solid, uIce));
 }`
 
 const BLUR = /* glsl */ `
@@ -146,7 +147,7 @@ export class PostPipeline {
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly samples: number, private readonly useOcclusion: boolean, onLens: readonly THREE.Object3D[] = []) {
     const depth = { tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 100 } }
-    const shade = { tOcclusion: { value: null }, uFogDensity: { value: 0.03 } }
+    const shade = { tOcclusion: { value: null }, uFogDensity: { value: 0.03 }, uIce: shared.uIce }
     this.steadier = new Steadier(false, { glsl: `${DEPTH}${SHADE}`, uniforms: { ...depth, ...shade, uOcclusion: { value: Number(useOcclusion) } } })
     this.materials = {
       reduce: pictureMaterial(REDUCE, depth),
