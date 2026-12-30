@@ -4,8 +4,8 @@ import type { Individual } from './individual'
 
 /** Ways to get from one place to another, and to stay at one. */
 export type Gait = 'walk' | 'trot' | 'run' | 'hop' | 'climb' | 'fly' | 'glide' | 'swim'
-/** `watch`: the head up and turned to the player. */
-export type Rest = 'stand' | 'watch' | 'graze' | 'sit' | 'cling' | 'perch' | 'peck' | 'float'
+/** `watch`: the head up and turned to the player. `feed`: the head over the rim of the feeder. */
+export type Rest = 'stand' | 'watch' | 'graze' | 'feed' | 'sit' | 'cling' | 'perch' | 'peck' | 'float'
 
 export const UP = vec3(0, 1, 0)
 

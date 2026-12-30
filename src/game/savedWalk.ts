@@ -192,16 +192,18 @@ export const readWalk = (text: string | null, layout: Layout): SavedWalk | null 
 
 /**
  * Changes whenever something in the forest lies, stands or is numbered differently. A walk from another forest cannot go on: its
- * things would have other numbers, and trees could stand where the player does.
+ * things would have other numbers, and trees could stand where the player does. The feeder came later and is left out: nothing was
+ * moved for it, so walks from before go on in the same forest.
  */
-export const forestMark = ({ items, trees, boulders, wood, shovelSpots, ruins }: Layout): string => {
+export const forestMark = ({ items, trees, boulders, wood, shovelSpots, ruins, feeder }: Layout): string => {
   let hash = 0x811c9dc5
   // Centimetres: the last digits of a sine differ from browser to browser.
   const mix = (...values: readonly number[]): void => { for (const v of values) hash = Math.imul(hash ^ Math.round(v * 100), 0x01000193) }
   for (const { kind, variant, scale, x, z } of items) mix(kind.charCodeAt(0), variant, scale, x, z)
   for (const { species, x, y, z, scale } of trees) mix(species, x, y, z, scale)
   for (const { variant, x, y, z, scale } of boulders) mix(variant, x, y, z, scale)
-  for (const { nodes } of wood) mix(nodes.length, nodes[0]!.x, nodes[0]!.y, nodes[0]!.z)
+  const later = new Set(feeder.wood)
+  for (const piece of wood) if (!later.has(piece)) mix(piece.nodes.length, piece.nodes[0]!.x, piece.nodes[0]!.y, piece.nodes[0]!.z)
   for (const { x, z } of shovelSpots) mix(x, z)
   for (const { center: { x, y, z } } of ruins.solids) mix(x, y, z)
   return (hash >>> 0).toString(36)

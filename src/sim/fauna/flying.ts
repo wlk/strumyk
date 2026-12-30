@@ -66,7 +66,7 @@ const inAir = ({ habitat }: Scene, { x, z }: Place, height: number): Vec3 => vec
 const HIDE = { least: 22, most: 34, tries: 8 } as const
 
 /** Somewhere out of sight, above the ground. */
-const outOfSight = (scene: Scene, height: number): Vec3 | null => {
+export const outOfSight = (scene: Scene, height: number): Vec3 | null => {
   const { watcher, random } = scene
   for (let n = 0; n < HIDE.tries; n++) {
     const place = aside(watcher, sightLine(watcher) + Math.PI + between(random, -1.9, 1.9), between(random, HIDE.least, HIDE.most))
@@ -96,7 +96,7 @@ export const flyAway = (scene: Scene, from: Vec3, flight: Flight): Leg => {
 /** Twigs that carry a bird: heights above the ground and least radius, metres. */
 const PERCH = { low: 1.3, high: 6.5, radius: 0.004, tries: 40 } as const
 
-const perchNear = ({ habitat, random }: Scene, { x, z }: Place, reach: number): Vec3 | null => {
+export const perchNear = ({ habitat, random }: Scene, { x, z }: Place, reach: number): Vec3 | null => {
   const trees = habitat.trees.between(x - reach, x + reach).filter((tree) => Math.abs(tree.z - z) < reach)
   if (trees.length === 0) return null
   for (let n = 0; n < PERCH.tries; n++) {
@@ -129,7 +129,7 @@ export interface SongbirdHabits {
 }
 
 /** Too close to the player for a small bird. */
-const isTooClose = ({ watcher }: Scene, at: Pick<Vec3, 'x' | 'z'>): boolean => levelDistance(watcher, at) < WALKERS.blackbird.shy * nearness(watcher)
+export const isTooClose = ({ watcher }: Scene, at: Pick<Vec3, 'x' | 'z'>): boolean => levelDistance(watcher, at) < WALKERS.blackbird.shy * nearness(watcher)
 
 /** Pecking and hopping about. Returns null where there is no place to land. */
 const forage = (scene: Scene, at: Place): { readonly landing: Vec3; readonly legs: readonly Leg[]; readonly end: Vec3 } | null => {
@@ -144,7 +144,7 @@ const forage = (scene: Scene, at: Place): { readonly landing: Vec3; readonly leg
   return { legs, landing: points[0]!.at, end: points.at(-1)!.at }
 }
 
-const pickCount = (random: Random, [from, to]: readonly [number, number]): number => Math.round(between(random, from, to))
+export const pickCount = (random: Random, [from, to]: readonly [number, number]): number => Math.round(between(random, from, to))
 
 /** From twig to twig and down to the ground, then on. Birds of a flock share the `places`. */
 export const songbirdVisit = (scene: Scene, habits: SongbirdHabits, places: readonly Place[], reach: number): readonly Leg[] | null => {

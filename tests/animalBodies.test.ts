@@ -8,6 +8,7 @@ import { disposeOwn, ownGeometry } from '../src/render/animals/ownGeometry'
 import { Puppet } from '../src/render/animals/puppet'
 import { ball, buildBody, type Tube } from '../src/render/animals/shells'
 import { individual } from '../src/sim/fauna/individual'
+import { TRAY } from '../src/world/feeder'
 
 const built = new Map<Look, THREE.InstancedBufferGeometry>()
 const bodyOf = (look: Look): THREE.InstancedBufferGeometry => {
@@ -69,6 +70,30 @@ describe('bodies of animals', () => {
     expect(Math.abs(Math.atan2(-z, x) - expected)).toBeLessThan(0.15)
     expect(Math.abs(y)).toBeLessThan(0.35)
     puppet.dispose()
+  })
+
+  /** Height of the tip of the muzzle above the feet, metres, in somebody of this size who does this. */
+  const muzzleOf = (look: Look, size: number, action: 'feed' | 'graze'): number => {
+    const { joints } = MODELS[look].body()
+    const geometry = bodyOf(look)
+    const position = geometry.getAttribute('position')
+    const nose = Array.from({ length: position.count }, (_, n) => n).reduce((best, n) => (position.getX(n) > position.getX(best) ? n : best))
+    const puppet = new Puppet(ownGeometry(geometry, individual(createRandom(3), look)), new THREE.MeshBasicMaterial(), joints, MODELS[look].sizes)
+    const pose = MODELS[look].actor(joints, 0.4)
+    puppet.rest()
+    pose(puppet, { action, speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward: 0, dt: 1, step: { along: 0, aside: 0, rise: 0, turn: 0 }, size: [size, size, size], floor: () => 0 })
+    puppet.settle(1, () => true)
+    puppet.mesh.updateMatrixWorld(true)
+    puppet.mesh.skeleton.update()
+    const { y } = puppet.mesh.applyBoneTransform(nose, new THREE.Vector3().fromBufferAttribute(position, nose))
+    puppet.dispose()
+    return y * size
+  }
+
+  it.each([['roeDoe', 0.97], ['roeBuck', 1.04], ['roeWinter', 0.84], ['fawn', 0.66], ['fawn', 0.5], ['boar', 1.06], ['boar', 0.88]] as const)('%s of size %s eats out of the tray of the feeder and not from the ground', (look, size) => {
+    expect(muzzleOf(look, size, 'feed')).toBeGreaterThan(TRAY.rim - 0.03)
+    expect(muzzleOf(look, size, 'feed')).toBeLessThan(TRAY.rim + 0.2)
+    expect(muzzleOf(look, size, 'graze')).toBeLessThan(0.3)
   })
 
   it('shares its points with others of its kind, and survives them', () => {

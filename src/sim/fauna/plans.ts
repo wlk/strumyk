@@ -26,7 +26,7 @@ const alone = (look: Look, legs: readonly Leg[] | null, scale = 1): readonly Mem
 /** `rare` that often instead of `usual`, 0..1. */
 const either = (random: Random, usual: Look, rare: Look, often: number): Look => (random() < often ? rare : usual)
 
-interface Walkers { readonly looks: readonly (readonly [look: Look, scale: number])[]; readonly gap: number; /** Heard where the first one stops. */ readonly voice?: Voice }
+export interface Walkers { readonly looks: readonly (readonly [look: Look, scale: number])[]; readonly gap: number; /** Heard where the first one stops. */ readonly voice?: Voice }
 
 /** One behind the other on the same track, as deer and boar do. */
 const file = (scene: Scene, kind: Runner, { looks, gap, voice }: Walkers): readonly Member[] | null => {
@@ -68,19 +68,41 @@ export const boars = ({ random }: Scene, season: Season): Walkers => {
   return { looks: [...grown.slice(0, 1), ...young, ...grown.slice(1)], gap: young.length > 0 ? 1.25 : 2.2, voice: 'boar' }
 }
 
-const HABITS: Readonly<Record<'tits' | 'blackbird' | 'jay' | 'bullfinches', SongbirdHabits>> = {
+/** In spring they chase each other. */
+export const hares = ({ random }: Scene, season: Season): Walkers => ({ looks: Array.from({ length: season === 'spring' ? count(random, 1, 3) : 1 }, () => ['hare', 1] as const), gap: 2 })
+
+export type Songbird = 'tits' | 'blackbird' | 'jay' | 'bullfinches'
+const HABITS: Readonly<Record<Songbird, SongbirdHabits>> = {
   tits: { speed: 6.5, focus: [4.5, 10], stops: [3, 6], seconds: [1.5, 5], ground: 0, voice: 'greatTit', sings: 0.25 },
   blackbird: { speed: 8, focus: [6, 13], stops: [2, 3], seconds: [4, 10], ground: 0.7, voice: 'blackbird', sings: 0.6 },
   jay: { speed: 8.5, focus: [9, 17], stops: [2, 4], seconds: [3, 8], ground: 0.35, voice: 'jay', sings: 0.6 },
   bullfinches: { speed: 6.5, focus: [5, 11], stops: [2, 4], seconds: [5, 13], ground: 0.15, voice: 'bullfinch', sings: 0.4 },
 }
 
-const flock = (scene: Scene, lookOf: (n: number) => Look, habits: SongbirdHabits, size: number, reach: number): readonly Member[] | null => {
-  const places = placesInView(scene, habits)
-  const members = Array.from({ length: size }, (_, n) => ({ look: lookOf(n), scale: 1, wait: n * between(scene.random, 0.3, 0.9), legs: songbirdVisit(scene, habits, places, reach) }))
-    .filter((member): member is Member => member.legs !== null)
+/** Small birds that come together: how many, what each of them looks like, and how far apart they keep, metres. */
+interface Flock { readonly size: number; readonly lookOf: (n: number) => Look; readonly reach: number; readonly habits: SongbirdHabits }
+const FLOCKS: Readonly<Record<Songbird, (random: Random, season: Season) => Omit<Flock, 'habits'>>> = {
+  tits: (random, season) => ({ lookOf: () => either(random, 'greatTit', 'blueTit', 0.4), size: season === 'spring' ? 2 : count(random, 2, season === 'winter' ? 6 : 4), reach: 2.5 }),
+  blackbird: (random) => ({ lookOf: () => either(random, 'blackbird', 'blackbirdHen', 0.45), size: 1, reach: 1 }),
+  jay: (random) => ({ lookOf: () => 'jay', size: count(random, 1, 2), reach: 3 }),
+  bullfinches: (random) => ({ lookOf: (n) => (n % 2 === 0 ? 'bullfinch' : 'bullfinchHen'), size: count(random, 2, 5), reach: 1.8 }),
+}
+export const flockOf = (kind: Songbird, { random }: Scene, season: Season): Flock => ({ habits: HABITS[kind], ...FLOCKS[kind](random, season) })
+
+/** Each of them comes a moment after the one before. `visit`: what one of them does, or null if it finds no way. */
+export const together = ({ random }: Scene, { size, lookOf }: Flock, visit: () => readonly Leg[] | null): readonly Member[] | null => {
+  const members = Array.from({ length: size }, (_, n) => ({ look: lookOf(n), scale: 1, wait: n * between(random, 0.3, 0.9), legs: visit() })).filter((member): member is Member => member.legs !== null)
   return members.length > 0 ? members : null
 }
+
+/** From tree to tree in the view of the player. */
+const passing = (kind: Songbird): Plan => (scene, season) => {
+  const flock = flockOf(kind, scene, season)
+  const places = placesInView(scene, flock.habits)
+  return together(scene, flock, () => songbirdVisit(scene, flock.habits, places, flock.reach))
+}
+
+export const squirrelLook = ({ random }: Scene, season: Season): Look => (season === 'winter' || season === 'lateAutumn' ? 'squirrelWinter' : either(random, 'squirrel', 'squirrelDark', 0.3))
 
 /** So small and slow that it is simply there when the player comes along. */
 const hedgehog: Plan = (scene) => {
@@ -106,18 +128,17 @@ const wedge = (looks: readonly [usual: Look, rare: Look], voice: Voice, from: nu
 export const PLANS: Readonly<Record<AnimalKind, Plan>> = {
   squirrel: (scene, season) => {
     const visit = squirrelVisit(scene)
-    return visit && [{ look: season === 'winter' || season === 'lateAutumn' ? 'squirrelWinter' : either(scene.random, 'squirrel', 'squirrelDark', 0.3), scale: 1, wait: 0, ...visit }]
+    return visit && [{ look: squirrelLook(scene, season), scale: 1, wait: 0, ...visit }]
   },
   roeDeer: (scene, season) => file(scene, 'roeDeer', deer(scene, season)),
   wildBoar: (scene, season) => file(scene, 'wildBoar', boars(scene, season)),
   fox: (scene) => file(scene, 'fox', { looks: [['fox', 1]], gap: 0 }),
-  // In spring they chase each other.
-  hare: (scene, season) => file(scene, 'hare', { looks: Array.from({ length: season === 'spring' ? count(scene.random, 1, 3) : 1 }, () => ['hare', 1] as const), gap: 2 }),
+  hare: (scene, season) => file(scene, 'hare', hares(scene, season)),
   hedgehog,
-  tits: (scene, season) => flock(scene, () => either(scene.random, 'greatTit', 'blueTit', 0.4), HABITS.tits, season === 'spring' ? 2 : count(scene.random, 2, season === 'winter' ? 6 : 4), 2.5),
-  blackbird: (scene) => flock(scene, () => either(scene.random, 'blackbird', 'blackbirdHen', 0.45), HABITS.blackbird, 1, 1),
-  jay: (scene) => flock(scene, () => 'jay', HABITS.jay, count(scene.random, 1, 2), 3),
-  bullfinches: (scene) => flock(scene, (n) => (n % 2 === 0 ? 'bullfinch' : 'bullfinchHen'), HABITS.bullfinches, count(scene.random, 2, 5), 1.8),
+  tits: passing('tits'),
+  blackbird: passing('blackbird'),
+  jay: passing('jay'),
+  bullfinches: passing('bullfinches'),
   woodpecker: (scene, season) => alone(either(scene.random, 'woodpecker', 'woodpeckerHen', 0.45), woodpeckerVisit(scene, season === 'spring' || season === 'winter')),
   kingfisher: (scene) => (scene.isFrozen ? null : alone('kingfisher', kingfisherVisit(scene))),
   mallards: (scene) => {

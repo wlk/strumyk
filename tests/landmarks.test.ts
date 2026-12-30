@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { levelDistance } from '../src/core/math'
 import { isBetweenWalls } from '../src/world/canyon'
+import { HIDE } from '../src/world/feeder'
 import { discover, LANDMARKS, type Landmark, type LandmarkKind } from '../src/world/landmarks'
 import { createLayout } from '../src/world/layout'
 import { START } from '../src/world/places'
+import { placeIn } from '../src/world/site'
 import { BROOK } from '../src/world/spots/brook'
 import { wornAt } from '../src/world/spots/path'
 import { limitToRange } from '../src/world/land/range'
@@ -42,6 +44,9 @@ const PROOF: Readonly<Record<Exclude<LandmarkKind, 'shovel'>, (mark: Landmark) =
   mound: (mark) => rangeAround(mark, 8) > 1.8,
   gully: ({ x, z }) => Math.max(...[0, 1, 2, 3].map((n) => (n / 4) * Math.PI).map((turn) => Math.min(...[-1, 1].map((side) => terrainHeight(x + Math.cos(turn) * side * 6, z + Math.sin(turn) * side * 6))))) - terrainHeight(x, z) > 1,
   pond: ({ x, z }) => pondWeight(x) > 0.9 && Math.abs(streamDistance(x, z)) < 3,
+  // Four posts, and a roof on them.
+  feeder: (mark) => woodNear(mark, 1).filter(({ nodes: [foot, ...rest] }) => rest.at(-1)!.y - foot!.y > 2 && levelDistance(foot!, rest.at(-1)!) < 0.1).length === 4
+    && layout.feeder.boards.every(({ center }) => levelDistance(center, mark) < 1 && center.y - terrainHeight(mark.x, mark.z) > 1.6),
 }
 
 describe('landmarks', () => {
@@ -61,6 +66,12 @@ describe('landmarks', () => {
     for (const x of [126, 132, 138]) for (const side of [-1, 1]) {
       expect(discover(NOBODY, [pond], x, zAt(x, side * (halfWidth(x) + 1.5))).found, `from ${x}, side ${side}`).toEqual([pond])
     }
+  })
+
+  it('are found from the bench in the hide, from where one sees the feeder', () => {
+    const feeder = LANDMARKS.find(({ kind }) => kind === 'feeder')!
+    expect(feeder.name).toBe('Deer feeder')
+    for (const a of [-0.8, 0, 0.8]) expect(discover(NOBODY, LANDMARKS, ...placeIn(HIDE, a, 0.4)).found).toEqual([feeder])
   })
 
   it('are all still to be found when the walk begins', () => {

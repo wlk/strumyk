@@ -5,6 +5,7 @@ Locations 3 to 11 are single places beside the stream ([places](design/places.md
 Invented places continue the walk in the same style in both directions, from the source between rocks to a lake, 1.1 km in all.
 On the floodplain stand the ruins of a tower, overgrown with ivy.
 On both sides the forest goes on beside the valley, with a mountain on the right bank ([land](design/land.md)).
+On the left bank stand a feeder for deer and a hide to watch it from ([feeder](design/feeder.md)).
 
 ## Topics
 
@@ -27,6 +28,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [leaves-and-tracks](design/leaves-and-tracks.md) | fallen leaves, boot marks, mud on boots, tracks of animals, ice |
 | [ruins](design/ruins.md) | the tower, its light and its ivy |
 | [animals](design/animals.md) | deer, birds, insects, frogs and their songs |
+| [feeder](design/feeder.md) | the deer feeder, the hide to watch it from, and who comes to eat |
 | [mushrooms](design/mushrooms.md) | where they grow and what they look like |
 | [body](design/body.md) | feet, hands, head and the way they move, sitting |
 | [picture-and-sound](design/picture-and-sound.md) | what concerns the whole picture and all sound |
