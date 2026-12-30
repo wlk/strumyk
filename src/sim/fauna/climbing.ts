@@ -73,19 +73,31 @@ export const trunksNear = ({ habitat }: Scene, { x, z }: Place, [least, most]: r
 const IN_VIEW = 0.62
 const OTHER_TREE = [2.5, 11] as const
 
-const groundWay = (scene: Scene, a: TreePlacement, b: TreePlacement): readonly Place[] | null => {
-  const walker = WALKERS.squirrel
-  const [out, end] = [toward(a, b), toward(b, a)]
-  const [start, goal] = [footOf(scene, a, out).at, footOf(scene, b, end).at]
-  // Trunks count as obstacles with some room around them: begin and end a little further out.
-  const [from, to] = [aside(start, out, 0.5), aside(goal, end, 0.5)]
+/** Trunks count as obstacles with some room around them: ways begin and end a little further out, metres. */
+const CLEAR = 0.5
+
+/** From one place to another, or null if no way leads there. */
+export const hopTo = (scene: Scene, from: Place, to: Place): readonly Place[] | null => {
   const close = (at: Place): boolean => levelDistance(at, to) < 0.9
-  const way = findWay(scene, walker, from, (at) => toward(at, to), levelDistance(from, to) * 1.6 + 2, close)
-  return close(way.at(-1)!) ? [start, ...way, to, goal] : null
+  const way = findWay(scene, WALKERS.squirrel, from, (at) => toward(at, to), levelDistance(from, to) * 1.6 + 2, close)
+  return close(way.at(-1)!) ? [...way, to] : null
+}
+
+/** The foot of a trunk on the side that somebody comes from or goes to, and a place a little further out. */
+export const landingOf = (scene: Scene, tree: TreePlacement, other: Place): { readonly foot: Place; readonly out: Place } => {
+  const side = toward(tree, other)
+  const foot = footOf(scene, tree, side).at
+  return { foot, out: aside(foot, side, CLEAR) }
+}
+
+const groundWay = (scene: Scene, a: TreePlacement, b: TreePlacement): readonly Place[] | null => {
+  const [start, end] = [landingOf(scene, a, b), landingOf(scene, b, a)]
+  const way = hopTo(scene, start.out, end.out)
+  return way && [start.foot, ...way, end.foot]
 }
 
 /** On the ground in short dashes, with a look around or something to nibble in between. */
-const dashes = (scene: Scene, way: readonly Place[]): readonly Leg[] => {
+export const dashes = (scene: Scene, way: readonly Place[]): readonly Leg[] => {
   const { random } = scene
   const { quick, slow, rest, seconds } = WALKERS.squirrel
   const points = onGround(scene, WALKERS.squirrel, way)
@@ -109,9 +121,29 @@ export const climbAway = (scene: Scene, tree: TreePlacement, height: number, ang
 const pickNear = ({ watcher, random }: Scene, trees: readonly TreePlacement[]): TreePlacement =>
   Array.from({ length: choosiness(watcher) }, () => pick(random, trees)).reduce((best, tree) => (levelDistance(watcher, tree) < levelDistance(watcher, best) ? tree : best))
 
-/** Down one tree, over the ground and up another one. It appears and disappears behind the trunks. */
-export const squirrelVisit = (scene: Scene): Climbing | null => {
+/**
+ * Down one tree, over the ground and up another one. It appears and disappears behind the trunks. `across`: what it does on the ground, from
+ * the foot of the first one to the foot of the second one. Both are given with the place that it goes to or comes from.
+ */
+export const fromTreeToTree = (scene: Scene, [first, goal]: readonly [TreePlacement, Place], [second, from]: readonly [TreePlacement, Place], across: () => readonly Leg[]): Climbing => {
   const { watcher, random } = scene
+  const [hidden, down, up] = [farSide(first, watcher), toward(first, goal), toward(second, from)]
+  const [start, landing] = [nearestTurn(hidden, down), down]
+  const halfway = between(random, 1.6, 2.8)
+  const legs = [
+    move(spiral(first, [bareHeight(first), start], [halfway, lerp(start, landing, 0.8)]), 'climb', CLIMB_SPEED),
+    stay('cling', between(random, 0.8, 3)),
+    move([...spiral(first, [halfway, lerp(start, landing, 0.8)], [FOOT, landing]), footOf(scene, first, landing)], 'climb', CLIMB_SPEED),
+    ...across(),
+    move([footOf(scene, second, up), ...spiral(second, [FOOT, up], [halfway, up + 0.5])], 'climb', CLIMB_SPEED),
+    ...(random() < 0.5 ? [stay('cling', between(random, 0.8, 2.5))] : []),
+    climbAway(scene, second, halfway, up + 0.5),
+  ]
+  return { legs, trunks: [first, second] }
+}
+
+export const squirrelVisit = (scene: Scene): Climbing | null => {
+  const { watcher } = scene
   const there = ahead(watcher, 3)
   const [usual, most] = WALKERS.squirrel.focus
   const least = usual * nearness(watcher)
@@ -123,20 +155,7 @@ export const squirrelVisit = (scene: Scene): Climbing | null => {
   if (others.length === 0) return null
   const second = pickNear(scene, others)
   const way = groundWay(scene, first, second)
-  if (!way) return null
-  const [hidden, down, up] = [farSide(first, watcher), toward(first, second), toward(second, first)]
-  const [start, landing] = [nearestTurn(hidden, down), down]
-  const halfway = between(random, 1.6, 2.8)
-  const legs = [
-    move(spiral(first, [bareHeight(first), start], [halfway, lerp(start, landing, 0.8)]), 'climb', CLIMB_SPEED),
-    stay('cling', between(random, 0.8, 3)),
-    move([...spiral(first, [halfway, lerp(start, landing, 0.8)], [FOOT, landing]), footOf(scene, first, landing)], 'climb', CLIMB_SPEED),
-    ...dashes(scene, way),
-    move([footOf(scene, second, up), ...spiral(second, [FOOT, up], [halfway, up + 0.5])], 'climb', CLIMB_SPEED),
-    ...(random() < 0.5 ? [stay('cling', between(random, 0.8, 2.5))] : []),
-    climbAway(scene, second, halfway, up + 0.5),
-  ]
-  return { legs, trunks: [first, second] }
+  return way && fromTreeToTree(scene, [first, second], [second, first], () => dashes(scene, way))
 }
 
 /** Seen from here the trunk is in between. */
