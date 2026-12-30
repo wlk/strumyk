@@ -137,5 +137,7 @@ export const createLayout = (seed = 7): Layout => {
   const bushes = plantBushes({ ...before, isTaken: isFull }, seed + 5)
   // It stands where there was room, and nothing makes room for it: see `feeder/place.ts`.
   const feeder = createFeeder()
-  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, feeder, wood: [...fallen, ...wood, ...spotWood, ...land.wood, ...feeder.wood] }
+  // Its wood comes first. Physics takes solid things in the order in which they come, and with this one the log beside the start
+  // finds the same hold as ever. With it at the end that log slips off its trunk, and slides through the first picture of the walk.
+  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, feeder, wood: [...feeder.wood, ...fallen, ...wood, ...spotWood, ...land.wood] }
 }
