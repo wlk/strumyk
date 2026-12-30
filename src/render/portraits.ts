@@ -68,8 +68,9 @@ export class Portraits {
     this.sky = new Sky(renderer, this.scene, shadow)
     // It also tells the shaders how strong the sun is, but the sky of the forest does so again before every picture.
     this.sky.apply(LIGHT, 0)
-    // The light of the sky, but nothing behind the thing.
+    // The light of the sky, but nothing behind the thing: neither the sky nor the mist.
     this.sky.dome.visible = false
+    this.scene.background = null
     this.camera.rotation.set(-LOOKS_DOWN, YAW, 0, 'YXZ')
     this.camera.position.copy(PLACE)
     this.camera.updateMatrixWorld()
