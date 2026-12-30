@@ -101,6 +101,7 @@ uniform float uTime, uSunPower, uRain, uIce, uSnowfall, fogDensity, uMiddle;
 uniform sampler2D uSiltMap;
 uniform float uMuddy, uRunoff;
 uniform vec4 uRings[${RINGS}];
+${GLSL_DUG}
 varying vec3 vPos; varying vec2 vVel, vGrad; varying float vEta, vBed, vFogDepth;
 ${GLSL_NOISE}
 ${ICE_GLSL}
@@ -120,7 +121,7 @@ float toBank(vec3 ray, float depth){
     vec3 at = vPos + ray * away;
     ivec2 c = ivec2(floor((at.zx - uWaterRect.yx) / uCell));
     if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, size))) return 0.0;
-    float above = at.y - texelFetch(uBed, c, 0).r;
+    float above = at.y - texelFetch(uBed, c, 0).r - dugAbout(at.xz);
     if (above < 0.0) return mix(before, away, clear / (clear - above));
     before = away; clear = above; away *= ${float(BANKS.further)};
   }

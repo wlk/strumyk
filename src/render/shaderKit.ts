@@ -106,6 +106,11 @@ float dugAt(vec2 p){
   vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
   return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? smoothTexel(uDugMap, uv).r : 0.0;
 }
+/** The same for the whole cell, in one look instead of four on phones: enough for whoever only asks what is in the way. */
+float dugAbout(vec2 p){
+  vec2 uv = vec2((p.y - uDugRect.y) / uDugRect.w, (p.x - uDugRect.x) / uDugRect.z);
+  return all(lessThan(abs(uv - 0.5), vec2(0.5))) ? texelFetch(uDugMap, ivec2(uv * vec2(textureSize(uDugMap, 0))), 0).r : 0.0;
+}
 `
 
 /**
