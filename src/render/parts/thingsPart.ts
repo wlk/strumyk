@@ -26,7 +26,7 @@ export class ThingsPart implements ViewPart {
   update({ alpha, dt, env, sight }: Frame): void {
     const { physics, snow, hands } = this.studio.sim
     const { keepsDry } = this.studio.sim.get(Building)
-    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id), inHand: hands.carrying }, sight)
+    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id), inHand: hands.aloft }, sight)
   }
 
   /** The body that holds them is not in the mirror image either: without it a stone would hover over the water. */

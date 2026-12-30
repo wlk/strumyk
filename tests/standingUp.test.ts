@@ -113,6 +113,8 @@ describe('standing a branch up', () => {
       gear.standUp()
       expect(events).toEqual([expect.objectContaining({ type: 'grab' })])
       expect(gear.hands.work.raising?.item.id).toBe(1)
+      // One end stays on the ground.
+      expect(gear.hands.aloft).toHaveLength(0)
       const start = steepness(branch)
       let furthest = 0
       while (gear.hands.work.raising) {

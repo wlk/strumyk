@@ -53,6 +53,27 @@ describe('picking something up', () => {
     }
   })
 
+  it('hangs in the hands from the moment it leaves the ground, and no longer once they are open: until then the water below shows it', () => {
+    for (const lying of [STONES[0]!, STICKS[0]!]) {
+      const scene = handScene(lying)
+      const { hands, item } = scene
+      const isAloft = (): boolean => hands.aloft.includes(item)
+      const start = item.body.translation()
+      const lies = (): boolean => distance(item.body.translation(), start) < 0.005
+      expect(isAloft(), lying.kind).toBe(false)
+      hands.take(1, start)
+      let reached = 0
+      scene.go(2, () => {
+        if (!isAloft()) { expect(lies(), lying.kind).toBe(true); reached += STEP }
+      })
+      expect(reached).toBeGreaterThan(0.2)
+      expect(isAloft()).toBe(true)
+      hands.drop(scene.view())
+      scene.go(1)
+      expect(isAloft()).toBe(false)
+    }
+  })
+
   it('fingers lie on the stone from the first touch until it is carried', () => {
     for (const lying of STONES) {
       const scene = handScene(lying)

@@ -103,7 +103,7 @@ export interface ItemMoment {
   /** Snow on things that have none of their own yet. */
   readonly cover: (place: THREE.Vector3) => number
   readonly snowOn: (id: number) => SnowCap | null
-  /** What the player carries. */
+  /** What hangs in the hands of the player, off the ground. */
   readonly inHand: readonly Item[]
 }
 
