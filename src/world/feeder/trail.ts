@@ -1,9 +1,9 @@
 import { smoothLine } from '../../core/curve'
 import { smoothstep } from '../../core/math'
-import { localOf, placeIn, type Frame, type Spot } from '../site'
+import { placeIn, type Spot } from '../site'
 import { bareness, type Tread } from '../spots/tread'
 import { createWay, type Way } from '../spots/way'
-import { FEEDER, HIDE, TRAY } from './place'
+import { FEEDER, HIDE, outside, TRAY } from './place'
 
 /**
  * Few people come here: a faint trail leads from the beginning of the walk up the slope, past the open end of the hide and on to the feeder.
@@ -27,11 +27,6 @@ export const TO_BENCH: readonly Spot[] = [WAY_UP.at(-1)!, DOOR, INSIDE]
 const wayOf = (corners: readonly Spot[]): Way => createWay(smoothLine(corners, POINTS_PER_CORNER).map(([x, z]) => ({ x, z, y: 0 })), TREAD.slope)
 const WAYS = [WAY_UP, TO_FEEDER, TO_BENCH].map(wayOf)
 
-/** Metres from a rectangle in the axes of a frame, 0 inside. */
-const outside = (frame: Frame, x: number, z: number, halfA: number, from: number, to: number): number => {
-  const [a, b] = localOf(frame, x, z)
-  return Math.hypot(Math.max(0, Math.abs(a) - halfA), Math.max(0, from - b, b - to))
-}
 const wornAround = (distance: number, { bare, grown }: { readonly bare: number; readonly grown: number }): number => 1 - smoothstep(bare, grown, distance)
 
 /** Everything worn lies within this part of the world. */

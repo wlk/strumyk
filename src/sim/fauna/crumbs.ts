@@ -8,6 +8,7 @@ import { fly, flyAway, isTooClose, outOfSight, perchNear, pickCount, type Songbi
 import { flockOf, together, type Member, type Songbird } from './plans'
 import { stay, type Leg } from './route'
 import { crumbsFor } from './stalls'
+import { nearness } from './trust'
 import { isPassable, WALKERS, type Scene } from './walking'
 
 /** Small ones at the feeder: a squirrel beside it, and birds on the rim of the tray. */
@@ -19,8 +20,9 @@ const NIBBLES = { seconds: [6, 11], times: [2, 3], looks: [0.8, 2] } as const
 
 /** Down a tree, to a cob that fell out of the tray, and up another tree. */
 export const squirrelAtTray = (scene: Scene): Climbing | null => {
-  const { random } = scene
-  const trunks = trunksNear(scene, FEEDER, TREES.near)
+  const { random, watcher } = scene
+  // Not down the tree that somebody leans against.
+  const trunks = trunksNear(scene, FEEDER, TREES.near).filter((tree) => levelDistance(watcher, tree) > WALKERS.squirrel.focus[0] * nearness(watcher))
   if (trunks.length < 2) return null
   for (let n = 0; n < TREES.tries; n++) {
     const [first, second] = [pick(random, trunks), pick(random, trunks)]

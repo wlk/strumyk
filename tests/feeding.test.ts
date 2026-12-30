@@ -3,9 +3,12 @@ import type { AnimalKind, Look } from '../src/config/fauna'
 import type { Season } from '../src/config/settings'
 import { levelDistance, mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
+import { atTray } from '../src/sim/fauna/atTray'
+import { trunksNear } from '../src/sim/fauna/climbing'
+import { squirrelAtTray } from '../src/sim/fauna/crumbs'
 import { appetite, Guests } from '../src/sim/fauna/feeding'
 import { Habitat } from '../src/sim/fauna/habitat'
-import type { Animal } from '../src/sim/fauna/route'
+import type { Animal, Leg } from '../src/sim/fauna/route'
 import { isInSight } from '../src/sim/fauna/sight'
 import type { Scene } from '../src/sim/fauna/walking'
 import { canSee, type Watcher } from '../src/sim/fauna/watcher'
@@ -222,6 +225,56 @@ describe('a visit to the tray', () => {
       hasRun ||= again.wildlife.animals.some(({ action }) => action === 'run')
     }
     expect(hasRun).toBe(true)
+  })
+
+  it('leads through no wall of the hide and not below the tray, however small somebody is', () => {
+    /** Inside of what was built, metres. Corners may be cut a little. */
+    const isInside = ({ x, z }: { readonly x: number; readonly z: number }): boolean => {
+      const [[a, b], [ha, hb]] = [localOf(FEEDER, x, z), localOf(HIDE, x, z)]
+      return (Math.abs(a) < TRAY.halfA - 0.1 && Math.abs(b) < TRAY.halfB - 0.1) || (Math.abs(ha) < 1 && hb > -0.35 && hb < 0.95)
+    }
+    /** Every ten centimetres of a way over the ground. */
+    const steps = (leg: Leg) => (leg.type !== 'move' || leg.gait === 'fly' || leg.gait === 'climb' ? [] : leg.points.slice(1).flatMap(({ at }, n) => {
+      const from = leg.points[n]!.at
+      const count = Math.ceil(levelDistance(from, at) / 0.1)
+      return Array.from({ length: count }, (_, k) => ({ x: from.x + ((at.x - from.x) * k) / count, z: from.z + ((at.z - from.z) * k) / count }))
+    }))
+    const places = [onBench(), onBench(0), { ...onBench(0), x: 4, z: -24, yaw: 0.9 }, { ...onBench(0), x: -4, z: -38, yaw: -2 }]
+    for (const kind of ['hare', 'fox', 'blackbird', 'hedgehog', 'squirrel', 'roeDeer', 'wildBoar'] as const) {
+      const through = places.flatMap((watcher, n) => Array.from({ length: 60 }, (_, seed) => {
+        const wildlife = new Wildlife(habitat, createRandom(seed + 1))
+        wildlife.summon(kind, 'spring', wildlife.sceneAt(watcher))
+        return wildlife.animals.some(({ legs }) => legs.some((leg) => steps(leg).some(isInside))) ? [`place ${n}, seed ${seed + 1}`] : []
+      }).flat())
+      expect(through, kind).toEqual([])
+    }
+  }, 60_000)
+
+  it('brings no squirrel down a tree right beside somebody', () => {
+    const random = createRandom(3)
+    let visits = 0
+    for (const tree of trunksNear({ habitat } as Scene, FEEDER, [1.5, 12])) for (let n = 0; n < 12; n++) {
+      const [turn, watcher] = [random() * Math.PI * 2, onBench(0)]
+      const here = still({ ...watcher, x: tree.x + Math.cos(turn) * 1.2, z: tree.z + Math.sin(turn) * 1.2 })
+      const visit = squirrelAtTray({ habitat, watcher: here, random, isFrozen: false })
+      if (!visit) continue
+      visits++
+      expect(Math.min(...visit.trunks.map((trunk) => levelDistance(trunk, here)))).toBeGreaterThan(3)
+    }
+    expect(visits).toBeGreaterThan(20)
+  })
+
+  it('is no way out for fawns: they do not come without their mother', () => {
+    // Close to the tray there is only room for the small one: it takes 24 cm in a bend, a doe 25 cm where she stands.
+    const narrow = Object.create(habitat, { isFree: { value: (x: number, z: number, room: number) => habitat.isFree(x, z, room) && (fromTray({ x, z }) > 2 || room < 0.245) } }) as Habitat
+    const looks = [['roeDoe', 1], ['fawn', 0.55]] as const
+    let together = 0
+    for (let seed = 1; seed < 40; seed++) {
+      const plan = (land: Habitat) => atTray({ habitat: land, watcher: still(onBench()), random: createRandom(seed), isFrozen: false }, 'roeDeer', { looks, gap: 2 })
+      expect(plan(narrow), `seed ${seed}`).toBeNull()
+      if (plan(habitat)?.length === 2) together++
+    }
+    expect(together).toBeGreaterThan(5)
   })
 
   it('is not planned while somebody stands at the tray', () => {

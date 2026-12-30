@@ -14,7 +14,7 @@ import { crookedPole, pitched, type Built } from './poles'
  * No pole that can be reached from above is as thick as a seat, or people would sit down in the hay.
  */
 const POST = { a: 0.7, b: 0.29, foot: -0.45, r: [0.06, 0.052] } as const
-/** What carries the floor: beams from post to post, and three poles on them. The thick one in the middle is what animals walk around. */
+/** What carries the floor: beams from post to post, and three poles on them. */
 const CARRIES = { beam: { a: 0.6, up: 0.19, half: 0.37, r: 0.045 }, middle: { up: 0.235, r: 0.085 }, side: { b: 0.19, up: 0.275, r: 0.045 }, half: 0.84 } as const
 /** Sticks across the tray, so close to each other that nothing falls through. */
 const FLOOR = { sticks: 21, r: 0.04, half: 0.36 } as const

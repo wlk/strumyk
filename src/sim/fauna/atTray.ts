@@ -152,10 +152,11 @@ const seat = (scene: Scene, kind: Runner, { looks }: Walkers): readonly Guest[] 
   return stall ? [...guests, { look, scale, stall, walker, radius }] : guests
 }, [])
 
+/** Grown ones come first, and small ones last. */
+const rank = ({ look, scale }: Pick<Member, 'look' | 'scale'>): number => Number(isTall(look)) + Number(scale > GROWN)
 /** The order of the file. Of the grown ones that with the longest way round goes first: nobody has to pass somebody who eats already. */
 const inOrder = (guests: readonly Guest[], gate: Place): readonly Guest[] => {
   const way = ({ stall }: Guest): number => Math.min(...SENSES.map((sense) => roundTo(gate, stall.at, sense)))
-  const rank = ({ look, scale }: Guest): number => Number(isTall(look)) + Number(scale > GROWN)
   return guests.toSorted((a, b) => rank(b) - rank(a) || way(b) - way(a))
 }
 
@@ -193,5 +194,6 @@ export const atTray = (scene: Scene, kind: Runner, walkers: Walkers): readonly M
   const nobody: File = { members: [], lead: 0, leaves: 0, sets: -Infinity }
   const { members } = inOrder(seat(scene, kind, walkers), tracks.come[0]!).reduce(joining(scene, kind, walkers, tracks), nobody)
   // Young ones do not come alone.
-  return members.length > 0 && isTall(members[0]!.look) === walkers.looks.some(([look]) => isTall(look)) ? members : null
+  const grown = Math.max(...walkers.looks.map(([look, scale]) => rank({ look, scale })))
+  return members.length > 0 && rank(members[0]!) === grown ? members : null
 }

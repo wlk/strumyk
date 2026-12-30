@@ -23,6 +23,25 @@ export const FEEDER: Frame = { x: FEEDER_AT[0], z: FEEDER_AT[1], yaw: HIDE.yaw +
  */
 export const TRAY = { halfA: 0.8, halfB: 0.37, floor: 0.36, rim: 0.5 } as const
 
+/** Metres from a rectangle in the axes of a frame, 0 inside. */
+export const outside = (frame: Frame, x: number, z: number, halfA: number, from: number, to: number): number => {
+  const [a, b] = localOf(frame, x, z)
+  return Math.hypot(Math.max(0, Math.abs(a) - halfA), Math.max(0, from - b, b - to))
+}
+
+/** No animal goes in here, however small: below the tray, and into the hide between its wall and its screen. Metres, `half` along a and `across` along b. */
+const CLOSED = [{ frame: FEEDER, half: TRAY.halfA, across: [-TRAY.halfB, TRAY.halfB] }, { frame: HIDE, half: 1.15, across: [-0.45, 1.1] }] as const
+/** Whoever is further away from the middle of one of them does not touch it, metres. */
+const NEAR = 3
+/** How far an animal is from the closest of them, metres. Infinity everywhere else. */
+export const distanceToFeeder = (x: number, z: number): number => {
+  let nearest = Infinity
+  for (const { frame, half, across: [from, to] } of CLOSED) {
+    if (Math.abs(x - frame.x) < NEAR && Math.abs(z - frame.z) < NEAR) nearest = Math.min(nearest, outside(frame, x, z, half, from, to))
+  }
+  return nearest
+}
+
 /**
  * Where nobody can stand since these were built, in the axes of each, metres: half of the length along a, and from where to where across it. `to`:
  * the nearest places across it that are free, also for elbows. In the hide that is all from behind the wall to the front of the bench.

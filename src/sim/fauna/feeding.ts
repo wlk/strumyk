@@ -11,7 +11,7 @@ import type { Watcher } from './watcher'
 /**
  * The feeder draws animals a little: while somebody is near it, those that eat hay and maize come half as often again as elsewhere, and about
  * every second of these visits goes to the tray. Anywhere else nothing of this counts: the factor is exactly 1 and no random number is used,
- * so the same animals come at the same moments as if there were no feeder.
+ * so the same animals come at the same moments as if there were no feeder, until one of them has to go around its wood.
  */
 const FEEDS = {
   /** So near the feeder, metres. The hide is well within, the beginning of the walk is not. */
