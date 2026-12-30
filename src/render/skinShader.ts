@@ -1,6 +1,5 @@
 import { BODY } from '../player/skeleton'
-
-const number = (value: number): string => value.toFixed(4)
+import { float } from './glsl'
 
 /**
  * Light goes into skin and comes out again beside the place where it went in, red light furthest of all. So the edge between the
@@ -33,7 +32,7 @@ uniform vec3 uSkin;
 float at(float along, float joint, float wide){ float d = (along - joint) / wide; return exp(-d * d); }
 Cloth bareSkin(){
   float along = vDetail.x, across = vDetail.y, aside = vDetail.z;
-  float down = ${number(BODY.wrist)} - vRest.y, x = abs(vRest.x) - ${number(BODY.shoulder.x)};
+  float down = ${float(BODY.wrist)} - vRest.y, x = abs(vRest.x) - ${float(BODY.shoulder.x)};
   float pixel = length(fwidth(vRest)), close = smoothstep(0.0019, 0.0007, pixel), middling = smoothstep(0.0032, 0.0012, pixel);
   float fair = smoothstep(0.07, 0.34, dot(uSkin, vec3(0.3, 0.6, 0.1)));
   float finger = smoothstep(0.05, 0.25, along), back = smoothstep(-0.0045, 0.0045, aside), hand = smoothstep(0.0, 0.03, down);
@@ -64,7 +63,7 @@ Cloth bareSkin(){
   height += 0.0009 * onBack * (line(vRest.z + 0.0315 * spread, 0.0028) + line(vRest.z + 0.0105 * spread, 0.0028) + line(vRest.z - 0.0105 * spread, 0.0028) + line(vRest.z - 0.031 * spread, 0.0026));
 
   // The nail lies in the end of the finger, with a pale moon and a paler edge.
-  vec2 n = vec2(across / ${number(NAIL.wide)}, (along - ${number((NAIL.from + NAIL.to) / 2)}) / ${number((NAIL.to - NAIL.from) / 2)});
+  vec2 n = vec2(across / ${float(NAIL.wide)}, (along - ${float((NAIL.from + NAIL.to) / 2)}) / ${float((NAIL.to - NAIL.from) / 2)});
   float off = pow(pow(abs(n.x), 3.0) + pow(abs(n.y), 3.0), 1.0 / 3.0);
   float nail = smoothstep(1.03, 0.95, off) * back * middling;
   height += (0.0004 * nail - 0.0005 * at(off, 1.06, 0.07) * back) * middling;

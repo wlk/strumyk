@@ -1,4 +1,4 @@
-import { clamp, clamp01, ease } from '../../core/math'
+import { clamp, clamp01, ease, fraction } from '../../core/math'
 import type { Animal } from '../../sim/fauna/route'
 
 /** One way of putting four feet down. Feet are always named in this order: front right, front left, hind right, hind left. */
@@ -110,7 +110,6 @@ const WITHIN = { give: 0.04, reach: 0.97, least: 0.12 } as const
 /** Just off the ground. */
 const LIFTED = 1e-4
 
-const part = (value: number): number => value - Math.floor(value)
 const wayOf = (action: Animal['action'], leaps: boolean): Way | null =>
   action === 'walk' ? 'walk' : action === 'trot' ? 'trot' : action === 'run' || action === 'hop' || action === 'climb' ? (leaps ? 'leap' : 'trot') : null
 
@@ -232,7 +231,7 @@ export class Stride {
     step.z = x * sin + z * cos - aside
     if (!isGoing) return
     const duty = this.duties[n]!
-    const at = part(this.phase - this.now.starts[n]!)
+    const at = fraction(this.phase - this.now.starts[n]!)
     const isDue = at >= duty && 1 - at > WORTH * (1 - duty)
     const isLate = step.x < this.build.homes[n]![0] - this.halves[n]! * OVERDUE
     if (isDue || isLate) this.leave(step, isDue ? 1 - at : 1 - duty, 0)

@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, cross, dot, ease, length, lerp, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, dot, ease, length, lerp, level, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 
 /**
@@ -44,7 +44,7 @@ export interface PushOn {
 /** Pushes or pulls a loose rock for one step. Returns the force that it took, newtons. */
 export const pushOn = ({ body, mass }: Item, { way, ahead, into, up, strength, reach, half }: PushOn, dt: number): number => {
   const moving = body.linvel()
-  const missing = sub(scale(way, lerp(SPEED.light, SPEED.heavy, smoothstep(SPEED.from, SPEED.to, mass)) * reach), vec3(moving.x, 0, moving.z))
+  const missing = sub(scale(way, lerp(SPEED.light, SPEED.heavy, smoothstep(SPEED.from, SPEED.to, mass)) * reach), level(moving))
   // Nobody holds it back: what is faster than the hands are they let go. The ground takes its share all the time.
   const share = clamp01(dot(missing, way) * RESPONSE)
   const wanted = scale(add(scale(missing, RESPONSE), scale(way, GROUND)), mass * share)
@@ -52,12 +52,12 @@ export const pushOn = ({ body, mass }: Item, { way, ahead, into, up, strength, r
   const used = length(force)
   // Down where the ground holds it: pushed at its middle it rolled over at every bump.
   body.applyImpulseAtPoint(scale(add(force, vec3(0, used * STRENGTH.lift, 0)), dt), add(body.worldCom(), vec3(0, -half, 0)), true)
-  steady(body, ahead, into, up, dt)
+  keepFromRolling(body, { ahead, into, up }, dt)
   return used
 }
 
 /** Wrists keep the rock from rolling, and turn it along. */
-const steady = (body: Item['body'], ahead: Vec3, into: Vec3, up: Vec3, dt: number): void => {
+export const keepFromRolling = (body: Item['body'], { ahead, into, up }: Pick<PushOn, 'ahead' | 'into' | 'up'>, dt: number): void => {
   const [now, top] = [rotate(body.rotation(), into), rotate(body.rotation(), up)]
   const off = Math.atan2(cross(now, ahead).y, dot(now, ahead))
   const lean = cross(top, vec3(0, 1, 0))

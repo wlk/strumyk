@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { frogsIn } from '../src/config/frogs'
 import { SEASONS, weathersOf } from '../src/config/settings'
+import { levelDistance } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { fearOf, hushOf } from '../src/sim/frogs/alarm'
 import { canSee } from '../src/sim/fauna/watcher'
 import { FROGS_SEEN_FROM, Pondlife, type Frog } from '../src/sim/frogs/pondlife'
 import { Shore } from '../src/sim/frogs/shore'
 import { WaterSim } from '../src/sim/waterSim'
-import { away, bedOf, behind, costOf, eyesAt, gap, isThere, lifeIn, pond, POND, settled, STEP, visitPond, walkerAt, type Visit } from './frogPond'
+import { away, bedOf, behind, costOf, eyesAt, isThere, lifeIn, pond, POND, settled, STEP, visitPond, walkerAt, type Visit } from './frogPond'
 
 describe('frogs through the year', () => {
   it('brown ones come to the water in spring, green ones live at it in summer, and nobody is out in the cold', () => {
@@ -81,7 +82,7 @@ describe('where frogs are', () => {
     run(60, () => away, () => { expect(life.frogs.length).toBeLessThanOrEqual(lifeIn('summer').most) })
     const { frogs } = life
     expect(frogs.length).toBeGreaterThan(2)
-    for (const a of frogs) for (const b of frogs) if (a !== b) expect(gap(a, b)).toBeGreaterThan(1)
+    for (const a of frogs) for (const b of frogs) if (a !== b) expect(levelDistance(a, b)).toBeGreaterThan(1)
   })
 
   it('nobody sits at fast water, beside a puddle of a finger, or where there is none', () => {
@@ -178,8 +179,8 @@ describe('when somebody comes near', () => {
     expect(highest).toBeGreaterThan(0.08)
     const plop = news.find((one) => one.type === 'plop')
     expect(plop).toBeDefined()
-    expect(gap(plop!, frog0)).toBeGreaterThan(0.3)
-    expect(gap(plop!, frog0)).toBeLessThan(1.6)
+    expect(levelDistance(plop!, frog0)).toBeGreaterThan(0.3)
+    expect(levelDistance(plop!, frog0)).toBeLessThan(1.6)
     expect(Math.hypot(plop!.x, plop!.z)).toBeLessThan(POND)
     run(3, () => comes(9))
     expect(life.frogs.find(({ id }) => id === frog.id)?.doing).toBe('hides')
@@ -213,7 +214,7 @@ describe('when somebody comes near', () => {
 
   it('a stone in the water scares those around it', () => {
     const { life, run, frog } = settled('spring', 4)
-    const [near, far] = [life.frogs.filter((other) => gap(other, frog) < 2.5).length, life.frogs.filter((other) => gap(other, frog) > 6 && other.doing === 'sits').map(({ id }) => id)]
+    const [near, far] = [life.frogs.filter((other) => levelDistance(other, frog) < 2.5).length, life.frogs.filter((other) => levelDistance(other, frog) > 6 && other.doing === 'sits').map(({ id }) => id)]
     life.startle(frog.x, frog.z, 3)
     run(0.8, () => away)
     expect(near).toBeGreaterThan(0)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rotate, sub, type Vec3 } from '../src/core/math'
+import { levelDistance, rotate, sub, type Vec3 } from '../src/core/math'
 import { daylightAt } from '../src/world/daylight'
 import { createLayout } from '../src/world/layout'
 import type { Block } from '../src/world/ruins/blocks'
@@ -67,7 +67,7 @@ describe('the ground at the ruins', () => {
 describe('the tower', () => {
   it('shows no mortar that stands up alone from the broken walls', () => {
     const bare = ruins.stones.filter(({ kind, center, half }) => kind === 'mortar' && center.y + half.y > SITE_LEVEL + 2.6).filter(({ center, half }) => {
-      const beside = ruins.stones.filter((stone) => stone.kind !== 'mortar' && Math.hypot(stone.center.x - center.x, stone.center.z - center.z) < 0.55)
+      const beside = ruins.stones.filter((stone) => stone.kind !== 'mortar' && levelDistance(stone.center, center) < 0.55)
       return Math.max(...beside.map((stone) => stone.center.y + stone.half.y)) < center.y + half.y - 0.05
     })
     expect(bare).toEqual([])

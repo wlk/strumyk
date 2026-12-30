@@ -3,7 +3,7 @@ import type { Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import { placeIn, TOWER } from '../src/world/site'
 import { streamDistance, zAt } from '../src/world/stream'
-import { rotate, turnBetween, vec3 } from '../src/core/math'
+import { levelDistance, rotate, turnBetween, vec3 } from '../src/core/math'
 import { Figure } from '../src/player/figure'
 import { footingAround } from '../src/player/footing'
 import { findKickTarget, KICK } from '../src/player/kick'
@@ -68,7 +68,7 @@ describe('in a frozen forest', () => {
     expect(iceNear(run(0.1, { yaw }))).toHaveLength(0)
     const { time, at, from, side } = sim.footwork.swingAt()!
     expect([time > 0, from, side]).toEqual([true, 'above', 'right'])
-    expect(Math.hypot(at.x - sim.player.feet.x, at.z - sim.player.feet.z)).toBeLessThan(1.1)
+    expect(levelDistance(at, sim.player.feet)).toBeLessThan(1.1)
     const [blow] = iceNear(run(0.4, { yaw }))
     expect(blow!.strength).toBeGreaterThan(0.3)
     for (let n = 0; n < 2; n++) { sim.footwork.kick(); run(0.7, { yaw }) }
@@ -146,7 +146,7 @@ describe('in a frozen forest', () => {
     const distanceTo = (up: number): number => {
       const target = findKickTarget(sim.physics, looksFar, () => feet.y + up)
       expect(target?.type).toBe('ice')
-      return Math.hypot(target!.position.x - feet.x, target!.position.z - feet.z)
+      return levelDistance(target!.position, feet)
     }
     expect(distanceTo(0)).toBeLessThan(0.8)
     expect(distanceTo(-0.15)).toBeLessThan(0.55)
@@ -193,7 +193,7 @@ describe('in a frozen forest', () => {
     const dig = (at: { x: number; y: number; z: number }) => {
       const eye = sim.player.eye(1)
       const look = { yaw: Math.atan2(eye.x - at.x, eye.z - at.z) }
-      const pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
+      const pitch = Math.atan2(at.y - eye.y, levelDistance(at, eye))
       run(0.2, look, pitch)
       sim.gear.primaryStart()
       const events = run(0.1, look, pitch)
@@ -211,7 +211,7 @@ describe('in a frozen forest', () => {
     run(0.3)
     run(STEP, { jump: true })
     run(1.2)
-    const near = () => sim.marks.slots.filter((m) => m !== null && Math.hypot(m.x - track.x, m.z - track.z) < 0.15).length
+    const near = () => sim.marks.slots.filter((m) => m !== null && levelDistance(m, track) < 0.15).length
     expect(near()).toBeGreaterThan(0)
     sim.player.teleport(track.x - 1, track.z)
     run(0.2)

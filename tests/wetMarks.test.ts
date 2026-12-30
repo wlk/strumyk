@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { targetEnvironment } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings } from '../src/config/settings'
 import { createRandom } from '../src/core/random'
 import { dryingRate, MARKS_KEPT, splatter, stainOf, WetMarks } from '../src/sim/wetMarks'
+import { environmentWith } from './weather'
 
-const env = (patch: object = {}) => targetEnvironment(updateSettings(DEFAULT_SETTINGS, patch))
-const MIST = env()
-const SUMMER = env({ season: 'summer', weather: 'clear', wind: 0.6 })
+const MIST = environmentWith()
+const SUMMER = environmentWith({ season: 'summer', weather: 'clear', wind: 0.6 })
 /** A drop from the crown of a splash, and a gob of water as big as a cherry. */
 const [DROP, GOB] = [0.0025, 0.012]
 
@@ -119,17 +117,17 @@ describe('drying', () => {
     expect(dryingRate(SUMMER)).toBeGreaterThan(dryingRate(MIST) * 2.5)
     expect(lifetime(DROP, SUMMER)).toBeLessThan(lifetime(DROP) / 2.5)
     expect(lifetime(DROP, SUMMER)).toBeGreaterThan(10)
-    expect(dryingRate(env({ wind: 1 }))).toBeGreaterThan(dryingRate(env({ wind: 0 })) * 1.5)
-    expect(dryingRate(env({ season: 'winter', weather: 'overcast' }))).toBeLessThan(dryingRate(env({ season: 'autumn', weather: 'overcast' })))
-    expect(dryingRate(env({ weather: 'overcast' }))).toBeGreaterThan(dryingRate(MIST))
+    expect(dryingRate(environmentWith({ wind: 1 }))).toBeGreaterThan(dryingRate(environmentWith({ wind: 0 })) * 1.5)
+    expect(dryingRate(environmentWith({ season: 'winter', weather: 'overcast' }))).toBeLessThan(dryingRate(environmentWith({ season: 'autumn', weather: 'overcast' })))
+    expect(dryingRate(environmentWith({ weather: 'overcast' }))).toBeGreaterThan(dryingRate(MIST))
     for (const weather of ['clear', 'overcast', 'fog', 'rain', 'snow'] as const) {
-      for (const season of ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const) expect(dryingRate(env({ season, weather }))).toBeGreaterThan(0)
+      for (const season of ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const) expect(dryingRate(environmentWith({ season, weather }))).toBeGreaterThan(0)
     }
   })
 
   it('in rain nothing stays apart from the wet ground around it for long', () => {
-    expect(lifetime(GOB, env({ weather: 'rain', intensity: 1 }))).toBeLessThan(30)
-    expect(lifetime(GOB, env({ season: 'winter', weather: 'snow', intensity: 1 }))).toBeLessThan(lifetime(GOB, env({ season: 'winter', weather: 'overcast' })))
+    expect(lifetime(GOB, environmentWith({ weather: 'rain', intensity: 1 }))).toBeLessThan(30)
+    expect(lifetime(GOB, environmentWith({ season: 'winter', weather: 'snow', intensity: 1 }))).toBeLessThan(lifetime(GOB, environmentWith({ season: 'winter', weather: 'overcast' })))
   })
 
   it('the reading of what has dried only ever grows', () => {

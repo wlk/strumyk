@@ -1,4 +1,4 @@
-import { add, dot, length, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, rotate, vec3, type Vec3 } from '../src/core/math'
 import { FILTER, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
 import { footingAround } from '../src/player/footing'
@@ -88,7 +88,7 @@ export const walkScene = ({ groundAt = () => 0, build = () => {}, rate = 1 / STE
     let deepest = Math.max(0, heightAt(point.x) - point.y)
     world.rapier.intersectionsWithPoint(point, (collider) => {
       const out = world.ownerOf(collider.handle).type === 'ground' ? null : collider.projectPoint(point, false)
-      if (out) deepest = Math.max(deepest, length(sub(out.point, point)))
+      if (out) deepest = Math.max(deepest, distance(out.point, point))
       return true
     }, undefined, FILTER.solid)
     return deepest

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, normalize, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, distance, length, normalize, placedBy, quatFromUp, quatFromYaw, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { sleepsOnWater } from './buoyancy'
 import { hasLeft, placeOf, TREMBLING } from './place'
 import { Slumber } from './slumber'
@@ -132,7 +132,7 @@ export interface Bounds { readonly minX: number; readonly maxX: number; readonly
 export const loadRapier = async (): Promise<void> => { await RAPIER.init() }
 
 /** The wood of one piece of a limb, cubic metres. */
-const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => Math.PI * radius * radius * length(sub(b, a)) * size ** 3
+const woodVolume = ({ a, b, radius }: CapsuleSegment, size: number): number => Math.PI * radius * radius * distance(b, a) * size ** 3
 
 /**
  * Colliders of a thing that weighs so much per cubic metre. A log weighs what its wood weighs: its capsules reach into each other
@@ -447,7 +447,7 @@ export class PhysicsWorld {
         if (!item) return
         const p = item.body.translation()
         // Something squeezed between two others feels great forces that cancel out. A hit changes its speed.
-        const change = length(sub(item.body.linvel(), before.get(item.body.handle) ?? REST))
+        const change = distance(item.body.linvel(), before.get(item.body.handle) ?? REST)
         this.impacts.push({
           itemId: item.id, other: pair[1 - index]!, position: vec3(p.x, p.y, p.z), strength: Math.min(change, (force * STEP) / item.mass),
         })
@@ -484,8 +484,10 @@ export class PhysicsWorld {
 
   ownerOf(handle: number): Owner { return this.owners.get(handle) ?? GROUND }
 
-  castRay(origin: Vec3, direction: Vec3, reach: number, filter: number = FILTER.world): RayHit | null {
-    const hit = this.rapier.castRayAndGetNormal(new RAPIER.Ray(origin, direction), reach, true, undefined, filter)
+  /** `passes` lets the ray go on through some pieces of wood, by their shape: twigs do not hide what is behind them. */
+  castRay(origin: Vec3, direction: Vec3, reach: number, filter: number = FILTER.world, passes?: (piece: Segment) => boolean): RayHit | null {
+    const stops = passes && (({ handle }: RAPIER.Collider): boolean => { const piece = this.capsules.get(handle); return !piece || !passes(piece) })
+    const hit = this.rapier.castRayAndGetNormal(new RAPIER.Ray(origin, direction), reach, true, undefined, filter, undefined, undefined, stops)
     return hit && {
       distance: hit.timeOfImpact, point: add(origin, scale(direction, hit.timeOfImpact)), normal: hit.normal, owner: this.ownerOf(hit.collider.handle), segment: this.capsules.get(hit.collider.handle) ?? null,
       handle: hit.collider.handle,
@@ -544,7 +546,7 @@ export const solidOf = (item: Item): Solid => {
   if (item.shape.kind === 'rock') {
     return { kind: 'ellipsoid', center: position, rotation, radii: scale(item.shape.radii, item.scale), solidity: 0.97 }
   }
-  const place = (p: Vec3): Vec3 => add(position, rotate(rotation, scale(p, item.scale)))
+  const place = placedBy(position, rotation, item.scale)
   return {
     kind: 'capsules', solidity: 0.86,
     segments: item.shape.capsules.map(({ a, b, radius }) => ({ a: place(a), b: place(b), radius: radius * item.scale })),

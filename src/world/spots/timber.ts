@@ -1,3 +1,4 @@
+import { inParts } from '../../core/curve'
 import { add, lerp, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood, WoodForm, WoodSkin } from '../layout'
@@ -50,12 +51,10 @@ export const lying = (frame: Frame, { from, to, r, lift = [0, 0], bow = 0, parts
   const long = Math.hypot(da, db)
   const [start, end] = [onGround(frame, from), onGround(frame, to)]
   const line = (t: number): number => lerp(start.y, end.y, t)
-  const highest = Math.max(...Array.from({ length: parts + 1 }, (_, i) => {
-    const t = i / parts
+  const highest = Math.max(...inParts(parts, (t) => {
     return onGround(frame, [from[0] + da * t, from[1] + db * t]).y - line(t)
   }))
-  const nodes = Array.from({ length: parts + 1 }, (_, i): BranchNode => {
-    const t = i / parts
+  const nodes = inParts(parts, (t, i): BranchNode => {
     const aside = (bow * Math.sin(t * Math.PI)) / long
     const [x, z] = placeIn(frame, from[0] + da * t - db * aside, from[1] + db * t + da * aside)
     const thick = lerp(r[0], r[1], t) * (1 + 0.025 * Math.sin(i * 2.3 + from[0]))
@@ -75,9 +74,8 @@ const FLARE = { much: 0.6, height: 0.11 } as const
 /** What is left of a tree that was cut or broke off. The wider foot stands in the ground. */
 export const stump = (frame: Frame, place: Place, r: number, height: number, look: WoodLook = {}, lean: Place = [0, 0]): FallenWood => {
   const foot = onGround(frame, place)
-  const parts = 8
-  return wood(Array.from({ length: parts + 1 }, (_, i): BranchNode => {
-    const up = lerp(-0.2, height, i / parts)
+  return wood(inParts(8, (t): BranchNode => {
+    const up = lerp(-0.2, height, t)
     const [dx, dz] = [lean[0] * Math.max(0, up), lean[1] * Math.max(0, up)]
     return { x: foot.x + dx, y: foot.y + up, z: foot.z + dz, r: r * (1 + FLARE.much * Math.exp(-Math.max(0, up) / FLARE.height)) }
   }), { rough: 0.14, ...look })
@@ -94,9 +92,7 @@ export const brush = (frame: Frame, [a, b]: Place, count: number, reach: number,
   const [pa, pb] = [a + between(random, -reach, reach), b + between(random, -reach, reach) * 0.7]
   const yaw = between(random, 0, Math.PI)
   const [long, arch, r] = [between(random, 1, 2.6), between(random, 0.1, 0.55), between(random, 0.008, 0.024)]
-  const parts = 7
-  return wood(Array.from({ length: parts + 1 }, (_, i): BranchNode => {
-    const t = i / parts
+  return wood(inParts(7, (t): BranchNode => {
     const spot = onGround(frame, [pa + Math.cos(yaw) * long * (t - 0.5), pb + Math.sin(yaw) * long * (t - 0.5) + Math.sin(t * 5 + arch * 9) * 0.07])
     return { ...spot, y: spot.y + 0.04 + arch * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.08)), r: r * lerp(1, 0.3, t) }
   }), { moss: 0, solid: false, form: 'bough' })

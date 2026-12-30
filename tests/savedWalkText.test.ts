@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { distance } from '../src/core/math'
 import { forestMark, readWalk, writeWalk, type SavedWalk } from '../src/game/savedWalk'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { createLayout } from '../src/world/layout'
 import { halfWidth, zAt } from '../src/world/stream'
 import { UPROOTED } from '../src/world/uprooted'
-import { apart, layout, start, VIEW } from './savedWalks'
+import { layout, start, VIEW } from './savedWalks'
 
 describe('the text of a saved walk', () => {
   let walk: SavedWalk
@@ -20,7 +21,7 @@ describe('the text of a saved walk', () => {
     const back = readWalk(text, layout)!
     expect({ ...back, things: [] }).toEqual({ ...walk, things: [] })
     expect(back.things).toHaveLength(walk.things.length)
-    expect(apart(back.things[0]!.position, walk.things[0]!.position)).toBeLessThan(0.001)
+    expect(distance(back.things[0]!.position, walk.things[0]!.position)).toBeLessThan(0.001)
   })
 
   it('is refused if anything in it cannot be right', () => {
@@ -44,6 +45,16 @@ describe('the text of a saved walk', () => {
     const { rain: _, ...before } = JSON.parse(text) as Record<string, unknown>
     expect(readWalk(JSON.stringify(before), layout)!.rain).toBeNull()
     expect(readWalk(JSON.stringify({ ...before, rain: 1e6 }), layout)!.rain).toBeLessThan(5)
+  })
+
+  it('may be from before anybody counted the metres', () => {
+    const { logged: _, ...before } = JSON.parse(text) as Record<string, unknown>
+    // The clock of the forest is the best that is known of the time.
+    expect(readWalk(JSON.stringify({ ...before, seconds: 321 }), layout)!.logged).toEqual({ seconds: 321, metres: 0 })
+    for (const logged of [3, {}, { seconds: 'long', metres: 1 }, { seconds: 1, metres: null }]) {
+      expect(readWalk(JSON.stringify({ ...before, logged }), layout), JSON.stringify(logged)).toBeNull()
+    }
+    expect(readWalk(JSON.stringify({ ...before, logged: { seconds: -5, metres: -1 } }), layout)!.logged).toEqual({ seconds: 0, metres: 0 })
   })
 
   it('wakes what lay on a bank that deep mud has worn down since, and nothing else', () => {

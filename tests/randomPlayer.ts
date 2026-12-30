@@ -1,4 +1,4 @@
-import { vec3 } from '../src/core/math'
+import { levelDistance, vec3 } from '../src/core/math'
 import { between, createRandom, pick, type Random } from '../src/core/random'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
@@ -54,7 +54,7 @@ export const playAtRandom = (seed: number, seconds: number, seen: (scene: GearSc
   let [nextKey, nextWay, way, speed] = [1.5, 1, 0, 0]
   let velocity = STILL
   const decide = (): void => {
-    const away = Math.hypot(player.x - home.x, player.z - home.z) > 2.5
+    const away = levelDistance(player, home) > 2.5
     way = away ? Math.atan2(player.x - home.x, player.z - home.z) : between(random, 0, 6.28)
     speed = pick(random, PACES) * (crouches ? CREEPING : 1)
     player.looksAt = pick(random, [...world.items.values()]).body.translation()

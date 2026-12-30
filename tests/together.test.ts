@@ -1,13 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import { loadRapier, type Item } from '../src/physics/physicsWorld'
 import type { Simulation } from '../src/game/simulation'
 import { zAt } from '../src/world/stream'
-import { TestRelay, together, walker, type Walker } from './roomRelay'
+import { placeOf, take, TestRelay, together, walker, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
 
-const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-const placeOf = (sim: Simulation, id: number) => sim.physics.items.get(id)!.body.translation()
 /** A rock that can be carried, the nearest to the player that no test has used yet. No sticks: they roll down the bank and drift away. */
 const used = new Set<number>()
 const rockNear = (sim: Simulation): Item => {
@@ -19,12 +18,6 @@ const rockNear = (sim: Simulation): Item => {
 }
 /** No rock rolls for longer than this, seconds. */
 const ROLLS = 12
-/** Stand next to a thing and take it. */
-const take = ({ sim }: Walker, id: number) => {
-  const { x, z } = placeOf(sim, id)
-  sim.player.teleport(x, z + 0.7)
-  return sim.gear.hands.take(id, placeOf(sim, id))
-}
 
 describe('two players in one room', () => {
   let relay: TestRelay

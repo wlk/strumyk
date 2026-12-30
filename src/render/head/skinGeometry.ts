@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clamp } from '../../core/math'
 import { FACES, type Face } from '../../player/face'
 import { BONES, EYE, type Bone } from '../../player/skeleton'
 import { hairAt, HAIR_THICK } from './hairline'
@@ -60,7 +61,7 @@ export const createSkins = ({ quads, marks, common, people }: Heads): Skins => {
   const [lid, edge, lip, light, ear] = [marks.lid, marks.edge, marks.lip, marks.light, marks.ear].map(fine) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array]
   const hair = Float32Array.from(lid, (_, n) => hairAt(Math.abs(rest[n * 3]!), rest[n * 3 + 1]! - EYE.y, -rest[n * 3 + 2]!) * (1 - Math.min(1, ear[n]! / 128)))
   const [bones, shares] = bonesOf(rest, lid)
-  const byte = (v: number): number => Math.min(255, Math.max(0, Math.round(v)))
+  const byte = (v: number): number => clamp(Math.round(v), 0, 255)
   const shared = {
     aRest: new THREE.BufferAttribute(rest, 3),
     aMarks: new THREE.BufferAttribute(Uint8Array.from({ length: edge.length * 4 }, (_, i) => byte([edge, lip, light, ear][i % 4]![i >> 2]!)), 4, true),

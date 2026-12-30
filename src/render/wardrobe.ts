@@ -1,23 +1,16 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { hasHood, type Clothing } from '../player/clothing'
 import { FACES } from '../player/face'
+import { geometryOf } from './geometry'
 import type { Skins } from './head/skinGeometry'
+import { hire } from './hire'
 import { GARMENTS, sew, type Garment, type Numbers } from './patterns'
 import { Tailor } from './tailor'
 
 /** Everything that walkers can wear, ready to be drawn, and what of it goes together. */
-const geometryOf = ({ position, normal, cloth, open, detail, bones, shares, index }: Numbers): THREE.BufferGeometry => {
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-  geometry.setAttribute('aCloth', new THREE.BufferAttribute(cloth, 1))
-  geometry.setAttribute('aOpen', new THREE.BufferAttribute(open, 1))
-  if (detail) geometry.setAttribute('aDetail', new THREE.BufferAttribute(detail, 4))
-  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(bones, 4))
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(shares, 4))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  return geometry
-}
+const garmentOf = ({ position, normal, cloth, open, detail, bones, shares, index }: Numbers): THREE.BufferGeometry => geometryOf({
+  position: [position, 3], normal: [normal, 3], aCloth: [cloth, 1], aOpen: [open, 1], ...(detail && { aDetail: [detail, 4] }), skinIndex: [bones, 4], skinWeight: [shares, 4],
+}, index)
 
 /** Shapes take long to make and are the same for everybody: each is made once, when it is needed, and never given back. */
 export class Lasting {
@@ -27,12 +20,12 @@ export class Lasting {
 
   get isMade(): boolean { return this.geometry !== null }
   /** Made at once if it is not there yet, however long that takes. */
-  get whole(): THREE.BufferGeometry { return (this.geometry ??= geometryOf(sew(this.garment))) }
+  get whole(): THREE.BufferGeometry { return (this.geometry ??= garmentOf(sew(this.garment))) }
   /** Has it made while the walk goes on. False if nobody does that. */
-  order(): boolean { return this.tailor.order(this.garment, (numbers) => { this.geometry ??= geometryOf(numbers) }) }
+  order(): boolean { return this.tailor.order(this.garment, (numbers) => { this.geometry ??= garmentOf(numbers) }) }
 }
 
-const TAILOR = new Tailor(() => (typeof Worker === 'undefined' ? null : new Worker(new URL('./tailorWorker.ts', import.meta.url), { type: 'module' })))
+const TAILOR = new Tailor(() => hire(() => new Worker(new URL('./tailorWorker.ts', import.meta.url), { type: 'module' })))
 const SHAPES = Object.fromEntries(GARMENTS.map((garment) => [garment, new Lasting(garment, TAILOR)])) as Readonly<Record<Garment, Lasting>>
 
 /** A place on the body, and what is there in some clothes. Null: nothing. */

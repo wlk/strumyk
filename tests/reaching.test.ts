@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, dot, length, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, levelDistance, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
+import { poseOf } from '../src/physics/touching'
 import { aheadOf } from '../src/player/head'
 import { turnFor } from '../src/player/carrying'
 import { onThing } from '../src/player/grasp'
 import { TWO_HANDED } from '../src/player/grips'
-import { fromGround, isHeld, isInReach, poseOf } from '../src/player/pickUp'
+import { fromGround, isHeld, isInReach } from '../src/player/pickUp'
 import { SIDES } from '../src/player/skeleton'
 import { getThere } from '../src/player/stoop'
 import { SHOVEL } from '../src/world/itemShapes'
@@ -16,7 +17,6 @@ import { gearScene, headWatch, palmTo, turningBetween, type GearScene, type Mome
 beforeAll(loadRapier)
 
 const WALKING = 2.1
-const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 /** Looks at a thing and presses the key. */
 const reachFor = (scene: GearScene, id: number): void => {
   scene.lookAtItem(id)
@@ -41,7 +41,7 @@ describe('somebody who walks on while lifting something', () => {
       const moment = scene.go(STEP)
       if (!isUp) continue
       expect(palmTo(scene.world.items.get(1)!, moment), `after ${t.toFixed(2)} s`).toBeLessThan(0.04)
-      expect(flat(body.translation(), scene.player as unknown as Vec3), `after ${t.toFixed(2)} s`).toBeLessThan(1.15)
+      expect(levelDistance(body.translation(), scene.player as unknown as Vec3), `after ${t.toFixed(2)} s`).toBeLessThan(1.15)
     }
     expect(scene.player.x - begin.x).toBeGreaterThan(1)
     expect(hands.isReady).toBe(true)
@@ -76,7 +76,7 @@ describe('whatever is offered', () => {
     // Right at the limit it depends on where exactly the eyes are.
     scene.player.z -= 0.02
     expect(isOffered()).toBe(true)
-    return flat(body.translation(), scene.player as unknown as Vec3)
+    return levelDistance(body.translation(), scene.player as unknown as Vec3)
   }
   const isPacked = ({ gear, world }: GearScene): boolean =>
     gear.backpack.slots.some((slot) => slot?.items.some(({ id }) => id === 1)) && !world.items.get(1)!.body.isEnabled()
@@ -189,7 +189,7 @@ describe('a trunk in the way', () => {
     const middle = scene.placed(trunk.ahead, 0)
     let deepest = 0
     scene.go(2.2, ({ eye, bend }) => {
-      expect(flat(eye, middle)).toBeGreaterThan(trunk.radius + 0.12)
+      expect(levelDistance(eye, middle)).toBeGreaterThan(trunk.radius + 0.12)
       deepest = Math.max(deepest, -bend.y)
     })
     expect(deepest).toBeGreaterThan(0.35)
@@ -214,7 +214,7 @@ describe('the left hand', () => {
       if (left?.item !== shovel || !isHeld(left)) return
       carried++
       const [at, end] = [shovel.body.translation(), vec3(SHOVEL.grip, 0, 0)]
-      expect(Math.abs(length(sub(handling.grips.left!.position, at)) - length(end))).toBeLessThan(0.12)
+      expect(Math.abs(distance(handling.grips.left!.position, at) - length(end))).toBeLessThan(0.12)
     }
     scene.go(2.5, onBar)
     expect(carried * STEP).toBeGreaterThan(0.3)
@@ -232,7 +232,7 @@ describe('whatever the player does meanwhile', () => {
     scene.go(0.9)
     scene.player.x -= 6
     scene.go(3 * STEP)
-    expect(length(sub(body.translation(), scene.view().eye))).toBeLessThan(1.4)
+    expect(distance(body.translation(), scene.view().eye)).toBeLessThan(1.4)
     scene.go(1)
     expect(scene.gear.hands.isReady).toBe(true)
   })

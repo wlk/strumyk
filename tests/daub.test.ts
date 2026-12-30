@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { length, sub, vec3 } from '../src/core/math'
+import { distance, vec3 } from '../src/core/math'
 import { lumpRow, parseLump, parseLumps } from '../src/game/lumpRow'
 import { Daub, LUMP, lumpKey, MOST_LUMPS, sizeOf } from '../src/world/daub'
 
@@ -79,7 +79,7 @@ describe('a lump as a row of numbers', () => {
 
   it('is the same afterwards', () => {
     const back = parseLump(lumpRow(lump))!
-    expect(length(sub(back.at, lump.at))).toBeLessThan(1e-9)
+    expect(distance(back.at, lump.at)).toBeLessThan(1e-9)
     expect(back).toEqual(lump)
   })
 

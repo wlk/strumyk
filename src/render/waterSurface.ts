@@ -1,14 +1,20 @@
 import * as THREE from 'three'
+import { clamp } from '../core/math'
 import type { WaterSim } from '../sim/waterSim'
 import type { Ground } from '../world/ground'
 import type { EnvironmentState } from '../config/environment'
+import { rippleTile } from '../core/rippleTile'
 import { ICE_GLSL } from '../sim/ice'
 import type { IceSheet } from '../sim/iceSheet'
 import type { RainPools } from '../sim/rainPools'
 import type { Silt } from '../sim/silt'
+import { mapOf, tileOf } from './dataTextures'
+import { float, vec } from './glsl'
 import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 import { SiltMap } from './siltMap'
+import { StillMirror } from './stillMirror'
+import { GLSL_SUN_AT, shadowUniforms, sunUniforms } from './sunShadow'
 import { Bands } from './waterBands'
 
 const WET = 0.002
@@ -29,42 +35,29 @@ const VELOCITY_EASE = 0.25
 /** Columns of water that are drawn: about 48 m up and down the stream. */
 const WINDOW = 960
 const WINDOW_STEP = 40
+/** Who looks along the stream from above sees it from far away: the map lies so much further ahead then. Metres. */
+const AHEAD = 28
+/** The water fades toward the ends of the map, from so far from its middle until there is none, metres. Its last row would jump whenever the map moves on. */
+const ENDS = { from: 40, until: 45.5 } as const
 /** Slopes of the small waves: on water that rests, on a slow stream, and so much more where it is fast. Above `moves`, m/s, water does not rest. */
 const WAVES = { resting: 0.022, slow: 0.085, fast: 0.42, moves: 0.012 } as const
 const DRY = -999
+/**
+ * How far away things are taken to be that the water mirrors, metres, and how blurred they are: on water that rests, on fast water
+ * and on ice, in levels of detail. `walking`: the cube around somebody who walks. `flying`: the mirror image for a camera above.
+ */
+const MIRRORS = { walking: { away: 13, still: 0.6, busy: 1.6, ice: 3 }, flying: { away: 15, still: 1, busy: 2.2, ice: 3.6 } } as const
 /** The height of the water is written so many rows beyond it, where the shore is drawn. */
 const SHORE = 2
 
-/** Tiling slope map of small waves, made from a few hundred random directions. */
-const makeRippleTexture = (): THREE.DataTexture => {
-  const size = 256
-  let seed = 9
-  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  const waves = Array.from({ length: 46 }, () => {
-    const [fx, fz] = [Math.round((random() - 0.5) * 26), Math.round((random() - 0.5) * 26)]
-    const k = Math.max(1, Math.hypot(fx, fz))
-    return { fx, fz, phase: random() * 6.28, amplitude: 1 / k ** 0.9 }
-  })
-  const data = new Float32Array(size * size * 4)
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let [sx, sz, h] = [0, 0, 0]
-    for (const w of waves) {
-      const a = ((w.fx * x + w.fz * y) / size) * Math.PI * 2 + w.phase
-      h += Math.sin(a) * w.amplitude
-      sx += Math.cos(a) * w.amplitude * w.fx
-      sz += Math.cos(a) * w.amplitude * w.fz
-    }
-    data.set([sx * 0.06, sz * 0.06, h * 0.25 + 0.5, 1], (y * size + x) * 4)
-  }
-  const half = Uint16Array.from(data, THREE.DataUtils.toHalfFloat)
-  const texture = new THREE.DataTexture(half, size, size, THREE.RGBAFormat, THREE.HalfFloatType)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.generateMipmaps = true
-  texture.anisotropy = 8
-  texture.needsUpdate = true
-  return texture
+/** Texels per side of the tile of small waves. */
+const RIPPLE_SIZE = 256
+
+/** Mostly seen at a slant. */
+const ripples = (): THREE.DataTexture => {
+  const tile = tileOf(rippleTile(RIPPLE_SIZE), RIPPLE_SIZE, true)
+  tile.anisotropy = 8
+  return tile
 }
 
 const VERTEX = /* glsl */ `
@@ -94,8 +87,11 @@ void main(){
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uRipple;
 uniform samplerCube uReflection;
+uniform sampler2D uStill;
+uniform mat4 uStillView;
+uniform float uFromAbove;
 uniform vec3 uProbe, uSun, uSunColor, uLight, fogColor;
-uniform float uTime, uSunPower, uRain, uIce, uSnowfall, fogDensity;
+uniform float uTime, uSunPower, uRain, uIce, uSnowfall, fogDensity, uMiddle;
 uniform sampler2D uSiltMap;
 uniform float uMuddy, uRunoff;
 uniform vec4 uRings[${RINGS}];
@@ -103,6 +99,7 @@ varying vec3 vPos; varying vec2 vVel, vGrad; varying float vEta, vBed, vFogDepth
 ${GLSL_NOISE}
 ${ICE_GLSL}
 ${GLSL_BROKEN_ICE}
+${GLSL_SUN_AT}
 vec3 ripple(vec2 p){
   vec3 a = texture2D(uRipple, p * 0.62).xyz, b = texture2D(uRipple, p * 1.83 + 0.37).xyz;
   return vec3(a.xy + b.xy * 0.8, (a.z + b.z) * 0.5);
@@ -124,6 +121,11 @@ vec2 rainRings(vec2 p){
   }
   return sum;
 }
+vec3 mirrored(vec3 bounce, float busy, float ice){
+  if (uFromAbove < 0.5) return textureLod(uReflection, vPos - uProbe + bounce * ${float(MIRRORS.walking.away)}, ${float(MIRRORS.walking.still)} + busy * ${float(MIRRORS.walking.busy)} + ice * ${float(MIRRORS.walking.ice)}).rgb;
+  vec4 at = uStillView * vec4(vPos + bounce * ${float(MIRRORS.flying.away)}, 1.0);
+  return textureLod(uStill, clamp(at.xy / at.w * 0.5 + 0.5, 0.005, 0.995), ${float(MIRRORS.flying.still)} + busy * ${float(MIRRORS.flying.busy)} + ice * ${float(MIRRORS.flying.ice)}).rgb;
+}
 void main(){
   float depth = vEta - vBed;
   if (depth < 0.0004) discard;
@@ -138,19 +140,19 @@ void main(){
   float busy = smoothstep(0.02, 0.75, speed);
   float steep = length(vGrad);
   float far = smoothstep(5.0, 30.0, vFogDepth);
-  float moves = smoothstep(0.0, ${WAVES.moves.toFixed(3)}, speed);
-  vec2 slope = waves.xy * (mix(${WAVES.resting.toFixed(3)}, ${WAVES.slow.toFixed(3)}, moves) + ${WAVES.fast.toFixed(2)} * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
+  float moves = smoothstep(0.0, ${float(WAVES.moves)}, speed);
+  vec2 slope = waves.xy * (mix(${float(WAVES.resting)}, ${float(WAVES.slow)}, moves) + ${float(WAVES.fast)} * busy) * smoothstep(0.0, 0.03, depth) * (1.0 - 0.7 * far);
   slope += clamp(vGrad, vec2(-0.9), vec2(0.9)) * 0.85;
   float churned = 0.0;
   for (int i = 0; i < ${RINGS}; i++) {
     float age = uTime - uRings[i].z;
-    if (age < 0.0 || age > ${RING.seconds.toFixed(1)}) continue;
+    if (age < 0.0 || age > ${float(RING.seconds)}) continue;
     vec2 d = q - uRings[i].xy;
     float r = length(d);
     float front = age * 0.6;
-    slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * ${RING.fade.toFixed(2)}) * uRings[i].w;
+    slope += d / max(r, 0.01) * sin((r - front) * 48.0) * exp(-abs(r - front) * 11.0) * exp(-age * ${float(RING.fade)}) * uRings[i].w;
     // Air that went under with the thing comes up as froth, which spreads and breaks up.
-    churned = max(churned, smoothstep(${FROTH.from.toFixed(2)}, 1.0, uRings[i].w) * exp(-age * ${FROTH.fade.toFixed(2)}) * (1.0 - smoothstep(0.0, ${FROTH.radius.toFixed(2)} + age * ${FROTH.spread.toFixed(2)}, r)));
+    churned = max(churned, smoothstep(${float(FROTH.from)}, 1.0, uRings[i].w) * exp(-age * ${float(FROTH.fade)}) * (1.0 - smoothstep(0.0, ${float(FROTH.radius)} + age * ${float(FROTH.spread)}, r)));
   }
   if (uRain > 0.01) slope += rainRings(q) * 0.55 * (1.0 - far);
   float ragged = 0.0, cloudy = 0.0;
@@ -167,8 +169,7 @@ void main(){
   float fresnel = 0.06 + 0.94 * pow(1.0 - facing, 3.2);
   vec3 bounce = reflect(-view, n);
   bounce.y = abs(bounce.y) + 0.02;
-  vec3 look = vPos - uProbe + bounce * 13.0;
-  vec3 mirror = textureLod(uReflection, look, 0.6 + busy * 1.6 + ice * 3.0).rgb;
+  vec3 mirror = mirrored(bounce, busy, ice);
 
   // What the water itself adds and hides: sandy upstream, silty on the floodplain. Rain that stands on old leaves is as dark as that.
   float plain = max(smoothstep(42.0, 56.0, vPos.x), 1.0 - moves);
@@ -176,12 +177,12 @@ void main(){
   float path = depth * (1.0 + 0.6 / max(view.y, 0.25));
   float clear = exp(-path * mix(2.6, 3.8, plain) * (1.0 + uRain * 0.8));
   // Silt that something stirred up from the bed: pale billows that hide what lies below them.
-  float silt = uRunoff * moves * ${SILT.runoff.toFixed(3)};
+  float silt = uRunoff * moves * ${float(SILT.runoff)};
   if (uMuddy > 0.0) silt = max(silt, texture2D(uSiltMap, vec2((q.y - uWaterRect.y) / uWaterRect.w, (q.x - uWaterRect.x) / uWaterRect.z)).r);
   if (silt > 0.0) {
-    silt *= 1.0 - ${SILT.billows.toFixed(2)} * vnoise(q * 9.0 + uTime * 0.15);
-    murk = mix(murk, vec3(${SILT.colour.map((part) => part.toFixed(3)).join(', ')}) * uLight, min(1.0, silt * 2.0));
-    clear *= exp(-path * ${SILT.dense.toFixed(1)} * silt);
+    silt *= 1.0 - ${float(SILT.billows)} * vnoise(q * 9.0 + uTime * 0.15);
+    murk = mix(murk, ${vec(...SILT.colour)} * uLight, min(1.0, silt * 2.0));
+    clear *= exp(-path * ${float(SILT.dense)} * silt);
   }
 
   // Falling water tears into white strands and mirrors nothing.
@@ -200,7 +201,9 @@ void main(){
   vec3 color = murk * (1.0 - clear) * (1.0 - fresnel) + mirror * fresnel;
   float alpha = 1.0 - clear * (1.0 - fresnel);
   vec3 halfway = normalize(view + normalize(uSun));
-  color += uSunColor * pow(max(dot(n, halfway), 0.0), 420.0) * 14.0 * uSunPower * uSunPower;
+  float glitter = pow(max(dot(n, halfway), 0.0), 420.0) * 14.0 * uSunPower * uSunPower;
+  // Nothing glitters in the shade.
+  if (glitter > 0.01) color += uSunColor * glitter * sunAt(vPos);
   color = mix(color, vec3(0.8, 0.8, 0.77) * uLight, foam); alpha = mix(alpha, 1.0, foam);
   if (ice > 0.001) {
     // Thin ice lets the bed show through; thick ice is milky, with fine cracks, and snow stays on it.
@@ -218,8 +221,9 @@ void main(){
   }
 
   color *= edge; alpha *= edge;
-  float fog = 1.0 - exp(-pow(fogDensity * vFogDepth, 1.5));
-  gl_FragColor = vec4(mix(color, fogColor * alpha, fog), alpha);
+  float fog = 1.0 - exp(-pow(fogDensity * max(vFogDepth, 0.0), 1.5));
+  float ends = 1.0 - smoothstep(${float(ENDS.from)}, ${float(ENDS.until)}, abs(vPos.x - uMiddle));
+  gl_FragColor = vec4(mix(color, fogColor * alpha, fog), alpha) * ends;
 }`
 
 /** Draws the simulated water and shares its state with the terrain shader. */
@@ -229,7 +233,9 @@ export class WaterSurface {
   /** Height of the original ground under the map, the same numbers that the ground itself uses. */
   private readonly bed: THREE.DataTexture
   readonly probe: THREE.WebGLCubeRenderTarget
-  private readonly data: Float32Array
+  /** What it mirrors for a camera that flies. */
+  readonly still: StillMirror
+  private readonly data: Float32Array<ArrayBuffer>
   private readonly index: THREE.BufferAttribute
   /** Where there is water in the map, and where there was when it was written last. */
   private bands: Bands
@@ -241,8 +247,8 @@ export class WaterSurface {
   private readonly velocity: Float32Array
   private sinceUpload = Infinity
   private readonly columns: number
-  /** First column of the ground grid that is in the map. */
-  private first = 0
+  /** First column of the ground grid that is in the map. At the beginning it is far from all of them. */
+  private first = -WINDOW
   private readonly holes: IceMap
   private readonly mud: SiltMap
   private readonly rings: THREE.Vector4[] = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0))
@@ -252,8 +258,7 @@ export class WaterSurface {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
-    this.texture = new THREE.DataTexture(this.data, nz, this.columns, THREE.RGBAFormat, THREE.FloatType)
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
+    this.texture = mapOf(this.data, nz, 'mixed', 4)
     this.holes = new IceMap(ice, sim, this.columns, nz)
     this.mud = new SiltMap(silt, this.columns, nz)
     this.velocity = new Float32Array(nz * 2)
@@ -262,7 +267,8 @@ export class WaterSurface {
     this.probe = new THREE.WebGLCubeRenderTarget(reflectionSize, {
       type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
-    this.bed = new THREE.DataTexture(this.bedFrom(0), nz, this.columns, THREE.RedFormat, THREE.FloatType)
+    this.still = new StillMirror(reflectionSize)
+    this.bed = mapOf(this.bedFrom(0), nz, 'nearest')
     const geometry = new THREE.BufferGeometry()
     // Room for water from one side to the other: only the part in use goes to the graphics card.
     this.index = new THREE.BufferAttribute(new Uint32Array(this.columns * nz * 6), 1)
@@ -273,9 +279,9 @@ export class WaterSurface {
       vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
-        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: makeRippleTexture() }, uReflection: { value: this.probe.texture },
+        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: ripples() }, uReflection: { value: this.probe.texture }, uStill: { value: this.still.target.texture }, uStillView: { value: this.still.view }, uFromAbove: { value: 0 },
         uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
-        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 }, uRunoff: { value: 0 },
+        uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 }, uRunoff: { value: 0 }, uMiddle: { value: 0 }, ...shadowUniforms, ...sunUniforms,
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
     })
@@ -293,10 +299,14 @@ export class WaterSurface {
     this.holes.dispose()
     this.mud.dispose()
     this.probe.dispose()
+    this.still.dispose()
     ;(this.material.uniforms.uRipple!.value as THREE.Texture).dispose()
   }
 
   get probePosition(): THREE.Vector3 { return this.material.uniforms.uProbe!.value as THREE.Vector3 }
+
+  /** A camera above it looks at it, and not somebody who walks. */
+  set fromAbove(is: boolean) { this.material.uniforms.uFromAbove!.value = Number(is) }
 
   /** How much rain runs down the slopes into the stream, 0..1. */
   set runoff(share: number) { this.material.uniforms.uRunoff!.value = share }
@@ -325,13 +335,16 @@ export class WaterSurface {
     if (least < strength) this.rings[slot]!.set(x, z, now + delay, Math.min(RING.strongest, strength))
   }
 
-  update(dt: number, cameraX: number): void {
+  /** `ahead`: how much a camera above the stream looks along it, -1 up and 1 down the stream. 0 for somebody who walks. */
+  update(dt: number, cameraX: number, ahead = 0): void {
+    const middle = cameraX + ahead * AHEAD
+    this.material.uniforms.uMiddle!.value = middle
     this.sinceUpload += dt
     if (this.sinceUpload < UPLOAD_SECONDS) return
     this.sinceUpload = 0
     const { sim, columns } = this
-    const wanted = Math.round(((cameraX - sim.minX) / sim.cell - columns / 2) / WINDOW_STEP) * WINDOW_STEP
-    const first = Math.min(sim.nx - columns, Math.max(0, wanted))
+    const wanted = Math.round(((middle - sim.minX) / sim.cell - columns / 2) / WINDOW_STEP) * WINDOW_STEP
+    const first = clamp(wanted, 0, sim.nx - columns)
     if (first !== this.first) this.moveWindow(first)
     this.findWater()
     this.writeState()
@@ -343,13 +356,22 @@ export class WaterSurface {
     this.texture.needsUpdate = true
   }
 
-  /** The map only covers the water around the player. Moving it starts with an empty map. */
+  /**
+   * The map only covers the water around the eyes. When it moves on it keeps what it knows: how fast the water flows is eased from one
+   * picture to the next, and if that began anew, all of the water would look different at once.
+   */
   private moveWindow(first: number): void {
     const { sim, columns, data } = this
+    const by = first - this.first
+    const [kept, width] = [Math.max(0, columns - Math.abs(by)), sim.nz * 4]
     this.first = first
-    data.fill(0)
-    for (let at = 0; at < data.length; at += 4) data[at] = DRY
-    this.oldBands.clear()
+    data.copyWithin(Math.max(0, -by) * width, Math.max(0, by) * width, (Math.max(0, by) + kept) * width)
+    const unknown = by > 0 ? kept : 0
+    for (let at = unknown * width; at < (unknown + columns - kept) * width; at += 4) {
+      data[at] = DRY
+      data[at + 1] = data[at + 2] = data[at + 3] = 0
+    }
+    this.oldBands.shift(by)
     this.bed.image = { data: this.bedFrom(first), width: sim.nz, height: columns }
     this.bed.needsUpdate = true
     shared.uWaterRect.value.set(sim.minX + first * sim.cell, sim.minZ, columns * sim.cell, sim.nz * sim.cell)

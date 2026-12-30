@@ -1,9 +1,10 @@
+import { total } from '../core/math'
 import type { WalkSummary } from '../game/walkShelf'
 import { PLACES, type PlaceName } from '../world/places'
 import { el, show } from './dom'
 
 const PLACE_NAMES: Readonly<Record<PlaceName, string>> = {
-  spring: 'Source', brook: 'Brook', cascades: 'Cascades', beaverPond: 'Beaver pond', footbridge: 'Footbridge', gorge: 'Gorge', ravine: 'Ravine', floodplain: 'Floodplain',
+  spring: 'Source', brook: 'Brook', canyon: 'Canyon', cascades: 'Cascades', beaverPond: 'Beaver pond', footbridge: 'Footbridge', gorge: 'Gorge', ravine: 'Ravine', floodplain: 'Floodplain',
   pond: 'Pond', outlet: 'Below the pond', meadow: 'Meadow', mill: 'Old mill', boulders: 'Rapids', islands: 'Islands', oldForest: 'Old forest', lake: 'Lake', end: 'End of the lake',
 }
 
@@ -16,13 +17,33 @@ const placeName = (place: string): string => {
 /** Seconds in which a second press on the same button really deletes. */
 const SURE_SECONDS = 4
 
-/** "3 minutes, 26 Dec, 21:40": how long somebody walked, and when it was saved. */
-export const walkDetails = ({ seconds, savedAt }: Pick<WalkSummary, 'seconds' | 'savedAt'>, timeZone?: string): string => {
+type Travelled = Pick<WalkSummary, 'seconds' | 'metres'>
+
+const timeOf = (seconds: number): string => {
   const minutes = Math.round(seconds / 60)
   const [hours, rest] = [Math.floor(minutes / 60), minutes % 60]
-  const length = hours > 0 ? `${hours} h ${rest} min` : minutes > 1 ? `${minutes} minutes` : minutes === 1 ? '1 minute' : 'Less than a minute'
-  const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(savedAt)
-  return `${length}, ${when}`
+  return hours > 0 ? `${hours} h ${rest} min` : minutes > 1 ? `${minutes} minutes` : minutes === 1 ? '1 minute' : 'Less than a minute'
+}
+/** Kilometres, and tens of metres for the first of them. */
+const distanceOf = (metres: number): string => {
+  const tens = Math.round(metres / 10) * 10
+  return tens < 1000 ? `${tens} m` : `${(metres / 1000).toFixed(1)} km`
+}
+/** "35 minutes played, 2.4 km walked". Older versions did not count the metres. */
+const travelled = ({ seconds, metres }: Travelled): string =>
+  [`${timeOf(seconds)} played`, ...(metres === undefined ? [] : [`${distanceOf(metres)} walked`])].join(', ')
+
+/** "35 minutes played, 2.4 km walked, saved 26 Dec, 21:40". */
+export const walkDetails = (walk: Travelled & Pick<WalkSummary, 'savedAt'>, timeZone?: string): string => {
+  const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(walk.savedAt)
+  return `${travelled(walk)}, saved ${when}`
+}
+
+/** What all walks add up to. One alone says so itself. */
+export const walkTotals = (walks: readonly Travelled[]): string => {
+  if (walks.length < 2) return ''
+  const counted = walks.flatMap(({ metres }) => metres ?? [])
+  return `All walks together: ${travelled({ seconds: total(walks.map(({ seconds }) => seconds)), metres: counted.length > 0 ? total(counted) : undefined })}.`
 }
 
 export interface WalkCallbacks {
@@ -45,10 +66,11 @@ export class WalkList {
   private readonly title = el('summary', { 'data-testid': 'walks' })
   private readonly list = el('ul')
   private readonly hint = el('p', { 'data-testid': 'walks-hint' })
+  private readonly totals = el('p', { 'data-testid': 'walks-totals' })
   private readonly begin = this.button('New walk', 'walk-new', () => this.callbacks.onNew())
   private readonly copy = this.button('Keep a copy', 'walk-copy', () => this.callbacks.onCopy())
   private readonly clear = this.careful('Delete all', 'walk-clear', () => this.callbacks.onClear())
-  readonly root = el('details', { class: 'walks' }, this.title, this.hint, el('div', { class: 'options' }, this.begin, this.copy, this.clear), this.list)
+  readonly root = el('details', { class: 'walks' }, this.title, this.hint, el('div', { class: 'options' }, this.begin, this.copy, this.clear), this.list, this.totals)
 
   constructor(private readonly callbacks: WalkCallbacks) {}
 
@@ -60,6 +82,9 @@ export class WalkList {
     this.begin.disabled = isFull
     this.copy.disabled = isFull || !canSave
     show(this.clear, walks.length > 1)
+    const totals = walkTotals(walks)
+    this.totals.textContent = totals
+    show(this.totals, totals !== '')
     const focused = this.list.contains(document.activeElement)
     this.list.replaceChildren(...walks.map((walk) => this.row(walk)))
     // The button that was pressed may be gone: keyboard users go on from the title.

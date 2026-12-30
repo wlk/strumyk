@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import type { ItemKind } from '../src/world/layout'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { footingAround } from '../src/player/footing'
-import { Legs } from '../src/player/legs'
+import { FREE, Legs, type Bed } from '../src/player/legs'
+import { FIRMER } from '../src/world/bedding'
 import { IDLE, Player } from '../src/player/player'
 import { centerZ } from '../src/world/stream'
 
@@ -10,29 +12,47 @@ beforeAll(loadRapier)
 
 const X = 66
 const Z = centerZ(X)
-const push = (kind: ItemKind, scale: number, options: { readonly run?: boolean; readonly forward?: number; readonly skip?: number; readonly variant?: number; readonly seconds?: number; readonly slow?: boolean } = {}) => {
+interface Options {
+  readonly run?: boolean; readonly slow?: boolean; readonly forward?: number; readonly skip?: number; readonly variant?: number; readonly seconds?: number
+  /** Whether the key is down after so many seconds. All the time if left out. */
+  readonly isPressed?: (time: number) => boolean
+  /** How far away from the walker the thing lies in the beginning, metres. */
+  readonly away?: number
+  /** How it lies: a quarter turn is across the way, and nothing is along it. */
+  readonly turned?: number
+  readonly beside?: number
+  readonly bed?: Bed
+}
+const FULL: Bed = { firmnessAt: () => 1, isAfloat: () => false }
+const MUD: Bed = { ...FULL, firmnessAt: () => FIRMER.mud }
+const push = (kind: ItemKind, scale: number, options: Options = {}) => {
   const world = new PhysicsWorld()
   world.addGround(() => 0, { minX: X - 12, maxX: X + 12, minZ: Z - 12, maxZ: Z + 12 }, 0.5)
-  const across = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
-  const item = world.addItem({ id: 7, kind, variant: options.variant ?? 0, scale }, { x: X + 1.2, y: 0.3, z: Z + 0.04 }, across)
-  for (let t = 0; t < 1.5; t += STEP) world.step()
+  const turned = options.turned ?? Math.PI / 2
+  const item = world.addItem({ id: 7, kind, variant: options.variant ?? 0, scale }, { x: X + (options.away ?? 1.2), y: 0.3, z: Z + (options.beside ?? 0.04) }, { x: 0, y: Math.sin(turned / 2), z: 0, w: Math.cos(turned / 2) })
+  // Round ones roll for a while after they were dropped.
+  for (let t = 0; t < 12 && !item.body.isSleeping(); t += STEP) world.step()
   const player = new Player(world, X, Z, () => 0)
-  const legs = new Legs(world)
+  const legs = new Legs(world, options.bed ?? FULL)
   const from = item.body.translation()
   let fastest = 0
   let highest = 0
-  let load = 1
+  let felt = FREE
+  /** Seconds until it moved. */
+  let movedAfter = Infinity
   for (let t = 0; t < (options.seconds ?? 2); t += STEP) {
-    player.step({ ...IDLE, forward: options.forward ?? 1, yaw: -Math.PI / 2, run: options.run ?? false, slow: options.slow ?? false }, STEP, { waterDepth: 0, load })
-    load = legs.step(player, options.skip ?? null, STEP)
+    const forward = options.isPressed?.(t) ?? true ? options.forward ?? 1 : 0
+    player.step({ ...IDLE, forward, yaw: -Math.PI / 2, run: options.run ?? false, slow: options.slow ?? false }, STEP, { waterDepth: 0, load: felt.load, legs: felt })
+    felt = legs.step(player, options.skip ?? null, STEP)
     world.step()
     const v = item.body.linvel()
     fastest = Math.max(fastest, Math.hypot(v.x, v.y, v.z))
     highest = Math.max(highest, player.feet.y)
+    if (Math.hypot(v.x, v.z) > 0.1) movedAfter = Math.min(movedAfter, t)
   }
   const to = item.body.translation()
   return {
-    moved: to.x - from.x, shifted: Math.hypot(to.x - from.x, to.z - from.z), fastest, highest, mass: item.mass, walked: player.feet.x - X, height: to.y,
+    moved: to.x - from.x, shifted: levelDistance(to, from), fastest, highest, movedAfter, mass: item.mass, walked: player.feet.x - X, height: to.y,
     /** The walker has left the thing behind. */
     passed: player.feet.x > to.x,
     /** A boot can stand on top of it. */
@@ -41,11 +61,14 @@ const push = (kind: ItemKind, scale: number, options: { readonly run?: boolean; 
 }
 
 describe('pushing with the legs', () => {
-  it('shoves a stick ahead', () => {
-    const result = push('stick', 1)
-    expect(result.moved).toBeGreaterThan(0.5)
-    expect(result.fastest).toBeLessThan(5)
-    expect(result.height).toBeLessThan(0.5)
+  it('a stick is scuffed along for a bit, and whoever walks on leaves it behind', () => {
+    for (const variant of [0, 1, 4]) {
+      const result = push('stick', 1, { variant })
+      expect(result.moved, `${variant}`).toBeGreaterThan(0.02)
+      expect(result.moved, `${variant}`).toBeLessThan(0.4)
+      expect(result.fastest, `${variant}`).toBeLessThan(1.5)
+      expect(result.passed, `${variant}`).toBe(true)
+    }
   })
 
   /** Shapes of natural rocks, and their sizes in the forest. */
@@ -56,7 +79,7 @@ describe('pushing with the legs', () => {
       const result = push('rock', scale, { variant })
       const which = `shape ${variant}, ${result.mass.toFixed(1)} kg`
       expect(result.mass, which).toBeLessThan(4)
-      expect(result.shifted, which).toBeGreaterThan(0.05)
+      expect(result.shifted, which).toBeGreaterThan(0.01)
       expect(result.shifted, which).toBeLessThan(0.4)
       expect(result.fastest, which).toBeLessThan(1)
       expect(result.height, which).toBeLessThan(0.2)
@@ -97,7 +120,7 @@ describe('pushing with the legs', () => {
   })
 
   it('moves a branch as well', () => {
-    expect(push('branch', 0.9).moved).toBeGreaterThan(0.3)
+    expect(push('branch', 0.9).moved).toBeGreaterThan(0.02)
   })
 
   it('a run sends things farther than a walk', () => {
@@ -118,14 +141,14 @@ describe('pushing with the legs', () => {
   })
 
   it('goes on with a log that has stopped the player', () => {
-    expect(push('log', 1.2).moved).toBeGreaterThan(0.9)
+    expect(push('log', 1.2).moved).toBeGreaterThan(0.3)
   })
 
   it('logs roll the farther the smaller they are, and the big ones slow the player down', () => {
-    const [small, big, huge] = [0, 4, 5].map((variant) => push('log', 1, { variant })) as [ReturnType<typeof push>, ReturnType<typeof push>, ReturnType<typeof push>]
+    const [small, big, huge] = [0, 4, 5].map((variant) => push('log', 1, { variant, seconds: 3 })) as [ReturnType<typeof push>, ReturnType<typeof push>, ReturnType<typeof push>]
     expect(small.mass).toBeLessThan(15)
     expect(huge.mass).toBeGreaterThan(100)
-    expect(small.moved).toBeGreaterThan(0.9)
+    expect(small.moved).toBeGreaterThan(0.25)
     expect(small.fastest).toBeLessThan(3)
     for (const heavy of [big, huge]) {
       expect(heavy.moved).toBeGreaterThan(0.1)
@@ -141,6 +164,94 @@ describe('pushing with the legs', () => {
   it('nobody walks through a big rock or the end of a big log', () => {
     expect(push('log', 1, { variant: 5, run: true }).highest).toBeGreaterThan(0.05)
     expect(push('rock', 1.8, { run: true }).highest).toBeGreaterThan(0.05)
+  })
+
+  const WOOD = [...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((variant) => ['log', variant] as const), ...[0, 2, 5].map((variant) => ['branch', variant] as const)]
+
+  it('no wood moves when somebody walks up to it and only nudges it, once or again and again', () => {
+    const once = (time: number): boolean => time < 0.3
+    const often = (time: number): boolean => time % 0.6 < 0.2
+    for (const [kind, variant] of WOOD) for (const [name, isPressed] of [['once', once], ['often', often]] as const) {
+      // Long enough for the taps to reach it, but not to go on over a thin branch.
+      const seconds = kind === 'log' ? 4 : 1
+      const result = push(kind, 1, { variant, away: 0.62, isPressed, seconds })
+      expect(result.shifted, `${kind} ${variant}, ${name}`).toBeLessThan(kind === 'log' ? 0.03 : 0.12)
+    }
+  })
+
+  it('a log stops whoever walks into it, and gives way a moment later: the heavier it is the later', () => {
+    const [small, medium, huge] = [0, 4, 5].map((variant) => push('log', 1, { variant, away: 0.8, seconds: 4 })) as [ReturnType<typeof push>, ReturnType<typeof push>, ReturnType<typeof push>]
+    // The way to the log takes a quarter of a second.
+    expect(small.movedAfter).toBeGreaterThan(0.45)
+    expect(small.movedAfter).toBeLessThan(0.9)
+    expect(medium.movedAfter).toBeGreaterThan(small.movedAfter)
+    expect(huge.movedAfter).toBeGreaterThan(medium.movedAfter)
+    expect(huge.movedAfter).toBeLessThan(2)
+    for (const log of [small, medium, huge]) expect(log.moved).toBeGreaterThan(0.25)
+  })
+
+  it('a log comes to rest as soon as nobody pushes it any more', () => {
+    for (const variant of [0, 1, 2, 4, 6]) {
+      const until = (seconds: number) => push('log', 1, { variant, away: 0.8, seconds, isPressed: (time) => time < 1.4 }).moved
+      expect(until(1.4), `${variant}`).toBeGreaterThan(0.03)
+      expect(until(2.4) - until(1.4), `${variant}`).toBeLessThan(0.2)
+    }
+  })
+
+  it('what is kicked away meanwhile is not braked by the legs', () => {
+    const rolls = (isKicked: boolean): number => {
+      const world = new PhysicsWorld()
+      world.addGround(() => 0, { minX: X - 12, maxX: X + 12, minZ: Z - 12, maxZ: Z + 12 }, 0.5)
+      const item = world.addItem({ id: 7, kind: 'log', variant: 2, scale: 1 }, { x: X + 0.6, y: 0.2, z: Z }, { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 })
+      const player = new Player(world, X, Z, () => 0)
+      const legs = new Legs(world, FULL)
+      let felt = FREE
+      const go = (seconds: number, forward: number): void => {
+        for (let t = 0; t < seconds; t += STEP) {
+          player.step({ ...IDLE, forward, yaw: -Math.PI / 2 }, STEP, { waterDepth: 0, load: felt.load, legs: felt })
+          felt = legs.step(player, null, STEP)
+          world.step()
+        }
+      }
+      go(0.6, 1)
+      if (isKicked) legs.letGo(item.id)
+      item.body.setLinvel({ x: 2.4, y: 0, z: 0 }, true)
+      item.body.setAngvel({ x: 0, y: 0, z: -2.4 / 0.1 }, true)
+      const from = item.body.translation().x
+      go(0.8, 0)
+      return item.body.translation().x - from
+    }
+    expect(rolls(true)).toBeGreaterThan(rolls(false) * 1.4)
+  })
+
+  it('mud holds everything longer, light things for good, and the heaviest logs are stepped over', () => {
+    for (const variant of [0, 2]) {
+      const [leaves, mud] = [push('log', 1, { variant, seconds: 4 }), push('log', 1, { variant, seconds: 4, bed: MUD })]
+      expect(mud.movedAfter, `${variant}`).toBeGreaterThan(leaves.movedAfter + 0.3)
+      expect(mud.moved, `${variant}`).toBeGreaterThan(0.1)
+      expect(mud.moved, `${variant}`).toBeLessThan(leaves.moved)
+    }
+    for (const kind of ['stick', 'bark', 'branch'] as const) expect(push(kind, 1, { bed: MUD }).shifted, kind).toBeLessThan(0.03)
+    for (const variant of [4, 5]) {
+      const heavy = push('log', 1, { variant, seconds: 6, bed: MUD })
+      expect(heavy.shifted, `${variant}`).toBeLessThan(0.1)
+      expect(heavy.passed, `${variant}`).toBe(true)
+      expect(heavy.highest, `${variant}`).toBeGreaterThan(0.2)
+    }
+  })
+
+  it('what floats gives way at once', () => {
+    const floating = push('log', 1, { variant: 0, away: 0.8, bed: { ...FULL, isAfloat: () => true } })
+    const lying = push('log', 1, { variant: 0, away: 0.8 })
+    expect(floating.movedAfter).toBeLessThan(lying.movedAfter - 0.2)
+  })
+
+  it('nobody drags a log along who walks past its side, and nobody is stopped by that', () => {
+    for (const variant of [0, 3, 5]) {
+      const result = push('log', 1, { variant, turned: 0, beside: 0.42, away: 2 })
+      expect(result.shifted, `${variant}`).toBeLessThan(0.03)
+      expect(result.walked, `${variant}`).toBeGreaterThan(3.5)
+    }
   })
 
   it('leaves things alone when standing, and never the one being dragged', () => {

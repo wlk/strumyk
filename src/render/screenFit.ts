@@ -1,3 +1,4 @@
+import { clamp } from '../core/math'
 import type { QualityPreset } from './quality'
 
 /** Degrees. `up` is the angle on wide screens; on upright ones it grows up to `most` to show at least `across`. */
@@ -7,7 +8,7 @@ const RADIANS = Math.PI / 180
 /** Vertical field of view in degrees for a screen of this width / height. */
 export const fieldOfView = (aspect: number): number => {
   const needed = (2 * Math.atan(Math.tan((VIEW.across / 2) * RADIANS) / aspect)) / RADIANS
-  return Math.min(VIEW.most, Math.max(VIEW.up, needed))
+  return clamp(needed, VIEW.up, VIEW.most)
 }
 
 export interface Screen {

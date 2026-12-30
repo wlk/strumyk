@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { vec3, type Vec3 } from '../src/core/math'
+import { levelDistance, vec3, type Vec3 } from '../src/core/math'
 import { gazeOf } from '../src/game/ownPosture'
 import { viewDirection, type Simulation } from '../src/game/simulation'
 import { STEP, type Item } from '../src/physics/physicsWorld'
@@ -12,7 +12,6 @@ beforeAll(async () => { sim = await growForest() }, 60_000)
 const go = (seconds: number, pitch: number, wish: (time: number) => Partial<MoveIntent> = () => ({})): void => {
   for (let t = STEP; t < seconds; t += STEP) sim.step({ ...IDLE, yaw: YAW, crouch: true, ...wish(t) }, pitch)
 }
-const beside = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** Somebody crouches on level ground with a thing in the hands and looks at a place on it, so many metres from the feet. */
 const crouchesWith = (item: Item, away: number): { readonly spot: Vec3; readonly pitch: number } => {
@@ -24,7 +23,7 @@ const crouchesWith = (item: Item, away: number): { readonly spot: Vec3; readonly
   item.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
   go(1, -1)
   const [lies, { eye }] = [item.body.worldCom(), gazeOf(sim, YAW, -1)]
-  sim.step({ ...IDLE, crouch: true, yaw: Math.atan2(eye.x - lies.x, eye.z - lies.z) }, Math.atan2(lies.y - eye.y, Math.hypot(lies.x - eye.x, lies.z - eye.z)))
+  sim.step({ ...IDLE, crouch: true, yaw: Math.atan2(eye.x - lies.x, eye.z - lies.z) }, Math.atan2(lies.y - eye.y, levelDistance(lies, eye)))
   sim.gear.use()
   go(1.8, -0.6)
   if (sim.hands.item !== item) throw new Error('It is not in the hand')
@@ -32,7 +31,7 @@ const crouchesWith = (item: Item, away: number): { readonly spot: Vec3; readonly
   let pitch = -0.6
   for (let n = 0; n < 5; n++) {
     const from = gazeOf(sim, YAW, pitch).eye
-    pitch = Math.atan2(wanted.y - from.y, Math.hypot(wanted.x - from.x, wanted.z - from.z))
+    pitch = Math.atan2(wanted.y - from.y, levelDistance(wanted, from))
     go(0.1, pitch)
   }
   return { spot: sim.physics.castRay(gazeOf(sim, YAW, pitch).eye, viewDirection(YAW, pitch), 10)!.point, pitch }
@@ -46,11 +45,11 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     sim.gear.putDown()
     go(6, pitch)
     expect(sim.hands.item).toBeNull()
-    expect(beside(stone.body.translation(), spot)).toBeLessThan(0.08)
+    expect(levelDistance(stone.body.translation(), spot)).toBeLessThan(0.08)
     expect(sim.player.isCrouching).toBe(true)
     // No step more than it takes.
-    expect(beside(sim.player.feet, from)).toBeLessThan(away - 0.6)
-    expect(beside(sim.player.feet, from)).toBeGreaterThan(away - 1.5)
+    expect(levelDistance(sim.player.feet, from)).toBeLessThan(away - 0.6)
+    expect(levelDistance(sim.player.feet, from)).toBeGreaterThan(away - 1.5)
   })
 
   it('stays where they are for a place that the hands reach', () => {
@@ -59,8 +58,8 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     const from = sim.player.feet
     sim.gear.putDown()
     go(3, pitch)
-    expect(beside(sim.player.feet, from)).toBeLessThan(0.05)
-    expect(beside(stone.body.translation(), spot)).toBeLessThan(0.05)
+    expect(levelDistance(sim.player.feet, from)).toBeLessThan(0.05)
+    expect(levelDistance(stone.body.translation(), spot)).toBeLessThan(0.05)
   })
 
   it('goes to where they looked when they asked for it, and may look elsewhere on the way', () => {
@@ -68,7 +67,7 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     const { spot, pitch } = crouchesWith(stone, 2.4)
     sim.gear.putDown()
     go(5, pitch - 0.4)
-    expect(beside(stone.body.translation(), spot)).toBeLessThan(0.08)
+    expect(levelDistance(stone.body.translation(), spot)).toBeLessThan(0.08)
   })
 
   it('stands still while the other hand collects something on the way', () => {
@@ -85,7 +84,7 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     let collecting = 0
     go(1.2, pitch, () => { if (sim.hands.isCollecting) { collecting += STEP; expect(sim.hands.layPace).toBeNull() } return {} })
     expect(collecting).toBeGreaterThan(0.2)
-    expect(beside(sim.player.feet, from)).toBeLessThan(1)
+    expect(levelDistance(sim.player.feet, from)).toBeLessThan(1)
     go(6, pitch)
     expect(sim.hands.item).toBeNull()
   })
@@ -113,7 +112,7 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     go(6, pitch, () => { if (sim.hands.item === stone) wasUp ||= !sim.player.isCrouching; return { crouch: false } })
     expect(wasUp).toBe(false)
     expect(sim.player.isCrouching).toBe(false)
-    expect(beside(stone.body.translation(), spot)).toBeLessThan(0.08)
+    expect(levelDistance(stone.body.translation(), spot)).toBeLessThan(0.08)
   })
 
   it('lays it down as close as they get where something is in the way', () => {
@@ -125,6 +124,6 @@ describe('somebody who crouches and wants to lay a thing further away than the h
     go(5, pitch)
     expect(sim.hands.item).toBeNull()
     expect(stone.body.isDynamic()).toBe(true)
-    expect(beside(sim.player.feet, { x, y, z })).toBeLessThan(1)
+    expect(levelDistance(sim.player.feet, { x, z })).toBeLessThan(1)
   })
 })

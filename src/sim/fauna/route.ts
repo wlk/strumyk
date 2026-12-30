@@ -1,5 +1,5 @@
 import type { Look, Voice } from '../../config/fauna'
-import { countBelow, dot, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { clamp01, countBelow, dot, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
 import type { Individual } from './individual'
 
 /** Ways to get from one place to another, and to stay at one. */
@@ -45,7 +45,7 @@ const spotOn = ({ points, lengths }: Move, distance: number): Spot | null => {
   const n = Math.min(points.length - 1, Math.max(1, countBelow(lengths, distance)))
   const [a, b, from, to] = [points[n - 1]!, points[n]!, lengths[n - 1]!, lengths[n]!]
   if (to - from < 1e-6) return null
-  const t = Math.min(1, Math.max(0, (distance - from) / (to - from)))
+  const t = clamp01((distance - from) / (to - from))
   return { at: lerp3(a.at, b.at, t), up: normalize(lerp3(a.up, b.up, t)), forward: normalize(sub(b.at, a.at)) }
 }
 

@@ -1,12 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, sub } from '../src/core/math'
+import { distance, length } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { Pushing } from '../src/game/systems/pushing'
 import { STEP } from '../src/physics/physicsWorld'
 import { IDLE } from '../src/player/player'
 import { growForest, otherThan, stoneOf, YAW } from './kickScene'
-import { holding, hugeRock, layAhead, pushed, wayOf, type Pushed } from './pushScene'
+import { holding, hugeRock, layAhead, noticesOf, pushed, wayOf, type Pushed } from './pushScene'
 import { ofType } from './session'
 
 let sim: Simulation
@@ -15,7 +15,6 @@ beforeAll(async () => { sim = await growForest() }, 60_000)
 /** How often a boot was set on the rock. */
 const strokesOf = (moments: readonly Pushed[]): number => moments.filter(({ sole }, n) => sole?.isOn && !moments[n - 1]?.sole?.isOn).length
 const leaning = (moments: readonly Pushed[]): readonly Pushed[] => moments.filter(({ sole }) => sole?.isOn)
-const noticesOf = (moments: readonly Pushed[]): readonly string[] => ofType(moments.flatMap(({ events }) => events), 'notice').map(({ notice }) => notice)
 const heightOf = ({ pose, feet }: Pushed): number => pose.get('head')!.position.y - feet.y
 
 describe('a small rock, not worth bending down for', () => {
@@ -32,15 +31,15 @@ describe('a small rock, not worth bending down for', () => {
     const moments = pushed(sim, { stone, holds: 2 })
     expect(moments.flatMap(({ events }) => [...ofType(events, 'swing'), ...ofType(events, 'strike')])).toEqual([])
     const on = moments.find(({ sole }) => sole?.isOn)!
-    expect(length(sub(on.stone, moments[0]!.stone))).toBeLessThan(0.02)
+    expect(distance(on.stone, moments[0]!.stone)).toBeLessThan(0.02)
   })
 
   it('goes no faster than somebody walks, and stays where it is when the key is let go', () => {
     const moments = pushed(sim, { stone: stoneOf(3), holds: 2.6, after: 1.6 })
-    const speeds = moments.slice(1).map(({ stone }, n) => length(sub(stone, moments[n]!.stone)) / STEP)
+    const speeds = moments.slice(1).map(({ stone }, n) => distance(stone, moments[n]!.stone) / STEP)
     expect(Math.max(...speeds)).toBeLessThan(1.4)
     const [end, last] = [moments.find(({ time }) => time > 3)!, moments.at(-1)!]
-    expect(length(sub(last.stone, end.stone))).toBeLessThan(0.04)
+    expect(distance(last.stone, end.stone)).toBeLessThan(0.04)
     expect([last.pressing, last.kicking]).toEqual([false, false])
     expect(length(sim.hands.bendAt())).toBeLessThan(0.05)
   })
@@ -68,7 +67,7 @@ describe('hands that hold something', () => {
     holding(sim, stoneOf(3), () => {
       expect(wayOf(pushed(sim, { stone: stoneOf(28), holds: 5 }))).toBeGreaterThan(0.2)
       const vain = pushed(sim, { stone: hugeRock(sim), holds: 5 })
-      expect(length(sub(vain.at(-1)!.stone, vain[0]!.stone))).toBeLessThan(0.01)
+      expect(distance(vain.at(-1)!.stone, vain[0]!.stone)).toBeLessThan(0.01)
       expect(noticesOf(vain)).toEqual(['wontMove'])
       expect(vain.at(-1)!.sole?.isOn).toBe(true)
     })
@@ -84,8 +83,8 @@ describe('the leg that pushes', () => {
       for (const { pose, sole, stone: at } of leaning(moments)) {
         const toes = pose.get(`${sole!.side}:toes`)!.position
         const half = stone.shape.kind === 'rock' ? Math.max(stone.shape.radii.x, stone.shape.radii.z) * stone.scale : 0
-        expect(length(sub({ ...toes, y: 0 }, { ...at, y: 0 })), `${mass} kg`).toBeLessThan(half + 0.14)
-        expect(length(sub({ ...toes, y: 0 }, { ...at, y: 0 })), `${mass} kg`).toBeGreaterThan(half * 0.4)
+        expect(distance({ ...toes, y: 0 }, { ...at, y: 0 }), `${mass} kg`).toBeLessThan(half + 0.14)
+        expect(distance({ ...toes, y: 0 }, { ...at, y: 0 }), `${mass} kg`).toBeGreaterThan(half * 0.4)
       }
     })
   })
@@ -96,7 +95,7 @@ describe('the leg that pushes', () => {
       const before = moments[n - 1]
       if (!now.sole?.isOn || !before?.sole?.isOn) continue
       const ankles = [before, now].map(({ pose }) => pose.get(`${otherThan(now.sole!.side)}:foot`)!.position)
-      expect(length(sub(ankles[1]!, ankles[0]!)) / STEP).toBeLessThan(0.45)
+      expect(distance(ankles[1]!, ankles[0]!) / STEP).toBeLessThan(0.45)
     }
   })
 

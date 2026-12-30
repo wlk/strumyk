@@ -7,7 +7,7 @@ const GRAVITY = 9.81
  * Newtons. `arms`: what somebody carries who walks, and `perKilogram`, so that light wood is not torn up. For one end of a trunk legs
  * and back help, up to `all`. That is never more than this `share` of its weight: the other end stays on the ground.
  */
-const STRENGTH = { arms: 300, all: 1350, perKilogram: 60, share: 0.85 } as const
+const STRENGTH = { arms: 380, all: 1750, perKilogram: 60, share: 0.85 } as const
 /**
  * Between the place where wood is balanced and its end, as a share of the way: hands closer to the balance than `level` keep it level,
  * and beyond `hangs` the other end hangs down. In between it is a bit of both.

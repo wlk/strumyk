@@ -1,4 +1,4 @@
-import { dot, turnBetween, type Vec3 } from '../core/math'
+import { dot, levelLength, turnBetween, type Vec3 } from '../core/math'
 import { rightOf } from './head'
 
 /** The hips turn no further than until the feet are this close to each other, seen from them: metres. Beyond that the legs would cross. */
@@ -12,7 +12,7 @@ export const besideEachOther = (between: Vec3, from: number, to: number): number
   const apart = (yaw: number): number => dot(between, rightOf(yaw))
   const [before, after] = [apart(from), apart(to)]
   if (after >= UNCROSSED || after >= before) return to
-  const far = Math.hypot(between.x, between.z)
+  const far = levelLength(between)
   if (before <= UNCROSSED || far <= UNCROSSED) return from
   // Seen from this direction the feet are exactly side by side.
   const beside = Math.atan2(-between.z, between.x)

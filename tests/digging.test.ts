@@ -1,29 +1,14 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, cross, dot, length, normalize, quatFromAxis, quatFromYaw, quatMultiply, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, cross, distance, dot, length, levelDistance, normalize, quatFromAxis, quatFromYaw, quatMultiply, rotate, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { STROKE_SECONDS } from '../src/player/digging'
 import { SIDES, type Side } from '../src/player/skeleton'
 import { SHOVEL } from '../src/world/itemShapes'
-import { beyondHuman, elbowIn, fingerEnds, handScene, heightIn, type Picture } from './handScene'
+import { beyondHuman, elbowIn, fingerEnds, handScene, heightIn, onShovel, spotOf, withShovel, type Picture, type Scene } from './handScene'
 
 beforeAll(loadRapier)
 
-type Scene = ReturnType<typeof handScene>
-const withShovel = (pitch = -0.85): Scene => {
-  const scene = handScene({ kind: 'shovel', size: 1, at: vec3(0, 0.3, -0.9) })
-  scene.hands.take(1, scene.item.body.translation())
-  scene.go(2)
-  scene.player.pitch = pitch
-  scene.go(0.6)
-  return scene
-}
-const onShovel = ({ at }: Picture, x: number): Vec3 => add(at.position, rotate(at.rotation, vec3(x, 0, 0)))
-/** The point of the ground that a player who does not bend sees in the middle of the picture. */
-const spotOf = (scene: Scene): Vec3 => {
-  const { eye, direction } = scene.view()
-  return vec3(eye.x - (direction.x * eye.y) / direction.y, 0, eye.z - (direction.z * eye.y) / direction.y)
-}
 const worstArm = (picture: Picture): number => Math.max(...SIDES.map((side) => beyondHuman(picture.pose, side).beyond))
 /** Room between the fingers of a glove and what they hold, metres: the bar at the end of the handle in the right hand, the handle in the left one. */
 const roomIn = ({ at, handling }: Picture, side: Side): number => {
@@ -74,7 +59,7 @@ describe('a shovel in the hands', () => {
       for (const side of SIDES) {
         expect(elbowIn(picture.pose, side), `pitch ${pitch}, ${side}`).toBeGreaterThan(60)
         expect(Math.abs(roomIn(picture, side)), `pitch ${pitch}, ${side}`).toBeLessThan(0.006)
-        expect(length(sub(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position)), `pitch ${pitch}, ${side}`).toBeLessThan(0.005)
+        expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position), `pitch ${pitch}, ${side}`).toBeLessThan(0.005)
       }
       // Both hands on the handle, far enough apart to carry something with the blade.
       expect(leftOn(picture), `pitch ${pitch}`).toBeGreaterThan(0.2)
@@ -110,7 +95,7 @@ describe('digging', () => {
       const scene = withShovel(pitch)
       const { spot, pictures, bite } = stroke(scene, 'dig')
       const tip = onShovel(bite, SHOVEL.tip)
-      expect(Math.hypot(tip.x - spot.x, tip.z - spot.z), `pitch ${pitch}`).toBeLessThan(0.1)
+      expect(levelDistance(tip, spot), `pitch ${pitch}`).toBeLessThan(0.1)
       expect(tip.y, `pitch ${pitch}`).toBeLessThan(-0.04)
       expect(tip.y, `pitch ${pitch}`).toBeGreaterThan(-0.25)
       expect(onShovel(pictures.at(-1)!, SHOVEL.tip).y, `pitch ${pitch}`).toBeGreaterThan(0.08)
@@ -124,7 +109,7 @@ describe('digging', () => {
     expect(bite.pose.get('chest')!.position.y).toBeLessThan(upright - 0.15)
     for (const picture of pictures) {
       expect(worstArm(picture)).toBeLessThan(0)
-      for (const side of SIDES) expect(length(sub(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position))).toBeLessThan(0.012)
+      for (const side of SIDES) expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position)).toBeLessThan(0.012)
     }
   })
 
@@ -138,9 +123,9 @@ describe('digging', () => {
       let before = scene.item.body.translation()
       scene.go(1.5, (picture) => {
         const now = scene.item.body.translation()
-        expect(length(sub(now, before)) / STEP, `after ${after} s`).toBeLessThan(7)
+        expect(distance(now, before) / STEP, `after ${after} s`).toBeLessThan(7)
         before = now
-        for (const side of SIDES) expect(length(sub(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position)), `after ${after} s, ${side}`).toBeLessThan(0.05)
+        for (const side of SIDES) expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position), `after ${after} s, ${side}`).toBeLessThan(0.05)
       })
     }
   })
@@ -152,7 +137,7 @@ describe('digging', () => {
     const eyes: number[] = []
     const seen = (): void => {
       const eye = add(scene.view().eye, scene.hands.bendAt())
-      fastest = Math.max(fastest, length(sub(eye, before)) / STEP)
+      fastest = Math.max(fastest, distance(eye, before) / STEP)
       before = eye
       eyes.push(eye.y)
     }
@@ -181,7 +166,7 @@ describe('digging', () => {
     const scene = withShovel()
     const { spot, bite, pictures } = stroke(scene, 'heap')
     const blade = onShovel(bite, (SHOVEL.neck + SHOVEL.tip) / 2)
-    expect(Math.hypot(blade.x - spot.x, blade.z - spot.z)).toBeLessThan(0.25)
+    expect(levelDistance(blade, spot)).toBeLessThan(0.25)
     expect(blade.y).toBeGreaterThan(0.1)
     // Whichever side of the blade was up before is down now.
     const face = (picture: Picture): Vec3 => rotate(picture.at.rotation, vec3(0, 1, 0))

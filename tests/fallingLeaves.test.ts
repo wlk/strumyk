@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import type { Sole } from '../src/player/soles'
 import { FallingLeaves, type Air, type Below, type LeafNow } from '../src/sim/leafFall/fallingLeaves'
@@ -20,7 +21,6 @@ const wait = (falling: FallingLeaves, seconds: number, air = STILL, each: () => 
     each()
   }
 }
-const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length
 
 describe('a leaf in the air', () => {
   it('sinks slowly, not faster than somebody walks, and in the end it lies on the ground', () => {
@@ -76,7 +76,53 @@ describe('a leaf in the air', () => {
   })
 })
 
+describe('a leaf that meets a wall of rock', () => {
+  /** The foot of it is at x = 0.2, and it is so high and so steep, metres and rise per run. */
+  const [FOOT, HIGH, STEEP] = [0.2, 4, 4]
+  const wall = (x: number): number => Math.min(HIGH, Math.max(0, x - FOOT) * STEEP)
+  /** Many let go all along it. */
+  const along = (count: number): FallingLeaves => {
+    const falling = new FallingLeaves(count, { ...LEVEL, bedAt: wall }, createRandom(5))
+    for (let n = 0; n < count; n++) falling.letGo(-0.4 + (2.2 * n) / count, HIGH + 1.5, 0)
+    return falling
+  }
+
+  it('slides down to its foot, and does not hang there', () => {
+    const falling = along(200)
+    wait(falling, 20)
+    expect(falling.lying).toBe(200)
+    const heights = falling.all().map(({ y }) => y)
+    expect(heights.filter((y) => y > 0.12 && y < HIGH - 0.12)).toEqual([])
+    // Some came down above it, and most below.
+    expect(heights.filter((y) => y > 1).length).toBeGreaterThan(10)
+    expect(heights.filter((y) => y < 1).length).toBeGreaterThan(80)
+  })
+
+  it('does not climb it when it swings against it, nor jump, nor go into the rock', () => {
+    const falling = along(120)
+    let before = falling.all()
+    wait(falling, 15, STILL, () => {
+      const now = falling.all()
+      now.forEach(({ x, y, z }, n) => {
+        const then = before[n]!
+        expect(Math.hypot(x - then.x, y - then.y, z - then.z)).toBeLessThan(0.09)
+        expect(y).toBeGreaterThan(wall(x) - 0.03)
+      })
+      before = now
+    })
+  })
+})
+
 describe('a leaf that has come down', () => {
+  it('stays on a bank as steep as earth can be', () => {
+    const falling = leaves(60, { bedAt: (x) => x }, 3)
+    wait(falling, 10)
+    const heights = falling.all().map(({ y }) => y)
+    wait(falling, 5)
+    expect(falling.lying).toBe(60)
+    falling.all().forEach(({ y }, n) => expect(y).toBeCloseTo(heights[n]!, 2))
+  })
+
   it('lies on top of the others, and sinks with them when boots take them away', () => {
     let loft = 0.1
     const falling = leaves(30, { bedAt: () => loft }, 2)

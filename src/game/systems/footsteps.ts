@@ -1,4 +1,4 @@
-import { dot, normalize, vec3, type Vec3 } from '../../core/math'
+import { dot, level, normalize, vec3, type Vec3 } from '../../core/math'
 import { STEP } from '../../physics/physicsWorld'
 import type { View } from '../../player/hands'
 import type { Pace } from '../../player/player'
@@ -31,10 +31,10 @@ const WADE = { around: 0.18, amount: 0.012 } as const
 
 /** 1 for somebody who walks where they look, 0 to the side, -1 backwards. */
 const forwardIn = ({ direction }: View, motion: Vec3): number =>
-  dot(normalize(vec3(direction.x, 0, direction.z)), normalize(vec3(motion.x, 0, motion.z)))
+  dot(normalize(level(direction)), normalize(level(motion)))
 /** 1 for somebody who walks to their right, 0 where they look, -1 to their left. */
 const asideIn = ({ direction }: View, motion: Vec3): number =>
-  dot(normalize(vec3(-direction.z, 0, direction.x)), normalize(vec3(motion.x, 0, motion.z)))
+  dot(normalize(vec3(-direction.z, 0, direction.x)), normalize(level(motion)))
 
 /**
  * The steps of the player and how they sound. They are counted before the feet move: the picture shows the feet after that,

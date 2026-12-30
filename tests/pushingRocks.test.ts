@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, sub } from '../src/core/math'
+import { distance, length, levelDistance } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
 import { growForest, stoneOf, YAW } from './kickScene'
 import { pushed, wayOf } from './pushScene'
@@ -15,7 +15,7 @@ describe('the key held in front of a rock', () => {
     // It goes where hands push it: nothing rolls away from them.
     const last = moments.at(-1)!
     expect(last.pressing).toBe(true)
-    expect(Math.hypot(last.stone.x - last.feet.x, last.stone.z - last.feet.z)).toBeLessThan(1.2)
+    expect(levelDistance(last.stone, last.feet)).toBeLessThan(1.2)
   })
 
   it('moves heavy ones more slowly than light ones', () => {
@@ -28,7 +28,7 @@ describe('the key held in front of a rock', () => {
     const moments = pushed(sim, { stone: stoneOf(13), holds: 2 })
     expect(moments.flatMap(({ events }) => [...ofType(events, 'swing'), ...ofType(events, 'strike')])).toEqual([])
     const reached = moments.find(({ pressing }) => pressing)!
-    expect(length(sub(reached.stone, moments[0]!.stone))).toBeLessThan(0.02)
+    expect(distance(reached.stone, moments[0]!.stone)).toBeLessThan(0.02)
   })
 
   it('a tap still kicks, as fast as ever', () => {
@@ -42,7 +42,7 @@ describe('the key held in front of a rock', () => {
     const moments = pushed(sim, { stone: stoneOf(13), holds: 3, after: 1.5 })
     const [end, last] = [moments.find(({ time }) => time > 3.4)!, moments.at(-1)!]
     expect(last.pressing).toBe(false)
-    expect(length(sub(last.stone, end.stone))).toBeLessThan(0.03)
+    expect(distance(last.stone, end.stone)).toBeLessThan(0.03)
     expect(length(sim.hands.bendAt())).toBeLessThan(0.05)
   })
 })

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { AnimalKind } from '../src/config/fauna'
 import type { Season, Weather } from '../src/config/settings'
-import { vec3 } from '../src/core/math'
+import { distance, levelDistance, vec3 } from '../src/core/math'
 import { between, createRandom } from '../src/core/random'
 import { escapeUpTree } from '../src/sim/fauna/climbing'
 import { individual } from '../src/sim/fauna/individual'
@@ -66,7 +66,6 @@ const visit = (kind: AnimalKind, season: Season, places: readonly number[] = [12
   }
   throw new Error(`No place for ${kind}`)
 }
-const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 describe('visits', () => {
   it('a squirrel comes a few times an hour, a roe deer now and then', () => {
@@ -115,8 +114,8 @@ describe('on the ground', () => {
     let [seconds, nearest] = [0, Infinity]
     live(wildlife, 90, way, ({ animal, isNew }) => {
       if (isNew) expect(canSee(watcher, animal.position)).toBe(false)
-      if (canSee(watcher, animal.position) && gap(animal.position, watcher) < 32) seconds += STEP
-      nearest = Math.min(nearest, gap(animal.position, watcher))
+      if (canSee(watcher, animal.position) && levelDistance(animal.position, watcher) < 32) seconds += STEP
+      nearest = Math.min(nearest, levelDistance(animal.position, watcher))
     })
     expect(seconds).toBeGreaterThan(5)
     expect(nearest).toBeGreaterThan(4)
@@ -126,13 +125,13 @@ describe('on the ground', () => {
     for (const kind of ['roeDeer', 'wildBoar', 'fox', 'hare', 'hedgehog', 'squirrel'] as const) {
       const { wildlife, way } = visit(kind, 'summer')
       live(wildlife, 120, way, ({ animal: { position, before, up, look } }) => {
-        expect(Math.hypot(position.x - before.x, position.y - before.y, position.z - before.z), look).toBeLessThan(0.3)
+        expect(distance(position, before), look).toBeLessThan(0.3)
         if (up.y < 0.5) return // on a trunk
         const above = position.y - terrainHeight(position.x, position.z)
         expect(above, look).toBeGreaterThan(-0.25)
         expect(above, look).toBeLessThan(0.45)
         if (kind === 'squirrel') return
-        const inTree = layout.trees.some((tree) => tree.species === 0 && gap(tree, position) < 0.27 * tree.scale)
+        const inTree = layout.trees.some((tree) => tree.species === 0 && levelDistance(tree, position) < 0.27 * tree.scale)
         expect(inTree, look).toBe(false)
       })
     }
@@ -145,7 +144,7 @@ describe('on the ground', () => {
     const near: Way = () => ({ x: position.x + 3, z: position.z, yaw: EAST })
     live(wildlife, 6, near)
     const deer = wildlife.animals.find((animal) => animal.id === id)
-    expect(deer ? gap(deer.position, near(0)) : Infinity).toBeGreaterThan(18)
+    expect(deer ? levelDistance(deer.position, near(0)) : Infinity).toBeGreaterThan(18)
   })
 
   it('a hedgehog rolls up instead', () => {
@@ -155,7 +154,7 @@ describe('on the ground', () => {
     live(wildlife, 1, () => ({ x: position.x + 0.8, z: position.z, yaw: EAST }))
     const [hedgehog] = wildlife.animals
     expect(hedgehog!.action).toBe('sit')
-    expect(gap(hedgehog!.position, position)).toBeLessThan(0.3)
+    expect(levelDistance(hedgehog!.position, position)).toBeLessThan(0.3)
   })
 })
 
@@ -170,7 +169,7 @@ describe('squirrels', () => {
       if (up.y > 0.5) return
       last = position.y - terrainHeight(position.x, position.z)
       highest = Math.max(highest, last)
-      const tree = layout.trees.toSorted((a, b) => gap(a, position) - gap(b, position))[0]!
+      const tree = layout.trees.toSorted((a, b) => levelDistance(a, position) - levelDistance(b, position))[0]!
       if (last < 1.5) trees.add(tree.id)
     }, 1 / 10)
     expect(actions).toContain('climb')
@@ -188,9 +187,9 @@ describe('birds', () => {
     const watcher: Watcher = { ...way(0), speedX: 0, speedZ: 0, range: 70 }
     let seconds = 0
     live(wildlife, 180, way, ({ animal: { position, before } }) => {
-      expect(Math.hypot(position.x - before.x, position.y - before.y, position.z - before.z)).toBeLessThan(0.3)
+      expect(distance(position, before)).toBeLessThan(0.3)
       expect(position.y).toBeGreaterThan(terrainHeight(position.x, position.z) - 0.1)
-      if (canSee(watcher, position) && gap(position, watcher) < 25) seconds += STEP
+      if (canSee(watcher, position) && levelDistance(position, watcher) < 25) seconds += STEP
     })
     expect(seconds).toBeGreaterThan(1)
     expect(wildlife.animals).toHaveLength(0)
@@ -262,8 +261,8 @@ describe('small print', () => {
       escapes++
       let at: { x: number; z: number } = from
       for (const leg of escape.legs) if (leg.type === 'move') {
-        expect(gap(at, leg.points[0]!.at)).toBeLessThan(1)
-        for (const [n, { at: point }] of leg.points.entries()) if (n > 0) expect(gap(leg.points[n - 1]!.at, point)).toBeLessThan(1.2)
+        expect(levelDistance(at, leg.points[0]!.at)).toBeLessThan(1)
+        for (const [n, { at: point }] of leg.points.entries()) if (n > 0) expect(levelDistance(leg.points[n - 1]!.at, point)).toBeLessThan(1.2)
         at = leg.points.at(-1)!.at
       }
     }

@@ -1,7 +1,8 @@
 import { clamp, ease } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { Sole } from '../../player/soles'
-import { layLeaf, yawOf } from '../litter/leafTile'
+import { TOO_STEEP } from '../../world/litter'
+import { layLeaf, turnToward, yawOf } from '../litter/leafTile'
 import { BOOT_SOLE, Sweep } from '../litter/sweep'
 import { chooseManner, createPosture, postureAt, slideOf, type Manner } from './manners'
 
@@ -32,6 +33,8 @@ const TURNS = { flying: 16, bedding: 13, seconds: 0.5 } as const
 const REST = { tip: 0.3, lift: [0.004, 0.012] } as const
 /** The slope of the bed is measured across this much ground, metres, and no leaf lies steeper. */
 const SLOPE = { across: 0.2, most: 0.7 } as const
+/** Along a wall that is too steep to hold it a leaf slides down, and so fast away from it, m/s. */
+const SLIDES = 0.5
 /** Stones and trunks are looked for up to this height above the ground, this often, seconds, and this far down, metres. */
 const SOLID = { below: 2.6, every: 0.1, reach: 0.5 } as const
 /** Leaves at rest look only in every so many pictures whether their bed is still there: they are the most. */
@@ -179,7 +182,7 @@ export class FallingLeaves {
     leaf.z += leaf.vz * dt
     postureAt(manner, leaf.age, leaf.yaw, WET.limp * wetness, posture)
     layLeaf(this.aim, 0, posture.riseX, posture.riseZ, posture.yaw, posture.tipX, posture.tipZ + leaf.over)
-    this.turn(n, this.aim, ease(TURNS.flying, dt))
+    turnToward(this.turns, n * 4, this.aim, 0, ease(TURNS.flying, dt))
     const [x, y, z] = [leaf.x + posture.x, leaf.y + posture.y, leaf.z + posture.z]
     const bed = below.bedAt(x, z)
     const surface = below.surfaceAt(x, z)
@@ -191,11 +194,32 @@ export class FallingLeaves {
       leaf.solid = below.solidBelow(x, Math.max(y, spots[n * 4 + 1]!), z, SOLID.reach) ?? -Infinity
     }
     leaf.isOnSolid = leaf.solid > level
+    if (y <= bed && !leaf.isOnSolid && level === bed && this.slideDown(leaf, n, dt)) return
     const lowest = Math.max(level, leaf.solid)
     this.place(n, x, Math.max(y, lowest), z)
     if (y > lowest || leaf.vy > 0) return
     if (!leaf.isOnSolid && surface !== null && surface > bed) this.touchWater(leaf, n)
     else this.touchDown(leaf, n, snowCover)
+  }
+
+  /** Along a wall it goes on from where it was: the swing that brought it there would carry it up. False where the ground can hold it. */
+  private slideDown(leaf: Leaf, n: number, dt: number): boolean {
+    const { spots, below, posture } = this
+    const [x, y, z] = [spots[n * 4]!, spots[n * 4 + 1]!, spots[n * 4 + 2]!]
+    const half = SLOPE.across / 2
+    const riseX = (below.bedAt(x + half, z) - below.bedAt(x - half, z)) / SLOPE.across
+    const riseZ = (below.bedAt(x, z + half) - below.bedAt(x, z - half)) / SLOPE.across
+    const rise = Math.hypot(riseX, riseZ)
+    if (rise < TOO_STEEP) return false
+    leaf.vx = (-riseX / rise) * SLIDES
+    leaf.vz = (-riseZ / rise) * SLIDES
+    const [nextX, nextZ] = [x + leaf.vx * dt, z + leaf.vz * dt]
+    const nextY = Math.max(y + leaf.vy * dt, below.bedAt(nextX, nextZ))
+    leaf.x = nextX - posture.x
+    leaf.y = nextY - posture.y
+    leaf.z = nextZ - posture.z
+    this.place(n, nextX, nextY, nextZ)
+    return true
   }
 
   private place(n: number, x: number, y: number, z: number): void {
@@ -233,7 +257,7 @@ export class FallingLeaves {
     if (leaf.age < TURNS.seconds) {
       const [tipX, tipZ] = [this.looks[n * 4 + 1]! * REST.tip, (this.looks[n * 4 + 2]! * 2 - 1) * REST.tip]
       layLeaf(this.aim, 0, leaf.bed.riseX, leaf.bed.riseZ, leaf.yaw, tipX, tipZ + leaf.over)
-      this.turn(n, this.aim, ease(TURNS.bedding, dt))
+      turnToward(this.turns, n * 4, this.aim, 0, ease(TURNS.bedding, dt))
     } else if ((this.pictures + n) % LOOKS !== 0) return
     const surface = this.below.surfaceAt(leaf.x, leaf.z)
     const bed = leaf.isOnSolid ? leaf.solid : this.below.bedAt(leaf.x, leaf.z) + leaf.lift
@@ -274,22 +298,7 @@ export class FallingLeaves {
     leaf.z += leaf.vz * dt
     this.place(n, leaf.x, surface + AFLOAT.above - sunk, leaf.z)
     layLeaf(this.aim, 0, 0, 0, leaf.yaw, 0, leaf.over)
-    this.turn(n, this.aim, part)
-  }
-
-  /** Part of the way into another rotation, the short way round. */
-  private turn(n: number, to: Float32Array, part: number): void {
-    const { turns } = this
-    const q = n * 4
-    let dot = 0
-    for (let a = 0; a < 4; a++) dot += turns[q + a]! * to[a]!
-    let sum = 0
-    for (let a = 0; a < 4; a++) {
-      const mixed = turns[q + a]! + ((dot < 0 ? -to[a]! : to[a]!) - turns[q + a]!) * part
-      turns[q + a] = mixed
-      sum += mixed * mixed
-    }
-    for (let a = 0; a < 4; a++) turns[q + a]! /= Math.sqrt(sum)
+    turnToward(this.turns, n * 4, this.aim, 0, part)
   }
 
   /** A boot went from one place to the other: it throws up leaves in its way, as it does with those that lay there before. */

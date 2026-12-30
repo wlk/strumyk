@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { levelDistance } from '../src/core/math'
 import type { GameEvent } from '../src/game/events'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
@@ -41,7 +42,7 @@ describe('walking through twigs', () => {
     for (let n = 0; n < 60; n++) sim.forest.update(0.5, { ...sim.environment, settling: true })
     const events = pass({ forward: 1 })
     expect(dropsIn(events)).toBeGreaterThan(40)
-    for (const { position } of ofType(events, 'brush')) expect(Math.hypot(position.x - SAPLING.x, position.z - SAPLING.z)).toBeLessThan(2.5)
+    for (const { position } of ofType(events, 'brush')) expect(levelDistance(position, SAPLING)).toBeLessThan(2.5)
   })
 
   it('is seen by the others in the room, who work it out for themselves', () => {

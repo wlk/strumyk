@@ -1,4 +1,4 @@
-import { length, sub, type Vec3 } from '../core/math'
+import { distance, type Vec3 } from '../core/math'
 import { lumpKey, type Lump } from '../world/daub'
 import type { Item, PhysicsWorld } from './physicsWorld'
 import { unsupported, type Built } from './support'
@@ -96,7 +96,7 @@ export class Holds {
 
   private liesThere(id: number, was: Vec3): boolean {
     const item = this.world.items.get(id)
-    return item !== undefined && item.body.isEnabled() && !item.body.isKinematic() && length(sub(item.body.translation(), was)) < MOVED
+    return item !== undefined && item.body.isEnabled() && !item.body.isKinematic() && distance(item.body.translation(), was) < MOVED
   }
 
   private lookUp(costs: number, look: () => Known): Known | null {

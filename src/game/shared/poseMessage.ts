@@ -1,4 +1,4 @@
-import { clamp, length, normalize, sub, type Quat, type Vec3 } from '../../core/math'
+import { clamp, distance, length, levelDistance, normalize, type Quat, type Vec3 } from '../../core/math'
 import { BACKPACK } from '../../player/backpack'
 import type { Dirt } from '../../player/dirt'
 import type { Lunge } from '../../player/gait'
@@ -70,7 +70,7 @@ const isKick = ({ at, onto }: Swing, feet: Vec3): boolean => [at, onto ?? at].ev
 /** Whether somebody can climb like that. Whatever follows from the plan needs a trunk that is higher than the feet, and that has a direction. */
 const isClimb = ({ from, to, wood }: ClimbPlan): boolean => {
   const height = to.y - from.y
-  return height >= TRUNK.high[0] && height <= TRUNK.high[1] && Math.hypot(to.x - from.x, to.z - from.z) <= TRUNK.far && (!wood || length(sub(wood.b, wood.a)) >= TRUNK.piece)
+  return height >= TRUNK.high[0] && height <= TRUNK.high[1] && levelDistance(to, from) <= TRUNK.far && (!wood || distance(wood.b, wood.a) >= TRUNK.piece)
 }
 const writeClimb = (climb: NonNullable<WalkerPose['climb']>): readonly unknown[] | 0 => isClimb(climb) ? [
   ...spot(climb.from), ...spot(climb.to), angle(climb.yaw), mm(clamp(climb.time, 0, LONGEST.climb)),

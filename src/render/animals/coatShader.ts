@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { float } from '../glsl'
 import { GLSL_NOISE, patchMaterial } from '../shaderKit'
 
 /** From here on fur is too fine to be seen, metres. */
@@ -64,9 +65,9 @@ export const createCoat = (layers: number): THREE.MeshStandardMaterial => {
     vertexLocal: /* glsl */ `
       vCoat = aCoat; vRest = position; vRestN = normal; vFur = aFur; vSelf = aSelf;
       float hair = max(0.0, aFur.x), away = length(modelMatrix[3].xyz - cameraPosition);
-      vLayer = float(gl_InstanceID) / ${Math.max(1, layers - 1).toFixed(1)};
+      vLayer = float(gl_InstanceID) / ${float(Math.max(1, layers - 1))};
       // Without layers of fur the body is that much thicker, so nothing changes when they appear.
-      vNear = ${layers > 1 ? `1.0 - smoothstep(${(FUR_UNTIL * 0.7).toFixed(1)}, ${FUR_UNTIL.toFixed(1)}, away)` : '0.0'};
+      vNear = ${layers > 1 ? `1.0 - smoothstep(${float(FUR_UNTIL * 0.7)}, ${float(FUR_UNTIL)}, away)` : '0.0'};
       // Hair lies back and down along the body.
       vec3 lay = vec3(-1.0, -0.45, 0.0);
       lay -= normal * dot(lay, normal);

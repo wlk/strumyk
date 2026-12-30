@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { AnimalKind } from '../src/config/fauna'
 import type { Season } from '../src/config/settings'
+import { levelDistance } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { alarmAt } from '../src/sim/fauna/alarm'
 import { Habitat } from '../src/sim/fauna/habitat'
@@ -25,7 +26,6 @@ beforeAll(() => {
 })
 
 type Place = Pick<Watcher, 'x' | 'z' | 'yaw'>
-const gap = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 const FLEES: ReadonlySet<string> = new Set(['run', 'fly', 'climb'])
 
 interface Met { readonly flownAt: number; readonly looked: number; readonly furthest: number }
@@ -40,14 +40,14 @@ const meet = (kind: AnimalKind, season: Season, speed: number, seed: number): Me
   const step = (): Animal | undefined => { wildlife.step(STEP, { ...at, range: 70 }); return wildlife.animals[0] }
   // It comes, and goes about its business.
   let animal = step()
-  for (let t = 0; t < 40 && !(animal && gap(animal.position, at) < 26 && ['graze', 'peck', 'stand', 'sit', 'perch', 'cling', 'hop', 'walk'].includes(animal.action)); t += STEP) animal = step()
-  if (!animal || gap(animal.position, at) > 26) return null
+  for (let t = 0; t < 40 && !(animal && levelDistance(animal.position, at) < 26 && ['graze', 'peck', 'stand', 'sit', 'perch', 'cling', 'hop', 'walk'].includes(animal.action)); t += STEP) animal = step()
+  if (!animal || levelDistance(animal.position, at) > 26) return null
   const { id } = animal
   let [looked, flownAt, furthest] = [0, Number.NaN, 0]
   for (let t = 0; t < 30; t += STEP) {
     const now = wildlife.animals.find((one) => one.id === id)
     if (!now) return { flownAt, looked, furthest: Math.max(furthest, 40) }
-    const away = gap(now.position, at)
+    const away = levelDistance(now.position, at)
     if (Number.isNaN(flownAt)) {
       if (now.action === 'watch') looked += STEP
       if (FLEES.has(now.action) && now.speed > 0.5) flownAt = away
@@ -104,7 +104,7 @@ describe('animals that see somebody come', () => {
       if (!wildlife.summon('roeDeer', 'spring', wildlife.sceneAt({ ...at, range: 70 }))) continue
       for (let t = 0; t < 60; t += STEP) {
         wildlife.step(STEP, { ...at, range: 70 })
-        for (const { action, position } of wildlife.animals) if (gap(position, at) < 26) { seconds += STEP; expect(action).not.toBe('run') }
+        for (const { action, position } of wildlife.animals) if (levelDistance(position, at) < 26) { seconds += STEP; expect(action).not.toBe('run') }
       }
       break
     }
@@ -136,7 +136,7 @@ describe('animals that see somebody come', () => {
         wildlife.step(STEP, { ...at(before!, t), range: 70 })
         const [now] = wildlife.animals
         if (!now) return
-        longest = Math.max(longest, gap(now.position, before!.position))
+        longest = Math.max(longest, levelDistance(now.position, before!.position))
         legs = Math.max(legs, now.legs.length)
       }
     }
@@ -151,19 +151,24 @@ describe('animals that see somebody come', () => {
   })
 
   it('mind no camera that flies over them', () => {
-    const { wildlife } = deerOnItsWay()
-    const { position, id } = wildlife.animals[0]!
-    for (let t = 0; t < 6; t += STEP) {
-      wildlife.step(STEP, { x: position.x - 30 + t * 10, z: position.z, yaw: -Math.PI / 2, range: 70, isCamera: true })
-      expect(wildlife.animals.find((one) => one.id === id)?.action).not.toBe('run')
+    /** Straight over the deer, or up to it on foot. Returns what it did until then. */
+    const comes = (speed: number, isCamera: boolean): ReadonlySet<string | undefined> => {
+      const { wildlife } = deerOnItsWay()
+      const { id } = wildlife.animals[0]!
+      const did = new Set<string | undefined>()
+      let x = wildlife.animals[0]!.position.x - 28
+      for (let t = 0; t < 28 / speed; t += STEP) {
+        const deer = wildlife.animals.find((one) => one.id === id)
+        x += speed * STEP
+        wildlife.step(STEP, { x, z: deer?.position.z ?? 0, yaw: -Math.PI / 2, range: 70, isCamera })
+        did.add(deer?.action)
+      }
+      return did
     }
-    // The same way on foot.
-    let ran = false
-    for (let t = 0; t < 3; t += STEP) {
-      wildlife.step(STEP, { x: position.x - 25 + t * 4, z: position.z, yaw: -Math.PI / 2, range: 70 })
-      ran ||= wildlife.animals.find((one) => one.id === id)?.action === 'run'
-    }
-    expect(ran).toBe(true)
+    const under = comes(10, true)
+    expect(under.has(undefined)).toBe(false)
+    expect(under.has('run')).toBe(false)
+    expect(comes(4, false).has('run')).toBe(true)
   })
 
   it('run again from somebody who goes after them', () => {
@@ -179,7 +184,7 @@ describe('animals that see somebody come', () => {
     for (let t = 0; t < 60; t += STEP) {
       const [deer] = wildlife.animals
       if (!deer) break
-      const away = gap(deer.position, here)
+      const away = levelDistance(deer.position, here)
       if (t > 12) closest = Math.min(closest, away)
       if (t > 8) here = { ...here, x: here.x + ((deer.position.x - here.x) / away) * 5 * STEP, z: here.z + ((deer.position.z - here.z) / away) * 5 * STEP }
       wildlife.step(STEP, { ...here, range: 70 })

@@ -1,4 +1,5 @@
-import { dot, lerp, normalize, vec3, type Vec3 } from '../core/math'
+import { inParts } from '../core/curve'
+import { dot, lerp, mean, normalize, vec3, type Vec3 } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { noise2 } from '../core/noise'
 import type { CapsuleSegment } from '../sim/rasterize'
@@ -7,7 +8,7 @@ import { BLOCKS, LOG_SIZES, OLD_SHAPES, VARIANTS, type ItemKind } from './kinds'
 import { measured, roundness, type ItemShape, type RockShape, type WoodShape } from './shapes'
 import type { BranchNode } from './treeSkeleton'
 
-export { sphereDirections, type ItemShape, type RockShape, type WoodShape } from './shapes'
+export { type ItemShape, type RockShape, type WoodShape } from './shapes'
 
 const EDGE = 6
 /** A block that somebody hewed for a wall: a brick with worn edges. */
@@ -63,16 +64,14 @@ const makeRock = (variant: number, random: Random): RockShape => (variant < OLD_
 const makeLimb = (length: number, r0: number, r1: number, segments: number, wander: number, random: Random): readonly BranchNode[] => {
   let y = 0
   let z = 0
-  const raw = Array.from({ length: segments + 1 }, (_, i) => {
-    const t = i / segments
+  const raw = inParts(segments, (t, i) => {
     if (i > 0) {
       y += between(random, -1, 1) * wander
       z += between(random, -1, 1) * wander * 1.4
     }
     return { x: (t - 0.5) * length, y, z, r: lerp(r0, r1, t) }
   })
-  const my = raw.reduce((sum, n) => sum + n.y, 0) / raw.length
-  const mz = raw.reduce((sum, n) => sum + n.z, 0) / raw.length
+  const [my, mz] = [mean(raw.map((n) => n.y)), mean(raw.map((n) => n.z))]
   return raw.map((n) => ({ ...n, y: n.y - my, z: n.z - mz }))
 }
 
@@ -117,8 +116,7 @@ const makeBranch = (random: Random): WoodShape => {
     const reach = between(random, 0.45, 1.1)
     const side = n % 2 ? 1 : -1
     const rise = between(random, -0.05, 0.3)
-    return Array.from({ length: 5 }, (_, i) => {
-      const t = i / 4
+    return inParts(4, (t) => {
       return {
         x: from.x + reach * 0.72 * t, y: from.y + rise * t * reach + between(random, -0.02, 0.02) * t,
         z: from.z + side * reach * 0.62 * t ** 0.9, r: lerp(Math.min(0.014, from.r * 0.6), 0.003, t),

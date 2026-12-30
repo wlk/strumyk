@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { add, clamp, clamp01, ease, length, lerp, lerp3, minimumJerk, normalize, pulled, quatFromYaw, rotate, scale, smoothstep, sub, vec3, type Moving, type Vec3 } from '../core/math'
 import { FILTER, STEP, type Item, type PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import { aimAt } from './aiming'
 import { blowAt, isOver } from './blow'
 import { carriedBy, heldAt, holdOf, inPack, mixHolds, placeOf, turnFor, type Hold } from './carrying'
@@ -15,7 +16,7 @@ import { NO_LEAD, type Lead } from './leading'
 import { beginLaunch, fallsFrom, launchAt, safeRelease, seenInHand, setDownFrom, spinOf, windUp, type InHand, type Launch } from './launch'
 import { stepBeside, stepFor } from './lunge'
 import { Packing, type Stowings } from './packing'
-import { ALMOST_UPRIGHT, bendAt, carryOn, fasten, fromGround, fromHand, fromPack, goalOf, hasBegun, isGivenUp, isHeld, isInReach, liftedAt, placeOn, poseOf, type PickUp } from './pickUp'
+import { ALMOST_UPRIGHT, bendAt, carryOn, fasten, fromGround, fromHand, fromPack, goalOf, hasBegun, isGivenUp, isHeld, isInReach, liftedAt, placeOn, type PickUp } from './pickUp'
 import type { Prop } from './propping'
 import { heldBack, turnToWood } from './pulling'
 import { beginRaising, bendRaising, isLeft, isRaised, raisedAt, raiseOn, type Raising } from './raising'
@@ -23,7 +24,7 @@ import { beginShaking, isLetGo, isShaken, pushOf, reachedTrunk, type Shaking } f
 import { beginShoving, bentAgainst, endShoving, hangingFrom, isBoulderAhead, paceBehind, shoveOn, type Pushable, type Shoving } from './shoving'
 import { alongOf, bendForStroke, firstStroke, followSpot, keepShovel, ROOM_ENOUGH, roomAfter, roomBelow, shovelAt, shovelCarried, sideUp, spotNow, turnToShovel } from './shovelling'
 import { SIDES, type BonePose, type Side } from './skeleton'
-import { asFarAsPossible, bendTo, bothBends, withRoom, yawOf } from './stoop'
+import { asFarAsPossible, bendTo, bothBends, levelAhead, withRoom, yawOf } from './stoop'
 import { roomBeside } from './strokePose'
 import { Unbroken } from './unbroken'
 
@@ -62,7 +63,7 @@ const THROUGH = 0.28
 /** The whole body helps: back a little and forward again in a throw, and into the knees with something heavy. Metres. */
 const LEAN = { back: 0.05, into: 0.12, down: 0.09 } as const
 /** Whoever drags wood goes slower for every kilogram of it: shares of the usual speed. */
-const DRAGGED = { perKilogram: 0.065, least: 0.46, most: 0.88 } as const
+const DRAGGED = { perKilogram: 0.045, least: 0.57, most: 0.92 } as const
 /** Whoever carries a heavy stone stays behind its weight: metres for every kilogram, and at most. */
 const AGAINST = { perKilogram: 0.002, most: 0.06 } as const
 /** Nobody walks fast while bending down: share of the speed that is left, but never less than this, m/s, and how far bent it counts fully, metres. */
@@ -84,7 +85,6 @@ const THROWING = { from: 0.25, step: 0.3 } as const
 const [LEFT, RIGHT]: readonly (readonly Side[])[] = [['left'], ['right']]
 const handsFor = (item: Item): readonly Side[] => (item.kind === 'rock' && item.mass > TWO_HANDED ? SIDES : RIGHT)
 const shouldersIn = (item: Item | null): number => ((item?.mass ?? 0) > TWO_HANDED ? TWIST.heavy : 1)
-const levelOf = ({ direction }: View): Vec3 => normalize(vec3(direction.x, 0, direction.z))
 /** Nobody is faster than this: it was a jump to another place, m/s. */
 const FASTEST = 9
 const speedBetween = (from: Vec3, to: Vec3, dt: number): Vec3 => {
@@ -445,7 +445,7 @@ export class Hands {
     // Small steps to the side, behind a rock that hardly moves, would turn the hips away from it, and swing the bent body around with them.
     if (this.shove) return FACES
     const throwing = Math.max(wound, launch ? windUp(launch.charge) : 0, after.left > 0 ? after.strength : 0)
-    const by = scale(levelOf(view), THROWING.step)
+    const by = scale(levelAhead(view), THROWING.step)
     return throwing > THROWING.from ? { side: 'left', by, both: scale(by, 0.5) } : null
   }
 
@@ -520,7 +520,7 @@ export class Hands {
 
   private leaning(view: View): Vec3 {
     const { item, taken, launch, laying, wound, after, burden } = this
-    const flat = levelOf(view)
+    const flat = levelAhead(view)
     if (launch) return scale(flat, LEAN.into * windUp(launch.charge))
     if (after.left > 0) return scale(flat, LEAN.into * after.strength)
     const against = taken || laying ? Math.min(AGAINST.most, burden * AGAINST.perKilogram) : 0
@@ -566,7 +566,7 @@ export class Hands {
     if (!before) return ZERO
     const shake = { ...before, time: before.time + (before.time === 0 && this.areBusy(SIDES) ? 0 : dt) }
     this.shake = isShaken(shake) || isLetGo(shake, view) ? null : shake
-    const leaned = add(withRoom(this.world, view.eye, bendTo(view, shake.grips)), scale(levelOf(view), pushOf(shake)))
+    const leaned = add(withRoom(this.world, view.eye, bendTo(view, shake.grips)), scale(levelAhead(view), pushOf(shake)))
     return this.shake ? scale(leaned, minimumJerk(reachedTrunk(shake))) : ZERO
   }
 

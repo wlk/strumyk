@@ -1,4 +1,5 @@
 import { expect, test, type GamePage } from './game'
+import { pixelsOf } from './pixels'
 
 /** Bend down beside a large fly agaric that stands on open ground, and look at its cap. */
 const besideFlyAgaric = (game: GamePage) => game.page.evaluate(() => {
@@ -16,18 +17,12 @@ const besideFlyAgaric = (game: GamePage) => game.page.evaluate(() => {
 /** Pixels as red as a fly agaric in the middle of the picture. Autumn leaves are never like that: they have more green in their red. */
 const redPixels = async (game: GamePage): Promise<number> => {
   await game.page.waitForTimeout(400)
-  const picture = (await game.page.locator('#view').screenshot({ type: 'png' })).toString('base64')
-  return game.page.evaluate(async (data) => {
-    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
-    // Only this one: others of its family stand a hand's width further on.
-    const [width, height] = [120, 120]
-    const context = new OffscreenCanvas(width, height).getContext('2d')!
-    context.drawImage(image, (width - image.width) / 2, (height - image.height) / 2)
-    const { data: pixels } = context.getImageData(0, 0, width, height)
+  // Only this one: others of its family stand a hand's width further on.
+  return (await pixelsOf(game.page, { size: 120 })).evaluate((pixels) => {
     let red = 0
     for (let n = 0; n < pixels.length; n += 4) if (pixels[n]! > 110 && pixels[n + 1]! < pixels[n]! * 0.28 && pixels[n + 2]! < pixels[n]! * 0.28) red++
     return red
-  }, picture)
+  })
 }
 
 test('a fly agaric stands in the autumn forest and is gone in summer', async ({ game }) => {

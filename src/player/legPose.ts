@@ -49,7 +49,7 @@ const ROLLING = { toes: 1.1, heel: 0.6, costs: 0.03 } as const
 const NEAR_GROUND = 0.06
 
 /** The foot rolls over a sole that lies on the slope. */
-const ankleOf = ({ at, yaw, tilt, slope }: FootPose): Vec3 => {
+export const ankleOf = ({ at, yaw, tilt, slope }: FootPose): Vec3 => {
   const { ahead, up } = ankleAt(tilt)
   const [sin, cos] = [Math.sin(slope), Math.cos(slope)]
   return add(at, add(scale(aheadOf(yaw), ahead * cos - up * sin), scale(UP, up * cos + ahead * sin)))

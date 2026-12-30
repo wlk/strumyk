@@ -1,5 +1,5 @@
 import { fogOn } from '../fogOn'
-import { Precipitation } from '../particles'
+import { Precipitation } from '../precipitation'
 import type { Frame, Studio, ViewPart } from './studio'
 
 /** Rain and falling snow. */

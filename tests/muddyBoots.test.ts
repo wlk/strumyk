@@ -1,21 +1,21 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { length, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, vec3, type Vec3 } from '../src/core/math'
 import { Boots } from '../src/game/systems/boots'
 import type { Simulation } from '../src/game/simulation'
 import { Rainwater } from '../src/game/systems/rainwater'
 import { SIDES } from '../src/player/skeleton'
 import type { BootMark } from '../src/sim/bootMarks'
 import { placeIn, TOWER } from '../src/world/site'
-import { halfWidth, zAt } from '../src/world/stream'
+import { zAt } from '../src/world/stream'
 import { SITE_LEVEL } from '../src/world/terrain'
 import type { BranchNode } from '../src/world/treeSkeleton'
+import { spotAt } from './alongStream'
 import { startSession, type Session } from './session'
 
 /** The bank of deep mud at 82.5 m: here somebody walks along it, always so far from the water, metres. */
 const MIRE = { from: 80.6, to: 84.2, beside: 0.6 } as const
 const EAST = -Math.PI / 2
-const spotAt = (x: number, fromWater: number): readonly [x: number, z: number] => [x, zAt(x, -(halfWidth(x) + fromWater))]
 const headingTo = (from: Vec3, to: { readonly x: number; readonly z: number }): number => Math.atan2(from.x - to.x, from.z - to.z)
 
 let sim: Simulation
@@ -49,7 +49,7 @@ const marksOf = (what: () => void): readonly BootMark[] => {
 const trunk = () => {
   const stands = ({ x, y, z, r }: BranchNode): boolean => { const above = y + r - sim.ground.heightAt(x, z); return r > 0.18 && above > 0.25 && above < 0.7 }
   const [found] = sim.layout.wood.map(({ nodes }) => nodes.slice(nodes.findIndex(stands)).slice(0, 5)).filter((nodes) =>
-    nodes.length === 5 && nodes.every(stands) && length(sub(nodes[4]!, nodes[0]!)) > 2 && Math.abs(nodes[4]!.y - nodes[0]!.y) < 0.35)
+    nodes.length === 5 && nodes.every(stands) && distance(nodes[4]!, nodes[0]!) > 2 && Math.abs(nodes[4]!.y - nodes[0]!.y) < 0.35)
   expect(found).toBeDefined()
   return found!
 }

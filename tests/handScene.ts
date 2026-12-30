@@ -1,4 +1,4 @@
-import { add, cross, dot, length, lerp3, normalize, quatMix, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, cross, distance, dot, lerp3, normalize, quatMix, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { NO_GRIPS } from '../src/player/grips'
@@ -71,6 +71,25 @@ export const handScene = ({ kind, size, at, turn = LEVEL, variant = 0 }: Lying) 
   return { world, item, hands, player, step, go, view: () => viewFrom(standing()) }
 }
 
+export type Scene = ReturnType<typeof handScene>
+
+/** Somebody who has just taken a shovel and looks at the ground in front of them. */
+export const withShovel = (pitch = -0.85): Scene => {
+  const scene = handScene({ kind: 'shovel', size: 1, at: vec3(0, 0.3, -0.9) })
+  scene.hands.take(1, scene.item.body.translation())
+  scene.go(2)
+  scene.player.pitch = pitch
+  scene.go(0.6)
+  return scene
+}
+/** Where a place on the shovel is, metres from its middle along the handle. */
+export const onShovel = ({ at }: Picture, x: number): Vec3 => add(at.position, rotate(at.rotation, vec3(x, 0, 0)))
+/** The point of the ground that a player who does not bend sees in the middle of the picture. */
+export const spotOf = (scene: Scene): Vec3 => {
+  const { eye, direction } = scene.view()
+  return vec3(eye.x - (direction.x * eye.y) / direction.y, 0, eye.z - (direction.z * eye.y) / direction.y)
+}
+
 /** Ends of all finger bones of a hand, in the world, each with the thickness of the glove around it. */
 export const fingerEnds = (side: Side, hand: HandPose): readonly { readonly finger: number; readonly joint: number; readonly at: Vec3; readonly glove: number }[] =>
   hand.fingers.flatMap((bends, finger) => fingerJoints(side, finger, bends).map((pose, joint) =>
@@ -136,7 +155,7 @@ const SLEEVES = { upperArm: 0.075, foreArm: 0.06 } as const
 const toBone = (point: Vec3, from: Vec3, to: Vec3): number => {
   const way = sub(to, from)
   const t = Math.min(1, Math.max(0, dot(sub(point, from), way) / dot(way, way)))
-  return length(sub(point, add(from, scale(way, t))))
+  return distance(point, add(from, scale(way, t)))
 }
 /** Room between the sleeves and the eyes, metres. Below 0 one is cut open, and the player looks into it. */
 export const roomBeforeEyes = (pose: FigurePose, { eye, direction }: View): number => {

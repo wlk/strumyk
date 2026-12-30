@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { SEASONS, type Season } from '../src/config/settings'
+import { levelDistance } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { Habitat } from '../src/sim/fauna/habitat'
 import type { Animal } from '../src/sim/fauna/route'
@@ -30,10 +31,9 @@ beforeAll(() => {
 type Place = Pick<Watcher, 'x' | 'z' | 'yaw'>
 const start: Place = { x: START.x, z: zAt(START.x, START.distance), yaw: START.yaw }
 const watcherAt = (place: Place): Watcher => ({ ...place, speedX: 0, speedZ: 0, range: 52 })
-const gap = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 /** Angle between the middle of the picture and somebody, radians. */
 const aside = ({ x, z, yaw }: Place, at: { x: number; z: number }): number =>
-  Math.acos(((at.x - x) * -Math.sin(yaw) + (at.z - z) * -Math.cos(yaw)) / gap(at, { x, z }))
+  Math.acos(((at.x - x) * -Math.sin(yaw) + (at.z - z) * -Math.cos(yaw)) / levelDistance(at, { x, z }))
 
 const open = (season: Season, place = start, isFrozen = false, seed = 4711): Wildlife | null => {
   const wildlife = new Wildlife(habitat, createRandom(seed))
@@ -59,8 +59,8 @@ describe('the beginning of a walk', () => {
     expect(deer!.look).toMatch(/^roe/)
     expect(deer!.action).toBe('graze')
     expect(deer!.speed).toBe(0)
-    expect(gap(deer!.position, start)).toBeGreaterThan(10)
-    expect(gap(deer!.position, start)).toBeLessThan(18)
+    expect(levelDistance(deer!.position, start)).toBeGreaterThan(10)
+    expect(levelDistance(deer!.position, start)).toBeLessThan(18)
     expect(aside(start, deer!.position)).toBeLessThan(NARROW)
     expect(isInSight({ habitat, watcher: watcherAt(start) }, deer!.position)).toBe(true)
   })
@@ -91,7 +91,7 @@ describe('the beginning of a walk', () => {
       const wildlife = open(season)!
       const [{ id, position: from }] = wildlife.animals as [Animal]
       let straightest = Infinity
-      play(wildlife, 24, undefined, (animal) => { if (animal.id === id && animal.travelled > 6) straightest = Math.min(straightest, gap(animal.position, from) / animal.travelled) })
+      play(wildlife, 24, undefined, (animal) => { if (animal.id === id && animal.travelled > 6) straightest = Math.min(straightest, levelDistance(animal.position, from) / animal.travelled) })
       expect(straightest, season).toBeGreaterThan(0.65)
     }
   })
@@ -120,7 +120,7 @@ describe('the beginning of a walk', () => {
   it('it looks at somebody who walks up to it for a moment, and then runs away', () => {
     const wildlife = open('spring')!
     const { position } = wildlife.animals[0]!
-    const length = gap(position, start)
+    const length = levelDistance(position, start)
     const toward = (t: number): Place => {
       const done = Math.min(1, (t * 2) / length)
       return { ...start, x: start.x + (position.x - start.x) * done, z: start.z + (position.z - start.z) * done }
@@ -132,11 +132,11 @@ describe('the beginning of a walk', () => {
 
   it('nobody walks through trunks, sinks into the ground or jumps', () => {
     for (const season of SEASONS) play(open(season)!, 90, undefined, ({ position, before }) => {
-      expect(gap(position, before)).toBeLessThan(0.3)
+      expect(levelDistance(position, before)).toBeLessThan(0.3)
       const above = position.y - terrainHeight(position.x, position.z)
       expect(above).toBeGreaterThan(-0.25)
       expect(above).toBeLessThan(0.45)
-      expect(habitat.trees.between(position.x - 1, position.x + 1).some((tree) => tree.species === 0 && gap(tree, position) < 0.27 * tree.scale)).toBe(false)
+      expect(habitat.trees.between(position.x - 1, position.x + 1).some((tree) => tree.species === 0 && levelDistance(tree, position) < 0.27 * tree.scale)).toBe(false)
     })
   })
 

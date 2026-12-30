@@ -1,4 +1,4 @@
-import { add, length, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, distance, length, scale, sub, vec3, type Vec3 } from '../core/math'
 
 const NOTHING = vec3(0, 0, 0)
 /** How fast a body gives up a movement that was broken off, per second: from deep down it is upright again after a good half second. */
@@ -39,7 +39,7 @@ export class Unbroken {
     const { speed: before } = this
     const speed = scale(sub(goal, this.goal), 1 / dt)
     this.goal = goal
-    if (before && length(sub(speed, before)) < ON_PURPOSE.change) this.speed = speed
+    if (before && distance(speed, before) < ON_PURPOSE.change) this.speed = speed
     else {
       const known = before ?? NOTHING
       this.off = add(this.off, scale(sub(known, speed), dt))

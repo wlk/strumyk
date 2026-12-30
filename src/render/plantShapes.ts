@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { between, type Random } from '../core/random'
+import { geometryOf } from './geometry'
 
 /**
  * What a part of a plant is, for the shader in plants.ts. 0..1 is green from dark to light, and below 0 green that turns to straw when the
@@ -58,11 +59,7 @@ export const bladesGeometry = (blades: readonly Blade[], segments = 3): THREE.Bu
       }
     }
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-  geometry.setIndex(index)
+  const geometry = geometryOf({ position: [position, 3], aTone: [tone, 1], uv: [uv, 2] }, index)
   geometry.computeVertexNormals()
   return geometry
 }
@@ -108,11 +105,8 @@ export const fern = (random: Random): THREE.BufferGeometry => {
       }
     }
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-  geometry.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1))
   // Leaflets are too small for a rib: the shader sees their middle everywhere.
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(tone.flatMap(() => [0.5, 0.5]), 2))
+  const geometry = geometryOf({ position: [position, 3], aTone: [tone, 1], uv: [tone.flatMap(() => [0.5, 0.5]), 2] })
   geometry.computeVertexNormals()
   return geometry
 }

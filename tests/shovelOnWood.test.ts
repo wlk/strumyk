@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { add, vec3 } from '../src/core/math'
+import { add, distance, vec3 } from '../src/core/math'
 import { MudWork } from '../src/game/mudWork'
 import { MudBodies } from '../src/physics/mudBodies'
 import { loadRapier } from '../src/physics/physicsWorld'
@@ -53,7 +53,7 @@ describe('soil from the shovel', () => {
     go(1.7)
     expect(daub.count).toBe(1)
     const [first] = [...daub.all]
-    expect(Math.hypot(first!.at.x - high.x, first!.at.y - high.y, first!.at.z - high.z)).toBeLessThan(0.15)
+    expect(distance(first!.at, high)).toBeLessThan(0.15)
     expect(first!.volume).toBeGreaterThan(0.01)
     expect(gear.backpack.soil).toBeCloseTo(soil - first!.volume, 6)
     expect(ground.volumeChange()).toBeCloseTo(heaped, 6)

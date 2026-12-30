@@ -5,7 +5,7 @@ import { stoneAt } from '../stones'
 import { WORLD } from '../stream'
 import type { TreeIndex } from '../woods'
 import { MOUNTAIN } from './mountain'
-import { BOULDER_RADIUS, isBlocked, isOnMountain, walkedAt } from './room'
+import { BOULDER_RADIUS, isBlocked, isOnMountain, randomOf, walkedAt } from './room'
 
 /** Rock that comes out of the ground: the middle and half of the size of such a place, metres, how many blocks there are, and their scales. */
 interface Crag { readonly x: number; readonly z: number; readonly reach: readonly [number, number]; readonly count: number; readonly scale: readonly [number, number] }
@@ -35,7 +35,7 @@ export const placeCrags = (trees: TreeIndex, isTaken: Occupies, seed: number): r
     const share = n / count
     return stoneAt(random, x + Math.cos(turn) * away * long * (0.35 + share), z + Math.sin(turn) * away * wide * (0.35 + share), scale[1] - (scale[1] - scale[0]) * Math.min(1, share + random() * 0.25))
   }))
-  return [...crags, ...loneOnMountain(trees, isTaken, random), ...loneInForest(trees, isTaken, random)]
+  return [...crags, ...loneOnMountain(trees, isTaken, random), ...loneInForest(trees, isTaken, seed)]
 }
 
 type Somewhere = () => readonly [x: number, z: number, scale: number]
@@ -51,9 +51,10 @@ const loneOnMountain = (trees: TreeIndex, isTaken: Occupies, random: Random): re
     return place ? [stoneAt(random, ...place)] : []
   }).flat()
 
-const loneInForest = (trees: TreeIndex, isTaken: Occupies, random: Random): readonly BoulderPlacement[] => {
+const loneInForest = (trees: TreeIndex, isTaken: Occupies, seed: number): readonly BoulderPlacement[] => {
   const stones: BoulderPlacement[] = []
-  for (let from = WORLD.playMinX; from < WORLD.playMaxX; from += LONE.stretch) for (const side of [-1, 1]) {
+  for (let n = 0; WORLD.playMinX + n * LONE.stretch < WORLD.playMaxX; n++) for (const side of [-1, 1]) {
+    const [from, random] = [WORLD.playMinX + n * LONE.stretch, randomOf(seed, n, side)]
     if (random() > LONE.perStretch) continue
     const place = findRoom(() => {
       const x = from + random() * LONE.stretch

@@ -1,3 +1,4 @@
+import { isRecord, type Raw } from '../core/unknown'
 import { isName } from './words'
 
 /**
@@ -61,11 +62,10 @@ export const toOthers = (body: string): string => `o${body}`
 export const toOne = (player: number, body: string): string => `t${player}${body}`
 export const fromPlayer = (player: number, body: string): string => `m${player}${body}`
 
-type Raw = Readonly<Record<string, unknown>>
 const record = (text: string): Raw | null => {
   try {
     const value: unknown = JSON.parse(text)
-    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Raw) : null
+    return isRecord(value) ? value : null
   } catch {
     return null
   }

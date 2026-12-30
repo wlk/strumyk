@@ -1,3 +1,5 @@
+import { float } from './glsl'
+
 /**
  * What comes to light where somebody digs is dark earth, below it the yellow one with its small stones, and here and there roots that
  * hang out under the edge. Fresh earth is damp: so much darker than the same earth in the pictures, which has lain in the wind, for each colour. At the
@@ -24,7 +26,6 @@ const SLOPES = { level: [0.88, 0.94], wall: [0.36, 0.44] } as const
  * where less than `least` has changed.
  */
 const EDGE = { covers: [0.01, 0.028], crumbs: 0.06, ragged: 0.012, least: 0.007 } as const
-const float = (value: number): string => value.toFixed(3)
 const list = (values: readonly number[]): string => values.map(float).join()
 
 /** After `GLSL_DUG`. */

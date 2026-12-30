@@ -21,7 +21,7 @@ Everything follows from what the player does at the moment, so a new action need
 - **The body follows the way that it really goes**, not the wish of the player.
   A wall, a trunk or the edge of the forest turns them aside: `Player.motion` is what came out of that.
   Feet, lean, the bob of the head and the speed of what is thrown all use it.
-  Only the legs that shove a log along push where the player wants to go (`Player.push`), also when it has stopped them.
+  Only the legs that shove a log along push where the player wants to go (`Player.wish`), also when it has stopped them: how far that would have been decides when the log gives way ([things](things.md)).
 - **Nobody crosses the legs to walk to the side.**
   The hips turn all the way toward the way that is walked, the chest half as far, and the head looks over the shoulder; back and to the side they walk backwards.
   Straight to the side both are as far from the view: there the shorter turn of the hips wins, so whoever goes right and left in turns walks back the way they came instead of turning round.
@@ -103,7 +103,11 @@ Everything follows from what the player does at the moment, so a new action need
 - **Crouching** (`trunk.ts`) bends knees and back.
   The feet stand further behind, below the weight of the bent body, and the knees go outward instead of into the ground.
 - **A seat is found and not listed** (`seats.ts`).
-  Rays look at what is in front of the player, and then right behind them: trunks, logs, stumps, boulders and rocks that lie still, 24 to 78 cm above the ground, level, with room for the legs, the upper body and the way of the head.
+  Rays look at what is in front of the player, and then right behind them: trunks, logs, stumps, boulders and rocks that lie still, 24 to 78 cm above the ground (stones from 30 cm on), level, with room for the legs, the upper body and the way of the head.
+  Loose things that are lighter than 20 kg (logs) or 30 kg (rocks) are no seats: they would tip or roll.
+  The water has its own rule (`drySeat.ts`): the boots stand in 10 cm of it at most, the seat is 20 cm above it all around, and what it belongs to does not lie out in it.
+  For whoever stands on it already only the first two count: a deck and a trunk over the stream are dry, however deep the water below them is.
+  Who sits already stays until the water is at the knees or at the seat.
   On a thick trunk the hips are in front of its middle and on a stone near its edge, and the legs point away from it.
   Boots stand on the ground, or hang where it is too far below.
   Nobody is told of a seat that they could not take.
@@ -116,6 +120,7 @@ Everything follows from what the player does at the moment, so a new action need
   There must be nothing in front of the chest: nobody sits with the legs under the rail of the footbridge.
 - **The ground is a seat only beside water, and only for whoever looks at it** (`BANK` in `game/systems/sitting.ts`).
   Otherwise the hint would be there all the time.
+  Right at the water it is none: the rule for dry seats holds here as well, and closer than about 30 cm the ground is hardly higher than the stream.
 - **On a seat like that the hips go down first and the legs come after** (`before` of a `Seat`), and it takes a third longer: it is twice as far down as to a chair.
   Over an edge the boots follow the body (`hangs`), even where they reach the ground there: looking for a foothold on the way they would jump.
 - **Sitting down is a plan and a share of it** (`sitting.ts`), as a climb is.
@@ -157,6 +162,7 @@ Everything follows from what the player does at the moment, so a new action need
   For a pull they go around both sides of the rock (`gripsAroundRock`), the hips go back as if a weight hung in front of the body, and the feet go wherever the rock goes.
   It gets no closer to the feet than half a metre, and it waits for feet that are stopped or wade: otherwise it would slip out of the hands.
   A pull needs two hands: a boot gives a small rock over to them, and whoever has something in the hands lets go of it.
+  While they take hold anew the rock only slides and does not roll (`keepFromRolling`): small ones rolled ahead, and the hands ran after them.
 - Hands and boot push and pull with up to 400 newtons, enough for 48 kg.
   No loose rock of the forest weighs more, so all of them can be moved.
 - **Or with a boot** (`game/bootPush.ts`, `bootOnRock.ts`): rocks up to 6 kg, for which nobody bends down, and every rock while the hands hold something.
@@ -233,8 +239,9 @@ Everything follows from what the player does at the moment, so a new action need
 - **Wood that is taken by its end slopes** (`byItsEnd.ts`), as in reality.
   This end comes up, the other one stays on the ground, and the friction there turns the wood until it follows whoever pulls it.
   Nobody carries more than about 30 kg.
-  Of a heavier trunk people lift one end with legs and back, with up to 1350 newtons: a log of 70 kg comes up to the hips, and one of 150 kg can be dragged.
-  From about 250 kg on the end stays down.
+  Of a heavier trunk people lift one end with legs and back, with up to 1750 newtons: a log of 70 kg comes up to the hips, and one of 200 kg can be dragged, which is as heavy as they lie around in the forest.
+  At about 250 kg the end hardly comes up any more, and the trunk stays where it is.
+  Whoever drags one of these goes at a good half of the usual pace, and hardly slower than with 30 kg: nobody enjoys creeping.
   Wherever somebody aims at such a trunk, they take it up to 0.3 m closer to its end, but not further: they would have to lean far to the side.
 - **On the way it trails.**
   Only the hands move it, and its other end follows them over the ground.
@@ -282,7 +289,7 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 | Whoever sits down ends inside a tree, over the edge of the forest or behind a wall | A seat needs free room for the body and for the head at several places of its way, and boots no further away than a step; the way back ends where it began. A test sits down on real seats all along the stream and looks where eyes and feet are |
 | Boots go through the edge of a deck on the way over it | The hips come down above it first, then the boots go out, and down last; a test follows both ways on decks, stones, steps, trunks and banks |
 | Somebody sits in the air because the bank below them was dug away | They get up when the ground there is 9 cm higher or lower than it was |
-| A wave of the stream drives somebody from their seat | It has to rise 4 cm higher than for somebody who wants to sit down there |
+| A wave of the stream drives somebody from their seat | It has to come up to the knees or to the seat, much higher than for somebody who wants to sit down there |
 | Looking for a seat in every step costs time | It is looked for ten times a second by somebody who moves slowly, and hardly ever by somebody who stands |
 | Looking down shows the inside of the chest | The eyes turn around the neck: ahead of the body and lower when the head nods; head and backpack are drawn into the shadow map only |
 | Feet slide over the ground | A foot on the ground keeps its place; steps follow the way that is covered, and land when they are heard |
@@ -336,7 +343,7 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 ## Tests
 
 - `npx vitest run body posture tests/legs facing sideways knees foothold ontoTrunk walking standing footwork jumping climbing crouching`: angles of the legs, feet that stay where they are, a head that glides over branches and steps, boots on slopes and stairs and against trees and trunks.
-- `npx vitest run seats sitting turnToSeat sitHere`: seats that are found and those that are not, hips, knees and eyes of a sitter on low, high, thin and thick seats, on edges and on banks, and what makes them stand up.
+- `npx vitest run seats drySeat sitting turnToSeat sitHere`: seats that are found and those that are not, hips, knees and eyes of a sitter on low, high, thin and thick seats, on edges and on banks, and what makes them stand up.
 - `npx vitest run hand grasp fist wrist reaching pickUp throwing dragging shaking digging kick pushing twigAtTheBoot pullingRocks leading lettingGo layingDown layingFurther bothHands carrying`: hands in the picture, grips on every shape, wrists within human limits, weight above the feet.
 - `npx vitest run strokes digging heapingUp shovelOnWood`: the way of the shovel in both strokes, how one follows on the other, and when soil leaves the blade and lands.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.

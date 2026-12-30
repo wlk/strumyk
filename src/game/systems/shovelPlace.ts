@@ -2,14 +2,12 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { quatFromYaw, quatMultiply, vec3 } from '../../core/math'
 import type { ItemSpec } from '../../physics/physicsWorld'
 import { SHOVEL_ID } from '../../world/landmarks'
-import type { Layout } from '../../world/layout'
+import { shovelIn } from '../../world/thingNumbers'
 import { every } from './clock'
 import { Discoveries } from './discoveries'
 import { LostThings, RECYCLE_SECONDS } from './lostThings'
 import type { Stage, System } from './stage'
 
-/** The shovel comes after all other things. */
-export const shovelIn = ({ items }: Layout): number => items.length
 /** Stuck upright in the soil, a little aslant, and how high its middle is above the ground, metres. */
 const UPRIGHT = { x: 0, y: 0, z: -Math.SQRT1_2, w: Math.SQRT1_2 } as const
 const LEAN = { x: Math.sin(0.09), y: 0, z: 0, w: Math.cos(0.09) } as const

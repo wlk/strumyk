@@ -9,6 +9,7 @@ import type { FallenWood, ItemSpawn, Layout, TreePlacement } from '../world/layo
 import type { Solid } from '../world/ruins'
 import { WORLD } from '../world/stream'
 import { prepareLand, terrainHeight } from '../world/terrain'
+import { isSpareStone, thingOf } from '../world/thingNumbers'
 import { trunkPieces } from '../world/treeShapes'
 import type { LyingThing } from './savedWalk'
 
@@ -48,6 +49,10 @@ const divide = ({ wood, trees, boulders, items, ruins }: Layout, placeOf: (item:
   })
 }
 
+/** Stones that somebody asked for on an earlier walk. The forest has no place of its own for them: they belong where they were left. */
+const sparesAmong = (layout: Layout, lying: readonly LyingThing[]): readonly ItemSpawn[] => lying.filter(({ id }) => isSpareStone(layout, id))
+  .map(({ id, position: { x, z } }) => ({ ...thingOf(layout, id)!, x, z, yaw: 0 }))
+
 /** What the player can touch comes to life section by section while they walk, and stays from then on. */
 export class Surroundings {
   private readonly sections: Rolling<true>
@@ -61,15 +66,15 @@ export class Surroundings {
     this.left = new Map(lying.map((thing) => [thing.id, thing]))
     // The very end of the stream belongs to the last section.
     const places = new Map(lying.map(({ id, position }) => [id, clamp(position.x, WORLD.minX, WORLD.maxX - LENGTH / 2)]))
-    this.layoutOf = divide(layout, ({ id, x }) => (carried.has(id) ? null : places.get(id) ?? x))
+    this.layoutOf = divide({ ...layout, items: [...layout.items, ...sparesAmong(layout, lying)] }, ({ id, x }) => (carried.has(id) ? null : places.get(id) ?? x))
     this.sections = new Rolling({
       from: WORLD.minX, size: LENGTH, count: Math.ceil((ground.nx - 1) / TILE), reach: PREPARED, keep: Infinity, make: (n) => this.prepare(n),
     })
     physics.followGround(ground)
   }
 
-  /** Things that wait for the player to come near again. */
-  get waiting(): readonly LyingThing[] { return [...this.left.values()] }
+  /** Things that wait for the player to come near again. A stone that another player of the room has moved is here before its section. */
+  get waiting(): readonly LyingThing[] { return [...this.left.values()].filter(({ id }) => !this.physics.items.has(id)) }
 
   /** One small portion of work per step is enough to stay ahead of a running player. Whatever is faster needs more of them. */
   follow(x: number, portions = 1): void {
@@ -145,11 +150,9 @@ export class Surroundings {
 
   /** Things of an earlier walk lie as they lay. They come all at once: half a pile would not stand. Returns whether there were any. */
   private layDown(items: readonly ItemSpawn[]): boolean {
-    const moved = items.filter(({ id }) => this.left.has(id))
-    for (const { id, kind, variant, scale } of moved) {
-      this.physics.addLying({ id, kind, variant, scale }, this.left.get(id)!)
-      this.left.delete(id)
-    }
+    const moved = items.filter(({ id }) => this.left.has(id) && !this.physics.items.has(id))
+    for (const { id, kind, variant, scale } of moved) this.physics.addLying({ id, kind, variant, scale }, this.left.get(id)!)
+    for (const { id } of items) this.left.delete(id)
     return moved.length > 0
   }
 

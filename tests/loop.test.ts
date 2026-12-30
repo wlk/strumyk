@@ -39,6 +39,14 @@ describe('the game loop', () => {
     expect(computer.seen.pictures[0]!.elapsed).toBe(0.25)
   })
 
+  it('never lets the time go back: browsers may say of the first picture that it began before the loop', () => {
+    const { loop, seen } = play()
+    loop.begin(20)
+    for (const now of [12, 29]) loop.frame(now)
+    expect(seen.pictures.map(({ elapsed }) => elapsed)).toEqual([0, 0.017])
+    for (const { alpha } of seen.pictures) expect(alpha).toBeGreaterThanOrEqual(0)
+  })
+
   it('leaves out every other picture of a fast phone, and none of a fast computer', () => {
     const [computer, phone] = [play(), play(true)]
     for (const { loop } of [computer, phone]) for (let n = 1; n <= 120; n++) loop.frame((n * 1000) / 120)

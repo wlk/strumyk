@@ -1,4 +1,5 @@
-import { add, length, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, distance, length, rotate, scale, vec3, type Vec3 } from '../../core/math'
+import { Once } from '../../core/queue'
 import { Holds } from '../../physics/holds'
 import { MudBodies } from '../../physics/mudBodies'
 import type { Item } from '../../physics/physicsWorld'
@@ -62,7 +63,7 @@ export class Building implements System {
   private standing: ReadonlyMap<number, Vec3> = new Map()
   /** Whether `holds` knows all that was built here. */
   private isKnown = false
-  private readonly touched = new Set<number>()
+  private readonly touched = new Once<number>()
   /** Places along the stream where something may have lost its hold: since the last look, those before that, and what is looked at now. */
   private doubts: readonly number[] = []
   private ripe: readonly number[] = []
@@ -176,7 +177,7 @@ export class Building implements System {
     for (const item of physics.nearby) {
       if (!physics.isFast(item)) continue
       const [before, at] = [this.standing.get(item.id), item.body.translation()]
-      const isWhereItWas = before !== undefined && length(sub(before, at)) < MOVED
+      const isWhereItWas = before !== undefined && distance(before, at) < MOVED
       standing.set(item.id, isWhereItWas ? before : at)
       if (isWhereItWas) continue
       this.holds.forget(thingName(item.id))
@@ -220,7 +221,7 @@ export class Building implements System {
     const main = shape.limbs[0]!
     const [a, b] = [main[0]!, main.at(-1)!].map((end) => add(body.translation(), rotate(body.rotation(), scale(end, size)))) as [Vec3, Vec3]
     const [low, high] = a.y < b.y ? [a, b] : [b, a]
-    return (high.y - low.y) / length(sub(high, low)) > PLANTED.steep && this.groundAt(low.x, low.z) - low.y > PLANTED.deep
+    return (high.y - low.y) / distance(high, low) > PLANTED.steep && this.groundAt(low.x, low.z) - low.y > PLANTED.deep
   }
 
   /** Mud holds whatever it was thrown on, but not what somebody has in their hands. Whoever threw it looks after that from now on. */
@@ -253,11 +254,7 @@ export class Building implements System {
   }
 
   /** Wood that this player bound with mud or let fall since the last call: from now on they say where it is. */
-  takeTouched(): readonly number[] {
-    const touched = [...this.touched]
-    this.touched.clear()
-    return touched
-  }
+  takeTouched(): readonly number[] { return this.touched.take() }
 
   /**
    * Wood that is pulled out or knocked over tears off the mud on it: loose wood cannot be where mud is. `push`: how fast it goes then, m/s.
@@ -291,7 +288,7 @@ export class Building implements System {
   private jolt(item: Item, position: Vec3): void {
     if (!this.stage.physics.isFast(item)) return
     const mud = this.mudOn(item)
-    if (mud.length > 0) return this.knock(mud.toSorted((a, b) => length(sub(a.at, position)) - length(sub(b.at, position)))[0]!)
+    if (mud.length > 0) return this.knock(mud.toSorted((a, b) => distance(a.at, position) - distance(b.at, position))[0]!)
     const { feet } = this.stage.player
     const away = vec3(position.x - feet.x, 0, position.z - feet.z)
     this.loosen(item, scale(away, PUSHED / Math.max(0.1, length(away))))
@@ -299,7 +296,7 @@ export class Building implements System {
 
   private nearest(position: Vec3): Lump | null {
     let best: Lump | null = null
-    for (const lump of this.daub.all) if (!best || length(sub(lump.at, position)) < length(sub(best.at, position))) best = lump
+    for (const lump of this.daub.all) if (!best || distance(lump.at, position) < distance(best.at, position)) best = lump
     return best
   }
 

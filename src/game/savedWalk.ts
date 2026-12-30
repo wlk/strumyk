@@ -1,5 +1,6 @@
 import { clamp, vec3, type Quat, type Vec3 } from '../core/math'
 import { parseRuns, type Runs } from '../core/runs'
+import { isRecord, type Raw } from '../core/unknown'
 import { BACKPACK, type SlotKind } from '../player/backpack'
 import { SAVED_WATER } from '../sim/streamWater'
 import { DIG, SAVED_SOIL } from '../world/ground'
@@ -8,8 +9,10 @@ import { MOST_LUMPS, type Lump } from '../world/daub'
 import { SIGHTS, type Sight } from '../world/sights'
 import { WORLD } from '../world/stream'
 import { wornDownAt } from '../world/terrain'
+import { countOfThings, thingOf } from '../world/thingNumbers'
 import { isBesideUprooted } from '../world/uprooted'
 import { lumpRow, parseLumps } from './lumpRow'
+import type { Logged } from './systems/logbook'
 
 /** A thing that lies somewhere in the forest. */
 export interface LyingThing {
@@ -37,8 +40,10 @@ export const carriedIds = ({ pack, hand }: Carried): readonly number[] => [...pa
  * trees are left out: they come and go by themselves.
  */
 export interface SavedWalk extends Carried {
-  /** Time spent in the forest. */
+  /** The clock of this forest. */
   readonly seconds: number
+  /** How long the player walked in it, and how far. */
+  readonly logged: Logged
   readonly player: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number; readonly crouching: boolean }
   /** What was dug out and heaped up, as in `Ground.changes`. */
   readonly soil: Runs
@@ -86,8 +91,6 @@ const toRow = ({ id, position: p, rotation: q, awake, fast }: LyingThing): Row =
 export const writeWalk = (walk: SavedWalk): string =>
   JSON.stringify({ ...walk, ground: GROUND_SHAPE, mud: walk.mud.map(lumpRow), rain: walk.rain === null ? null : rounded(walk.rain), things: walk.things.map(toRow) })
 
-type Raw = Readonly<Record<string, unknown>>
-const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isIndex = (value: unknown, count: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < count
 
@@ -111,6 +114,13 @@ const parseThing = (raw: unknown, count: number, wakes: (x: number, z: number) =
   must(isIndex(id, count) && x! >= WORLD.minX && x! <= WORLD.maxX && size > 0.5, 'thing')
   const awake = how === MOVES || wakes(x!, z!)
   return { id: id!, position: vec3(x!, y!, z!), rotation: { x: qx! / size, y: qy! / size, z: qz! / size, w: qw! / size }, awake, fast: how === STANDS_FAST && !awake }
+}
+
+/** Walks from before anybody counted know at least how long their forest has been there. */
+const parseLogged = ({ logged, seconds }: Raw): Logged => {
+  if (logged === undefined) return { seconds: Math.max(0, numberOf(seconds, 'seconds')), metres: 0 }
+  const { seconds: played, metres } = must(isRecord(logged) && logged, 'logbook')
+  return { seconds: Math.max(0, numberOf(played, 'logbook')), metres: Math.max(0, numberOf(metres, 'logbook')) }
 }
 
 const parsePlayer = (raw: unknown): SavedWalk['player'] => {
@@ -145,9 +155,8 @@ const parseCarried = ({ pack, hand }: Raw, kindOf: (id: unknown) => ItemKind | u
 
 const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const saved = must(isRecord(raw) && raw, 'walk')
-  // The shovel comes after all other things.
-  const count = layout.items.length + 1
-  const kindOf = (id: unknown): ItemKind | undefined => (id === layout.items.length ? 'shovel' : isIndex(id, count) ? layout.items[id]!.kind : undefined)
+  const count = countOfThings(layout)
+  const kindOf = (id: unknown): ItemKind | undefined => (isIndex(id, count) ? thingOf(layout, id)?.kind : undefined)
   const carried = parseCarried(saved, kindOf)
   const wasHigher = (x: number, z: number): boolean =>
     saved.ground !== GROUND_SHAPE && (isBesideUprooted(x, z) || (saved.ground !== MUD_ONLY && wornDownAt(x, z) > GAP))
@@ -158,7 +167,7 @@ const parse = (raw: unknown, layout: Layout): SavedWalk => {
   const cells = Math.round((WORLD.maxX - WORLD.minX) / WORLD.cell)
   return {
     ...carried, things,
-    seconds: Math.max(0, numberOf(saved.seconds, 'seconds')), player: parsePlayer(saved.player), shovelSpot: saved.shovelSpot as number,
+    seconds: Math.max(0, numberOf(saved.seconds, 'seconds')), logged: parseLogged(saved), player: parsePlayer(saved.player), shovelSpot: saved.shovelSpot as number,
     soil: must(parseRuns(saved.soil, {
       count: cells * Math.round((WORLD.halfZ * 2) / WORLD.cell), least: Math.floor(-DIG.maxDepth / SAVED_SOIL), most: Math.ceil(DIG.maxHeight / SAVED_SOIL),
     }), 'soil'),

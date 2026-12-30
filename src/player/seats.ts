@@ -8,8 +8,10 @@ import type { Carrying } from './player'
 import { eyesDuring, HIPS_ABOVE, type Seat } from './sitting'
 import { BODY, BOOT_SIZE } from './skeleton'
 
-/** From the ground below the boots up to the seat, metres. */
-const HEIGHT = { least: 0.24, most: 0.78 } as const
+/** From the ground below the boots up to the seat, metres. A log on the ground is a seat for somebody who stretches the legs, a `stone` as low as that is not. */
+const HEIGHT = { least: 0.24, stone: 0.3, most: 0.78 } as const
+/** Loose things that weigh less would tip or roll away under somebody who sits down on them, kilograms. */
+const FIRM = { log: 20, rock: 30 } as const
 /** Where seats are looked for, metres from the middle of the player, and how far aside of the view, radians: what is ahead can be seen, and goes first. */
 const PROBES = { ahead: [0.4, 0.54, 0.68, 0.82, 0.96], behind: [0.38, 0.52, 0.66], aside: [0, 0.35, -0.35, 0.7, -0.7] } as const
 /** A ray that ends this soon began inside something, metres. */
@@ -78,9 +80,10 @@ const carries = (world: PhysicsWorld, owner: Owner): boolean => {
   if (owner.type !== 'item') return owner.type === 'wood' || owner.type === 'stone' || owner.type === 'planks'
   const item = world.items.get(owner.id)
   if (!item || (item.kind !== 'log' && item.kind !== 'rock') || world.isTaken(owner.id)) return false
-  const { body } = item
+  const { body, kind, mass } = item
   // What mud holds in its place is the best bench of all.
-  return body.isEnabled() && (world.isFast(item) || (body.isDynamic() && (body.isSleeping() || (length(body.linvel()) < STILL && length(body.angvel()) < STILL))))
+  const isFirm = mass >= FIRM[kind] && body.isDynamic() && (body.isSleeping() || (length(body.linvel()) < STILL && length(body.angvel()) < STILL))
+  return body.isEnabled() && (world.isFast(item) || isFirm)
 }
 
 /** The search for one seat. */
@@ -157,7 +160,7 @@ class Search {
     if (onGround ? this.iceAt(at.x, at.z, true) !== null : !carries(this.world, hit.owner)) return null
     const top = vec3(at.x, hit.point.y, at.z)
     if (!this.isLevel(top, out, onGround ? HERE : { across: EVEN.differs, along: EVEN.differs }) || (onGround && !this.wishes.bank?.(top, out))) return null
-    const boots = this.bootsFor(top, out, onGround ? LOWEST : HEIGHT.least)
+    const boots = this.bootsFor(top, out, onGround ? LOWEST : this.lowestOn(hit.owner))
     if (!boots) return null
     const seat: Seat = {
       from: this.feet, before: vec3(before.x, top.y, before.z), ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: hit.owner.type === 'item' ? hit.owner.id : null, onGround,
@@ -244,13 +247,18 @@ class Search {
     const hit = this.topAt(at, HEIGHT.most + GROUND.down)
     if (!hit || !isSame(hit.owner, owner) || (dome === 0 && !this.isEven(hit, out))) return null
     const top = dome > 0 ? at : hit.point
-    const boots = this.bootsFor(top, out)
+    const boots = this.bootsFor(top, out, this.lowestOn(owner))
     if (!boots) return null
     const seat: Seat = { from: this.feet, before: null, ...boots, top, yaw: Math.atan2(-out.x, -out.z), item: owner.type === 'item' ? owner.id : null, onGround: false }
     return this.hasRoom(seat, dome) && this.isWanted(seat) ? seat : null
   }
 
   private isWanted(seat: Seat): boolean { return this.wishes.suits?.(seat) ?? true }
+
+  /** How high above the boots a seat on this has to be, metres. */
+  private lowestOn(owner: Owner): number {
+    return owner.type === 'stone' || (owner.type === 'item' && this.world.items.get(owner.id)?.kind === 'rock') ? HEIGHT.stone : HEIGHT.least
+  }
 
   private isEven({ point, normal }: RayHit, out: Vec3): boolean {
     if (normal.y < EVEN.upright) return false
@@ -270,11 +278,11 @@ class Search {
     return ice !== null && ice > (solid ?? -Infinity) && ice - this.feet.y < GROUND.up ? ice : solid
   }
 
-  private bootsFor(top: Vec3, out: Vec3, least: number = HEIGHT.least): Pick<Seat, 'boots' | 'hangs'> | null {
+  private bootsFor(top: Vec3, out: Vec3, lowest: number): Pick<Seat, 'boots' | 'hangs'> | null {
     const placed = (ahead: number, y: number): Vec3 => add(vec3(top.x, y, top.z), scale(out, ahead + ANKLES_BEHIND))
     const ground = this.groundAt(placed(LEGS.ahead, 0))
     const height = ground === null ? Infinity : top.y - ground
-    if (height < least || (ground !== null && height > HEIGHT.most)) return null
+    if (height < lowest || (ground !== null && height > HEIGHT.most)) return null
     if (ground !== null && height < HANGING.from) {
       const front = Math.max(this.frontOf(top, out, ground + BODY.ankle, LEGS.most + BOOT_SIZE.tip) + LEGS.heel, this.frontOf(top, out, ground + height * 0.6, LEGS.most) + LEGS.calf)
       const ahead = Math.max(LEGS.ahead + Math.max(0, LEGS.usual - height) * LEGS.perMetre, front)

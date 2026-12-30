@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, ease, length, lerp, lerp3, normalize, pulled, quatFromAxis, quatFromYaw, quatMix, quatMultiply, scale, sub, turnBetween, vec3, type Moving, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, ease, length, lerp, lerp3, levelLength, normalize, pulled, quatFromAxis, quatFromYaw, quatMix, quatMultiply, scale, sub, turnBetween, vec3, type Moving, type Vec3 } from '../core/math'
 import { armFrom, lowness, movedToward, movingArm, type ArmAngles, type Manner } from './armPose'
 import { elbowOf, HANGING_ELBOW } from './carrying'
 import { Gait, type FootPose, type Walk } from './gait'
@@ -106,12 +106,12 @@ export class Figure {
     this.air = lerp(this.air, grounded || climb ? 0 : 1, ease(AIR_RATE, dt))
     this.aiming = pulled(this.aiming, posture.drawn, AIM_RATE, dt)
     this.motion = lerp3(this.motion, posture.motion, ease(SWINGING, dt))
-    this.swinging = swungOn(this.swinging, Math.hypot(posture.motion.x, posture.motion.z), grounded, dt)
+    this.swinging = swungOn(this.swinging, levelLength(posture.motion), grounded, dt)
     const ahead = aheadOf(this.gait.yaw)
     const forward = this.motion.x * ahead.x + this.motion.z * ahead.z
     const sway = swayOf(stride, this.swinging)
     // Nobody balances on their feet on the move, least of all where a jump ends: the pace counts, not how much they swing.
-    const walking = sizeAt(Math.hypot(this.motion.x, this.motion.z))
+    const walking = sizeAt(levelLength(this.motion))
     const carrying = SIDES.map((side) => this.gait.carries(side, posture.feet, posture.yaw, walking))
     // A trunk carries whoever leans on it.
     const support = climb ? [...carrying, sub(climb.to, posture.feet)] : carrying

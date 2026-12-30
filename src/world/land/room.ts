@@ -1,3 +1,6 @@
+import { nearAlong } from '../../core/cells'
+import { createRandom, type Random } from '../../core/random'
+import { isOnCliff } from '../canyon'
 import type { BoulderPlacement, ItemSpawn } from '../layout'
 import { distanceToWalls } from '../site'
 import { barrenAt } from '../spots/ground'
@@ -26,9 +29,15 @@ export const isOnLand = (x: number, z: number): boolean => landShare(x, z) > 0
 /** From the edge of the valley to where the player turns back, metres from the axis of the world. */
 export const walkedAt = (x: number, side: number): readonly [from: number, to: number] => [valleyWidth(x, side) + 1, rangeAt(x, side)]
 
+/**
+ * Every stretch of the land has its own numbers, on both sides of the valley: a change in one place leaves all others as they are.
+ * `n`: which stretch it is.
+ */
+export const randomOf = (seed: number, n: number, side: number): Random => createRandom(seed + (n + 1000) * 15485863 + side)
+
 /** What stands in the way of new things on the land, apart from trees. */
 export const isBlocked = (x: number, z: number, size: number, isTaken: Occupies): boolean =>
-  isOpen(x, z, size) || !isOnLand(x, z) || isTaken(x, z, size) || distanceToWalls(x, z) < size + 1 || barrenAt(x, z) > 0.2
+  isOpen(x, z, size) || !isOnLand(x, z) || isTaken(x, z, size) || distanceToWalls(x, z) < size + 1 || barrenAt(x, z) > 0.2 || isOnCliff(x, z, size)
 
 /** What lies there is looked up by stretches of this length, metres. */
 const CELL = 8
@@ -39,11 +48,8 @@ const THING = 0.4
 interface Circle { readonly x: number; readonly z: number; readonly r: number }
 /** Whether something of a size would stand in one of these circles. */
 const besideCircles = (circles: readonly Circle[]): Occupies => {
-  const cells = Map.groupBy(circles, ({ x }) => Math.floor(x / CELL))
-  return (x, z, size) => {
-    const cell = Math.floor(x / CELL)
-    return [cell - 1, cell, cell + 1].some((n) => cells.get(n)?.some((circle) => Math.hypot(circle.x - x, circle.z - z) < circle.r + size))
-  }
+  const near = nearAlong(circles, CELL, ({ x }) => x)
+  return (x, z, size) => near(x).some((circle) => Math.hypot(circle.x - x, circle.z - z) < circle.r + size)
 }
 export const besideBoulders = (boulders: readonly BoulderPlacement[]): Occupies => besideCircles(boulders.map(({ x, z, scale }) => ({ x, z, r: scale * BOULDER_RADIUS })))
 export const besideThings = (things: readonly ItemSpawn[]): Occupies => besideCircles(things.map(({ x, z }) => ({ x, z, r: THING })))

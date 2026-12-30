@@ -1,5 +1,5 @@
 import { isTimeOf, type FrogLife } from '../../config/frogs'
-import { ease, lerp, smoothstep, turnBetween } from '../../core/math'
+import { ease, lerp, levelDistance, smoothstep, turnBetween } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { isHushed, isScared, type Walker } from './alarm'
 import type { Creature, FrogDoing } from './frog'
@@ -252,7 +252,7 @@ export class Habits {
   }
 
   private plop({ x, y, z, from, to, flight }: Creature, depth: number): void {
-    const metres = Math.hypot(to.x - from.x, to.z - from.z)
+    const metres = levelDistance(to, from)
     // It comes down as fast as it would after a rise to the highest point of its way.
     const vy = (2 * (to.y - from.y)) / flight.seconds - flight.up
     this.others.tell({ type: 'plop', x, y, z, vx: (flight.ahead * (to.x - from.x)) / metres, vy, vz: (flight.ahead * (to.z - from.z)) / metres, depth })

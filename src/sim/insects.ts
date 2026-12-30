@@ -1,5 +1,5 @@
 import type { InsectKind } from '../config/fauna'
-import { clamp } from '../core/math'
+import { clamp, levelDistance } from '../core/math'
 import { between, createRandom, pick, type Random } from '../core/random'
 import { limitToRange } from '../world/land/range'
 import { distanceToWalls, TOWER } from '../world/site'
@@ -85,7 +85,7 @@ export class Insects {
     const left = { ...wanted }
     this.poses.forEach((pose, n) => {
       const isWanted = left[pose.kind]-- > 0
-      const isLost = Math.hypot(pose.x - centre.x, pose.z - centre.z) > REACH
+      const isLost = levelDistance(pose, centre) > REACH
       if (isLost) {
         pose.size = 0
         if (isWanted) this.appear(pose, centre)

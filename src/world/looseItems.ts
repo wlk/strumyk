@@ -1,10 +1,10 @@
 import { between, pick, type Random } from '../core/random'
-import { lerp } from '../core/math'
+import { lerp, steepness } from '../core/math'
 import { LOG_SIZES, OLD_SHAPES, VARIANTS, type ItemKind } from './kinds'
 import type { ItemSpawn, TreePlacement } from './layout'
 import type { Height } from './site'
 import { halfWidth, SOURCE_X, streamDistance, WORLD, zAt } from './stream'
-import { unshapedHeight, valleyGround } from './terrain'
+import { strewnGround, unshapedHeight } from './terrain'
 import { TreeIndex } from './woods'
 
 interface ItemPlan {
@@ -35,8 +35,7 @@ export const STEEPEST: Readonly<Record<ItemKind, number>> = {
 /** Half of the stretch over which the slope counts, metres. */
 const LIE = 0.9
 
-export const slopeAt = (height: Height, x: number, z: number): number =>
-  Math.hypot(height(x + LIE, z) - height(x - LIE, z), height(x, z + LIE) - height(x, z - LIE)) / (LIE * 2)
+export const slopeAt = (height: Height, x: number, z: number): number => steepness(height, x, z, LIE)
 
 const SECTION = 10
 
@@ -52,7 +51,7 @@ const NEW_SHARE = 0.4
 
 /** Whatever lies here stays, and holds nothing else. */
 export const isCalm = (x: number, z: number): boolean =>
-  Math.abs(streamDistance(x, z)) > halfWidth(x) + CALM.shore && slopeAt(valleyGround, x, z) < CALM.steepest
+  Math.abs(streamDistance(x, z)) > halfWidth(x) + CALM.shore && slopeAt(strewnGround, x, z) < CALM.steepest
   // The logs of the photos lie on slopes, and what is beside them may be all that holds them.
   && PLACED_LOGS.every(([x0, d0, x1, d1]) => Math.hypot(x - (x0 + x1) / 2, z - (zAt(x0, d0) + zAt(x1, d1)) / 2) > CALM.room)
 

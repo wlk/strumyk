@@ -46,6 +46,16 @@ describe('pieces of water in the columns of the map', () => {
     expect(rowsOf(bands, 1)).toEqual([])
   })
 
+  it('go along when the map moves on, and nothing is known about the new columns', () => {
+    const start = (): Bands => { const bands = new Bands(4); for (let n = 0; n < 4; n++) bands.add(n, n * 10, n * 10 + 5); bands.add(2, 50, 60); return bands }
+    const firsts = (by: number): readonly (readonly (readonly number[])[])[] => { const bands = start(); bands.shift(by); return Array.from({ length: 4 }, (_, n) => rowsOf(bands, n)) }
+    const [a, b, c, d] = firsts(0)
+    expect(c).toEqual([[20, 25], [50, 60]])
+    expect(firsts(1)).toEqual([b, c, d, []])
+    expect(firsts(-1)).toEqual([[], a, b, c])
+    for (const by of [4, -4, 90, -90]) expect(firsts(by)).toEqual([[], [], [], []])
+  })
+
   it('takes over the pieces of another column, wider if asked', () => {
     const [a, b] = [new Bands(2), new Bands(1)]
     a.add(0, 20, 30)

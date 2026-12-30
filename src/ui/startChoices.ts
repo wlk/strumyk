@@ -14,7 +14,7 @@ export interface StartChoice {
 const TEXTS: Readonly<Record<StartId, Omit<StartChoice, 'id'>>> = {
   alone: { label: 'Walk alone', hint: 'Others can still come later: open a room in the settings.' },
   together: { label: 'Walk together', hint: `Opens a room for up to ${MOST_PLAYERS}, and shows the address that brings the others.` },
-  demo: { label: 'Watch the flyover', hint: 'Three minutes over the stream, from the lake up to the spring.' },
+  demo: { label: 'Watch the flyover', hint: 'Up the stream and down again, for as long as you like.' },
 }
 /** Where nobody can walk together, nobody is called alone either. */
 const ONLY_WALK: Omit<StartChoice, 'id'> = { label: 'Begin the walk', hint: '' }

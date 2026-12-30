@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { LOOKS, type Look } from '../src/config/fauna'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { individual, type Individual } from '../src/sim/fauna/individual'
+import { spread } from './measures'
 
 const many = (look: Look, count = 400): readonly Individual[] => {
   const random = createRandom(5)
   return Array.from({ length: count }, () => individual(random, look))
 }
-const spread = (values: readonly number[]): number => {
-  const mean = values.reduce((a, b) => a + b, 0) / values.length
-  return Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length) / mean
-}
+/** Compared with their mean. */
+const spreadShare = (values: readonly number[]): number => spread(values) / mean(values)
 
 describe('individuals', () => {
   it('are the same for the same seed', () => {
@@ -42,10 +42,10 @@ describe('individuals', () => {
   })
 
   it('vary most where nature does', () => {
-    const shades = (look: Look): number => spread(many(look).map(({ shade }) => shade))
+    const shades = (look: Look): number => spreadShare(many(look).map(({ shade }) => shade))
     // Buzzards and squirrels come in all shades, kingfishers look alike.
     expect(shades('buzzard')).toBeGreaterThan(2 * shades('kingfisher'))
     expect(shades('squirrel')).toBeGreaterThan(2 * shades('kingfisher'))
-    expect(spread(many('roeBuck').map(({ antlers }) => antlers))).toBeGreaterThan(0.15)
+    expect(spreadShare(many('roeBuck').map(({ antlers }) => antlers))).toBeGreaterThan(0.15)
   })
 })

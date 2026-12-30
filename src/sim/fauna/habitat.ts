@@ -1,3 +1,5 @@
+import { levelDistance } from '../../core/math'
+import { isOnCliff } from '../../world/canyon'
 import type { FallenWood, Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
 import { WORLD } from '../../world/stream'
@@ -40,16 +42,16 @@ export class Habitat {
       ...layout.boulders.map(({ x, z, scale }) => ({ x, z, r: BOULDER * scale })),
       ...layout.wood.filter(isInTheWay).flatMap(({ nodes }) => nodes.slice(1).flatMap((b, n) => {
         const a = nodes[n]!
-        const parts = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / LOG.every))
+        const parts = Math.max(1, Math.ceil(levelDistance(b, a) / LOG.every))
         return Array.from({ length: parts }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / parts, z: a.z + ((b.z - a.z) * i) / parts, r: a.r }))
       })),
     ]
     this.cells = Map.groupBy(circles, ({ x, z }) => keyOf(Math.floor(x / CELL), Math.floor(z / CELL)))
   }
 
-  /** Whether something this wide can stand here without touching a trunk, a rock or the tower. */
+  /** Whether something this wide can stand here without touching a trunk, a rock, a wall of the canyon or the tower. */
   isFree(x: number, z: number, room: number): boolean {
-    if (x < WORLD.playMinX - EDGE.x || x > WORLD.playMaxX + EDGE.x || Math.abs(z) > EDGE.z || distanceToWalls(x, z) < room) return false
+    if (x < WORLD.playMinX - EDGE.x || x > WORLD.playMaxX + EDGE.x || Math.abs(z) > EDGE.z || distanceToWalls(x, z) < room || isOnCliff(x, z, room)) return false
     const [i, k] = [Math.floor(x / CELL), Math.floor(z / CELL)]
     for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
       for (const circle of this.cells.get(keyOf(i + di, k + dk)) ?? []) {

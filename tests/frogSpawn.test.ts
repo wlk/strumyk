@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { Spawn } from '../src/sim/frogs/spawn'
 import { StreamWater } from '../src/sim/streamWater'
 import type { WaterSim } from '../src/sim/waterSim'
 import { Ground } from '../src/world/ground'
 import { extentOf } from '../src/world/places'
 import { BEAVER_DAM } from '../src/world/stream'
-import { gap, lifeIn, pond } from './frogPond'
+import { lifeIn, pond } from './frogPond'
 
 const INFLOW = 0.024
 /** A stretch of the real stream as it is in spring. */
@@ -48,7 +49,7 @@ describe('spawn', () => {
 
   it('lies side by side in one place, as frogs lay it, and not all over the pond', () => {
     const { clumps } = found(beavers)
-    const alone = clumps.filter((one) => clumps.every((other) => other === one || gap(one, other) > 0.6))
+    const alone = clumps.filter((one) => clumps.every((other) => other === one || levelDistance(one, other) > 0.6))
     expect(alone.length).toBeLessThan(clumps.length / 2)
   })
 

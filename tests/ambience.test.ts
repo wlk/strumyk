@@ -106,7 +106,7 @@ describe('the sounds around the player', () => {
     const listener = { x: 70, z: 0, yaw: 0 }
     const drops = [{ delay: 0.2, flight: 0.3, radius: 0.004, inWater: true }, { delay: 0.05, flight: 0.2, radius: 0.007, inWater: false }]
     const happenings: Readonly<Record<string, (ambience: Ambience) => void>> = {
-      cry: (a) => a.cry('raven', { x: 60, z: 20 }, listener), dig: (a) => a.soil('dig'), flush: (a) => a.flush(), heap: (a) => a.soil('heap'), hole: (a) => a.ice(0.8, true, 3), ice: (a) => a.ice(0.2, false, 0),
+      brush: (a) => { for (let n = 0; n < 40; n++) a.brush(0.07, 0.07) }, cry: (a) => a.cry('raven', { x: 60, z: 20 }, listener), dig: (a) => a.soil('dig'), flush: (a) => a.flush(), heap: (a) => a.soil('heap'), hole: (a) => a.ice(0.8, true, 3), ice: (a) => a.ice(0.2, false, 0),
       knock: (a) => a.knock('wood', 5, 2), leaves: (a) => a.leaves(0.1, 0), rustle: (a) => a.rustle(), shake: (a) => a.shake(0.6, 0.5, 0.5), splash: (a) => a.splash(0.7, 0.2, 2, drops as never), stone: (a) => a.knock('stone', 5, 2), swing: (a) => a.swing(), thud: (a) => a.knock('ground', 5, 2),
       ...Object.fromEntries((['earth', 'grass', 'ice', 'leaves', 'moss', 'mud', 'sand', 'snow', 'stone', 'water', 'wood'] as const).map((surface) => [`step on ${surface}`, (a: Ambience) => a.step(surface, 'walk', 0.05)])),
     }
@@ -120,6 +120,47 @@ describe('the sounds around the player', () => {
       for (const { begins } of sources) expect(begins, name).not.toBe(Infinity)
     }
     expect(off.audio.nodes.filter(({ isSource }) => isSource)).toEqual([])
+  })
+
+  describe('twigs that somebody goes through', () => {
+    /** Metres along twigs in one step of the simulation: somebody walks between three of them. */
+    const THREE_TWIGS = 0.07
+    const SECONDS = 5
+    const through = ({ leaves = 0, twigs = 0, distance = 0 }): readonly FakeNode[] => {
+      const { audio, ambience } = setUp()
+      for (let n = 0; n < SECONDS * 60; n++) {
+        audio.currentTime += 1 / 60
+        ambience.brush(leaves, twigs, distance)
+      }
+      return audio.nodes.filter(({ isSource }) => isSource)
+    }
+    const meanLength = (sources: readonly FakeNode[]): number => sources.reduce((sum, { buffer }) => sum + buffer!.duration, 0) / sources.length
+
+    it('rustle all the way, softly with leaves and with short ticks when they are bare', () => {
+      const [leafy, bare] = [through({ leaves: THREE_TWIGS }), through({ twigs: THREE_TWIGS })]
+      for (const sources of [leafy, bare]) expect(sources.length / SECONDS).toBeGreaterThan(4)
+      expect(meanLength(leafy)).toBeGreaterThan(2.5 * meanLength(bare))
+    })
+
+    it('are no storm in the thickest hedge', () => {
+      expect(through({ leaves: 40 * THREE_TWIGS, twigs: 40 * THREE_TWIGS }).length / SECONDS).toBeLessThan(45)
+    })
+
+    it('are not heard from far away', () => {
+      expect(through({ leaves: THREE_TWIGS, twigs: THREE_TWIGS, distance: 80 })).toEqual([])
+    })
+  })
+
+  it('keeps no more noises after a long walk than after a short one', () => {
+    const { audio, ambience } = setUp()
+    for (let n = 0; n < 3000; n++) {
+      audio.currentTime += 0.5
+      ambience.step('leaves', 'walk', 0.1)
+      ambience.brush(1, 1)
+      ambience.scrape(0.5, 0)
+    }
+    const lengths = new Set(audio.nodes.flatMap(({ buffer }) => (buffer ? [buffer] : [])))
+    expect(lengths.size).toBeLessThan(200)
   })
 
   it('sounds come from both sides of the head', () => {

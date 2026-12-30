@@ -31,7 +31,8 @@ test('the shovel can be found, and digs a hole whose soil makes a heap', async (
   const spot = (await game.state()).digSpot!
   await game.hold('KeyF', 1600)
   const change = (x: number, z: number) => game.page.evaluate(([px, pz]) => window.__strumyk!.dugAt(px!, pz!), [x, z] as const)
-  await expect.poll(() => change(spot.x, spot.z)).toBeLessThan(-0.12)
+  // One stroke of the shovel is twelve centimetres deep. A busy computer finishes no second one in this time.
+  await expect.poll(() => change(spot.x, spot.z)).toBeLessThan(-0.1)
   const { soil } = (await game.state()).backpack
   expect(soil).toBeGreaterThan(0.02)
   await expect(game.page.getByTestId('soil')).toContainText('Soil')

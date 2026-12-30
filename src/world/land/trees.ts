@@ -1,13 +1,15 @@
-import { fbm2 } from '../../core/noise'
-import { between, createRandom, type Random } from '../../core/random'
+import { fbm2, noise2 } from '../../core/noise'
+import { between, type Random } from '../../core/random'
+import { isBetweenWalls, isOnCliff } from '../canyon'
 import type { TreePlacement } from '../layout'
+import { isFlooded } from '../pools'
 import type { Occupies } from '../spots'
 import { openWeight, valleyWidth, WORLD } from '../stream'
 import { terrainNormal } from '../terrain'
 import { speciesIndex, SPECIES } from '../treeSkeleton'
-import { chooseSpecies, footing, mixAt, SECTION, TreeIndex } from '../woods'
+import { chooseSpecies, footing, isHero, mixAt, SECTION, TreeIndex } from '../woods'
 import { MOUNTAIN } from './mountain'
-import { isBlocked, isOnLand, isOnMountain, isOpen } from './room'
+import { isBlocked, isOnLand, isOnMountain, isOpen, randomOf } from './room'
 
 /**
  * How many trees are tried on 100 square metres: as many as in the valley where the player walks, fewer where they only stand in the
@@ -43,12 +45,19 @@ const seedling = (section: number, side: number, index: TreeIndex, isTaken: Occu
   const [shape, yaw, scale] = [random() < 0.5 ? 0 : 1, random() * Math.PI * 2, between(random, 0.8, 1.2)]
   const [leanX, leanZ] = [between(random, -1, 1) * 0.08, between(random, -1, 1) * 0.08]
   if (isGlade(x, z, random) || !index.isFree(x, z, height > APART.tall ? APART.big : APART.small) || isBlocked(x, z, sizeOf(species, scale), isTaken)) return null
-  if (terrainNormal(x, z, 0.5)[1] < STEEPEST) return null
+  if (terrainNormal(x, z, 0.5)[1] < STEEPEST || isFlooded(x, z)) return null
   return { species, shape, x, y: footing(name, x, z, scale), z, yaw, scale, leanX, leanZ }
 }
 
-/** Whether a tree of the forest along the stream has to go, because the land was shaped where it stands. */
-const isInTheWay = ({ x, z, species, scale }: TreePlacement): boolean => isOnLand(x, z) && isOpen(x, z, sizeOf(species, scale))
+/** In the canyon the crowns need room to the walls, metres, and this share of the trees is left between them: one should see the rock. */
+const CANYON_ROOM = { toWall: 0.9, left: 0.4 } as const
+const isThinned = ({ id, x, z }: TreePlacement): boolean => !isHero(id) && isBetweenWalls(x, z) && 0.5 + 0.5 * noise2(id, 61) > CANYON_ROOM.left
+/** Whether a tree of the forest along the stream has to go, because the land was shaped where it stands, or because it would stand in a pond. */
+const isInTheWay = (tree: TreePlacement): boolean => {
+  const { x, z, species, scale } = tree
+  const size = sizeOf(species, scale)
+  return isFlooded(x, z) || (isOnLand(x, z) && isOpen(x, z, size)) || isOnCliff(x, z, size + CANYON_ROOM.toWall) || isThinned(tree)
+}
 export const standingOnLand = (trees: readonly TreePlacement[]): readonly TreePlacement[] => trees.filter((tree) => !isInTheWay(tree))
 
 /** The forest on the land beside the valley, between the trees that stand there already. */
@@ -56,8 +65,7 @@ export const plantLand = (standing: readonly TreePlacement[], isTaken: Occupies,
   const index = new TreeIndex(standing)
   const grown: Omit<TreePlacement, 'id'>[] = []
   for (let section = Math.ceil((WORLD.farMinX + 8) / SECTION); (section + 1) * SECTION < WORLD.farMaxX - 8; section++) for (const side of [-1, 1]) {
-    // Every section has its own numbers: a change in one place leaves all others as they are.
-    const random = createRandom(seed + (section + 1000) * 15485863 + side)
+    const random = randomOf(seed, section, side)
     const tries = (SECTION * (lastAt((section + 0.5) * SECTION, side) - WORLD.valley) * FOREST.mountain) / 100
     for (let n = 0; n < tries; n++) {
       const tree = seedling(section, side, index, isTaken, random)

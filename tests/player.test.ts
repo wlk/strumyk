@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player, type MoveIntent } from '../src/player/player'
 import { Hands, THROW } from '../src/player/hands'
@@ -37,7 +38,7 @@ describe('player', () => {
       walk(world, player, {}, 1)
       const { feet } = player
       walk(world, player, {}, 3)
-      expect(Math.hypot(player.feet.x - feet.x, player.feet.z - feet.z), `x=${x}`).toBeLessThan(0.004)
+      expect(levelDistance(player.feet, feet), `x=${x}`).toBeLessThan(0.004)
     }
   })
 

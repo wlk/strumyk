@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length } from '../src/core/math'
+import { length, levelDistance } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { IDLE, Player, SPEED, type MoveIntent } from '../src/player/player'
@@ -40,7 +40,7 @@ describe('the mountain', () => {
     let seconds = 0
     while (next < MOUNTAIN_PATH.length && seconds < 240) {
       const [feet, to] = [player.feet, MOUNTAIN_PATH[next]!]
-      if (Math.hypot(to.x - feet.x, to.z - feet.z) < 0.6) { next++; continue }
+      if (levelDistance(to, feet) < 0.6) { next++; continue }
       player.step({ ...IDLE, forward: 1, yaw: Math.atan2(feet.x - to.x, feet.z - to.z) }, STEP)
       world.step()
       seconds += STEP
@@ -88,7 +88,7 @@ describe('the mountain', () => {
         player.step({ ...IDLE, ...how, forward: 1, yaw: Math.atan2(x - MOUNTAIN.x, z - MOUNTAIN.z) }, STEP, { waterDepth: 0, load })
         world.step()
       }
-      return Math.hypot(player.feet.x - from.x, player.feet.z - from.z)
+      return levelDistance(player.feet, from)
     }
     const { walk, quiet } = SPEED
     const isTooSteep = (turn: number, far: number): boolean => {
@@ -158,7 +158,7 @@ describe('what lies on the top', () => {
     }
     run(8, { yaw })
     const end = item.body.translation()
-    return { kicks, far: Math.hypot(end.x - from.x, end.z - from.z), down: from.y - end.y }
+    return { kicks, far: levelDistance(end, from), down: from.y - end.y }
   }
 
   it('rocks go over the edge after a few kicks, light and heavy ones, and most of them roll far down', () => {

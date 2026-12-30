@@ -1,8 +1,7 @@
 import * as THREE from 'three'
+import { float } from '../glsl'
 import { GLSL_NOISE, patchMaterial } from '../shaderKit'
 import { EYE, LOOK_CODE, REGION } from './frogBody'
-
-const fixed = (v: number): string => v.toFixed(5)
 
 /*
  * Places are those of the stretched body, metres: x from -0.031 at the end of the back to 0.031 at the snout.
@@ -65,8 +64,8 @@ const SURFACE = /* glsl */ `
     float bars = sin(p.x * 800.0 + vnoise(p.xz * 260.0 + own) * 2.2);
     skin = mix(skin, dark, smoothstep(0.25, 0.5 + soft * 350.0, bars) * upper * (region == ${REGION.leg} ? 0.8 : 0.5));
   } else if (region == ${REGION.eye}) {
-    vec2 e = vec2(p.x - ${fixed(EYE.at[0])}, p.y - ${fixed(EYE.at[1])}) / ${fixed(EYE.radius)};
-    float w = soft / ${fixed(EYE.radius)};
+    vec2 e = vec2(p.x - ${float(EYE.at[0])}, p.y - ${float(EYE.at[1])}) / ${float(EYE.radius)};
+    float w = soft / ${float(EYE.radius)};
     // Gold around a pupil that lies on its side; below, the mask goes on through the eye.
     vec3 iris = mix(vec3(0.24, 0.135, 0.035), vec3(0.34, 0.245, 0.095), smoothstep(0.1, 0.6, e.y)) * (0.6 + 0.8 * vnoise(e * 9.0));
     iris *= mix(1.0, isGreen ? 0.55 : 0.25, smoothstep(0.15, -0.4, e.y));

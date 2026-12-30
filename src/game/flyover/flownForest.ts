@@ -1,6 +1,7 @@
 import type { Season, Settings } from '../../config/settings'
 import type { Simulation } from '../simulation'
 import { Animals } from '../systems/animals'
+import { Birdlife } from '../systems/birdlife'
 import { Environment } from '../systems/environment'
 import { Frogs } from '../systems/frogs'
 import { Watching, type Onlooker } from '../systems/watching'
@@ -29,10 +30,13 @@ export class FlownForest implements Watched {
     this.sim.get(Environment).guide(moment)
     this.sim.get(Watching).watch(onlooker)
     if (moment.season === this.season) return
-    // Nobody sees the first season come: the trees are ready for it at once.
-    if (this.season === null) this.sim.get(Woods).settle()
+    const isFirst = this.season === null
     this.season = moment.season
     this.remind()
+    if (!isFirst) return
+    // Nobody sees the first season come: the trees are ready for it at once, and the first animals are there.
+    this.sim.get(Woods).settle()
+    this.sim.get(Animals).greet(moment.season)
   }
 
   remind(): void {
@@ -50,6 +54,7 @@ export class FlownForest implements Watched {
   /** Animals and frogs come and go with the season, and what is heard changes. */
   private live(settings: Settings): void {
     this.sim.get(Animals).configure(settings)
+    this.sim.get(Birdlife).configure(settings)
     this.sim.get(Frogs).configure(settings)
     this.onSeason(settings)
   }

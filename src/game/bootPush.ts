@@ -1,4 +1,4 @@
-import { add, clamp, dot, ease, length, lerp, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, dot, ease, length, lerp, levelDistance, levelLength, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import { STEP, type Item } from '../physics/physicsWorld'
 import { awayFrom } from '../player/bootOnRock'
 import { aheadOf } from '../player/head'
@@ -27,7 +27,7 @@ const STUCK = 0.03
 const STANDS = vec3(0, 0, 0)
 
 const halfOf = ({ shape, scale: size }: Item): number => (shape.kind === 'rock' ? shape.radii.y * size : 0)
-const speedOf = ({ body }: Item): number => { const { x, z } = body.linvel(); return Math.hypot(x, z) }
+const speedOf = ({ body }: Item): number => levelLength(body.linvel())
 
 /** Somebody who pushes a rock with a boot: again and again they set the sole against it, stretch the leg, take the foot off and step closer. */
 export class BootPush implements Effort {
@@ -61,7 +61,7 @@ export class BootPush implements Effort {
     const [sole, look] = [this.footwork.soleOn(this.rock), aheadOf(yaw)]
     if (!sole) return STANDS
     // Behind the rock as the eyes see it: whoever turns walks around it.
-    const back = this.item ? length(sub({ ...sole, y: 0 }, { ...this.item.body.worldCom(), y: 0 })) : 0
+    const back = this.item ? levelDistance(sole, this.item.body.worldCom()) : 0
     const place = sub(this.item ? this.item.body.worldCom() : sole, scale(look, back + LEG.close))
     const pace = scale({ ...sub(place, this.player.feet), y: 0 }, STEPS.rate)
     // Nobody steps back for it.

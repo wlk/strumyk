@@ -14,6 +14,15 @@
 - A push or a pull has a limited strength (`player/pushForce.ts`): 400 N, with both hands or with a leg.
   So weight, slope, water and whatever lies in the way decide how fast a rock goes, up to 0.9 m/s for a light one.
   What the strength cannot break loose on level ground does not move at all: that is 48 kg, more than any loose rock of the forest weighs.
+- **What lies there holds still until somebody goes on pushing** (`player/legs.ts`).
+  Every thing at the legs has its own `strain`: how many metres the walker has tried to go on against it.
+  Below a limit that grows with its thickness and weight it does not move, and thick wood stops the body as well.
+  From then on the push grows, the thing goes along slower than the walker, and brakes as soon as nobody pushes.
+  The strain is forgotten within a moment, so many short steps move nothing.
+  Whoever runs brings some of it along: a small log gives way at once.
+- **The ground says how firmly it holds** (`world/bedding.ts`): leaves count 1, bare or dug-up earth 1.5, mud and the bed of the stream up to 2.6.
+  That multiplies both the limit and the force that is lost to the ground, so a thick log in mud cannot be moved with the legs at all, and the walker steps onto it.
+  What floats is not held.
 - Put things to sleep with `PhysicsWorld.rest` and `layStill`, never with `body.sleep()`: see the risks below.
   `tools/check_rules.sh` looks for it.
 
@@ -23,10 +32,12 @@
 | --- | --- |
 | Item released inside a trunk | Release point is ray-tested first |
 | The only shovel floats away | It returns to its place |
-| Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones are stepped onto and still roll a little |
+| Player walks through logs or gets stuck at them | Thin ones are pushed, thick ones hold for a moment and then roll ahead of the legs. What has not come along after 0.9 m of trying counts as firm (`IN_VAIN`), and the body steps onto it |
+| A log rolls away for a metre when somebody only comes close to it | It lies in its bed until somebody has really pushed for a while, and the legs brake it when they stop (`GIVES`, `BRAKE`). Tests nudge wood of every weight and look that it stays within 3 cm |
+| Somebody is held for ever by a log that moves a tenth of a millimetre in every step | What counts is how far it came along for how far they tried to go, and not whether it moved |
 | A short thick log weighs three times as much as its wood, hardly moves when it is kicked, and sinks | The capsules of a limb reach into each other with their round ends, so every piece of a log weighs what its wood weighs and not what its capsule holds; tests weigh, float and kick logs of every shape. Thin wood keeps what this adds, a tenth for most of it: hands, wrists and throws are made for it |
 | With their real weight as dry wood, the old logs in the shallow stream of location 2 float out of the photo | Logs weigh 800 kg per cubic metre, like wood that has lain in the wet for years; a test watches the two in the water for a minute |
-| Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a hand's width and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick or a push still moves them. Tests walk, sneak and run into every shape and size |
+| Stones roll ahead of the boots like balls, and whoever walks into their own dam takes it apart | The ground holds a stone with more than twice its weight against a leg (`YIELDING` in `legs.ts`): one of up to about 4 kg is scuffed a few centimetres and left behind, all others stay where they lie. Boots stand on every stone, and the body steps up onto those that are thicker than 20 cm like onto a trunk. A kick or a push still moves them. Tests walk, sneak and run into every shape and size |
 | A rock that is pushed rolls over at every bump, and out of the hands | It is pushed where the ground holds it, not at its middle, and hands or boot take its spin; what leans by more than 6 degrees they set upright |
 | A round rock rolls back to the feet when the hands let go, or on ahead | Hands and boot stop it, and it rests as if it had lain there for a while (`Settling.letLie`) |
 | Drag overshoots on light sticks | Impulse capped at matched velocity |

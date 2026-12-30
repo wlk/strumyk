@@ -1,7 +1,11 @@
 import * as THREE from 'three'
+import { bendUniforms } from './bending'
+import { gapUniforms } from './crownGap'
 import { GLSL_DAYLIGHT } from './daylightShader'
+import { float } from './glsl'
 import { FBM_CELLS, NOISE_CELLS } from './noiseTextures'
 import { GLSL_SKY_SHADE, shadeUniforms } from './skyShade'
+import { GLSL_SUN_SHADOW, shadowUniforms } from './sunShadow'
 
 /** Uniform objects shared by all materials: set a value once, every shader sees it. */
 export const shared = {
@@ -50,7 +54,10 @@ export const shared = {
   /** How high mud lies above the ground around the camera, and where that map begins (x, z). */
   uRoofMap: { value: null as THREE.DataTexture | null },
   uRoofCorner: { value: new THREE.Vector2() },
+  ...bendUniforms,
+  ...gapUniforms,
   ...shadeUniforms,
+  ...shadowUniforms,
 }
 
 export const noiseUniforms = { uNoise: shared.uNoise, uFbm: shared.uFbm }
@@ -65,9 +72,9 @@ export const GLSL_NOISE = /* glsl */ `
 uniform sampler2D uNoise, uFbm;
 float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
-float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise, (i+f+0.5)*${(1 / NOISE_CELLS).toFixed(8)}, 0.0).r; }
-float fbm(vec2 p){ return texture2D(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}).r; }
-float fbm(vec2 p, vec2 dx, vec2 dy){ return textureGrad(uFbm, p*${(1 / FBM_CELLS).toFixed(8)}, dx*${(1 / FBM_CELLS).toFixed(8)}, dy*${(1 / FBM_CELLS).toFixed(8)}).r; }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise, (i+f+0.5)*${float(1 / NOISE_CELLS)}, 0.0).r; }
+float fbm(vec2 p){ return texture2D(uFbm, p*${float(1 / FBM_CELLS)}).r; }
+float fbm(vec2 p, vec2 dx, vec2 dy){ return textureGrad(uFbm, p*${float(1 / FBM_CELLS)}, dx*${float(1 / FBM_CELLS)}, dy*${float(1 / FBM_CELLS)}).r; }
 `
 
 /** Mud that boots carry around, as it is while it is damp. Linear. */
@@ -128,6 +135,20 @@ const skipDarkSide = (chunk: string): string => {
 ${after.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,')}`
 }
 
+/** The distance is taken where the thing covers the pixel, and not always in the middle of the pixel. */
+const withinTriangle = (chunk: string): string => {
+  const distance = 'varying float vFogDepth'
+  if (!chunk.includes(distance)) throw new Error('three.js changed its fog: withinTriangle needs an update')
+  return chunk.replace(distance, `centroid ${distance}`)
+}
+
+/** The shadows of the sun come from two squares: see sunShadow.ts. */
+const twoSquares = (chunk: string): string => {
+  const lookup = 'getShadow( directionalShadowMap[ i ],'
+  if (!chunk.includes(lookup)) throw new Error('three.js changed its light loop: twoSquares needs an update')
+  return chunk.replace(lookup, 'sunShadow( directionalShadowMap[ i ],')
+}
+
 let installed = false
 
 /** Changes to the shader parts of three.js that all materials share. Call before the first material is compiled. */
@@ -135,8 +156,15 @@ export const installShaderChunks = (renderer: THREE.WebGLRenderer): void => {
   Object.assign(THREE.ShaderChunk, { smooth_texel: smoothTexel(renderer.extensions.has('OES_texture_float_linear')) })
   if (installed) return
   installed = true
-  THREE.ShaderChunk.lights_fragment_begin = skipDarkSide(THREE.ShaderChunk.lights_fragment_begin)
+  THREE.ShaderChunk.lights_fragment_begin = twoSquares(skipDarkSide(THREE.ShaderChunk.lights_fragment_begin))
+  THREE.ShaderChunk.shadowmap_pars_fragment += /* glsl */ `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+${GLSL_SUN_SHADOW}
+#endif
+`
   THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT
+  // At the edge of a thing the distance would be guessed beyond the thing, and mist at a distance below zero is not a number.
+  for (const chunk of ['fog_pars_vertex', 'fog_pars_fragment'] as const) THREE.ShaderChunk[chunk] = withinTriangle(THREE.ShaderChunk[chunk])
   THREE.ShaderChunk.fog_vertex = /* glsl */ `
 #ifdef USE_FOG
   vFogDepth = length( mvPosition.xyz );

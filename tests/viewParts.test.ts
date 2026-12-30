@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { AnyRow } from '../src/core/rolling'
+import { Rolling, type AnyRow } from '../src/core/rolling'
 import { Eyes } from '../src/render/eyes'
 import { Making } from '../src/render/making'
 import { PARTS } from '../src/render/parts/parts'
@@ -20,7 +20,7 @@ describe('the parts of the picture', () => {
 describe('making the surroundings', () => {
   /** A row that needs `portions` portions of work, each a millisecond of a clock that only moves with them. */
   const row = (clock: { now: number }, portions: number): AnyRow & { left: number } => ({
-    left: portions, isComplete: false,
+    left: portions, isComplete: false, pieces: new Map(),
     follow() {},
     work(isTimeUp) { while (this.left > 0) { this.left--; clock.now++; if (isTimeUp()) return } },
   })
@@ -43,6 +43,22 @@ describe('making the surroundings', () => {
     second.left = 5
     expect(making.follow(60, 70)).toBe(true)
     expect(second.left).toBe(0)
+  })
+})
+
+describe('the first picture', () => {
+  it('begins with one piece of everything around the player, the closest one: the graphics card is asked for all programs then', () => {
+    const rowOf = (size: number, from = 0): Rolling<number> => new Rolling({
+      from, size, count: 40, reach: 30, keep: 40,
+      make: function* (n) { yield; yield; return n },
+    })
+    const [ground, trees, farAway] = [rowOf(10), rowOf(4), rowOf(10, 500)]
+    const making = new Making([ground, trees, farAway])
+    making.begin(25, 0)
+    expect([ground, trees, farAway].map(({ pieces }) => [...pieces.keys()])).toEqual([[2], [6], []])
+    // The rest comes as for everybody who arrives somewhere.
+    expect(making.follow(25, 0)).toBe(true)
+    expect([ground, trees].map(({ isComplete }) => isComplete)).toEqual([true, true])
   })
 })
 

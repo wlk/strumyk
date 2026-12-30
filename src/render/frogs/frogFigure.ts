@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Point } from '../animals/shells'
+import { vectorOf, type Point } from '../animals/shells'
 import { ARM, JOINTS, LEG, TRUNK } from './frogBody'
 import { PIECES, STANCES, type Stance } from './frogPoses'
 
@@ -9,7 +9,6 @@ const SIDE = LEG.pieces.length + ARM.pieces.length
 const ACROSS = new THREE.Vector3(0, 0, 1)
 const UPWARD = new THREE.Vector3(0, 1, 0)
 
-const vectorOf = ([x, y, z = 0]: Point): THREE.Vector3 => new THREE.Vector3(x, y, z)
 const between = (from: Point, to: Point): THREE.Vector3 => vectorOf(to).sub(vectorOf(from))
 const mirror = ([x, y, z = 0]: Point): Point => [x, y, -z]
 

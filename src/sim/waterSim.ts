@@ -1,3 +1,4 @@
+import { constants } from '../core/constants'
 import { clamp } from '../core/math'
 import { Blockage, type AddBlockage, type BlockedCell, type Obstacle } from './blockage'
 import { FILM, G, updateFaces, updateFacesAlong } from './faces'
@@ -11,7 +12,7 @@ const MAX_SUBSTEPS = 6
  * moves: metres and n. Where the water is wide the slow part begins earlier, after so many cells to both
  * sides together, but never closer than `least`.
  */
-export const FAR = { distance: 48, every: 4, last: 72, least: 12, cells: 36_000 } as const
+export const FAR = constants({ distance: 48, every: 4, last: 72, least: 12, cells: 36_000 })
 /** The slow parts up and down the stream take their turns in different steps. */
 const UPSTREAM = 0
 const DOWNSTREAM = FAR.every / 2
@@ -67,6 +68,8 @@ export class WaterSim {
   readonly cell: number
   readonly minX: number
   readonly minZ: number
+  /** `FAR`, counted in columns of this grid. */
+  private readonly far: Readonly<Record<keyof typeof FAR, number>>
   readonly bed: Float32Array
   readonly depth: Float32Array
   readonly blockage: Blockage
@@ -121,6 +124,7 @@ export class WaterSim {
     this.nx = nx
     this.nz = nz
     this.cell = cell
+    this.far = { ...FAR, distance: Math.round(FAR.distance / cell), last: Math.round(FAR.last / cell), least: Math.round(FAR.least / cell) }
     this.minX = minX
     this.minZ = minZ
     this.manning2 = (options.manning ?? 0.045) ** 2
@@ -197,12 +201,13 @@ export class WaterSim {
   focusOn(x: number | null): void { this.focus = x }
 
   private chooseColumns(): void {
-    this.pass = (this.pass + 1) % FAR.every
+    this.pass = (this.pass + 1) % this.far.every
     this.from = 0
     this.to = this.nx
     if (this.focus === null) return
     const middle = clamp(this.columnAt(this.focus), 0, this.nx - 1)
-    const [near, last] = [this.fullPaceAround(middle), Math.round(FAR.last / this.cell)]
+    const { last } = this.far
+    const near = this.fullPaceAround(middle)
     const [up, down] = [this.pass === UPSTREAM ? last : near, this.pass === DOWNSTREAM ? last : near]
     this.from = this.to = middle
     while (this.from > 0 && middle - this.from < up && this.open[this.from - 1]) this.from--
@@ -211,14 +216,16 @@ export class WaterSim {
 
   /** How many columns to both sides run at full pace. */
   private fullPaceAround(middle: number): number {
-    const [least, most] = [Math.round(FAR.least / this.cell), Math.round(FAR.distance / this.cell)]
+    const { least, distance, cells: most } = this.far
     let cells = 0
-    for (let reach = 0; reach < most; reach++) {
-      for (const i of [middle - reach, middle + reach]) if (i >= 0 && i < this.nx) cells += Math.max(0, this.hi[i]! - this.lo[i]! + 1)
-      if (cells > FAR.cells && reach >= least) return reach
+    for (let reach = 0; reach < distance; reach++) {
+      cells += this.widthOf(middle - reach) + this.widthOf(middle + reach)
+      if (cells > most && reach >= least) return reach
     }
-    return most
+    return distance
   }
+  /** So many cells of a column can be wet. None outside of the grid. */
+  private widthOf(i: number): number { return i >= 0 && i < this.nx ? Math.max(0, this.hi[i]! - this.lo[i]! + 1) : 0 }
 
   /** The outermost columns that move at all are fed by the discharge of the stream, as if the rest of it moved as well. */
   private isOuterPass(side: number): boolean { return this.focus !== null && this.pass === side }
@@ -615,7 +622,7 @@ export class WaterSim {
 
   /** Whether the water of column i moves at all: with a focus, only what is close to it does. */
   isMoving(i: number): boolean {
-    return this.focus === null || Math.abs(i - this.columnAt(this.focus)) < Math.round(FAR.last / this.cell)
+    return this.focus === null || Math.abs(i - this.columnAt(this.focus)) < this.far.last
   }
 
   /**

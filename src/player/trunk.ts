@@ -1,4 +1,4 @@
-import { add, clamp, clamp01, cross, dot, ease, length, lerp, lerp3, normalize, quatBetween, quatFromAxes, quatFromAxis, quatMultiply, rotate, scale, smoothstep, softMin, sub, turnBetween, turnedToward, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, dot, ease, length, lerp, lerp3, levelLength, normalize, quatBetween, quatFromAxes, quatFromAxis, quatMultiply, rotate, scale, smoothstep, softMin, sub, turnBetween, turnedToward, vec3, type Vec3 } from '../core/math'
 import { aheadOf, nod, rightOf } from './head'
 import type { Kicking } from './kickPose'
 import type { Seated } from './sitting'
@@ -153,7 +153,7 @@ const leastLean = (neck: number, height: number, ankles: number, load: number): 
 
 /** How far somebody who looks along `yaw` has to turn to the left so that the spine is bent ahead, and to the side no more than people can. */
 const turnToBend = (spine: Vec3, yaw: number): number => {
-  const far = Math.hypot(spine.x, spine.z)
+  const far = levelLength(spine)
   const side = Math.sin(TO_THE_SIDE.most)
   if (far <= side) return 0
   const off = turnBetween(yaw, Math.atan2(-spine.x, -spine.z))

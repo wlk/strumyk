@@ -1,3 +1,4 @@
+import { levelDistance } from '../core/math'
 import type { Landmark } from '../world/landmarks'
 import { facing, onDial, placeMark, placeMarks, type Walker } from './dial'
 import { el, show } from './dom'
@@ -27,7 +28,7 @@ const WINDS = [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]] as const
 const sameMarks = (a: readonly Landmark[], b: readonly Landmark[]): boolean =>
   a.length === b.length && a.every((mark, n) => mark.id === b[n]!.id && Math.hypot(mark.x - b[n]!.x, mark.z - b[n]!.z) < STILL.metres)
 const isStill = (before: Walker, now: Walker): boolean =>
-  Math.hypot(before.x - now.x, before.z - now.z) < STILL.metres && Math.abs(before.yaw - now.yaw) < STILL.radians
+  levelDistance(before, now) < STILL.metres && Math.abs(before.yaw - now.yaw) < STILL.radians
 const NOBODY: readonly Walker[] = []
 
 /** Compass and map in one: the land around the player, turned so that the way ahead is up, and the places already found. */

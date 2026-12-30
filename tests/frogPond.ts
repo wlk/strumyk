@@ -6,11 +6,15 @@ import type { Walker } from '../src/sim/frogs/alarm'
 import { Pondlife, type Eyes, type Frog, type FrogNews } from '../src/sim/frogs/pondlife'
 import { Shore } from '../src/sim/frogs/shore'
 import { WaterSim } from '../src/sim/waterSim'
+import { extentOf } from '../src/world/places'
 
 export const STEP = 1 / 60
 /** Radius of the pond, metres. Its water stands at height 0. */
 export const POND = 6
 const HALF = 26
+
+/** The middle of the real pond, along the stream. */
+export const POND_X = (() => { const [from, to] = extentOf('pond'); return (from + to) / 2 })()
 
 /** Gentle shores, half a metre deep in the middle, level ground around it. */
 export const bedOf = (x: number, z: number): number => clamp((Math.hypot(x, z) - POND) * 0.15, -0.5, 0.35)
@@ -33,7 +37,6 @@ export const lifeIn = (season: Season, weather: Weather = 'overcast'): FrogLife 
 export const eyesAt = (x: number, z: number, yaw = 0): Eyes => ({ x, z, yaw })
 /** Somebody who stands there. */
 export const walkerAt = (x: number, z: number, more: Partial<Walker> = {}): Walker => ({ x, z, speed: 0, isCrouching: false, ...more })
-export const gap = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 export const isThere = ({ doing }: Frog): boolean => doing !== 'hides'
 
 export interface Visit { readonly eyes: Eyes; readonly walkers: readonly Walker[] }

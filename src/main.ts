@@ -11,6 +11,9 @@ import { WalkShelf } from './game/walkShelf'
 import { invitationIn } from './net/invitation'
 import { openWire } from './net/room'
 import { loadRapier } from './physics/physicsWorld'
+import { presetOf } from './render/quality'
+import type { SurfaceBench } from './render/surfaceBench'
+import { orderTextures } from './render/textures'
 import { isHandheld } from './ui/device'
 import type { Loading } from './ui/loading'
 import { createLayout, type Layout } from './world/layout'
@@ -29,7 +32,7 @@ const shovelSpot = (search: string): number => {
  * The saved walk goes on, or a new one begins. Whatever is wrong with a saved walk must not keep anybody out of the forest.
  * `visiting`: the room of this page, if others walk in it. The forest is theirs then, and they can only tell how it differs from an untouched one.
  */
-const beginWalk = (layout: Layout, settings: Settings, store: Storage | null, visiting: string | null): Omit<Beginning, 'door'> => {
+const beginWalk = (layout: Layout, settings: Settings, store: Storage | null, visiting: string | null): Omit<Beginning, 'door' | 'textures'> => {
   const shelf = new WalkShelf(store, layout)
   const { walk, start } = shelf.open(visiting)
   const create = (saved: SavedWalk | null): Simulation => new Simulation(layout, settings, undefined, shovelSpot(location.search), saved)
@@ -58,12 +61,15 @@ const namedSettings = (store: Storage | null, defaults: Settings): Settings => {
   return loadSettings(store, location.search, { ...defaults, name })
 }
 
-/** Called by opening.ts, which shows the loading screen before this file has arrived. */
-export const start = async (ui: HTMLElement, store: Storage | null, loading: Loading): Promise<void> => {
+/** Called by opening.ts, which shows the loading screen and sets up the bench for the surfaces before this file has arrived. */
+export const start = async (ui: HTMLElement, store: Storage | null, loading: Loading, bench: SurfaceBench): Promise<void> => {
   const canvas = document.querySelector<HTMLCanvasElement>('#view')
   if (!canvas) throw new Error('The page is missing its canvas')
-  const defaults = defaultsFor({ handheld: isHandheld(), development: import.meta.env.DEV })
-  const game = new Game(canvas, ui, namedSettings(store, defaults), store, loading)
+  const handheld = isHandheld()
+  const settings = namedSettings(store, defaultsFor({ handheld, development: import.meta.env.DEV }))
+  // The network has nothing else to do from here on, and the page is about to stand still.
+  const textures = orderTextures(presetOf(settings.quality, handheld), bench)
+  const game = new Game(canvas, ui, settings, store, loading)
   if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) window.__strumyk = createTestApi(game)
   // Asked first of all, so that the answer is there when the forest is to be built.
   const invitation = ROOMS_ADDRESS === '' ? null : invitationIn(location.search, location.hash)
@@ -78,7 +84,7 @@ export const start = async (ui: HTMLElement, store: Storage | null, loading: Loa
     const beginning = beginWalk(layout, game.settings, store, visiting)
     game.progress('Growing the forest…')
     await breathe()
-    await game.begin({ ...beginning, door })
+    await game.begin({ ...beginning, door, textures })
   } catch (error) {
     console.error(error)
     const detail = error instanceof Error ? error.message : String(error)

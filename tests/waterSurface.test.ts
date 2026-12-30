@@ -68,4 +68,52 @@ describe('the surface of the water', () => {
     surface.update(1, 10)
     expect(quads()).toEqual([])
   })
+
+  describe('when the map moves along with the eyes', () => {
+    const FLOW = 0.02
+    /** What a surface has written into its map, column by column of the grid. */
+    interface Written { readonly from: number; readonly to: number; at(i: number): Float32Array }
+    /** The maps of somebody whose eyes are at these places in turn, over water that rises, and looks this way along the stream. */
+    const mapsOf = (places: readonly number[], ahead = 0): readonly Written[] => {
+      const ground = new Ground({ minX: 0, maxX: 180 })
+      const water = new StreamWater(ground)
+      water.open(0, water.sim.nx, FLOW)
+      water.settle(FLOW, 1)
+      const { sim } = water
+      const surface = new WaterSurface(sim, ground, new IceSheet(sim), new Silt(sim), { eachSpan: () => undefined }, 64)
+      return places.map((x) => {
+        for (let n = 0; n < 4; n++) sim.step(1 / 60, FLOW * 3)
+        sim.disturb(88, 0, 0.6, 0.05)
+        surface.update(1, x, ahead)
+        const { x: start, z: length } = shared.uWaterRect.value
+        const [from, width] = [Math.round((start - sim.minX) / sim.cell), sim.nz * 4]
+        const data = (surface.texture.image.data as Float32Array).slice()
+        return { from, to: from + Math.round(length / sim.cell), at: (i) => data.subarray((i - from) * width, (i - from + 1) * width) }
+      })
+    }
+
+    it('the water that is still in it does not change at once', () => {
+      const places = [90, 90, 94, 99, 86, 78]
+      const resting = mapsOf(places.map(() => 90))
+      const moving = mapsOf(places)
+      expect(new Set(moving.map(({ from }) => from)).size).toBeGreaterThan(3)
+      // Columns that both maps have shown from the beginning.
+      const [first, last] = [Math.max(...moving.map(({ from }) => from)) + 2, Math.min(...moving.map(({ to }) => to)) - 2]
+      moving.forEach((map, n) => {
+        for (let i = first; i < last; i++) expect(map.at(i), `column ${i} in picture ${n}`).toEqual(resting[n]!.at(i))
+      })
+    })
+
+    it('it reaches further ahead of somebody who looks along the stream from above', () => {
+      const reach = (ahead: number): readonly number[] => {
+        const [{ from, to }] = mapsOf([90], ahead) as [Written]
+        return [from, to].map((i) => Math.round(i * 0.1 - 90))
+      }
+      const [upstream, downstream, across] = [reach(-1), reach(1), reach(0)]
+      expect(upstream[0]).toBeLessThan(-70)
+      expect(upstream[1]).toBeGreaterThan(14)
+      expect(downstream[1]).toBeGreaterThan(70)
+      expect(Math.abs(across[0]! + across[1]!)).toBeLessThan(5)
+    })
+  })
 })

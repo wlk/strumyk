@@ -7,12 +7,16 @@ import type { Message } from './messages'
  * more than a walker causes; `seconds` is for how long it can be saved up, for a computer that stood still for a while.
  */
 export const HEARING = { perSecond: 1000, seconds: 15 } as const
-/** What a frame costs that makes no sense, one stretch of ground that has to be built again, a splash with all its drops and marks, and a lump of mud, whose surroundings are drawn anew. */
-export const WORK = { nonsense: 100, stretch: 6, splash: 30, lump: 12 } as const
+/**
+ * What a frame costs that makes no sense, one stretch of ground that has to be built again, a splash with all its drops and marks, a lump of
+ * mud, whose surroundings are drawn anew, and a stone that was not in this forest before: 800 of them on one spot held everything up for
+ * most of a minute. A player can ask for 200.
+ */
+export const WORK = { nonsense: 100, stretch: 6, splash: 30, lump: 12, stone: 50 } as const
 
 /**
- * What a message costs, all of it. It has to be known when the message is heard: most of what others do happens a moment
- * later, and many of them at once would be let in before the first one is paid for.
+ * What a message costs, all of it but new stones, see `SharedThings.newStones`. It has to be known when the message is heard: most of what
+ * others do happens a moment later, and many of them at once would be let in before the first one is paid for.
  */
 const WORK_OF: { readonly [T in Message['type']]: (message: Extract<Message, { readonly type: T }>) => number } = {
   pose: () => 1,

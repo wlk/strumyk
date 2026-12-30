@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FOLEY, FOLEY_RATE, type FoleyName, wallEcho } from '../src/audio/surroundings/foley'
 import { LOOPS } from '../src/audio/surroundings/loops'
+import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 
 const RATE = FOLEY_RATE
@@ -31,7 +32,7 @@ describe('sounds that are made for the moment', () => {
       expect(loudest(samples)).toBeGreaterThan(0.6)
       expect(loudest(samples)).toBeLessThanOrEqual(1)
       expect(samples.every(Number.isFinite)).toBe(true)
-      expect(Math.abs(samples.reduce((sum, value) => sum + value, 0) / samples.length)).toBeLessThan(0.02)
+      expect(Math.abs(mean(samples))).toBeLessThan(0.02)
     }
   })
 

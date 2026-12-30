@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import { Environment } from '../src/game/systems/environment'
 import { Rainwater } from '../src/game/systems/rainwater'
 import { loadRapier } from '../src/physics/physicsWorld'
@@ -8,7 +9,6 @@ import { goesOn } from './session'
 beforeAll(loadRapier)
 
 const YAW = 0.8
-const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 
 /** Browsers draw nothing in a hidden tab, so its player takes no steps, but still hears the room: only those in `seen` walk on. */
 const pass = (relay: TestRelay, seen: readonly Walker[], seconds: number): void => {

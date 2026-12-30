@@ -1,5 +1,6 @@
 import './ui/style.css'
 import { defaultsFor, loadSettings } from './config/settings'
+import { SurfaceBench } from './render/surfaceBench'
 import { isHandheld } from './ui/device'
 import { Loading } from './ui/loading'
 
@@ -22,12 +23,13 @@ const open = async (): Promise<void> => {
   const { season } = loadSettings(store, location.search, defaultsFor({ handheld: isHandheld(), development: import.meta.env.DEV }))
   const loading = new Loading(season)
   ui.append(loading.root)
+  const bench = new SurfaceBench()
   const giveUp = (message: string) => (error: unknown): void => {
     console.error(error)
     loading.fail(message)
   }
   await import('./main').then(
-    ({ start }) => start(ui, store, loading).catch(giveUp('The game could not start. Please reload the page.')),
+    ({ start }) => start(ui, store, loading, bench).catch(giveUp('The game could not start. Please reload the page.')),
     giveUp('The game could not be loaded. Please check the connection and reload the page.'),
   )
 }

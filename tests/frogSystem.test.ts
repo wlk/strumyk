@@ -1,15 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
+import { levelDistance } from '../src/core/math'
 import { concernsOthers } from '../src/game/events'
 import type { GameEvent } from '../src/game/simulation'
 import { Frogs } from '../src/game/systems/frogs'
 import { Sitting } from '../src/game/systems/sitting'
-import { extentOf } from '../src/world/places'
 import { halfWidth, zAt } from '../src/world/stream'
-import { gap } from './frogPond'
+import { POND_X } from './frogPond'
 import { goesOn, ofType, startSession, type Session } from './session'
-
-const POND_X = (() => { const [from, to] = extentOf('pond'); return (from + to) / 2 })()
 
 describe('frogs in the forest', () => {
   let spring: Session
@@ -53,7 +51,7 @@ describe('frogs in the forest', () => {
     const plops = ofType(events, 'plop')
     expect(plops.length).toBeGreaterThan(0)
     const [plop] = plops
-    expect(gap(plop!.position, { x, z })).toBeLessThan(2)
+    expect(levelDistance(plop!.position, { x, z })).toBeLessThan(2)
     expect(plop!.drops.length).toBeGreaterThan(2)
     expect(plop!.drops.length).toBeLessThan(30)
     expect(events.filter(concernsOthers).filter(({ type }) => type === 'splash')).toEqual([])

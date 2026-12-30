@@ -1,15 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance, levelDistance } from '../src/core/math'
 import type { Simulation } from '../src/game/simulation'
+import { MOST_AT_ONCE } from '../src/game/shared/things'
 import { encode, parseAll, together as inFrames, type Message } from '../src/game/shared/messages'
 import type { RoomEvents } from '../src/net/room'
 import { loadRapier, type Item } from '../src/physics/physicsWorld'
 import { zAt } from '../src/world/stream'
-import { TestRelay, together, walker, type Seat, type Walker } from './roomRelay'
+import { countOfThings, isSpareStone, spareStones } from '../src/world/thingNumbers'
+import { placeOf, take, TestRelay, together, walker, type Seat, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
 
-const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-const placeOf = (sim: Simulation, id: number) => sim.physics.items.get(id)!.body.translation()
 const used = new Set<number>()
 const rockNear = (sim: Simulation): Item => {
   const { feet } = sim.player
@@ -17,11 +18,6 @@ const rockNear = (sim: Simulation): Item => {
     .sort((a, b) => distance(a.body.translation(), feet) - distance(b.body.translation(), feet))[0]!
   used.add(rock.id)
   return rock
-}
-const take = ({ sim }: Walker, id: number) => {
-  const { x, z } = placeOf(sim, id)
-  sim.player.teleport(x, z + 0.7)
-  return sim.gear.hands.take(id, placeOf(sim, id))
 }
 const CREATE = { build: 'test', key: null, create: true } as const
 
@@ -99,10 +95,11 @@ describe('two walkers and things that go wrong', () => {
 
   it('things that are not in the forest are in nobody\'s book', () => {
     const odd = stranger(relay)
-    for (let id = a.sim.shovelId + 1; id < a.sim.shovelId + 40; id++) odd.seat.toAll(encode({ type: 'op', op: { type: 'claim', id } }))
+    const count = countOfThings(a.sim.layout)
+    for (let id = count; id < count + 40; id++) odd.seat.toAll(encode({ type: 'op', op: { type: 'claim', id } }))
     odd.seat.toAll(encode({ type: 'op', op: { type: 'hold', id: 999_999 } }))
     pass(0.3)
-    for (const { shared, sim } of [a, b]) expect([...shared.ledger.keys()].filter((id) => id > sim.shovelId)).toEqual([])
+    for (const { shared } of [a, b]) expect([...shared.ledger.keys()].filter((id) => id >= count)).toEqual([])
     odd.seat.leave()
     pass(0.2)
   })
@@ -115,8 +112,9 @@ describe('two walkers and things that go wrong', () => {
       .flatMap((x) => Array.from({ length: 30 }, (_, k) => ({ x, z: zAt(x, -1.5 + k * 0.1) })))
       .filter(({ x, z }) => sim.water.sim.depthAt(x, z) > 0.04)
     expect(wet.length).toBeGreaterThan(100)
-    const splashAt = (n: number): string => {
-      const { x, z } = wet[(n * 37) % wet.length]!
+    // So deep that the splashes before leave some of it there.
+    const [deepest, nextTo] = wet.toSorted((one, two) => sim.water.sim.depthAt(two.x, two.z) - sim.water.sim.depthAt(one.x, one.z))
+    const splashAt = ({ x, z }: (typeof wet)[number]): string => {
       const position = { x, y: sim.water.sim.surfaceAt(x, z)!, z }
       return encode({ type: 'told', event: { type: 'splash', itemId: null, position, strength: 1, size: 0.3, velocity: { x: 0, y: -6, z: 0 } } })
     }
@@ -125,7 +123,7 @@ describe('two walkers and things that go wrong', () => {
     const dry = { x: feet.x, y: sim.ground.heightAt(feet.x, zAt(feet.x, 6)), z: zAt(feet.x, 6) }
     const onTheBank = encode({ type: 'told', event: { type: 'splash', itemId: null, position: dry, strength: 1, size: 0.3, velocity: { x: 0, y: -6, z: 0 } } })
     a.heard.length = 0
-    for (const frame of inFrames([...Array.from({ length: 20 }, () => onTheBank), ...Array.from({ length: 60 }, (_, n) => splashAt(n))])) odd.seat.toOthers(frame)
+    for (const frame of inFrames([...Array.from({ length: 20 }, () => onTheBank), ...Array.from({ length: 60 }, (_, n) => splashAt(wet[(n * 37) % wet.length]!))])) odd.seat.toOthers(frame)
     pass(0.2)
     // All of them are heard and move the water.
     expect(splashes()).toHaveLength(80)
@@ -135,13 +133,13 @@ describe('two walkers and things that go wrong', () => {
     // What one player sends takes nothing from the splashes of another.
     const other = stranger(relay)
     a.heard.length = 0
-    other.seat.toOthers(splashAt(70))
+    other.seat.toOthers(splashAt(deepest!))
     pass(0.2)
     expect(splashes()[0]!.drops.length).toBeGreaterThan(8)
     other.seat.leave()
     pass(4)
     a.heard.length = 0
-    odd.seat.toOthers(splashAt(61))
+    odd.seat.toOthers(splashAt(nextTo!))
     pass(0.2)
     expect(splashes()).toHaveLength(1)
     expect(splashes()[0]!.drops.length).toBeGreaterThan(8)
@@ -212,6 +210,50 @@ describe('two walkers and things that go wrong', () => {
     expect(a.sim.companions.get(b.shared.player)).not.toBeNull()
     odd.seat.leave()
     pass(0.2)
+  })
+
+  describe('stones without end', () => {
+    const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
+    const still = { x: 0, y: 0, z: 0 }
+    const stonesOf = (sim: Simulation): readonly number[] => [...sim.physics.items.keys()].filter((id) => isSpareStone(sim.layout, id))
+    const unheard = (): number => a.said.filter((word) => word === 'unheard').length
+    /** All stones there are, lying still beside each other: a heap of so many would take most of a minute. */
+    const states = () => spareStones(a.sim.layout).map(({ id }, n) => {
+      const { x, y, z } = a.sim.player.feet
+      return { id, position: { x: x + (n % 40), y, z: z + 2 + Math.floor(n / 40) }, rotation: LEVEL, velocity: still, spin: still, resting: true, fixed: false }
+    })
+    const inPieces = (all: ReturnType<typeof states>) => Array.from({ length: Math.ceil(all.length / MOST_AT_ONCE) }, (_, n) => all.slice(n * MOST_AT_ONCE, (n + 1) * MOST_AT_ONCE))
+    const claims = (all: ReturnType<typeof states>): readonly string[] => all.map(({ id }) => encode({ type: 'op', op: { type: 'claim', id } }))
+
+    it('are the end of listening to somebody', () => {
+      const [odd, before, all] = [stranger(relay), unheard(), states()]
+      pass(0.2)
+      for (const claim of claims(all)) odd.seat.toAll(claim)
+      for (const things of inPieces(all)) odd.seat.toOthers(encode({ type: 'things', things }))
+      pass(0.5)
+      expect(unheard()).toBe(before + 1)
+      expect(a.shared.players).not.toContain(odd.id)
+      expect(stonesOf(a.sim).length).toBeLessThan(all.length / 2)
+      odd.seat.leave()
+      pass(0.2)
+    })
+
+    it('do not come into being by a side door either: told of first and claimed at once, or left behind out of a backpack', () => {
+      const [odd, before, all] = [stranger(relay), stonesOf(a.sim).length, states().slice(-160)]
+      pass(0.2)
+      for (const things of inPieces(all)) odd.seat.toOthers(encode({ type: 'things', things }))
+      for (const claim of claims(all)) odd.seat.toAll(claim)
+      pass(0.5)
+      expect(stonesOf(a.sim).length).toBe(before)
+      for (const { id } of all) odd.seat.toAll(encode({ type: 'op', op: { type: 'stow', id } }))
+      pass(0.5)
+      expect(a.shared.players).toContain(odd.id)
+      odd.seat.leave()
+      pass(0.5)
+      expect(stonesOf(a.sim).length).toBe(before)
+      // Nor in the saved walk, where they would come back with every load.
+      expect(a.shared.farThings.filter(({ id }) => isSpareStone(a.sim.layout, id))).toEqual([])
+    })
   })
 
   it('what a walker did just before the room was lost still counts', () => {
@@ -309,7 +351,7 @@ describe('walkers who leave', () => {
     a.leave()
     together(relay, [c], 4)
     const found = placeOf(c.sim, moved.id)
-    expect(Math.hypot(found.x - carried.x, found.z - carried.z)).toBeLessThan(2)
+    expect(levelDistance(found, carried)).toBeLessThan(2)
     expect(distance(found, lay)).toBeGreaterThan(2)
     // Their soil is back on the ground, heaped by the one who stays.
     expect(c.sim.ground.volumeChange() - before).toBeCloseTo(0, 3)

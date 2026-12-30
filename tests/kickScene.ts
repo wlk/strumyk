@@ -1,4 +1,4 @@
-import { add, length, quatFromYaw, quatInverse, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, quatFromYaw, quatInverse, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { STEP, type Item } from '../src/physics/physicsWorld'
 import { aheadOf, rightOf } from '../src/player/head'
@@ -105,7 +105,7 @@ export const gapTo = (stone: Item, { pose, lying }: Moment, side: Side): number 
   const inIts = rotate(quatInverse(lying!.rotation), sub(tipOf(pose, side), lying!.at))
   const now = add(stone.body.translation(), rotate(stone.body.rotation(), inIts))
   const { point, isInside } = stone.body.collider(0).projectPoint(now, false)!
-  return (isInside ? -1 : 1) * length(sub(point, now))
+  return (isInside ? -1 : 1) * distance(point, now)
 }
 
 export const PACES = [['slowly', { forward: 1, slow: true }], ['at the usual pace', { forward: 1 }], ['running', { forward: 1, run: true }]] as const
@@ -116,5 +116,5 @@ export const otherThan = (side: Side): Side => SIDES.find((each) => each !== sid
 export const slidingOf = (moments: readonly Moment[], side: Side): readonly { readonly time: number; readonly speed: number }[] =>
   moments.slice(1).map((now, i) => {
     const old = solePoints(moments[i]!, side)
-    return { time: now.time, speed: Math.min(...solePoints(now, side).map((point, n) => length(sub(point, old[n]!)))) / STEP }
+    return { time: now.time, speed: Math.min(...solePoints(now, side).map((point, n) => distance(point, old[n]!))) / STEP }
   })

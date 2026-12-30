@@ -1,4 +1,4 @@
-import { clamp, length, minimumJerk, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { clamp, distance, minimumJerk, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { FOLLOW_SECONDS, followOf, followThrough, type Follow } from './followThrough'
 import { mixHands, placedAt, seenFrom, type HandPose } from './handPose'
 import { approach, type Thing } from './reach'
@@ -76,10 +76,10 @@ const RESTING = vec3(0, 0, 0)
 /** Closer to the wish, but not too fast. */
 const toward = (now: number, wish: number, most: number): number => now + clamp(wish - now, -most, most)
 
-const secondsTo = (grip: HandPose, from: HandPose): number => GRAB.least + GRAB.perMetre * length(sub(grip.position, from.position))
+const secondsTo = (grip: HandPose, from: HandPose): number => GRAB.least + GRAB.perMetre * distance(grip.position, from.position)
 const angleBetween = (a: Quat, b: Quat): number => 2 * Math.acos(clamp(Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w), 0, 1))
 const regrips = (before: HandPose, now: HandPose, dt: number): boolean =>
-  length(sub(now.position, before.position)) > REGRIPS.sliding * dt || angleBetween(before.rotation, now.rotation) > REGRIPS.turning * dt
+  distance(now.position, before.position) > REGRIPS.sliding * dt || angleBetween(before.rotation, now.rotation) > REGRIPS.turning * dt
 
 /** Where the hand was when it began, in the world. */
 const startOf = ({ from, goesAlong }: Pick<Motion, 'from' | 'goesAlong'>, { thing, eyes, camera }: HandGoal): HandPose =>
@@ -110,7 +110,7 @@ export class HandMotion {
     const eased = { weight: toward(before.weight, weight, ELBOW_RATE * dt), loose: toward(before.loose, loose, ELBOW_RATE * dt) }
     const hold = grip?.position ?? null
     this.motion = {
-      ...now, ...eased, what, on, shownOn: thing && seenFrom(thing.at.position, thing.at.rotation, hand), follow, hold, moves: !!hold && !!before.hold && length(sub(hold, before.hold)) > 0, isBusy: grip !== null, reach: grip ? reach : 1, shown, velocity: dt > 0 ? scale(sub(shown.position, before.shown.position), 1 / dt) : before.velocity,
+      ...now, ...eased, what, on, shownOn: thing && seenFrom(thing.at.position, thing.at.rotation, hand), follow, hold, moves: !!hold && !!before.hold && distance(hold, before.hold) > 0, isBusy: grip !== null, reach: grip ? reach : 1, shown, velocity: dt > 0 ? scale(sub(shown.position, before.shown.position), 1 / dt) : before.velocity,
     }
     return { hand, ...eased }
   }

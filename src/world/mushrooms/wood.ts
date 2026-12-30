@@ -1,5 +1,4 @@
-import type { MushroomKind } from '../../config/mushrooms'
-import { add, clamp, clamp01, cross, length, lerp, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, clamp, clamp01, cross, distance, lerp, lerp3, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
 import { distanceToWalls } from '../site'
@@ -7,25 +6,21 @@ import { bedHeight, valleyWidth, halfWidth, streamDistance } from '../stream'
 import { STRUCTURES } from '../structures'
 import { terrainHeight } from '../terrain'
 import type { BranchNode } from '../treeSkeleton'
-import { foundFamily, member, roughly, scattered, tuft, type Mushroom, type Offset } from './family'
+import { gather, member, roughly, scattered, tuft, type Habit, type Mushroom } from './family'
 
-interface WoodPlan {
-  readonly kind: MushroomKind
+interface WoodPlan extends Habit {
   /** Families on every piece of wood, and more on every metre of it. */
   readonly each: number
   readonly perMetre: number
-  readonly members: readonly [number, number]
   /** Where on a lying trunk, as angles from its top, radians. The top itself is left free: people walk there. */
   readonly side: readonly [number, number]
   /** Only on wood that is at least this thick, metres. */
   readonly thick: number
-  /** Metres along the trunk and around it. */
-  readonly spread: (count: number, random: Random) => readonly Offset[]
-  readonly splay?: number
   /** Room it needs above the ground, metres. */
   readonly above: number
 }
 
+/** Families on wood spread along the trunk and around it. */
 const PLANS: readonly WoodPlan[] = [
   { kind: 'tinderFungus', each: 0.3, perMetre: 0.09, members: [2, 6], side: [0.75, 1.75], thick: 0.12, spread: (n, r) => scattered(n, 0.34, 0.13, r).map(([a, b]) => [a, b * 0.55]), above: 0.07 },
   { kind: 'honeyFungus', each: 0.22, perMetre: 0.035, members: [10, 18], side: [0.65, 1.3], thick: 0.09, spread: (n, r) => tuft(n, 0.045, r), splay: 0.7, above: 0.02 },
@@ -51,14 +46,14 @@ const TRIES = 10
 
 interface Spot { readonly middle: Vec3; readonly r: number; readonly along: Vec3 }
 
-const lengthOf = (nodes: readonly BranchNode[]): number => nodes.slice(1).reduce((sum, node, n) => sum + length(sub(node, nodes[n]!)), 0)
+const lengthOf = (nodes: readonly BranchNode[]): number => nodes.slice(1).reduce((sum, node, n) => sum + distance(node, nodes[n]!), 0)
 
 /** A place in the middle of the wood, `way` metres from its first end. */
 const spotAt = (nodes: readonly BranchNode[], way: number): Spot => {
   let left = way
   for (let n = 1; n < nodes.length; n++) {
     const [a, b] = [nodes[n - 1]!, nodes[n]!]
-    const step = length(sub(b, a))
+    const step = distance(b, a)
     if (left <= step || n === nodes.length - 1) {
       const t = clamp01(left / step)
       return { middle: lerp3(a, b, t), r: lerp(a.r, b.r, t), along: normalize(sub(b, a)) }
@@ -93,10 +88,8 @@ const isDry = ({ x, y, z }: Vec3, above: number): boolean => {
 interface Place { readonly way: number; readonly angle: number }
 
 const growMembers = (plan: WoodPlan, nodes: readonly BranchNode[], total: number, { way, angle }: Place, random: Random): readonly Mushroom[] => {
-  const { kind, members, side, spread, splay = 0, above } = plan
-  const family = foundFamily(kind, random)
-  const offsets = spread(Math.round(between(random, ...members)), random)
-  const reach = Math.max(0.01, ...offsets.map(([a, b]) => Math.hypot(a, b)))
+  const { side, splay = 0, above } = plan
+  const { family, offsets, reach } = gather(plan, random)
   return offsets.flatMap(([a, b]) => {
     const here = spotAt(nodes, clamp(way + a, total * 0.04, total * 0.96))
     const turned = angle + b / here.r
@@ -118,7 +111,7 @@ const growFamily = (plan: WoodPlan, nodes: readonly BranchNode[], total: number,
     const angle = isStanding(spot) ? random() * Math.PI * 2 : between(random, ...plan.side) * (random() < 0.5 ? -1 : 1)
     if (spot.r < plan.thick || !isDry(add(spot.middle, scale(outward(spot.along, angle), spot.r)), plan.above)) continue
     const grown = growMembers(plan, nodes, total, { way, angle }, random)
-    if (grown.every(({ at }) => others.every((other) => length(sub(other.at, at)) > APART))) return grown
+    if (grown.every(({ at }) => others.every((other) => distance(other.at, at) > APART))) return grown
   }
   return []
 }

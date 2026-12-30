@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Vec3 } from '../core/math'
+import { clamp01, type Vec3 } from '../core/math'
 import type { Item } from '../physics/physicsWorld'
 import type { SnowCap } from '../sim/snowCaps'
 import { ITEM_SHAPES, SHOVEL, type ItemShape } from '../world/itemShapes'
@@ -10,6 +10,7 @@ import { grownOn, twigletsOn } from '../world/woodDetail'
 import { createRockMaterial, rockGeometry } from './boulders'
 import { barkGeometry, fungusGeometry, mossGeometry } from './findMeshes'
 import { earthWallGeometry } from './earthWall'
+import { changing } from './geometry'
 import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
 import { mossOn, skinOf } from './skins'
@@ -66,7 +67,7 @@ const shovelGeometry = (): THREE.BufferGeometry => {
   const blade = paint(plate, (x, y) => {
     const along = (x - neck) / (tip - neck)
     // Worn bright toward the edge, dull and earthy near the handle.
-    const worn = Math.min(1, Math.max(0, along * 1.3 - 0.2 + Math.sin(y * 400) * 0.08))
+    const worn = clamp01(along * 1.3 - 0.2 + Math.sin(y * 400) * 0.08)
     return [0.12 + worn * 0.2, 0.1 + worn * 0.215, 0.085 + worn * 0.225]
   })
   return mergeGeometries([wood, knob, collar, blade].map((g) => g.toNonIndexed()))
@@ -136,7 +137,7 @@ export class ItemRenderer {
   private readonly shovel = createShovel()
 
   /** `spawns` tells how many things of every shape there can be. */
-  constructor(spawns: readonly ItemSpawn[]) {
+  constructor(spawns: readonly Pick<ItemSpawn, 'kind' | 'variant'>[]) {
     const [rock, wood, depth] = [createRockMaterial(), createWoodMaterial(), createWoodDepthMaterial()]
     this.group.add(this.shovel)
     const alike = Map.groupBy(spawns, ({ kind, variant }) => ITEM_SHAPES[kind][variant]!)
@@ -148,7 +149,7 @@ export class ItemRenderer {
   private createVersion(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, depth?: THREE.Material): Version {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     if (depth) mesh.customDepthMaterial = depth
-    const [look, shake] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage)) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute]
+    const [look, shake] = [changing(count, 4), changing(count, 4)]
     geometry.setAttribute('aLook', look)
     geometry.setAttribute('aShake', shake)
     mesh.castShadow = mesh.receiveShadow = true

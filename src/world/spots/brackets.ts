@@ -1,4 +1,4 @@
-import { add, cross, lerp3, lerp, normalize, scale, sub, vec3, type Vec3 } from '../../core/math'
+import { add, cross, lerp3, lerp, normalize, scale, sub, vec3, clamp, type Vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
 import type { FallenWood } from '../layout'
 
@@ -28,7 +28,7 @@ export interface Colony { readonly from: number; readonly to: number; readonly c
 export const colony = (trunk: FallenWood, { from, to, clusters, each, size, rise }: Colony, random: Random): readonly Bracket[] => Array.from({ length: clusters }, (_, n) => {
   const [middle, high, side] = [lerp(from, to, (n + between(random, 0.15, 0.85)) / clusters), between(random, ...rise), pick(random, [1, -1] as const)]
   return Array.from({ length: Math.round(between(random, ...each)) }, (__, k) => bracketOn(
-    trunk, { along: Math.min(to, Math.max(from, middle + between(random, -0.05, 0.05))), rise: high + between(random, -0.35, 0.35), side },
+    trunk, { along: clamp(middle + between(random, -0.05, 0.05), from, to), rise: high + between(random, -0.35, 0.35), side },
     k === 0 ? size[1] * between(random, 0.75, 1) : lerp(size[0], size[1], random() ** 2.2), 'hoof',
   ))
 }).flat()

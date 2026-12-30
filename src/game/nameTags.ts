@@ -1,4 +1,4 @@
-import { clamp01, type Vec3 } from '../core/math'
+import { clamp01, distance, type Vec3 } from '../core/math'
 
 /**
  * Names over the heads of the others. They hang `above` the eyes, are as clear as they get up to `near` and gone at
@@ -37,8 +37,8 @@ export const nameTags = (eye: Vec3, walkers: readonly Named[], sight: number, he
   return walkers.flatMap(({ id, name, eyes }) => {
     if (name === '') return []
     const at = { x: eyes.x, y: eyes.y + NAME_TAGS.above, z: eyes.z }
-    const distance = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z)
-    const strength = clamp01((far - distance) / (far - near))
-    return strength > 0 && !hiddenByGround(eye, at, distance, heightAt) ? [{ id, name, at, strength }] : []
+    const metres = distance(at, eye)
+    const strength = clamp01((far - metres) / (far - near))
+    return strength > 0 && !hiddenByGround(eye, at, metres, heightAt) ? [{ id, name, at, strength }] : []
   })
 }

@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, clamp01, length, lerp, lerp3, minimumJerk, moveToward, normalize, quatFromYaw, quatInverse, quatLerp, quatMultiply, quatNear, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp01, distance, length, lerp, lerp3, minimumJerk, moveToward, normalize, quatFromYaw, quatInverse, quatLerp, quatMultiply, quatNear, rotate, scale, smoothstep, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import { lumpOf } from '../world/shapes'
 import { carriedBy, turnFor } from './carrying'
 import { graspOf, onThing, roughGrips, type Grasp } from './grasp'
@@ -62,7 +63,6 @@ export interface PickUp {
 
 const NOT_BENT = vec3(0, 0, 0)
 const NOT_TURNED = quatFromYaw(0)
-export const poseOf = ({ body }: Item): BonePose => ({ position: body.translation(), rotation: body.rotation() })
 export const bendFor = (world: PhysicsWorld, view: View, grasp: Grasp, at: BonePose): Vec3 => withRoom(world, view.eye, bendTo(view, onThing(grasp(0), at)))
 
 /** Somewhere near the player, however they turn from now on. */
@@ -148,7 +148,7 @@ export const carryOn = (world: PhysicsWorld, before: PickUp, view: View, dt: num
   const { item, grasp, reaching } = before
   const at = poseOf(item)
   const start = before.from?.(view, view) ?? at
-  const jumped = length(sub(start.position, view.eye)) > FAR.jumped
+  const jumped = distance(start.position, view.eye) > FAR.jumped
   const time = jumped ? reaching + before.lifting : before.time + dt
   if (!before.from) {
     const bend = moveToward(before.bend, bendFor(world, view, grasp, at), GOES_AFTER * dt)

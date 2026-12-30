@@ -2,7 +2,7 @@ import { clamp, lerp } from '../../core/math'
 import { between, createRandom, type Random } from '../../core/random'
 import type { WaterField } from '../../physics/buoyancy'
 import type { Ground } from '../../world/ground'
-import { DEEPEST } from '../../world/litter'
+import { DEEPEST, TOO_STEEP } from '../../world/litter'
 import { ravineWeight } from '../../world/stream'
 import { kindOf } from '../leafKinds'
 import { DUG } from './looseDepth'
@@ -156,6 +156,19 @@ export const layLeaf = (turns: Float32Array, at: number, riseX: number, riseZ: n
   turns[at + 3] = aw * bw - ax * bx - az * bz
 }
 
+/** Turns a leaf part of the way into another rotation, the short way round. Both stand in lists of quaternions, from `at` and from `to` on. */
+export const turnToward = (turns: Float32Array, at: number, others: Float32Array, to: number, part: number): void => {
+  let dot = 0
+  for (let a = 0; a < 4; a++) dot += turns[at + a]! * others[to + a]!
+  let sum = 0
+  for (let a = 0; a < 4; a++) {
+    const mixed = turns[at + a]! + ((dot < 0 ? -others[to + a]! : others[to + a]!) - turns[at + a]!) * part
+    turns[at + a] = mixed
+    sum += mixed * mixed
+  }
+  for (let a = 0; a < 4; a++) turns[at + a]! /= Math.sqrt(sum)
+}
+
 /** Where the tip of a leaf points, seen from above. */
 export const yawOf = (turns: Float32Array, at: number): number => {
   const [x, y, z, w] = [turns[at]!, turns[at + 1]!, turns[at + 2]!, turns[at + 3]!]
@@ -208,11 +221,13 @@ export const fillTile = (tile: LeafTile, i: number, k: number, place: LitterPlac
     const own = surface === null ? 1 : random()
     if (surface !== null && !(floats(own) && standsStill(water.velocityAt(x, z)))) continue
     const floor = ground.nearHeight(x, z)
+    const [riseX, riseZ] = [(ground.nearHeight(x + SLOPE, z) - floor) / SLOPE, (ground.nearHeight(x, z + SLOPE) - floor) / SLOPE]
+    // The depth is known only at some places, and between two of them a wall may begin.
+    if (Math.hypot(riseX, riseZ) > TOO_STEEP) continue
     const rank = n / most
     const lift = depth * rank ** TOWARD_TOP + LEAST.lift + LEAST.more * random()
     const tip = (TIP.least + TIP.perMetre * depth) * lerp(TIP.below, 1, rank)
-    layLeaf(turns, count * 4, (ground.nearHeight(x + SLOPE, z) - floor) / SLOPE, (ground.nearHeight(x, z + SLOPE) - floor) / SLOPE,
-      random() * Math.PI * 2, between(random, -tip, tip), between(random, -tip, tip))
+    layLeaf(turns, count * 4, riseX, riseZ, random() * Math.PI * 2, between(random, -tip, tip), between(random, -tip, tip))
     spots[count * 4] = x
     spots[count * 4 + 1] = floor + lift
     spots[count * 4 + 2] = z

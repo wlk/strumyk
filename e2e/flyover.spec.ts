@@ -21,6 +21,8 @@ test.describe('the flight over the forest', () => {
     expect(before.camera!.x).toBeGreaterThan(600)
     expect(Math.abs(before.feet.x - 9.3)).toBeLessThan(0.5)
     expect(before.camera!.y - before.feet.y).toBeLessThan(0)
+    // Somebody is beside its way already.
+    expect(await page.evaluate(() => window.__strumyk!.animals().filter(({ x }) => x > 540).length)).toBeGreaterThan(0)
     await game.advance(9)
     const after = await game.state()
     expect(after.flight!.seconds).toBeGreaterThan(before.flight!.seconds + 8)
@@ -93,17 +95,31 @@ test.describe('the flight over the forest', () => {
     expect(flying).toBeNull()
   })
 
-  test('ends by itself at the spring and gives the choice back', async ({ game, page }) => {
+  test('turns round at the spring, and over the lake, and goes on without end', async ({ game, page }) => {
     await page.goto(`${START_PAGE}&walk=demo`)
     await aloft(page)
-    const { lasts } = (await flight(page))!
-    await page.evaluate((seconds) => window.__strumyk!.skipFlight(seconds), lasts - 4)
-    await game.advance(1)
-    const near = await game.state()
-    expect(near.flight!.place).toBe('The spring')
-    expect(near.camera!.x).toBeLessThan(-440)
-    await game.advance(4)
-    await expect(page.getByTestId('start-demo')).toBeVisible()
-    expect(await flight(page)).toBeNull()
+    const { round } = (await flight(page))!
+    /** Lets the camera fly from so many seconds before the middle or the end of a round until as many after it. */
+    const pass = async (at: number): Promise<readonly [before: number, there: number, after: number]> => {
+      await page.evaluate((seconds) => window.__strumyk!.skipFlight(seconds), at - 14)
+      await game.advance(0.2)
+      const before = (await game.state()).camera!.x
+      await game.advance(13)
+      const there = (await game.state()).camera!.x
+      await game.advance(18)
+      return [before, there, (await game.state()).camera!.x]
+    }
+    const spring = await pass(round / 2)
+    expect(spring[1]).toBeLessThan(-440)
+    expect(spring[0]).toBeGreaterThan(spring[1] + 5)
+    expect(spring[2]).toBeGreaterThan(spring[1] + 5)
+    const lake = await pass(round)
+    expect(lake[1]).toBeGreaterThan(640)
+    expect(lake[0]).toBeLessThan(lake[1] - 5)
+    expect(lake[2]).toBeLessThan(lake[1] - 5)
+    // Nobody has asked for an end.
+    expect((await flight(page))!.seconds).toBeGreaterThan(round)
+    await expect(page.getByTestId('flight')).toBeVisible()
+    await expect(page.getByTestId('start-demo')).toBeHidden()
   })
 })

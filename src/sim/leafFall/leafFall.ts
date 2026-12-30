@@ -1,5 +1,5 @@
 import type { EnvironmentState } from '../../config/environment'
-import { ease, lerp, rotate, smoothstep } from '../../core/math'
+import { distance, ease, lerp, rotate, smoothstep } from '../../core/math'
 import { noise2 } from '../../core/noise'
 import { between, createRandom, pick } from '../../core/random'
 import type { Sole } from '../../player/soles'
@@ -107,7 +107,7 @@ export class LeafFall {
   private tread(before: readonly Sole[] | undefined, soles: readonly Sole[], dt: number, { wetness }: LeafFallWeather): void {
     for (let n = 0; n < soles.length; n++) {
       const from = before?.[n], to = soles[n]!
-      if (from && Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) < JUMP) this.leaves.stir(from, to, dt, wetness)
+      if (from && distance(to, from) < JUMP) this.leaves.stir(from, to, dt, wetness)
     }
   }
 

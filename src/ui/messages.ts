@@ -1,6 +1,8 @@
+import { ROOMS_HOST } from '../config/rooms'
 import type { Notice } from '../game/gear'
 import type { RoomEvent, RoomProblem } from '../game/rooms'
 import type { WalkTrouble } from '../game/walkKeeper'
+import type { Wish } from '../game/systems/spareStones'
 import type { WalkStart } from '../game/walkShelf'
 import type { Device } from './device'
 import { withButtons } from './padTexts'
@@ -38,6 +40,12 @@ export const FLIGHT_ENDS: Readonly<Record<Device, string>> = {
   touch: 'Tap to end the flight',
   pad: 'Press any button to end the flight',
 }
+/** While the camera hangs over somebody who sits and does nothing. */
+export const BACK_TO_GAME: Readonly<Record<Device, string>> = {
+  keys: 'Press any key or click to go back to the game',
+  touch: 'Tap to go back to the game',
+  pad: 'Press any button to go back to the game',
+}
 /** For somebody who asks for the flight while others walk in the same forest. */
 export const FLIGHT_ALONE = 'The flight over the forest is only for those who walk alone.'
 export const FLIGHT_FAILED = 'The flight over the forest could not begin.'
@@ -56,6 +64,13 @@ export const WALK_TROUBLES: Readonly<Record<WalkTrouble, string>> = {
   elsewhere: 'This walk went on in another tab or was deleted there. It is not saved here any more. Reload the page to see the latest.',
   away: 'This walk is not saved: nobody in the room told what its forest is like. Reload the page to try again.',
   unreadable: 'That walk cannot be read any more.',
+}
+
+/** What becomes of somebody's wish for stones. */
+export const WISHES: Readonly<Record<Wish, string>> = {
+  given: 'Here are some stones.',
+  noneLeft: 'That is all the stones there are. Use those that lie around.',
+  noRoom: 'There is no room for a heap of stones. Look at level, open ground close to you.',
 }
 
 /** What the player reads when something is found or cannot be done. */
@@ -108,6 +123,7 @@ export const ROOM_PROBLEMS: Readonly<Record<RoomProblem, string>> = {
   protocol: 'This version of the game does not fit the rooms any more. Reload the page.',
   taken: 'No free name for a room was found. Please try again.',
   unreachable: 'The rooms cannot be reached at the moment. You walk alone.',
+  blocked: `Something keeps this browser from ${ROOMS_HOST}, where walkers meet. Allow that address in your blocker of scripts or ads, or use another network, and try again. Until then you walk alone.`,
   lost: 'The connection to the room was lost. You walk on alone, and the forest stays as it is.',
   silent: 'Nobody in the room answered. You walk alone.',
 }

@@ -1,6 +1,6 @@
 import { cross, lerp, normalize, smoothstep, sub, vec3 } from '../../core/math'
 import { EYE } from './coat'
-import { ball, mirrored, type Body, type Joint, type Measure, type Paint, type Point, type Rib, type Sheet, type Tube } from './shells'
+import { ball, mirrored, onSide, type Body, type Joint, type Measure, type Paint, type Point, type Rib, type Sheet, type Tube } from './shells'
 
 /** [x, y, half width, half height above, half height below, narrower at the top 0..1] */
 export type Section = readonly [x: number, y: number, wide: number, high: number, low: number, ridge?: number]
@@ -44,7 +44,6 @@ export const TAIL = ['tail1', 'tail2', 'tail3'] as const
 const SPINE = ['rump', 'chest', 'neck', 'throat', 'head'] as const
 const SIDES = ['Right', 'Left'] as const
 
-const onSide = (point: Point, isLeft: boolean): Point => (isLeft ? mirrored(point) : point)
 const isLeftLeg = (leg: LegName): boolean => leg.endsWith('Left')
 
 const jointsOf = ({ joints, front, hind, tail, ear, crown }: Quadruped): readonly Joint[] => [

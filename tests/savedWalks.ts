@@ -13,7 +13,6 @@ export const VIEW = { yaw: 2, pitch: -0.4 }
 export const DAM = 70
 
 export interface Point { readonly x: number; readonly y: number; readonly z: number }
-export const apart = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 
 export const run = (sim: Simulation, seconds: number, intent: Partial<MoveIntent> = {}): void => {
   for (let t = 0; t < seconds; t += STEP) sim.step({ ...IDLE, ...intent }, 0)

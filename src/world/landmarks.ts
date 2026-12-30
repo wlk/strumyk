@@ -19,6 +19,7 @@ type Row = readonly [id: string, name: string, kind: LandmarkKind, x: number, di
 
 /** From upstream to downstream. Distances are from the stream centre, + is the right bank. */
 const ROWS: readonly Row[] = [
+  ['canyon', 'The canyon', 'crag', -372, 0, 9],
   ['sideBrook', 'Side brook', 'brook', -146.4, -2.2, 5],
   ['slopePath', 'Path on the slope', 'path', -112, 7.9, 5],
   ['paleTrunk', 'Pale trunk', 'trunk', -86, 1.4, 6],

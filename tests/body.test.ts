@@ -1,7 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import {
-  add, cross, dot, length, normalize, quatBetween, quatFromAxes, quatFromAxis, quatInverse, quatMix, quatMultiply, rotate, scale, sub, vec3, type Vec3,
-} from '../src/core/math'
+import { add, cross, distance, dot, levelDistance, normalize, quatBetween, quatFromAxes, quatFromAxis, quatInverse, quatMix, quatMultiply, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { Figure, type Posture } from '../src/player/figure'
 import { Gait, type Stride, type Walk } from '../src/player/gait'
@@ -12,13 +10,13 @@ import { Hands } from '../src/player/hands'
 import { eyesAt } from '../src/player/head'
 import { KICK } from '../src/player/kick'
 import { gripsOnTree } from '../src/player/shaking'
-import { bend, BODY, BONES, FOREARM, SHIN, SIDES, THIGH, UPPER_ARM, type Bone, type FigurePose } from '../src/player/skeleton'
+import { bend, BODY, BONES, FOREARM, SHIN, SIDES, THIGH, UPPER_ARM, type FigurePose } from '../src/player/skeleton'
+import { place } from './bones'
 import { HANDS_FREE } from './handScene'
 
 beforeAll(loadRapier)
 
 const near = (a: Vec3, b: Vec3, digits = 5) => { for (const axis of ['x', 'y', 'z'] as const) expect(a[axis]).toBeCloseTo(b[axis], digits) }
-const distance = (a: Vec3, b: Vec3) => length(sub(a, b))
 
 describe('rotations', () => {
   const directions = [vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), normalize(vec3(-1, 2, 0.5)), normalize(vec3(0.2, -1, -3))]
@@ -61,7 +59,7 @@ describe('head', () => {
     expect(eyesAt(level, 1, -1.45).y).toBeLessThan(level.y - 0.1)
     for (let pitch = -1.45; pitch <= 1.45; pitch += 0.05) {
       const eyes = eyesAt(level, 2, pitch)
-      expect(Math.hypot(eyes.x - level.x, eyes.z - level.z)).toBeLessThan(0.19)
+      expect(levelDistance(eyes, level)).toBeLessThan(0.19)
     }
   })
 })
@@ -188,7 +186,6 @@ const LEVEL = vec3(0, 1.64, 0)
 const standing: Posture = {
   feet: vec3(0, 0, 0), level: LEVEL, yaw: 0, pitch: 0, motion: vec3(0, 0, 0), grounded: true, stride: NEXT, footing: () => 0, ...HANDS_FREE,
 }
-const place = (pose: FigurePose, bone: Bone) => pose.get(bone)!.position
 /** Angle below the middle of the picture, radians. */
 const belowCentre = (point: Vec3, pitch: number, level = LEVEL) => {
   const way = sub(point, eyesAt(level, 0, pitch))
@@ -376,7 +373,7 @@ describe('grips', () => {
     expect(grips.left).toBeNull()
     const axis = rotate(at.rotation, vec3(1, 0, 0))
     const way = sub(grips.right!.position, at.position)
-    const beside = length(sub(way, scale(axis, dot(way, axis))))
+    const beside = distance(way, scale(axis, dot(way, axis)))
     expect(beside).toBeLessThan(0.14)
     // Behind the middle, so that most of it is in the picture.
     expect(way.z).toBeGreaterThan(0)

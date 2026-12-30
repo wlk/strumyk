@@ -1,4 +1,4 @@
-import { lerp, smoothstep } from '../core/math'
+import { fraction, lerp, smoothstep } from '../core/math'
 import { noise2 } from '../core/noise'
 import { BODY } from '../player/skeleton'
 import { alongSpine, below, bothSides, CLOTH, folds, HEM, make, TOP, trunk, type Part } from './bodyShape'
@@ -46,7 +46,7 @@ export const QUILT = { from: HEM + 0.028, each: 0.058, puff: 0.0165, sleeve: 0.0
 /** 0 on a seam, 1 between two of them. Cloth full of down is round there, and pulled in sharply where it is sewn. */
 const puffed = (y: number): number => {
   const place = (y - QUILT.from) / QUILT.each
-  const off = Math.abs(place - Math.floor(place) - 0.5) * 2
+  const off = Math.abs(fraction(place) - 0.5) * 2
   return Math.sqrt(Math.max(0, 1 - off ** 3))
 }
 /** Small wrinkles run away from the seams. */

@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import { loadRapier, type Item } from '../src/physics/physicsWorld'
 import { TestRelay, together, walker, type Walker } from './roomRelay'
 
 beforeAll(loadRapier)
 
-const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const THROW = { x: 0, y: 0, z: 0 }
 
 /** Two who take the same thing at the same moment, over a bad line: the slower one goes on with it for a while before they hear of the other. */

@@ -9,6 +9,8 @@ import { wornAt } from '../world/spots/path'
 import { halfWidth, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { wallowAt } from '../world/wallow'
+import { GLSL_BENDING } from './bending'
+import { float } from './glsl'
 import { layOnGround } from './onGround'
 import { GLSL_BEECH, GLSL_IVY } from './leafPictures'
 import { TONE } from './plantShapes'
@@ -26,12 +28,12 @@ const THIN_FROM = 26
 /** So many of their dead leaves young beeches and oaks keep until spring. */
 const KEPT = 0.65
 /** Tells whether a tone is of this kind, with any fraction. */
-const isTone = (kind: keyof typeof TONE, tone: string): string => `(${tone} > ${(TONE[kind] - 0.05).toFixed(2)} && ${tone} < ${(TONE[kind] + 0.95).toFixed(2)})`
+const isTone = (kind: keyof typeof TONE, tone: string): string => `(${tone} > ${float(TONE[kind] - 0.05)} && ${tone} < ${float(TONE[kind] + 0.95)})`
 
 const VERTEX_HEAD = /* glsl */ `
 attribute float aTone, aRank; varying float vTone; varying vec2 vLeafUv;
 uniform float uStrength, uUntil, uTime, uWind, uHerbs, uFlowers; uniform vec2 uLeafing;
-${GLSL_DUG}`
+${GLSL_DUG}${GLSL_BENDING}`
 
 /** They shrink away in the distance instead of ending at a line. */
 const VERTEX_LOCAL = /* glsl */ `
@@ -98,6 +100,7 @@ export const createPlantMaterial = (strength: THREE.IUniform<number>, until: num
     uniforms: { uStrength: strength, uUntil: { value: until } },
     vertexHead: DEFINES[palette] + VERTEX_HEAD, vertexLocal: VERTEX_LOCAL,
     vertexWorld: /* glsl */ `
+      world.xyz += bentOver(world.xyz, (modelMatrix * instanceMatrix[3]).xyz);
       world.x += sin(uTime * 1.9 + world.x * 2.0 + world.z) * position.y * uWind * 0.35;
       vTone = aTone; vLeafUv = uv;`,
     fragmentHead: `varying float vTone; varying vec2 vLeafUv; uniform float uWet, uSnow, uHerbs; uniform vec2 uLeafing; uniform vec3 uLeafA, uLeafB;\n${DEFINES[palette]}${palette === 'pictures' ? GLSL_BEECH + GLSL_IVY : ''}`,

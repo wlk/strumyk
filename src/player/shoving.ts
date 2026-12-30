@@ -1,13 +1,13 @@
-import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, minimumJerk, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, levelLength, minimumJerk, quatInverse, rotate, scale, smoothstep, sub, vec3, type Vec3 } from '../core/math'
 import type { Item, PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import { gripsAroundRock, gripsOnBoulder, gripsOnRock } from './againstRock'
 import { onThing } from './grasp'
 import type { Grips } from './grips'
 import type { View } from './hands'
 import { aheadOf } from './head'
 import { mannerFor, wayOfLead, type Lead, type Manner } from './leading'
-import { poseOf } from './pickUp'
-import { canMove, holdStill, letGoOf, pushOn, STRENGTH } from './pushForce'
+import { canMove, holdStill, keepFromRolling, letGoOf, pushOn, STRENGTH } from './pushForce'
 import { SIDES, type BonePose } from './skeleton'
 import { FIXED } from './still'
 import { levelEyes, shouldersOf, withRoom, yawOf } from './stoop'
@@ -130,7 +130,7 @@ const bendBehind = (view: View, grips: Grips, { above: highest, ahead: furthest 
   const from = scale(used.reduce((sum, side) => add(sum, shoulders[side]), NOT_BENT), 1 / Math.max(1, used.length))
   const way = sub(middleOf(grips), from)
   const above = clamp(-way.y, 0, highest)
-  const far = Math.hypot(way.x, way.z)
+  const far = levelLength(way)
   const ahead = clamp(far - Math.sqrt(ARMS.long ** 2 - above ** 2), -ARMS.back, furthest) / Math.max(1e-6, far)
   return vec3(way.x * ahead, Math.min(0, way.y + above), way.z * ahead)
 }
@@ -184,7 +184,7 @@ const push = (shoving: Shoving, view: View, ahead: Vec3, dt: number): number => 
   return pushOn(item, { way, ahead, into, up, strength: STRENGTH.most * lean * heaving(leaning), reach, half: item.shape.radii.y * item.scale }, dt) / STRENGTH.most
 }
 
-const speedOf = (item: Item | null): number => { const v = item?.body.linvel(); return v ? Math.hypot(v.x, v.z) : 0 }
+const speedOf = (item: Item | null): number => (item ? levelLength(item.body.linvel()) : 0)
 /** Hands that were on the rock stop it. One that they could not move sleeps on. */
 export const endShoving = ({ item, leaning }: Shoving): void => { if (item && leaning > 0 && canMove(item.mass)) letGoOf(item) }
 
@@ -218,8 +218,11 @@ export const shoveOn = (world: PhysicsWorld, last: Shoving, { view, lead, isWait
   // Hands that only hold the rock begin to pull from nothing.
   const leaning = before.way ? before.leaning + (isThere ? dt : 0) : 0
   const force = isThere ? push({ ...before, leaning }, view, ahead, dt) : 0
-  // One hand holds it while the other one takes hold anew.
-  if (item && before.again && !isThere && !before.way && canMove(item.mass)) holdStill(item, STRENGTH.most, dt)
+  // One hand holds it while the other one takes hold anew. A small rock that rolled on meanwhile was never where the hands were going.
+  if (item && before.again && !isThere && canMove(item.mass)) {
+    if (before.way) keepFromRolling(item.body, { ahead, into: before.into, up: before.up }, dt)
+    else holdStill(item, STRENGTH.most, dt)
+  }
   const strain = lerp(before.strain, force, ease(FEELS, dt))
   const down = isThere || before.again ? lerp3(before.bend, goal, before.leaning > 0 || before.again ? ease(FOLLOWING, dt) : 1) : scale(goal, minimumJerk(time / reaching))
   return { ...before, time, reaching, leaning, strain, goal, bend: down, stuck: leaning > LEANING && speedOf(item) < STUCK ? before.stuck + dt : 0 }

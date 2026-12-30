@@ -12,7 +12,7 @@ import { centerZ, zAt } from '../src/world/stream'
 let sim: Simulation
 const watch = (onlooker: Onlooker | null): void => sim.get(Watching).watch(onlooker)
 const run = (seconds: number) => { for (let t = 0; t < seconds; t += STEP) { sim.step(IDLE, 0); sim.takeEvents() } }
-const over = (x: number): Onlooker => ({ x, z: centerZ(x), yaw: Math.PI / 2 })
+const over = (x: number): Onlooker => ({ x, y: 5, z: centerZ(x), yaw: Math.PI / 2 })
 const water = () => sim.water.sim
 const depth = (x: number): number => water().depthAt(x, centerZ(x))
 const flows = (x: number): boolean => [-2, -1, 0, 1, 2].some((dx) => Math.hypot(water().velocityAt(x + dx, centerZ(x + dx)).x, water().velocityAt(x + dx, centerZ(x + dx)).z) > 0.05)
@@ -54,7 +54,7 @@ describe('a camera that looks at the forest from elsewhere', () => {
   it('leaves the player where they are, and finds no places for them', () => {
     const { x, z } = sim.player.feet
     expect(Math.abs(x - START.x)).toBeLessThan(0.1)
-    watch({ x: POLES.x, z: POLES.z, yaw: 0 })
+    watch({ x: POLES.x, y: 5, z: POLES.z, yaw: 0 })
     run(1)
     expect(sim.player.feet.x).toBeCloseTo(x, 3)
     expect(sim.player.feet.z).toBeCloseTo(z, 3)

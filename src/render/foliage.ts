@@ -2,8 +2,12 @@ import * as THREE from 'three'
 import { lerp, normalize, vec3 } from '../core/math'
 import { between, createRandom, pick } from '../core/random'
 import type { Species, TreeSkeleton } from '../world/treeSkeleton'
+import { GLSL_CLOSE } from './bending'
+import { GLSL_CROWN_GAP } from './crownGap'
+import { geometryOf, squares } from './geometry'
 import { patchMaterial, type Patch } from './shaderKit'
 import { SPRAYS, TONES } from './sprays'
+import { freedomOf } from './tubes'
 import { SWAY, SWAY_ORIGIN } from './woodMaterial'
 
 const VERTEX_HEAD = /* glsl */ `
@@ -12,12 +16,14 @@ varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
 uniform float uTime, uWind; uniform vec2 uLeafing;
 ${SWAY}
 `
-const VERTEX_WORLD = /* glsl */ `
+/** `left`: the share of the leaves that the season has left, which the edge of a gap may lower. */
+const vertexWorld = (left: string): string => /* glsl */ `
   ${SWAY_ORIGIN}
-  world.xyz += sway(world.xyz, 1.0, aCard.y, aShake, aLook.z, root);
+  world.xyz += sway(world.xyz, vec2(1.0), aCard.y, aShake, aLook.z, root);
   float flutter = uWind * 0.05 + aShake.z * 0.1;
   world.xyz += vec3(sin(uTime * 5.0 + aCard.y * 9.0), sin(uTime * 6.3 + aCard.y * 5.0), cos(uTime * 4.6 + aCard.y * 7.0)) * flutter * aCard.x;
-  vCardUv = uv; vCard = vec4(aCard.zw, fract(root.x * 3.1 + root.z * 1.7), sqrt(aLook.w >= 2.0 ? uLeafing.y : uLeafing.x)); vLoad = aShake.w;
+  float leafing = aLook.w >= 2.0 ? uLeafing.y : uLeafing.x;
+  vCardUv = uv; vCard = vec4(aCard.zw, fract(root.x * 3.1 + root.z * 1.7), sqrt(${left})); vLoad = aShake.w;
 `
 
 /**
@@ -30,31 +36,34 @@ float isGone(vec4 tex, vec2 uv, vec4 card){
   // Bushes are looked at from close by, and against the snow the fainter leaves show as a pattern. Their pictures bear being smaller.
   vec2 blurs = uTurn > 0.0 ? vec2(0.022, 0.06) : vec2(0.008, 0.03);
   float left = mix(step(fract(tex.g * 7.9 + card.y * 11.3), card.w), smoothstep(0.2, 0.75, card.w), smoothstep(blurs.x, blurs.y, fwidth(uv.y)));
-  return (1.0 - left) * step(tex.b, 0.6 * max(tex.a, 0.01));
+  // Where a gap opens in the crowns the twig between the leaves goes last.
+  return max((1.0 - left) * step(tex.b, 0.6 * max(tex.a, 0.01)), step(card.w, 0.1));
 }
 `
 
 const SURFACE = /* glsl */ `
+  vec3 toEye = cameraPosition - vWorldPos;
+  float far = length(toEye);
+  toEye /= far;
   vec4 tex = texture2D(uSprays, vCardUv);
   // Mipmaps also darken the edges of a leaf. Its number has to be the same all over it, or it would shine like a tube.
   if (uTurn > 0.0) tex.g = floor(tex.g / max(tex.a, 0.01) * ${TONES - 1}.0 + 0.5) / ${TONES - 1}.0;
   // Mipmaps thin out alpha: push it back so distant crowns do not dissolve.
-  float a = clamp((tex.a - 0.42) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0) * (1.0 - isGone(tex, vCardUv, vCard));
+  float a = clamp((tex.a - 0.42) / max(fwidth(tex.a), 0.02) + 0.5, 0.0, 1.0) * (1.0 - isGone(tex, vCardUv, vCard)) * seenFrom(far);
   if (a < 0.1) discard;
   float leaf = fract(tex.g * 3.7 + vCard.y * 5.3 + vCard.z);
   vec3 color = mix(uLeafA, uLeafB, leaf) * (0.45 + tex.r * 1.15) * (0.75 + 0.5 * vCard.x);
   bool isWood = tex.b > 0.6 * max(tex.a, 0.01);
   if (isWood) color = uStalk;
   sOcclusion = 0.55 + 0.45 * vCard.x;
-  vec3 toEye = normalize(cameraPosition - vWorldPos);
   if (uTurn > 0.0 && !isWood) {
     // Between needles it is dark. No leaf is that dark in the picture.
     sOcclusion *= smoothstep(0.02, 0.36, tex.r);
     float own = tex.g * ${TONES - 1}.0 + vCard.y * 5.3 + vCard.z;
     sNormal = normalize(gNormal + uTurn * (fract(own * vec3(0.731, 0.317, 0.593)) - 0.5));
-    // A leaf that would face away from the eye mirrors the sky at the flattest angle, and dark leaves turn grey.
-    sNormal = normalize(sNormal + toEye * max(0.0, 0.45 - dot(sNormal, toEye)));
   }
+  // Seen from the edge a leaf mirrors sky and sun at the flattest angle: dark leaves turn grey, and whole twigs against the sun white.
+  sNormal = normalize(sNormal + toEye * max(0.0, 0.45 - dot(sNormal, toEye)));
   color = mix(color, vec3(0.83, 0.86, 0.91), smoothstep(0.25, 0.9, vLoad) * smoothstep(0.1, 0.7, abs(sNormal.y)) * 0.8);
   sAlbedo = color * mix(1.0, 0.8, uWet);
   sRough = mix(0.75, uTurn > 0.0 ? 0.62 : 0.42, uWet);
@@ -78,11 +87,11 @@ const PLAIN = { uTurn: { value: 0 }, uStalk: { value: new THREE.Color(0.1, 0.075
 
 const patchFor = (sprays: THREE.Texture, tint?: LeafTint): Patch => ({
   uniforms: { uSprays: { value: sprays }, ...PLAIN, ...tint },
-  vertexHead: VERTEX_HEAD, vertexWorld: VERTEX_WORLD,
+  vertexHead: `${VERTEX_HEAD}${GLSL_CROWN_GAP}`, vertexWorld: vertexWorld('leafing * (1.0 - inTheWay(world.xyz))'),
   fragmentHead: /* glsl */ `
     uniform sampler2D uSprays; uniform vec3 uLeafA, uLeafB, uStalk, uSun; uniform float uSunPower, uWet, uTurn;
     varying vec2 vCardUv; varying vec4 vCard; varying float vLoad;
-    ${LEAVES}`,
+    ${GLSL_CLOSE}${LEAVES}`,
   surface: SURFACE,
 })
 
@@ -92,8 +101,9 @@ export const createFoliageMaterial = (sprays: THREE.Texture, tint?: LeafTint): T
   return patchMaterial(material, 'foliage', patchFor(sprays, tint))
 }
 
+/** Leaves that make way for a camera still throw their shadows: the light below stays as it is for whoever sits there. */
 export const createFoliageDepthMaterial = (sprays: THREE.Texture, tint?: LeafTint): THREE.MeshDepthMaterial => {
-  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', patchFor(sprays, tint))
+  const material = patchMaterial(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'foliage-depth', { ...patchFor(sprays, tint), vertexHead: VERTEX_HEAD, vertexWorld: vertexWorld('leafing') })
   const compile = material.onBeforeCompile
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer)
@@ -129,7 +139,6 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
   const normal = new Float32Array(cards * 12)
   const uv = new Float32Array(cards * 8)
   const card = new Float32Array(cards * 16)
-  const index = new Uint32Array(cards * 6)
   const crown = skeleton.height * 0.62
   const direction = new THREE.Vector3()
   const across = new THREE.Vector3()
@@ -158,15 +167,8 @@ export const foliageGeometry = (skeleton: TreeSkeleton, species: Species, share:
       uv.set([(cell + u) / SPRAYS.all, v], at * 2)
       card.set([v * size, phase, shade, random()], at * 4)
     }
-    index.set([0, 1, 2, 0, 2, 3].map((i) => n * 4 + i), n * 6)
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  geometry.setAttribute('aCard', new THREE.BufferAttribute(card, 4))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  return { geometry, cards }
+  return { geometry: geometryOf({ position: [position, 3], normal: [normal, 3], uv: [uv, 2], aCard: [card, 4] }, squares(cards)), cards }
 }
 
 /** Water hanging from the undersides of twigs, as on the photos of location 2. */
@@ -177,7 +179,6 @@ export const dropletGeometry = (skeleton: TreeSkeleton, species: Species): THREE
   const position = new Float32Array(count * 12)
   const uv = new Float32Array(count * 8)
   const card = new Float32Array(count * 16)
-  const index = new Uint32Array(count * 6)
   for (let n = 0; n < count && low.length > 0; n++) {
     const branch = low[Math.floor(random() * low.length)]!
     const node = branch.nodes[1 + Math.floor(random() * (branch.nodes.length - 1))]!
@@ -185,17 +186,10 @@ export const dropletGeometry = (skeleton: TreeSkeleton, species: Species): THREE
     for (let c = 0; c < 4; c++) {
       position.set([node.x, node.y - node.r, node.z], (n * 4 + c) * 3)
       uv.set([c === 1 || c === 2 ? 1 : 0, c >= 2 ? 1 : 0], (n * 4 + c) * 2)
-      card.set([between(random, 0.6, 1.2), phase, branch.flex[1], n / count], (n * 4 + c) * 4)
+      card.set([between(random, 0.6, 1.2), phase, freedomOf(branch.flex[1], node.gives), n / count], (n * 4 + c) * 4)
     }
-    index.set([0, 1, 2, 0, 2, 3].map((i) => n * 4 + i), n * 6)
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 12), 3))
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  geometry.setAttribute('aCard', new THREE.BufferAttribute(card, 4))
-  geometry.setIndex(new THREE.BufferAttribute(index, 1))
-  return geometry
+  return geometryOf({ position: [position, 3], normal: [new Float32Array(count * 12), 3], uv: [uv, 2], aCard: [card, 4] }, squares(count))
 }
 
 export const createDropletMaterial = (): THREE.MeshBasicMaterial => {
@@ -207,7 +201,7 @@ export const createDropletMaterial = (): THREE.MeshBasicMaterial => {
       ${SWAY}`,
     vertexWorld: /* glsl */ `
       ${SWAY_ORIGIN}
-      world.xyz += sway(world.xyz, aCard.z, aCard.y, aShake, aLook.z, root);
+      world.xyz += sway(world.xyz, freedomOf(aCard.z), aCard.y, aShake, aLook.z, root);
       float away = length(cameraPosition - world.xyz);
       float width = max(0.0042 * aCard.x, away * uPixel * 1.15);
       vec3 eastward = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { distance } from '../src/core/math'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { IDLE, Player } from '../src/player/player'
 import { Habitat } from '../src/sim/fauna/habitat'
@@ -219,7 +220,7 @@ describe('old wood', () => {
     expect(spots.cuts.length).toBeGreaterThan(10)
     for (const { center, normal, r } of spots.cuts) {
       expect(Math.hypot(normal.x, normal.y, normal.z)).toBeCloseTo(1, 5)
-      const end = layout.wood.some(({ nodes }) => [nodes[0]!, nodes.at(-1)!].some((n) => Math.hypot(n.x - center.x, n.y - center.y, n.z - center.z) < 0.03 && Math.abs(n.r - r) < 0.03))
+      const end = layout.wood.some(({ nodes }) => [nodes[0]!, nodes.at(-1)!].some((n) => distance(n, center) < 0.03 && Math.abs(n.r - r) < 0.03))
       expect(end).toBe(true)
     }
   })

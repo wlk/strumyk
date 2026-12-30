@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { BOOT, MARKS_KEPT, type BootMarks } from '../sim/bootMarks'
 import { CELLS, CellStamps } from './bootMarkCells'
+import { mapOf } from './dataTextures'
+import { float } from './glsl'
 import { shared } from './shaderKit'
 
 /** Marks further away than this are not in the map, metres. Less than half of its length. */
@@ -62,7 +64,7 @@ float muddied(vec2 q, vec2 at, float mud, float soft, float tread){
 }
 /** The newest mark that touches this piece of the ground, and the one before it. 0: there is none. */
 ivec2 marksAt(vec2 p){
-  ivec2 cell = ivec2(floor(p * ${CELLS.perMetre.toFixed(1)}));
+  ivec2 cell = ivec2(floor(p * ${float(CELLS.perMetre)}));
   ivec4 found = ivec4(texelFetch(uMarkCells, ivec2(cell.y & ${CELLS.alongZ - 1}, cell.x & ${CELLS.alongX - 1}), 0));
   return found.xz + found.yw * 256;
 }
@@ -71,7 +73,7 @@ bool markAt(int id, vec2 p, out BootMark mark){
   if (id == 0) return false;
   vec4 place = texelFetch(uMarks, ivec2(0, id - 1), 0);
   vec2 d = p - place.xy;
-  if (dot(d, d) > ${((BOOT.length / 2 + BOOT.rim) ** 2 + (BOOT.width / 2 + BOOT.rim) ** 2).toFixed(4)}) return false;
+  if (dot(d, d) > ${float((BOOT.length / 2 + BOOT.rim) ** 2 + (BOOT.width / 2 + BOOT.rim) ** 2)}) return false;
   mark.kind = texelFetch(uMarks, ivec2(1, id - 1), 0); mark.more = texelFetch(uMarks, ivec2(2, id - 1), 0);
   mark.outward = vec2(place.z, -place.w) * mark.kind.z; mark.ahead = vec2(-place.w, -place.z);
   mark.on = vec2(dot(d, mark.outward), dot(d, mark.ahead));
@@ -121,8 +123,8 @@ float mudOnTop(vec3 p, float away){
 export class BootMarkMap {
   private readonly cells: THREE.DataTexture
   private readonly stamps = new CellStamps()
-  private readonly table: THREE.DataTexture
   private readonly numbers = new Float32Array(MARKS_KEPT * NUMBERS)
+  private readonly table = mapOf(this.numbers, NUMBERS / 4, 'nearest', 4)
   private version = -1
   private stamped = 0
   private x = Infinity
@@ -130,11 +132,8 @@ export class BootMarkMap {
   constructor(private readonly marks: BootMarks) {
     this.cells = new THREE.DataTexture(this.stamps.touching, CELLS.alongZ, CELLS.alongX, THREE.RGBAIntegerFormat, THREE.UnsignedByteType)
     this.cells.internalFormat = 'RGBA8UI'
-    this.table = new THREE.DataTexture(this.numbers, NUMBERS / 4, MARKS_KEPT, THREE.RGBAFormat, THREE.FloatType)
-    for (const texture of [this.cells, this.table]) {
-      texture.minFilter = texture.magFilter = THREE.NearestFilter
-      texture.needsUpdate = true
-    }
+    this.cells.minFilter = this.cells.magFilter = THREE.NearestFilter
+    this.cells.needsUpdate = true
     shared.uMarkCells.value = this.cells
     shared.uMarks.value = this.table
   }

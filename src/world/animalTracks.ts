@@ -1,6 +1,7 @@
 import { smoothLine } from '../core/curve'
 import { lerp } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
+import { otherThan, type Side } from '../core/side'
 import { mireAt, MIRES, spotIn, type Mire } from './mires'
 import { placeIn, type Place, type Spot } from './site'
 import { bedHeight } from './stream'
@@ -22,7 +23,6 @@ export const WALKS: Readonly<Record<TrackKind, Walk>> = {
   fox: { step: 0.34, apart: 0.03, depth: 0.018, outward: 0.02 },
 }
 
-export type Side = 'left' | 'right'
 /** The middle of a print. Yaw 0 points toward -z, like the view of the player. */
 export interface Print {
   readonly x: number
@@ -81,8 +81,6 @@ const placeOn = (line: readonly Spot[], along: number): Heading | null => {
   }
   return null
 }
-
-const otherThan = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 const printOf = ({ kind, size, age }: Walker, { x, z, yaw }: Heading, side: Side, random: Random): Print => {
   const { apart, depth, outward } = WALKS[kind]

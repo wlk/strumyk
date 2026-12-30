@@ -1,4 +1,4 @@
-import { el, show } from './dom'
+import { closePanel, el, isShown, openPanel, show } from './dom'
 import { sameBelongings, soilText, weightText, type Belongings } from './hotbar'
 import { itemPicture } from './itemPicture'
 
@@ -31,12 +31,11 @@ export class BackpackPanel {
     show(this.root, false)
   }
 
-  get isOpen(): boolean { return !this.root.hidden }
+  get isOpen(): boolean { return isShown(this.root) }
 
   toggle(open: boolean): void {
-    show(this.root, open)
-    if (open) this.close.focus()
-    else if (this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    if (open) openPanel(this.root, this.close)
+    else closePanel(this.root)
   }
 
   update(next: Belongings): void {

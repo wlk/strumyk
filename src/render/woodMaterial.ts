@@ -1,9 +1,11 @@
 import * as THREE from 'three'
+import { GLSL_BENDING, GLSL_CLOSE } from './bending'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
+import { float } from './glsl'
 import { GLSL_RUBBED } from './rubbedBark'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial, type Patch } from './shaderKit'
 import { GLSL_SKIN, glslLayers } from './surfaceShader'
-import { FRUIT } from './tubes'
+import { FRUIT, GLSL_FREEDOM } from './tubes'
 import { GLSL_SPILLED } from './wetMap'
 
 /**
@@ -11,7 +13,7 @@ import { GLSL_SPILLED } from './wetMap'
  *   aShake = sway x, sway z, jitter, snow load (below 0: as much as lies on the ground there)
  *   aLook  = texture layer, own wetness, tree height (0 = does not sway), moss
  * Things that can be carried do not sway: their aShake starts with the direction of the snowy side.
- * aTwig = radius, flex (below 0: this corner shows another texture layer, see `faceOf`), phase, height above the foot (below 0: a berry)
+ * aTwig = radius, how freely it moves (see `freedomOf`; below 0: this corner shows another texture layer, see `faceOf`), phase, height above the foot (below 0: a berry)
  */
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 aTwig, aShake, aLook;
@@ -22,10 +24,13 @@ uniform float uTime, uWind, uPixel;
 /** Added to the number of the layer: wood that lost its bark years ago, bleached by sun and rain. */
 export const PALE = 0.4
 
-/** Movement of a point on a tree; also used by leaves and droplets, so they stay attached. */
+/** Movement of a point on a tree, in the wind and out of somebody's way; also used by leaves and droplets, so they stay attached. */
 export const SWAY = /* glsl */ `
-vec3 sway(vec3 at, float flex, float phase, vec4 shake, float height, vec3 root){
+${GLSL_BENDING}
+${GLSL_FREEDOM}
+vec3 sway(vec3 at, vec2 freedom, float phase, vec4 shake, float height, vec3 root){
   if (height <= 0.0) return vec3(0.0);
+  float flex = freedom.x;
   float h = clamp((at.y - root.y) / height, 0.0, 1.2);
   float seed = root.x * 1.7 + root.z * 2.3;
   float gust = 0.6 + 0.4 * sin(uTime * 0.31 + root.x * 0.08) * sin(uTime * 0.17 + root.z * 0.11);
@@ -35,7 +40,7 @@ vec3 sway(vec3 at, float flex, float phase, vec4 shake, float height, vec3 root)
   float f = flex * flex;
   move += vec3(sin(uTime * 2.6 + phase * 3.0), 0.5 * sin(uTime * 3.3 + phase * 2.0), cos(uTime * 2.2 + phase * 4.0)) * f * uWind * gust * 0.045;
   move += vec3(sin(uTime * 23.0 + phase * 5.0), sin(uTime * 27.0 + phase * 3.0), cos(uTime * 21.0 + phase * 7.0)) * flex * shake.z * 0.05;
-  return move;
+  return move + bentAside(at, root, freedom.y);
 }
 `
 
@@ -70,7 +75,7 @@ const vertexWorld = (thicken: boolean): string => /* glsl */ `
   // Never thinner than a pixel: fade it instead, or distant twigs flicker.
   float least = length(cameraPosition - world.xyz) * uPixel;
   if (real < least) { world.xyz += outward * (least - real); vCover = max(0.28, real / least); }` : ''}
-  world.xyz += sway(world.xyz, max(0.0, aTwig.y), aTwig.z, aShake, aLook.z, root);
+  world.xyz += sway(world.xyz, freedomOf(aTwig.y), aTwig.z, aShake, aLook.z, root);
   vLook = aLook; vBarkUv = uv; vLoad = aShake.w; vRadius = real; vRise = aTwig.w * size; vFace = aTwig.y;
   // Moss, snow and stains stick to things that move; w tells them apart.
   bool loose = aLook.z <= 0.0 && dot(aShake.xyz, aShake.xyz) > 0.01;
@@ -94,10 +99,10 @@ const SURFACE = /* glsl */ `
   float thin = 1.0 - smoothstep(0.006, 0.03, vRadius);
   color = mix(color, uTwig * (0.7 + tex.g), thin);
   // Trees and bushes are drawn in different sizes, but never at a tenth.
-  bool isFruit = vRise < ${(FRUIT * 0.1).toFixed(1)};
+  bool isFruit = vRise < ${float(FRUIT * 0.1)};
   if (isFruit) color = uFruit.rgb * (0.75 + 0.5 * fract(vBarkUv.y * 7.3));
   // The fraction of the layer tells how much of the bark is gone.
-  float pale = clamp((vLook.x - layer) * ${(1 / 0.4).toFixed(1)}, 0.0, 1.0) * (1.0 - face);
+  float pale = clamp((vLook.x - layer) * ${float(1 / 0.4)}, 0.0, 1.0) * (1.0 - face);
   color = mix(color, vec3(0.47, 0.41, 0.33) * (0.45 + 0.55 * relief.z + 0.35 * broad), pale * 0.9);
 
   // Bark relief from screen-space derivatives of the surface.
@@ -155,7 +160,8 @@ const SURFACE = /* glsl */ `
     cavity = mix(cavity, 1.0, mud);
   }
   sOcclusion = mix(cavity, 1.0, snow) * (0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y));
-  sAlpha = vCover * (isFruit ? uFruit.a : 1.0);
+  // Whoever holds a stick has it close to the eyes. A tree only when they walk through its twigs.
+  sAlpha = vCover * (isFruit ? uFruit.a : 1.0) * (vLook.z > 0.0 ? seenFrom(far) : 1.0);
 `
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -167,6 +173,7 @@ ${GLSL_NOISE}
 ${GLSL_SPILLED}
 ${GLSL_MUD}${GLSL_BOOT_MARKS}
 ${GLSL_RUBBED}
+${GLSL_CLOSE}
 `
 
 /** The finest twigs are a pixel wide and there are 100 000 of them: bark, moss and stains would cost much and show nothing. */
@@ -177,7 +184,7 @@ const TWIG_SURFACE = /* glsl */ `
   sAlbedo = mix(color, vec3(0.83, 0.86, 0.91), snow);
   sRough = 0.9;
   sOcclusion = 0.62 + 0.38 * smoothstep(-0.8, 0.5, gNormal.y);
-  sAlpha = vCover;
+  sAlpha = vCover * seenFrom(length(vViewPosition));
 `
 
 /** What thin wood looks like: its colour, and that of berries on it with how ripe they are, 0..1. */

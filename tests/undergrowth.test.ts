@@ -1,17 +1,18 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { targetEnvironment, type EnvironmentState } from '../src/config/environment'
-import { DEFAULT_SETTINGS, updateSettings, type Season } from '../src/config/settings'
+import type { EnvironmentState } from '../src/config/environment'
+import type { Season } from '../src/config/settings'
+import { mean } from '../src/core/math'
 import { between, createRandom } from '../src/core/random'
 import { paletteOf, type Kind, type Palette } from '../src/render/plants'
 import { anemone, fern, grass, herb, meadowFlower, meadowGrass, reeds, rushes, TONE } from '../src/render/plantShapes'
 import { undergrowth, type UndergrowthName } from '../src/render/undergrowth'
 import { nicheAt, type Niche } from '../src/world/niche'
 import { halfWidth, meadowWeight, WORLD } from '../src/world/stream'
+import { environmentWith } from './weather'
 
 const SEASONS = ['spring', 'summer', 'autumn', 'lateAutumn', 'winter'] as const
-const inSeason = (season: Season): EnvironmentState => targetEnvironment(updateSettings(DEFAULT_SETTINGS, { season, weather: season === 'winter' ? 'snow' : 'overcast' }))
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
+const inSeason = (season: Season): EnvironmentState => environmentWith({ season, weather: season === 'winter' ? 'snow' : 'overcast' })
 
 const kinds = undergrowth(1)
 const kindOf = (name: UndergrowthName): Kind => kinds.find(({ key }) => key === name)!

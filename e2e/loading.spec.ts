@@ -53,3 +53,46 @@ test('says so when the game itself does not arrive', async ({ game }) => {
   await expect(game.page.getByTestId('status')).toContainText('check the connection')
   expect(game.errors.splice(0)).not.toEqual([])
 })
+
+test('the graphics card has the programs for whatever comes later from the beginning, so that the picture does not stop then', async ({ game }) => {
+  const { page } = game
+  await page.addInitScript(() => {
+    const own = WebGL2RenderingContext.prototype.shaderSource
+    const lit = { programs: 0 }
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
+      // What only draws shadows is small, and is built when it is needed.
+      if (text.includes('#define STANDARD') && text.includes('gl_Position')) lit.programs++
+      own.call(this, shader, text)
+    }
+    Object.assign(window, { lit })
+  })
+  const programs = (): Promise<number> => page.evaluate(() => (window as unknown as { readonly lit: { readonly programs: number } }).lit.programs)
+  await game.open()
+  const before = await programs()
+  expect(before).toBeGreaterThan(20)
+  await page.evaluate(async () => {
+    const g = window.__strumyk!
+    const pictures = async (): Promise<void> => { for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame) }
+    const { x, y, z } = g.state().feet
+    // Mud on wood, a deer, a raven, and at last the walls of the canyon.
+    g.lookAt(x + 1, y + 0.2, z)
+    g.plaster({ x: x + 1, y: y + 0.2, z }, { x: 0, y: 1, z: 0 }, 0.01)
+    await pictures()
+    g.summon('roeDeer')
+    g.summonBirds('raven', 'over')
+    g.advance(1)
+    await pictures()
+    g.teleport(-362, -2)
+    g.advance(0.5)
+    await pictures()
+  })
+  expect(await programs()).toBe(before)
+})
+
+test('the game starts where the browser refuses to start a worker', async ({ game }) => {
+  await game.page.addInitScript(() => {
+    window.Worker = class { constructor() { throw new DOMException('Not on this page', 'SecurityError') } } as unknown as typeof Worker
+  })
+  await game.open()
+  expect((await game.state()).draw?.triangles ?? 0).toBeGreaterThan(100_000)
+})

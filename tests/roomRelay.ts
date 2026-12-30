@@ -216,3 +216,11 @@ export const together = (relay: TestRelay, walkers: readonly Walker[], seconds: 
     relay.deliver()
   }
 }
+
+export const placeOf = (sim: Simulation, id: number) => sim.physics.items.get(id)!.body.translation()
+/** Stand next to a thing and take it. */
+export const take = ({ sim }: Walker, id: number) => {
+  const { x, z } = placeOf(sim, id)
+  sim.player.teleport(x, z + 0.7)
+  return sim.gear.hands.take(id, placeOf(sim, id))
+}

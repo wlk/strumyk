@@ -17,6 +17,11 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
   Who runs is noticed from further away, who sneaks late, and who stands still hardly at all, so patience is what brings animals close.
   Who passes by or walks away frightens them less than who comes straight up to them.
   The camera of the flight frightens nobody: nobody stands there.
+- The camera of the flight is past every place after a few seconds, and hardly ever would somebody come by just then.
+  So it meets animals that are there already (`sim/fauna/alongTheWay.ts`): a group every five to nine seconds, 80 to 92 m ahead of it, beside the stream, at a place that it will see from at least three points of its way.
+  They feed and look up, and every third group of deer, foxes or hares crosses the stream in front of it.
+  Where the camera turns round they stand behind it, while it looks the other way.
+  Nobody turns up or vanishes in view, and somebody on foot meets nobody that way.
 - Deer, boar, fox and hare freeze and look at the player for up to a second before they run, unless they are surprised close by.
   Then they run away as far as the forest allows, and again if somebody goes after them.
   Who finds no way out goes on watching and looks for one again a second later; it never forgets how far it had come on its way.
@@ -61,6 +66,17 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 - Its body has stiff limbs on joints of their own, placed one behind the other (`frogFigure.ts`): a soft skin cannot follow legs that fold together completely.
   Poses are lists of directions (`frogPoses.ts`), and the body goes softly from one to the next.
 
+### Birds in the air
+
+- Birds in the air are only seen from afar: nothing depends on them, nothing of them is saved or sent, and everybody in a room sees birds of their own.
+  `config/skyBirds.ts` says who flies in which season and weather, and in which manner: over the crowns, between the trunks, along the stream, or in circles.
+- `sim/birds` plans a whole way at once (`passages.ts`, `circling.ts`, `hunting.ts`) from out of sight to out of sight, across the view of whoever looks.
+  Where a bird is follows from the time alone (`flight.ts`), so the picture asks for any moment between two steps.
+- Somebody on foot sees a flock about once a minute, a camera on its flight one every few seconds.
+- Those that hunt over water fly the same round again and again (`hunting.ts`): up and down it, with a half turn at every end.
+  It is put together half turn by half turn, each of them tried until it touches nothing, and one try is enough for one step.
+- `render/birds` draws them: shapes and colours are data in `figures.ts`, one mesh per kind, and the wings beat in the shader.
+
 ## Risks
 
 | Risk | Answer |
@@ -83,8 +99,14 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 | Spawn drifts in the current, because it was looked for while the water of that stretch had only begun to flow | Every stretch is looked through again for the first ten seconds; with the same numbers, only other water can bring other places |
 | Frogs of the last season stay on, or everybody who moves a slider in the settings calls new ones | `isTimeOf` also asks for the blue of the males, and the wait for the next frog begins anew only when the season has another number for it |
 | Looking for places at the water costs time in every step | One place is tried eight times a second, only while frogs are missing, and nothing at all happens in a season without them |
+| Hardly any animal is seen during the flight: a visit is planned for somebody who walks, and the camera is gone before it begins | Those beside its way are there before it comes. A test flies the real way and demands somebody within 48 m, in sight, for more than half of the time in every season |
+| Animals stand on the walls of the canyon | For them a wall is in the way like a trunk (`habitat.ts`) |
+| Birds over the crowns are never noticed: too small, too far, hidden by twigs or mist | Only large birds and great flocks fly there; small ones keep to the stream or fly between the trunks, and in mist nearly all do |
+| Birds fly through trunks | `threading.ts` compares all lanes beside the planned way and takes the calmest one; only trunks near the onlooker count, from further away nobody can tell. A flock makes itself as narrow as its way is, and nobody in it drifts further aside than that (`Way.beside`) |
+| Looking for ways takes time in every step: whole rounds at random nearly always touched something, and gulls over the lake kept the game busy for seconds | Half turns are found at once, birds that are missing are looked for one after the other, and who finds no way gives up for some seconds. A test counts how often somebody looks |
+| A bird flies into the face of the player or the camera | It gives way a little, across its way of flight |
 
 ## Tests
 
-- `npx vitest run fauna wildlife quietSitter flight opening individual animalBodies animalGait insects birdsong concert frog`
-- `npx playwright test animals frogs`
+- `npx vitest run fauna wildlife alongTheWay quietSitter flight opening individual animalBodies animalGait insects birdsong concert frog skyLife birdTrack`
+- `npx playwright test animals frogs birds`

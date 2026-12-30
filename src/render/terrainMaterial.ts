@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
 import { GLSL_DUG_EARTH, GLSL_PIT } from './dugShader'
+import { float } from './glsl'
 import { GLSL_GROUND } from './groundShader'
 import { GLSL_UNDER_LEAVES } from './litterMap'
 import { GLSL_DUG, GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
@@ -29,17 +30,21 @@ const MIRE = {
 } as const
 
 const CONSTANTS = Object.entries({
-  SNOW_DEPTH: PRINT_DEPTH.snow, EARTH_DEPTH: PRINT_DEPTH.earth, SPILL_SOAKED: SOAK.soaked, SPILL_RAGGED: SOAK.ragged, SPILL_GRAIN: SOAK.grain.toFixed(1),
+  SNOW_DEPTH: PRINT_DEPTH.snow, EARTH_DEPTH: PRINT_DEPTH.earth, SPILL_SOAKED: SOAK.soaked, SPILL_RAGGED: SOAK.ragged, SPILL_GRAIN: float(SOAK.grain),
   SHALLOW_MUD, MIRE_PRINT: MIRE.print, MIRE_POOLS: MIRE.pools.join(), MIRE_SIZE: MIRE.size, MIRE_DARK: MIRE.dark, MIRE_ROUGH: MIRE.rough, MIRE_FILM: MIRE.film, MIRE_RELIEF: MIRE.relief, MIRE_MURKY: MIRE.murky.join(),
   MIRE_FROST: MIRE.frost.join(), MIRE_MILKY: MIRE.milky.join(), MIRE_FROZEN: MIRE.frozen,
   TRACK_DEPTH: PRINT_DEPTH.earth * MIRE.print,
   SPILL_SHINE: SPILL.shine.join(), SPILL_DARK: SPILL.dark, SPILL_DEEP: SPILL.deep, SPILL_ROUGH: SPILL.rough,
 }).map(([name, value]) => `#define ${name} ${value}\n`).join('')
 
+/**
+ * Taken where the triangle covers the pixel. In the middle of a pixel at the edge of a hill they would be guessed far beyond the
+ * triangle, and a shade of 20 instead of 1 is a white spark.
+ */
+const VARYINGS = 'centroid varying vec4 vMask, vCover; centroid varying float vShade, vLevel; centroid varying vec2 vTilt;'
+
 const FRAGMENT_HEAD = /* glsl */ `
-varying vec4 vMask, vCover;
-varying float vShade, vLevel;
-varying vec2 vTilt;
+${VARYINGS}
 uniform float uTime, uSnow, uWet, uSunPower, uRain, uHerbs, uIce;
 uniform vec3 uLitterTint;
 uniform sampler2D uWaterMap;
@@ -241,7 +246,7 @@ const SURFACE = /* glsl */ `
 
 export const createTerrainMaterial = (): THREE.MeshStandardMaterial =>
   patchMaterial(new THREE.MeshStandardMaterial({ metalness: 0 }), 'terrain', {
-    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; varying vec4 vMask, vCover; varying float vShade, vLevel; varying vec2 vTilt;\n${GLSL_DUG}`,
+    vertexHead: `attribute vec4 aMask, aCover; attribute float aShade, aLevel; ${VARYINGS}\n${GLSL_DUG}`,
     vertexLocal: 'vMask = aMask; vCover = aCover; vShade = aShade; vLevel = aLevel; transformed.y += dugAt(position.xz);',
     vertexWorld: /* glsl */ `
       vec2 tilt = vec2(dugAt(position.xz + vec2(0.1, 0.0)) - dugAt(position.xz - vec2(0.1, 0.0)), dugAt(position.xz + vec2(0.0, 0.1)) - dugAt(position.xz - vec2(0.0, 0.1))) / 0.2;

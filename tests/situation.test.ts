@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import type { Vec3 } from '../src/core/math'
+import { levelDistance, type Vec3 } from '../src/core/math'
 import { gazeOf } from '../src/game/ownPosture'
 import { belongingsOf, situationOf } from '../src/game/shell/situation'
 import { listenerOf, soundscapeOf } from '../src/game/shell/soundscape'
@@ -36,7 +36,7 @@ const meetRock = (): number => {
   const slope = ({ x, z }: Pick<Vec3, 'x' | 'z'>): number =>
     Math.max(...[[0, -1], [-0.4, -0.6], [0.4, -0.6]].map(([dx, dz]) => Math.abs(ground.heightAt(x + dx!, z + dz!) - ground.heightAt(x, z))))
   const { x, z } = Array.from({ length: 400 }, (_, n) => ({ x: 12 + (n % 80) / 2, z: zAt(12 + (n % 80) / 2, 3 + n / 80) }))
-    .filter((at) => all.every((other) => Math.hypot(other.x - at.x, other.z - at.z) > 1.8))
+    .filter((at) => all.every((other) => levelDistance(other, at) > 1.8))
     .reduce((best, at) => (slope(at) < slope(best) ? at : best))
   const rock = things.find(({ kind, mass }) => kind === 'rock' && mass < 3)!
   sim.teleport(x, z)
@@ -107,7 +107,7 @@ describe('what the player hears', () => {
     expect(soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0))).toMatchObject({ onFoot: true, sky: 1 })
     sim.teleport(TOWER.x, TOWER.z)
     expect(soundscapeOf(sim, DEFAULT_SETTINGS, listenerOf(sim, 0)).sky).toBeLessThan(0.7)
-    sim.get(Watching).watch({ x: feet.x, z: feet.z, yaw: 0 })
+    sim.get(Watching).watch({ x: feet.x, y: 5, z: feet.z, yaw: 0 })
     expect(soundscapeOf(sim, DEFAULT_SETTINGS, { x: feet.x, z: feet.z, yaw: 0 })).toMatchObject({ onFoot: false, sky: 1 })
     sim.get(Watching).watch(null)
   })

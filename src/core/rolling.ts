@@ -15,7 +15,7 @@ export interface Row<T> {
 }
 
 /** What the owner of several rows needs to keep them going. */
-export type AnyRow = Pick<Rolling<unknown>, 'follow' | 'work' | 'isComplete'>
+export type AnyRow = Pick<Rolling<unknown>, 'follow' | 'work' | 'isComplete' | 'pieces'>
 
 interface Job<T> { readonly n: number; readonly work: Generator<void, T> }
 

@@ -1,8 +1,10 @@
 import type { Page } from '@playwright/test'
+import { levelDistance } from '../src/core/math'
 import { Fingers } from './fingers'
 import { expect, GamePage, test, TEST_PAGE } from './game'
 import { besideIce, iceAt } from './ice'
 import { intoLeaves, leavesInMotion } from './leaves'
+import { brightnessOf } from './pixels'
 import { eyeHeight, goToSeat, untilSitting } from './seat'
 
 const LOOK = '&season=lateAutumn&weather=overcast&wind=0&shovel=2'
@@ -18,7 +20,6 @@ const at = (page: Page, across: number, down: number): readonly [number, number]
   const { width, height } = page.viewportSize()!
   return [width * across, height * down]
 }
-const distance = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 const takeShovel = async (game: GamePage): Promise<void> => {
   await game.page.evaluate(() => {
@@ -73,7 +74,7 @@ test('the left thumb walks and runs, the right one looks around at the same time
   await expect.poll(async () => (await game.state()).speed).toBeGreaterThan(2.6)
   await fingers.up(1)
   await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
-  expect(distance((await game.state()).feet, start.feet)).toBeGreaterThan(0.5)
+  expect(levelDistance((await game.state()).feet, start.feet)).toBeGreaterThan(0.5)
 })
 
 test('things are picked up, put away, taken again and thrown', async ({ game }) => {
@@ -97,7 +98,7 @@ test('things are picked up, put away, taken again and thrown', async ({ game }) 
   await fingers.up(1)
   await expect(page.getByTestId('hand')).toHaveAttribute('data-kind', '')
   await game.advance(1.5)
-  expect(distance(await game.item(id), feet)).toBeGreaterThan(2)
+  expect(levelDistance(await game.item(id), feet)).toBeGreaterThan(2)
 })
 
 test('drags a branch while the button is held, and the same thumb turns the view', async ({ game }) => {
@@ -113,7 +114,7 @@ test('drags a branch while the button is held, and the same thumb turns the view
   const [walkX, walkY] = at(page, 0.2, 0.7)
   await fingers.down(2, walkX, walkY)
   await fingers.move(2, walkX, walkY + 50)
-  await expect.poll(async () => distance(await game.item(id), from), { timeout: 10_000 }).toBeGreaterThan(0.6)
+  await expect.poll(async () => levelDistance(await game.item(id), from), { timeout: 10_000 }).toBeGreaterThan(0.6)
   await fingers.move(1, x - 20, y)
   expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.05)
   expect((await game.state()).hands.mode).toBe('dragging')
@@ -142,7 +143,7 @@ test('pushes a rock while the button is held, and the same thumb says where to',
   await expect(page.getByTestId('touch-kick')).toHaveText('Kick / push')
   const { x, y } = await fingers.hold(1, 'touch-kick')
   await game.advance(2)
-  expect(distance(await game.item(id), from)).toBeGreaterThan(0.3)
+  expect(levelDistance(await game.item(id), from)).toBeGreaterThan(0.3)
   const { yaw } = await game.state()
   await fingers.move(1, x - 30, y)
   expect((await game.state()).yaw).toBeGreaterThan(yaw + 0.05)
@@ -150,7 +151,7 @@ test('pushes a rock while the button is held, and the same thumb says where to',
   await game.advance(1)
   const left = await game.item(id)
   await game.advance(1)
-  expect(distance(await game.item(id), left)).toBeLessThan(0.05)
+  expect(levelDistance(await game.item(id), left)).toBeLessThan(0.05)
 })
 
 test('digs while the button is held, and the same thumb turns the view', async ({ game }) => {
@@ -251,6 +252,30 @@ test('sits down where there is a seat, looks around there, and stands up again',
   await expect(page.getByTestId('touch-jump')).toBeVisible()
 })
 
+test('a tap brings the camera back that rose over somebody who sat there and did nothing', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await goToSeat(game)
+  await page.getByTestId('touch-sit').tap()
+  await untilSitting(game, true)
+  await expect.poll(async () => {
+    await game.advance(2)
+    return (await game.state()).lookout.on
+  }, { timeout: 40_000 }).toBe(true)
+  await game.advance(9)
+  await expect(page.getByTestId('lookout').getByText('Tap to go back')).toBeVisible()
+  // Where the button to stand up was, or that for the settings: they are not what the tap is for.
+  for (const button of ['touch-sit', 'touch-menu']) {
+    await expect.poll(async () => {
+      await game.advance(4)
+      return eyeHeight(game)
+    }, { timeout: 40_000 }).toBeGreaterThan(4)
+    await page.getByTestId(button).tap({ force: true })
+    await expect.poll(() => eyeHeight(game), { timeout: 10_000 }).toBeLessThan(1.5)
+    expect(await game.state()).toMatchObject({ sitting: true, playing: true })
+  }
+})
+
 test('settings and backpack open and close with a tap, and a held thumb does not walk on', async ({ game }) => {
   const { page } = game
   const fingers = new Fingers(page)
@@ -274,6 +299,25 @@ test('settings and backpack open and close with a tap, and a held thumb does not
   await page.getByTestId('backpack-close').tap()
   expect((await game.state()).playing).toBe(true)
   await expect(page.getByTestId('keyboard')).not.toBeFocused()
+})
+
+test('a tap on the picture beside the settings goes on, but not the thumb that still walks when they open', async ({ game }) => {
+  const { page } = game
+  // Upright, the settings cover the whole screen of a phone.
+  await page.setViewportSize({ width: 844, height: 390 })
+  const fingers = new Fingers(page)
+  await game.open(LOOK)
+  const [x, y] = at(page, 0.44, 0.7)
+  await fingers.down(1, x, y)
+  await page.getByTestId('touch-menu').tap()
+  await expect(page.getByTestId('play')).toBeVisible()
+  await fingers.up(1, x, y)
+  await expect(page.getByTestId('play')).toBeVisible()
+  await fingers.down(2, x, y)
+  await fingers.up(2, x, y)
+  await expect(page.getByTestId('play')).toBeHidden()
+  expect((await game.state()).playing).toBe(true)
+  await expect.poll(async () => (await game.state()).speed).toBeLessThan(0.05)
 })
 
 test('a room is opened, shown as a code, locked and left again with taps alone', async ({ game }) => {
@@ -341,6 +385,47 @@ test('everything fits on every screen, lying and upright', async ({ game }) => {
     expect(canvas.width).toBe(width)
     expect(canvas.drawn).toBeCloseTo(canvas.shown, 1)
   }
+})
+
+test('the settings lead to the cheats, and a tap brings a heap of stones', async ({ game }) => {
+  const { page } = game
+  await game.open(LOOK)
+  await game.openGround()
+  await page.evaluate(() => {
+    const g = window.__strumyk!
+    const { feet } = g.state()
+    g.lookAt(feet.x + 2.5, feet.y, feet.z)
+    g.advance(0.05)
+  })
+  const stones = () => page.evaluate(() => {
+    const g = window.__strumyk!
+    const { shovelId } = g.state()
+    return g.items().filter(({ id }) => id > shovelId).length
+  })
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height })
+    await page.getByTestId('touch-menu').tap()
+    await page.getByTestId('cheats').tap()
+    await expect(page.getByTestId('terminal')).toBeVisible()
+    // A text field with the focus would bring up the keyboard of the phone.
+    await expect(page.getByTestId('terminal-line')).toBeHidden()
+    for (const name of ['cheat-give-me-stones', 'terminal-close']) {
+      const box = (await page.getByTestId(name).boundingBox())!
+      expect(Math.min(box.x, box.y, width - box.x - box.width, height - box.y - box.height), `${name} at ${width} × ${height}`).toBeGreaterThanOrEqual(0)
+      expect(Math.round(box.height), name).toBeGreaterThanOrEqual(44)
+    }
+    // The place under the crosshair stays in sight.
+    expect((await page.getByTestId('cheat-give-me-stones').boundingBox())!.y, `${width} × ${height}`).toBeGreaterThan(height / 2)
+    await page.getByTestId('terminal-close').tap()
+    await expect(page.getByTestId('terminal')).toBeHidden()
+  }
+  expect(await stones()).toBe(0)
+  await page.getByTestId('touch-menu').tap()
+  await page.getByTestId('cheats').tap()
+  await page.getByTestId('cheat-give-me-stones').tap()
+  await expect(page.getByTestId('terminal')).toBeHidden()
+  await game.advance(3)
+  expect(await stones()).toBeGreaterThan(8)
 })
 
 test('the ways to begin fit on every screen, and a tap begins the walk', async ({ game }) => {
@@ -430,6 +515,43 @@ test('the picture comes back after the phone took the graphics card away', async
   await expect.poll(async () => (await page.locator('#view').screenshot()).byteLength, { timeout: 15_000 }).toBeGreaterThan(before * 0.7)
   await expect.poll(async () => (await game.state()).draw?.triangles ?? 0).toBeGreaterThan(100_000)
   // The browser itself reports the loss as an error or a warning; nothing else may be wrong.
+  expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
+})
+
+test('no surface is missing if the phone took the graphics card away while the game was loading in the background', async ({ game }) => {
+  const { page } = game
+  /** How bright the ground is, which fills the picture then. */
+  const groundBelow = async (): Promise<number> => {
+    await page.evaluate(() => { const g = window.__strumyk!; const { x } = g.state().feet; g.standAt(x, g.zAt(x, -6)); g.look(0, -1.2); g.advance(0.5) })
+    await page.waitForTimeout(500)
+    return brightnessOf(page)
+  }
+  await game.open(LOOK)
+  const usual = await groundBelow()
+  await page.addInitScript(() => {
+    // Nobody asks a page in the background for pictures.
+    const ask = window.requestAnimationFrame.bind(window)
+    let isHidden = false
+    window.requestAnimationFrame = (draw) => ask(function later(time) { if (isHidden) ask(later); else draw(time) })
+    const loseIt = (): void => {
+      const view = window.__strumyk?.view()
+      // With the first picture behind the loading screen the surfaces are on the graphics card, and nowhere else any more.
+      if (!view || view.drawInfo.triangles === 0) { requestAnimationFrame(loseIt); return }
+      const canvas = document.querySelector<HTMLCanvasElement>('#view')!
+      const card = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+      isHidden = true
+      canvas.addEventListener('webglcontextlost', () => setTimeout(() => card.restoreContext()))
+      canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { isHidden = false; console.info('it is back') }, 50))
+      card.loseContext()
+    }
+    requestAnimationFrame(loseIt)
+  })
+  const back = page.waitForEvent('console', (message) => message.text() === 'it is back')
+  await page.reload()
+  await back
+  await game.started()
+  // Without its surfaces the ground is black.
+  await expect.poll(groundBelow, { timeout: 15_000 }).toBeGreaterThan(usual * 0.8)
   expect(game.errors.splice(0).filter((text) => !/context/i.test(text))).toEqual([])
 })
 

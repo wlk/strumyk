@@ -1,6 +1,6 @@
 import { frogsIn, type FrogLife } from '../../config/frogs'
 import type { Settings } from '../../config/settings'
-import { vec3, type Vec3 } from '../../core/math'
+import { levelLength, vec3, type Vec3 } from '../../core/math'
 import { createRandom } from '../../core/random'
 import { FILTER, STEP } from '../../physics/physicsWorld'
 import { FrogChorus } from '../../sim/frogs/chorus'
@@ -74,7 +74,7 @@ export class Frogs implements System {
   /** Where somebody looks at the forest. `ownYaw`: where the player looks. */
   private eyes(ownYaw: number): Onlooker {
     const { feet } = this.stage.player
-    return this.stage.get(Watching).onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
+    return this.stage.get(Watching).onlooker ?? { ...feet, yaw: ownYaw }
   }
 
   private gather(): void {
@@ -83,7 +83,7 @@ export class Frogs implements System {
     this.put(0, feet, speed, isCrouching, this.stage.get(Sitting).stillness)
     let n = 1
     // How long the others have been sitting nobody tells: frogs trust them as soon as they do.
-    for (const { now: { feet: at, motion, body, seat } } of companions.all) this.put(n++, at, Math.hypot(motion.x, motion.z), body.crouch > 0.5, seat?.share ?? 0)
+    for (const { now: { feet: at, motion, body, seat } } of companions.all) this.put(n++, at, levelLength(motion), body.crouch > 0.5, seat?.share ?? 0)
     this.walkers.length = n
   }
 

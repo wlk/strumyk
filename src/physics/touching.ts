@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { add, length, lerp3, quatFromUp, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, length, lerp3, placedBy, quatFromUp, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { lumpKey, sizeOf, turnOf, type Lump } from '../world/daub'
 import { FILTER, mudDesc, type Item, type PhysicsWorld } from './physicsWorld'
 import type { Contact } from './support'
@@ -32,11 +32,11 @@ export const woodProbe = (a: Vec3, b: Vec3, radius: number): Probe => {
 }
 /** Where a thing is, or where it could be. */
 export interface Pose { readonly position: Vec3; readonly rotation: Quat }
-const poseOf = ({ body }: Item): Pose => ({ position: body.translation(), rotation: body.rotation() })
+export const poseOf = ({ body }: Item): Pose => ({ position: body.translation(), rotation: body.rotation() })
 
 const probesOf = ({ shape, scale: size }: Item, { position: at, rotation: turn }: Pose): readonly Probe[] => {
   if (shape.kind === 'rock') return [{ shape: new RAPIER.Ball(Math.max(shape.radii.x, shape.radii.z) * size), at, turn }]
-  const place = (p: Vec3): Vec3 => add(at, rotate(turn, scale(p, size)))
+  const place = placedBy(at, turn, size)
   return shape.capsules.map(({ a, b, radius }) => woodProbe(place(a), place(b), radius * size))
 }
 

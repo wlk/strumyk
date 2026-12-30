@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, quatFromYaw, rotate, scale, sub, type Vec3 } from '../src/core/math'
+import { distance, quatFromYaw, rotate, scale, sub, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { reachedAt } from '../src/player/pickUp'
 import { SIDES } from '../src/player/skeleton'
@@ -62,10 +62,10 @@ describe('whatever is pressed at whatever moment', () => {
       const now = placesOf(scene, moment)
       const last = before
       if (last) {
-        measure('head', length(sub(now.head, last.head)) / STEP, when)
-        now.feet.forEach((foot, i) => measure('foot', length(sub(foot, last.feet[i]!)) / STEP, when))
+        measure('head', distance(now.head, last.head) / STEP, when)
+        now.feet.forEach((foot, i) => measure('foot', distance(foot, last.feet[i]!) / STEP, when))
         const faster = now.hands.map((hand, i) => scale(sub(hand, last.hands[i]!), 1 / STEP))
-        speeds?.forEach((speed, i) => measure('hand', length(sub(faster[i]!, speed)), when))
+        speeds?.forEach((speed, i) => measure('hand', distance(faster[i]!, speed), when))
         speeds = faster
       }
       before = now
@@ -79,7 +79,7 @@ describe('whatever is pressed at whatever moment', () => {
         else loose.delete(item.id)
         // What waits in the backpack for a hand moves with the back of the player.
         const isInPack = taken?.item === item && taken.from !== null && reachedAt(taken) < 1
-        if (old && isMoved && !isInPack && length(sub(at, old)) > 0.004) measure('apart', palmTo(item, moment), `${item.kind} ${when}`)
+        if (old && isMoved && !isInPack && distance(at, old) > 0.004) measure('apart', palmTo(item, moment), `${item.kind} ${when}`)
         if (isMoved) lying.set(item.id, at)
         else lying.delete(item.id)
       }

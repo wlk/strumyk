@@ -1,3 +1,4 @@
+import { fraction } from '../../core/math'
 import { WORLD } from '../../world/stream'
 
 /**
@@ -6,7 +7,7 @@ import { WORLD } from '../../world/stream'
  */
 export const drawnHeightAt = ({ heightAt, cell }: { heightAt(x: number, z: number): number; readonly cell: number }, x: number, z: number): number => {
   const [i, k] = [(x - WORLD.farMinX) / cell, (z + WORLD.halfZ) / cell]
-  const [across, along] = [k - Math.floor(k), i - Math.floor(i)]
+  const [across, along] = [fraction(k), fraction(i)]
   const [x0, z0] = [x - along * cell, z - across * cell]
   // The same two triangles as in `stripIndex`: they meet from the next point across to the next one along the stream.
   const [b, c] = [heightAt(x0, z0 + cell), heightAt(x0 + cell, z0)]

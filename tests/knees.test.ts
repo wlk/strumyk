@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { length, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, length, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import type { FootPose } from '../src/player/gait'
 import { legPose, type LegState } from '../src/player/legPose'
@@ -44,7 +44,7 @@ describe('the knee', () => {
       let before = legOf(UPRIGHT, { up, aside, ahead: -0.4 })
       for (let ahead = -0.4; ahead < 0.4; ahead += SWING * STEP) {
         const now = legOf(UPRIGHT, { up, aside, ahead }, before.leg)
-        expect(length(sub(now.knee, before.knee)) / STEP, `${up} m up, ${ahead.toFixed(2)} m ahead`).toBeLessThan(QUICK)
+        expect(distance(now.knee, before.knee) / STEP, `${up} m up, ${ahead.toFixed(2)} m ahead`).toBeLessThan(QUICK)
         before = now
       }
     }
@@ -72,7 +72,7 @@ describe('a leg', () => {
       let before = legOf(UPRIGHT, { up: 0.4, ahead, aside })
       for (let up = 0.4; up < 1.4; up += SWING * STEP) {
         const now = legOf(UPRIGHT, { up, ahead, aside }, before.leg)
-        expect(length(sub(now.ankle, before.ankle)) / STEP, `${up.toFixed(2)} m up, ${ahead} m ahead, ${aside} m to the side`).toBeLessThan(QUICK)
+        expect(distance(now.ankle, before.ankle) / STEP, `${up.toFixed(2)} m up, ${ahead} m ahead, ${aside} m to the side`).toBeLessThan(QUICK)
         before = now
       }
     }

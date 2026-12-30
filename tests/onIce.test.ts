@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { levelDistance } from '../src/core/math'
 import type { GameEvent, Simulation } from '../src/game/simulation'
 import { STEP } from '../src/physics/physicsWorld'
 import { ONTO_ICE } from '../src/player/player'
@@ -33,7 +34,7 @@ const overWater = (): number => sim.player.feet.y - surfaceAt(sim.player.feet)
 const WET = 0.035
 /** Water that comes out where the walker is. Things fall into the stream on their own, somewhere else. */
 const splashesNear = (events: readonly GameEvent[]) =>
-  ofType(events, 'splash').filter(({ position }) => Math.hypot(position.x - sim.player.feet.x, position.z - sim.player.feet.z) < 2.5)
+  ofType(events, 'splash').filter(({ position }) => levelDistance(position, sim.player.feet) < 2.5)
 /** Walks on the spot: a few steps to and fro. */
 const pace = (seconds: number, yaw = Math.PI / 2) => {
   const events: GameEvent[] = []
@@ -203,7 +204,7 @@ describe('a deep pool under the ice', () => {
       events.push(...run(STEP, { forward: 1, yaw: Math.PI / 2 }))
       if (!deep) break
       expect(sim.player.standsOnIce).toBe(false)
-      waded = Math.hypot(sim.player.feet.x - pool.x, sim.player.feet.z - pool.z)
+      waded = levelDistance(sim.player.feet, pool)
     }
     // Further than the hole was wide.
     expect(waded).toBeGreaterThan(0.4)

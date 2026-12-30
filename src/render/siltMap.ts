@@ -1,5 +1,6 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import type { Silt } from '../sim/silt'
+import { mapOf } from './dataTextures'
 
 /**
  * The silt in the water as a texture for the water surface, cell by cell like the map of the water itself.
@@ -14,10 +15,7 @@ export class SiltMap {
 
   constructor(private readonly silt: Silt, private readonly columns: number, private readonly rows: number) {
     this.data = new Uint8Array(columns * rows)
-    this.texture = new THREE.DataTexture(this.data, rows, columns, THREE.RedFormat, THREE.UnsignedByteType)
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter
-    this.texture.unpackAlignment = 1
-    this.texture.needsUpdate = true
+    this.texture = mapOf(this.data, rows, 'mixed')
   }
 
   /** `first` is the first column of the grid that the map shows. Says whether any water in the map is muddy. */

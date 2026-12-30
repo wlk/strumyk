@@ -39,6 +39,9 @@ const HERO_TREES: readonly HeroTree[] = [
   ['alder', 452.5, 0.2, 0.95, 0.04, 0.1, 1], ['sapling', 468, -0.5, 1.1, 0, 0, 2], ['alder', 481, 0.4, 1.05, -0.06, -0.08, 3], ['hazel', 486.5, 0.5, 1, 0, 0, 0], ['crooked', 507, 0.1, 1, 0.12, -0.2, 5], ['oak', 634.5, 3.3, 0.85, 0, 0, 2],
 ]
 
+/** They have the first numbers. */
+export const isHero = (id: number): boolean => id < HERO_TREES.length
+
 type Mix = readonly (readonly [species: string, share: number])[]
 const MIX: Record<'ravine' | 'plain' | 'fen' | 'old', Mix> = {
   ravine: [['lime', 0.17], ['alder', 0.17], ['oak', 0.1], ['hornbeam', 0.18], ['pole', 0.24], ['sapling', 0.15], ['hazel', 0.08], ['limeCluster', 0.03]],

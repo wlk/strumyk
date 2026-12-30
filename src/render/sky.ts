@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { skyDistance, type EnvironmentState } from '../config/environment'
+import { smoothstep } from '../core/math'
 import { GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
+import { SUN_DIRECTION } from './sunShadow'
 
 const FRAGMENT = /* glsl */ `
 varying vec3 vDir;
@@ -44,13 +46,13 @@ const makeMaterial = (disc: boolean): THREE.ShaderMaterial =>
     fragmentShader: FRAGMENT,
   })
 
-const SHADOW_REACH = 26
 /**
  * The light from the sky is made anew when the sky has changed by so much, but after so many seconds at the earliest, and after so
  * many anyway. When a shower comes up by itself that is once every few seconds, and not four times a second for minutes.
  */
 const PROBE = { change: 0.012, soonest: 0.25, latest: 20 } as const
-const SUN_DIRECTION = new THREE.Vector3(0.48, 0.62, -0.62).normalize()
+/** The sun has to be this strong before shadows far away show, and this strong until they are as dark as those close by. */
+const FAR_SUN = { from: 0.8, full: 1.8 } as const
 
 /** Sky dome, sun, and the image-based light made from the sky. */
 export class Sky {
@@ -64,7 +66,7 @@ export class Sky {
   private probed: EnvironmentState | null = null
   private age = Infinity
 
-  constructor(renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, shadowSize: number) {
+  constructor(renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, shadow: THREE.DirectionalLightShadow) {
     const geometry = new THREE.IcosahedronGeometry(1, 4)
     this.dome = new THREE.Mesh(geometry, makeMaterial(true))
     this.dome.frustumCulled = false
@@ -77,16 +79,8 @@ export class Sky {
     shared.uSun.value.copy(SUN_DIRECTION)
     this.sun = new THREE.DirectionalLight(0xffffff, 1)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(shadowSize, shadowSize)
-    // Just enough against stripes on the ground: with more, the shadow of a boot would begin beside the boot.
-    this.sun.shadow.bias = -0.0002
-    this.sun.shadow.normalBias = 0.02
-    this.sun.shadow.radius = 2.2
-    const camera = this.sun.shadow.camera
-    camera.left = camera.bottom = -SHADOW_REACH
-    camera.right = camera.top = SHADOW_REACH
-    camera.near = 5
-    camera.far = 110
+    this.sun.shadow = shadow
+    this.sun.position.copy(SUN_DIRECTION)
     scene.add(this.dome, this.sun, this.sun.target)
     scene.fog = new THREE.FogExp2(0xffffff, 0.03)
   }
@@ -109,6 +103,7 @@ export class Sky {
     this.sun.color.setRGB(...env.sunColor)
     this.sun.intensity = env.sunIntensity
     shared.uSunPower.value = env.sunIntensity / 4.6
+    shared.uFarSun.value = smoothstep(FAR_SUN.from, FAR_SUN.full, env.sunIntensity)
     this.scene.environmentIntensity = env.ambientIntensity
     this.age += dt
     const isOld = this.probed === null || skyDistance(env, this.probed) > PROBE.change
@@ -124,13 +119,8 @@ export class Sky {
     this.scene.environment = next.texture
   }
 
-  /** Keep the shadow area around the player, snapped to texels so edges do not crawl. */
-  follow(position: THREE.Vector3): void {
-    const texel = (SHADOW_REACH * 2) / this.sun.shadow.mapSize.x
-    const snap = (v: number) => Math.round(v / texel) * texel
-    this.sun.target.position.set(snap(position.x), snap(position.y), snap(position.z))
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIRECTION, 60)
-  }
+  /** The sun throws shadows that one sees from far away. */
+  get hasFarShadows(): boolean { return shared.uFarSun.value > 0 }
 
   dispose(): void {
     ;(this.probeDome.material as THREE.Material).dispose()

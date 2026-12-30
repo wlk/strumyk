@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/config/settings'
-import { length, sub, turnBetween, vec3 } from '../src/core/math'
+import { distance, sub, turnBetween, vec3 } from '../src/core/math'
 import { COMMANDS, type Commanded } from '../src/game/shell/commands'
 import { situationOf } from '../src/game/shell/situation'
 import { listenerOf, soundscapeOf } from '../src/game/shell/soundscape'
@@ -52,7 +52,7 @@ describe('the key to sit down', () => {
     expect(sitting.seat).toBeNull()
     go(1.2)
     expect(sim.player.isSitting).toBe(false)
-    expect(length(sub(sim.player.feet, feet))).toBeLessThan(0.05)
+    expect(distance(sim.player.feet, feet)).toBeLessThan(0.05)
     expect(sitting.canSit).toBe(true)
   })
 
@@ -132,7 +132,7 @@ describe('sitting', () => {
         go(0.1, { jump: true }, watch)
         go(1.1, {}, watch)
         expect(sitting.isSitting, where).toBe(false)
-        expect(length(sub(sim.player.feet, feet)), where).toBeLessThan(0.35)
+        expect(distance(sim.player.feet, feet), where).toBeLessThan(0.35)
       }
     }
     // Some lie over the stream, where the boots would stand in deep water.
@@ -287,11 +287,11 @@ describe('sitting', () => {
     const { feet } = sim.player
     sit(trunk)
     const walk = sim.remember(look)
-    expect(length(sub(vec3(walk.player.x, walk.player.y, walk.player.z), feet))).toBeLessThan(0.05)
+    expect(distance(vec3(walk.player.x, walk.player.y, walk.player.z), feet)).toBeLessThan(0.05)
     const later = new Simulation(sim.layout, DEFAULT_SETTINGS, { settleSeconds: 0.2, waterSeconds: 0.2 }, 0, walk)
     for (let t = 0; t < 0.5; t += STEP) later.step(IDLE, 0)
     expect(later.get(Sitting).isSitting).toBe(false)
-    expect(length(sub(later.player.feet, feet))).toBeLessThan(0.15)
+    expect(distance(later.player.feet, feet)).toBeLessThan(0.15)
     later.dispose()
     sitting.rise()
   }, 60_000)
@@ -331,7 +331,7 @@ describe('a forest that gets used to somebody', () => {
     go(0.1)
     expect(sitting.stillness).toBeGreaterThan(0.4)
     expect(known()).toEqual([sitting.stillness, sitting.stillness])
-    sim.get(Watching).watch({ x: sim.player.feet.x + 5, z: 4, yaw: 0 })
+    sim.get(Watching).watch({ x: sim.player.feet.x + 5, y: 5, z: 4, yaw: 0 })
     go(0.1)
     expect(known()).toEqual([0, 0])
     sim.get(Watching).watch(null)

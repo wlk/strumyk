@@ -1,10 +1,10 @@
-import { smoothstep } from '../core/math'
+import { nearAlong } from '../core/cells'
 import { between, createRandom, type Random } from '../core/random'
 import { BOULDER_SIZE } from './aside'
 import { MOUNTAIN } from './land/mountain'
 import type { BoulderPlacement, ItemSpawn, TreePlacement } from './layout'
 import { mireAt } from './mires'
-import { nicheAt, type Niche } from './niche'
+import { above, below, nicheAt, type Niche } from './niche'
 import { distanceToWalls, onTrail } from './site'
 import type { Occupies } from './spots'
 import { halfWidth, meadowWeight, streamDistance, WORLD, zAt } from './stream'
@@ -24,9 +24,6 @@ interface BushPlan {
   /** Lies on the ground like a cushion, so it tilts with the slope. All others stand upright. */
   readonly lies?: boolean
 }
-
-const above = (from: number, to: number, value: number): number => smoothstep(from, to, value)
-const below = (from: number, to: number, value: number): number => 1 - smoothstep(from, to, value)
 
 /** Bushes as they grow in the woods and along the streams of central Poland. */
 export const BUSHES: Readonly<Record<BushName, BushPlan>> = {
@@ -91,11 +88,7 @@ const footOf = (name: BushName, scale: number): number => {
 /** Tells whether the foot of a bush has room at a place. */
 const roomBetween = ({ trees, boulders, items, shovelSpots, isTaken }: Before): Occupies => {
   const trunks = new TreeIndex(trees)
-  const near = <T extends { readonly x: number }>(all: readonly T[]): ((x: number) => readonly T[]) => {
-    const cells = Map.groupBy(all, ({ x }) => Math.floor(x / CELL))
-    return (x) => [-1, 0, 1].flatMap((n) => cells.get(Math.floor(x / CELL) + n) ?? [])
-  }
-  const [stones, things] = [near(boulders), near(items)]
+  const [stones, things] = [nearAlong(boulders, CELL, ({ x }) => x), nearAlong(items, CELL, ({ x }) => x)]
   return (x, z, size) => {
     const distance = Math.abs(streamDistance(x, z))
     if (distance < halfWidth(x) + ROOM.water + size || VIEWS.some(({ from, to, within }) => x > from && x < to && distance < within)) return false

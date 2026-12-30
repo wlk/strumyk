@@ -1,3 +1,4 @@
+import { constants } from '../../core/constants'
 import { clamp01, lerp, shareAlong, smoothstep } from '../../core/math'
 import { fbm2, noise2 } from '../../core/noise'
 import { between, createRandom } from '../../core/random'
@@ -49,7 +50,7 @@ export const KNOLLS: readonly Knoll[] = [
 export const HOLLOW_WAY: readonly Spot[] = [[-6, -40], [14, -32], [36, -34], [58, -27], [84, -31]]
 
 export const CUTS: readonly Cut[] = [
-  { line: [[-352, -44], [-346, -35], [-349, -26], [-343, -16]], deep: 2.4, half: 5.5, square: 1 },
+  { line: [[-326, -44], [-320, -35], [-323, -26], [-317, -16]], deep: 2.4, half: 5.5, square: 1 },
   { line: [[-14, -47], [-24, -38], [-21, -28], [-29, -18], [-31, -12]], deep: 3, half: 6.2, square: 1 },
   { line: HOLLOW_WAY, deep: 1.5, half: 2.6, square: 2.4 },
   { line: [[121, 47], [128, 37], [124, 27], [129, 18]], deep: 2.5, half: 5.4, square: 1 },
@@ -57,18 +58,18 @@ export const CUTS: readonly Cut[] = [
 ]
 
 /** The stream once ran here and has levelled the ground, so high above its bed today, metres. The slopes keep back. */
-export const PLAINS: readonly (Region & { readonly height: number })[] = [{ x: 474, z: -29, reach: 50, height: 2.3 }]
+export const PLAINS: readonly (Region & { readonly height: number })[] = [constants({ x: 474, z: -29, reach: 50, height: 2.3 })]
 
 /** Rock lies close below the ground here: the slope goes down in steps. */
 export const LEDGES: readonly (Region & { readonly step: number })[] = [
-  { x: -297, z: 27, reach: 26, step: 1.9 }, { x: 288, z: -31, reach: 24, step: 1.7 },
+  constants({ x: -297, z: 27, reach: 26, step: 1.9 }), constants({ x: 288, z: -31, reach: 24, step: 1.7 }),
 ]
 
 /**
  * People dug the sand and the clay for the walls of the mill out of the slope here. The floor is level, the wall stands behind it, and
  * a way so many metres wide to both sides leads out to the valley. A `wall` that is less deep than two metres gets pleats from the net.
  */
-export const SAND_PIT = { x: 351, z: 27, reach: [12.5, 10], floor: 1.6, wall: 2.5, way: 4.2 } as const
+export const SAND_PIT = constants({ x: 351, z: 27, reach: [12.5, 10], floor: 1.6, wall: 2.5, way: 4.2 })
 
 /** A knoll is gone at this many times its reach. */
 const FADED = 1.75

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { targetEnvironment } from '../src/config/environment'
 import { HABITS, MUSHROOMS, type MushroomKind } from '../src/config/mushrooms'
-import { DEFAULT_SETTINGS, SEASONS, updateSettings, type Season, type Settings } from '../src/config/settings'
-import { clamp01 } from '../src/core/math'
+import { SEASONS, type Season, type Settings } from '../src/config/settings'
+import { clamp01, distance, levelDistance } from '../src/core/math'
 import { createLayout } from '../src/world/layout'
 import { DEEPEST } from '../src/world/litter'
 import { growMushrooms, isUp, type Mushroom } from '../src/world/mushrooms'
@@ -13,11 +12,12 @@ import { wornAt } from '../src/world/spots/path'
 import { bedHeight, valleyWidth, halfWidth, streamDistance, WORLD, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
+import { environmentWith } from './weather'
 
 const layout = createLayout()
 const mushrooms = growMushrooms(layout)
 
-const upIn = (patch: Partial<Settings>): readonly number[] => targetEnvironment(updateSettings(DEFAULT_SETTINGS, patch)).mushrooms
+const upIn = (patch: Partial<Settings>): readonly number[] => environmentWith(patch).mushrooms
 const shareOf = (kind: MushroomKind, patch: Partial<Settings>): number => upIn(patch)[MUSHROOMS.indexOf(kind)]!
 const visibleIn = (season: Season): readonly Mushroom[] => {
   const up = upIn({ season, weather: 'overcast' })
@@ -26,7 +26,7 @@ const visibleIn = (season: Season): readonly Mushroom[] => {
 const kindsIn = (season: Season): ReadonlySet<MushroomKind> => new Set(visibleIn(season).map(({ kind }) => kind))
 /** Mushrooms of one kind that stand close together count once. */
 const familiesOf = (some: readonly Mushroom[]): readonly Mushroom[] => some.reduce<readonly Mushroom[]>((found, one) =>
-  (found.some(({ kind, at }) => kind === one.kind && Math.hypot(at.x - one.at.x, at.z - one.at.z) < 1.6) ? found : [...found, one]), [])
+  (found.some(({ kind, at }) => kind === one.kind && levelDistance(at, one.at) < 1.6) ? found : [...found, one]), [])
 
 describe('mushrooms and the year', () => {
   it('there are some in every season, and each season has kinds of its own', () => {
@@ -132,7 +132,7 @@ describe('where mushrooms grow', () => {
   it('on wood no family grows through another one', () => {
     const onWood = mushrooms.filter(({ soil }) => !soil)
     const tooClose = onWood.flatMap(({ kind, at }) => onWood
-      .filter((other) => other.kind !== kind && Math.hypot(other.at.x - at.x, other.at.y - at.y, other.at.z - at.z) < 0.17)
+      .filter((other) => other.kind !== kind && distance(other.at, at) < 0.17)
       .map((other) => `${kind} and ${other.kind} at ${at.x.toFixed(1)}`))
     expect([...new Set(tooClose)]).toEqual([])
   })
@@ -140,7 +140,7 @@ describe('where mushrooms grow', () => {
   it('the places of the photos stay as the photos show them, with the bracket fungi they already have', () => {
     const { spots } = layout
     const near = (place: { readonly x: number; readonly y: number; readonly z: number }, metres: number) =>
-      mushrooms.filter(({ at }) => Math.hypot(at.x - place.x, at.y - place.y, at.z - place.z) < metres).map(({ kind }) => kind)
+      mushrooms.filter(({ at }) => distance(at, place) < metres).map(({ kind }) => kind)
     expect(spots.brackets.flatMap((bracket) => near(bracket, 0.3))).toEqual([])
     expect(spots.cuts.flatMap(({ center }) => near(center, 0.3))).toEqual([])
     const [x, z] = spots.shelter.middle

@@ -1,5 +1,6 @@
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { mean } from '../src/core/math'
 import { FACES } from '../src/player/face'
 import { EYE } from '../src/player/skeleton'
 import { readHeads, type Heads } from '../src/render/head/headData'
@@ -66,7 +67,7 @@ describe('the heads that come with the game', () => {
     const apart = (a: Float32Array, b: Float32Array, which: (place: Place) => boolean): number => {
       const [p, q] = [placesOf(a), placesOf(b)]
       const far = common.flatMap((place, n) => (which(place) ? [Math.hypot(p[n]![0] - q[n]![0], p[n]![1] - q[n]![1], p[n]![2] - q[n]![2])] : []))
-      return far.reduce((sum, d) => sum + d, 0) / far.length
+      return mean(far)
     }
     heads.people.forEach((a, n) => {
       // From two metres away an eye can just tell half a millimetre: here it is twice as much on average.
@@ -83,11 +84,11 @@ describe('the heads that come with the game', () => {
       const all = placesOf(person)
       const off = other.flatMap((n, i) => (n < 0 || common[i]![1] > 0.02 || common[i]![1] < -0.11 ? [] : [Math.hypot(all[i]![0] + all[n]![0], all[i]![1] - all[n]![1], all[i]![2] - all[n]![2])]))
       expect(off.length).toBeGreaterThan(1000)
-      return off.reduce((sum, d) => sum + d, 0) / off.length
+      return mean(off)
     })
     // Faces of healthy people are 0.5 to 0.6 mm away from their mirror image on average, and nearly all less than 1 mm (PMC3969526).
-    expect(means.reduce((sum, mean) => sum + mean, 0) / means.length).toBeGreaterThan(0.0004)
-    expect(means.reduce((sum, mean) => sum + mean, 0) / means.length).toBeLessThan(0.0008)
+    expect(mean(means)).toBeGreaterThan(0.0004)
+    expect(mean(means)).toBeLessThan(0.0008)
     for (const mean of means) { expect(mean).toBeGreaterThan(0.0002); expect(mean).toBeLessThan(0.0015) }
   })
 

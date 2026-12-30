@@ -1,7 +1,16 @@
 import * as THREE from 'three'
+import { LAYERS } from './layers'
 
-/** The layer of what only the water sees: the camera of the player passes it by, and it casts no shadow. */
-export const MIRROR_LAYER = 1
+/** Draws a mirror image: without these objects, and with the shadows as they are. */
+export const asMirrored = (renderer: THREE.WebGLRenderer, hidden: readonly THREE.Object3D[], draw: () => void): void => {
+  const visible = hidden.map((object) => object.visible)
+  hidden.forEach((object) => { object.visible = false })
+  const shadows = renderer.shadowMap.needsUpdate
+  renderer.shadowMap.needsUpdate = false
+  draw()
+  renderer.shadowMap.needsUpdate = shadows
+  hidden.forEach((object, i) => { object.visible = visible[i]! })
+}
 
 /**
  * Surroundings of the water as a cube map, refreshed one face per call so the cost is spread
@@ -16,20 +25,14 @@ export class Reflection {
     this.cube = new THREE.CubeCamera(0.15, 160, target)
     this.cube.coordinateSystem = renderer.coordinateSystem
     this.cube.updateCoordinateSystem()
-    this.cube.layers.enable(MIRROR_LAYER)
+    this.cube.layers.enable(LAYERS.simple)
   }
 
   /** Go on with the next face, or, for the first picture of a place, make the whole mirror image at once. */
-  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, wanted: THREE.Vector3, hidden: readonly THREE.Object3D[], whole = false): void {
-    const visible = hidden.map((object) => object.visible)
-    hidden.forEach((object) => { object.visible = false })
-    const shadows = renderer.shadowMap.needsUpdate
-    renderer.shadowMap.needsUpdate = false
+  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, wanted: THREE.Vector3, whole = false): void {
     if (whole) this.face = 0
     do this.renderFace(renderer, scene, wanted)
     while (whole && this.face !== 0)
-    renderer.shadowMap.needsUpdate = shadows
-    hidden.forEach((object, i) => { object.visible = visible[i]! })
   }
 
   private renderFace(renderer: THREE.WebGLRenderer, scene: THREE.Scene, wanted: THREE.Vector3): void {

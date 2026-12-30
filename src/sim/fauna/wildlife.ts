@@ -1,19 +1,21 @@
 import { visitsIn, type AnimalKind, type Voice } from '../../config/fauna'
 import type { Season, Settings } from '../../config/settings'
-import type { Vec3 } from '../../core/math'
+import { levelDistance, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
 import { alarmAt, lookBeforeFlight } from './alarm'
+import { alongTheWay, headsFor, isTurning, whoIsMet } from './alongTheWay'
 import { climbAway, escapeUpTree, isBehindTrunk } from './climbing'
 import { flyAway } from './flying'
 import type { Habitat } from './habitat'
 import { individual } from './individual'
 import { opening } from './opening'
+import { Pace } from './pace'
 import { PLANS, type Member } from './plans'
 import { advance, lookUp, restOfWay, setOut, stay, turnBack, watching, type Animal, type Leg } from './route'
 import { eagerness } from './trust'
 import { runAway, WALKERS, type Runner, type Scene } from './walking'
-import { canSee, distanceTo, type Standpoint, type Watcher } from './watcher'
+import { canSee, type Standpoint, type Watcher } from './watcher'
 
 interface Visitor {
   readonly kind: AnimalKind
@@ -58,8 +60,18 @@ const FIRST = [0.15, 0.9] as const
 const SPREAD = [0.67, 1.33] as const
 /** With so many around, others wait. */
 const CROWD = 14
+/**
+ * A camera on its flight meets somebody every so many seconds. They stand this far ahead of it, metres, and are forgotten so far behind
+ * it. Where it turns round they are nearer: it looks the other way when they turn up.
+ */
+const MEETS = { every: [5, 9], ahead: [80, 92], turning: [20, 65], passed: 30 } as const
+/** Those that it meets first after a jump, metres ahead. */
+const MET_FIRST = [[18, 40], [42, 64], [66, 88]] as const
 /** Slowest and fastest groups, in parts of the usual speed. */
 const PACE = [0.86, 1.16] as const
+
+/** Whether a camera on its flight has left somebody behind. It does not turn round for them. */
+const hasPassed = (watcher: Watcher, at: Vec3): boolean => watcher.isCamera === true && (at.x - watcher.x) * headsFor(watcher) < -MEETS.passed && !canSee(watcher, at)
 
 /**
  * Animals that live their own life around the player: they come from out of sight, follow a way that is planned
@@ -71,9 +83,10 @@ export class Wildlife {
   private usual: ReadonlyMap<AnimalKind, number> = new Map()
   private climate: Pick<Settings, 'season' | 'weather'> | null = null
   private untilRetry = 0
+  /** Seconds until a camera meets somebody again. */
+  private untilMet = 0
   private lastId = 0
-  private before: { readonly x: number; readonly z: number } | null = null
-  private pace: readonly [x: number, z: number] = [0, 0]
+  private readonly pace = new Pace()
 
   constructor(private readonly habitat: Habitat, private readonly random: Random) {}
 
@@ -89,7 +102,7 @@ export class Wildlife {
 
   /** `at` is where the player stands and looks. Returns the calls to be heard. */
   step(dt: number, at: Standpoint, isFrozen = false): readonly Call[] {
-    const scene: Scene = { habitat: this.habitat, random: this.random, isFrozen, watcher: this.watch(at, dt) }
+    const scene: Scene = { habitat: this.habitat, random: this.random, isFrozen, watcher: { ...at, ...this.pace.follow(at, dt) } }
     const calls: Call[] = []
     this.visitors = this.visitors.flatMap((visitor) => {
       const next = this.live(visitor, scene, dt)
@@ -98,6 +111,7 @@ export class Wildlife {
       return next ? [{ ...next, isNew: next.wait > 0 }] : []
     })
     this.invite(scene, dt)
+    if (scene.watcher.isCamera) this.accompany(scene, dt)
     return calls
   }
 
@@ -111,6 +125,26 @@ export class Wildlife {
    * everybody else comes from out of sight.
    */
   open(season: Season, scene: Scene): boolean { return this.bring('roeDeer', opening(scene, season), true) }
+
+  /** A camera has jumped to another part of the forest, and the picture is dark: whom it meets first is there already. */
+  populate(season: Season, scene: Scene): void {
+    for (const ahead of MET_FIRST) this.meet(season, scene, ahead, true)
+    this.untilMet = between(this.random, ...MEETS.every)
+  }
+
+  private meet(season: Season, scene: Scene, ahead: readonly [near: number, far: number], isDark = false): boolean {
+    const kind = whoIsMet(this.random, (one) => this.usual.has(one))
+    return kind !== null && this.bring(kind, alongTheWay({ ...scene, isDark }, kind, season, ahead))
+  }
+
+  /** A camera is past every place after a few seconds. So that it sees somebody at all, they are there before it comes. */
+  private accompany(scene: Scene, dt: number): void {
+    this.untilMet -= dt
+    if (this.untilMet > 0 || !this.climate) return
+    const isCrowded = this.visitors.filter(({ kind }) => !HIGH_IN_THE_SKY.has(kind)).length > CROWD
+    const isMet = !isCrowded && this.meet(this.climate.season, scene, isTurning(scene.watcher) ? MEETS.turning : MEETS.ahead)
+    this.untilMet = isMet ? between(this.random, ...MEETS.every) : RETRY
+  }
 
   private bring(kind: AnimalKind, members: readonly Member[] | null, isCurious = false): boolean {
     if (!members) return false
@@ -128,16 +162,6 @@ export class Wildlife {
   private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number, isCurious: boolean): Visitor {
     const self = individual(this.random, look)
     return { kind, wait, isCurious, isLeaving: false, alert: null, cornered: 0, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
-  }
-
-  private watch(at: Standpoint, dt: number): Watcher {
-    const { before, pace } = this
-    this.before = at
-    const [x, z] = before ? [(at.x - before.x) / dt, (at.z - before.z) / dt] : [0, 0]
-    // A jump to another place is no movement.
-    const share = Math.hypot(x, z) > 12 ? 1 : Math.min(1, dt * 1.5)
-    this.pace = share === 1 ? [0, 0] : [pace[0] + (x - pace[0]) * share, pace[1] + (z - pace[1]) * share]
-    return { ...at, speedX: this.pace[0], speedZ: this.pace[1] }
   }
 
   private invite(scene: Scene, dt: number): void {
@@ -164,8 +188,8 @@ export class Wildlife {
     const isMoving = !watcher.isCamera && Math.hypot(watcher.speedX, watcher.speedZ) > NOTICED
     const animal = advance(isMoving ? lookUp(visitor.animal) : visitor.animal, dt)
     if (HIGH_IN_THE_SKY.has(kind)) return animal.legs.length > 0 ? { ...visitor, animal } : null
-    const distance = distanceTo(watcher, animal.position)
-    if (distance > LOST) return null
+    const distance = levelDistance(watcher, animal.position)
+    if (distance > LOST || hasPassed(watcher, animal.position)) return null
     if (animal.legs.length === 0) return this.isGone(animal, scene, distance) ? null : this.leave({ ...visitor, animal }, scene)
     if (!visitor.isLeaving && this.isOver(kind, scene)) return this.leave({ ...visitor, animal }, scene)
     return this.beware({ ...visitor, animal }, scene, distance, dt)
@@ -230,7 +254,7 @@ export class Wildlife {
   private leave(visitor: Visitor, scene: Scene): Visitor | null {
     const { kind, animal, trunks = [] } = visitor
     const { position, up } = animal
-    const [trunk] = trunks.toSorted((a, b) => distanceTo(position, a) - distanceTo(position, b))
+    const [trunk] = trunks.toSorted((a, b) => levelDistance(position, a) - levelDistance(position, b))
     if (trunk && Math.abs(up.y) < 0.5) return this.follow(visitor, [climbAway(scene, trunk, position.y - trunk.y, Math.atan2(up.z, up.x))])
     if (BIRDS.has(kind)) return this.follow(visitor, [flyAway(scene, position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
     const walker = WALKERS[kind as Runner]

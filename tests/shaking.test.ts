@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { cross, length, normalize, sub, vec3, type Vec3 } from '../src/core/math'
+import { cross, distance, length, normalize, sub, vec3, type Vec3 } from '../src/core/math'
 import { loadRapier } from '../src/physics/physicsWorld'
 import { SIDES } from '../src/player/skeleton'
 import { fingerEnds, handScene } from './handScene'
@@ -35,7 +35,7 @@ describe('shaking a tree', () => {
         const grip = handling.grips[side]
         if (!grip || (handling.reaching[side]?.hand ?? 1) < 1) continue
         touched++
-        expect(length(sub(pose.get(`${side}:hand`)!.position, grip.position))).toBeLessThan(0.005)
+        expect(distance(pose.get(`${side}:hand`)!.position, grip.position)).toBeLessThan(0.005)
         const room = fingerEnds(side, grip).map(({ finger, at, glove }) => ({ finger, gap: bark(at) - glove }))
         expect(Math.min(...room.map(({ gap }) => gap))).toBeGreaterThan(-0.012)
         const touching = [0, 1, 2, 3, 4].filter((n) => room.some(({ finger, gap }) => finger === n && gap < 0.008))

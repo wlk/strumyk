@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isOnCliff } from '../src/world/canyon'
 import { targetEnvironment } from '../src/config/environment'
 import { DEFAULT_SETTINGS, SEASONS, type Season } from '../src/config/settings'
 import { Ground } from '../src/world/ground'
@@ -8,10 +9,10 @@ import { halfWidth, zAt } from '../src/world/stream'
 import { terrainMasks } from '../src/world/terrain'
 
 const FOREST: readonly (readonly [from: number, to: number])[] = [[2, 40], [52, 110], [-420, -350]]
-/** Depths on dry land along a stretch of the stream, up to 11 m from it. */
+/** Depths on dry land along a stretch of the stream, up to 11 m from it, and not on the walls of the canyon. */
 const depths = (from: number, to: number): readonly number[] => {
   const found: number[] = []
-  for (let x = from; x < to; x += 0.43) for (let d = -11; d < 11; d += 0.51) if (Math.abs(d) > halfWidth(x) + 0.1) found.push(litterDepth(x, zAt(x, d)))
+  for (let x = from; x < to; x += 0.43) for (let d = -11; d < 11; d += 0.51) if (Math.abs(d) > halfWidth(x) + 0.1 && !isOnCliff(x, zAt(x, d), 0)) found.push(litterDepth(x, zAt(x, d)))
   return found
 }
 const share = (all: readonly number[], is: (depth: number) => boolean) => all.filter(is).length / all.length

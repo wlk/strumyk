@@ -1,3 +1,4 @@
+import { inParts } from '../core/curve'
 import { add, lerp, lerp3, scale, vec3, type Vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
 import { between, type Random } from '../core/random'
@@ -45,8 +46,7 @@ interface Way { readonly from: Vec3; readonly over: Vec3; readonly to: Vec3; rea
 const rootAlong = (kind: Kind, { radius }: RootWall, { from, over, to, thick }: Way, random: Random): FallenWood => {
   const { parts, thin, crooked, moss } = HABIT[kind]
   const seed = random() * 90
-  const nodes = Array.from({ length: parts + 1 }, (_, n): BranchNode => {
-    const t = n / parts
+  const nodes = inParts(parts, (t): BranchNode => {
     const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t]
     const wind = (row: number): number => noise2(t * WINDING.bends + seed, row * 7.3 + seed) * crooked * radius * Math.min(1, t * 3)
     return {

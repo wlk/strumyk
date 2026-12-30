@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { length, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, length, sub, vec3, type Vec3 } from '../src/core/math'
 import { planFlight, type FlightPose } from '../src/game/flyover/flight'
 import { BOULDER_SIZE } from '../src/world/aside'
+import { isBetweenWalls, sideOf } from '../src/world/canyon'
 import { createLayout } from '../src/world/layout'
 import { distanceToWalls } from '../src/world/site'
 import { SOURCE_X, WORLD } from '../src/world/stream'
@@ -12,6 +13,7 @@ import { trunkPieces } from '../src/world/treeShapes'
 import { TreeIndex } from '../src/world/woods'
 
 const layout = createLayout()
+/** One round: up the stream, down again, and round both ends. */
 const flight = planFlight(layout)
 const trees = new TreeIndex(layout.trees)
 /** Trees and logs are looked up by stretches of this length, metres. */
@@ -20,6 +22,12 @@ const SIGHTS = TOUR.filter((stop): stop is TourStop & { readonly sight: TourSigh
 
 const moments = (every: number): readonly number[] => Array.from({ length: Math.floor(flight.seconds / every) + 1 }, (_, n) => n * every)
 const placeOf = ({ x, y, z }: FlightPose): Vec3 => vec3(x, y, z)
+/** The moments in which it turns back: at the spring, and over the lake. */
+const [atSpring, atLake] = [1, -1].map((way) => moments(0.1).reduce((best, t) => (way * flight.poseAt(t).x < way * flight.poseAt(best).x ? t : best))) as [number, number]
+/** Both ways, without the ends where it turns. */
+const WAYS = { up: { from: 10, to: atSpring - 10 }, down: { from: atSpring + 10, to: atLake - 10 } } as const
+/** Angles of a whole circle are the same. */
+const around = (angle: number): number => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
 const lookOf = ({ yaw, pitch }: FlightPose): Vec3 => vec3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
 
 /** Metres from a point to the straight piece between two others. */
@@ -29,20 +37,73 @@ const toPiece = (p: Vec3, a: Vec3, b: Vec3): number => {
   return length(vec3(from.x - way.x * t, from.y - way.y * t, from.z - way.z * t))
 }
 
+/** Metres from a point between the walls of the canyon to the rock at the same height, on the nearer side. */
+const toRock = ({ x, y, z }: Vec3): number => {
+  const side = sideOf(x, z)
+  let room = 0
+  while (room < 12 && terrainHeight(x, z + side * room) < y) room += 0.05
+  return room
+}
+
 describe('the flight over the forest', () => {
-  it('leads from the lake up to the spring, always against the water', () => {
-    const [first, last] = [flight.poseAt(0), flight.poseAt(flight.seconds)]
-    expect(Math.abs(first.x - JETTY.x)).toBeLessThan(20)
-    expect(last.x - SOURCE_X).toBeGreaterThan(3)
-    expect(last.x - SOURCE_X).toBeLessThan(9)
-    const places = moments(0.5).map((t) => flight.poseAt(t).x)
-    places.slice(1).forEach((x, n) => expect(x, `after ${n * 0.5} s`).toBeLessThan(places[n]!))
-    for (const x of places) expect(x > WORLD.playMinX && x < WORLD.playMaxX).toBe(true)
+  it('leads from the lake up to the spring, and back down to the lake', () => {
+    expect(Math.abs(flight.poseAt(0).x - JETTY.x)).toBeLessThan(20)
+    expect(flight.poseAt(atSpring).x - SOURCE_X).toBeGreaterThan(3)
+    expect(flight.poseAt(atSpring).x - SOURCE_X).toBeLessThan(9)
+    expect(Math.abs(flight.poseAt(atLake).x - JETTY.x)).toBeLessThan(23)
+    const places = moments(0.5).map((t) => [t, flight.poseAt(t).x] as const)
+    places.slice(1).forEach(([t, x], n) => {
+      const isUp = t < atSpring || places[n]![0] > atLake
+      if (Math.min(Math.abs(t - atSpring), Math.abs(t - atLake)) > 1) expect(isUp ? places[n]![1] - x : x - places[n]![1], `after ${t} s`).toBeGreaterThan(0)
+      expect(x > WORLD.playMinX && x < WORLD.playMaxX).toBe(true)
+    })
   })
 
-  it('takes about three minutes', () => {
-    expect(flight.seconds).toBeGreaterThan(170)
-    expect(flight.seconds).toBeLessThan(210)
+  it('takes about four minutes each way', () => {
+    for (const way of [atSpring, atLake - atSpring]) {
+      expect(way).toBeGreaterThan(205)
+      expect(way).toBeLessThan(255)
+    }
+  })
+
+  it('begins anew without end, and nobody sees where', () => {
+    for (const t of [0, 3.3, 77.7, atSpring, flight.seconds - 0.05]) {
+      const [first, tenth] = [flight.poseAt(t), flight.poseAt(t + 9 * flight.seconds)]
+      for (const key of ['x', 'y', 'z', 'yaw', 'pitch'] as const) expect(tenth[key], `${key} after ${t} s`).toBeCloseTo(first[key], 6)
+      expect(flight.sightAt(t + 9 * flight.seconds)).toBe(flight.sightAt(t))
+      expect(flight.yearAt(t + 9 * flight.seconds)).toBeCloseTo(flight.yearAt(t), 6)
+    }
+    // A sixtieth of a second before the end of a round and after it.
+    const [before, after] = [flight.poseAt(flight.seconds - 1 / 60), flight.poseAt(flight.seconds + 1 / 60)]
+    expect(distance(placeOf(before), placeOf(after))).toBeLessThan(0.2)
+    expect(Math.abs(before.yaw - after.yaw)).toBeLessThan(0.02)
+  })
+
+  it('turns round at both ends, slowly, and looks where it goes afterwards', () => {
+    for (const [name, end, goes] of [['at the spring', atSpring, 1], ['over the lake', atLake, -1]] as const) {
+      const [before, after] = [flight.poseAt(end - 8), flight.poseAt(end + 8)]
+      expect(around(after.yaw - before.yaw), name).toBeGreaterThan(2.4)
+      expect(lookOf(before).x * goes, name).toBeLessThan(-0.7)
+      expect(lookOf(after).x * goes, name).toBeGreaterThan(0.7)
+      const yaws = Array.from({ length: 200 }, (_, n) => flight.poseAt(end - 10 + n * 0.1).yaw)
+      const [way, least] = [yaws.at(-1)! - yaws[0]!, Math.PI / 2]
+      expect(Math.abs(way), name).toBeGreaterThan(least)
+      // In one go: what comes back again is the look at the spring and at the jetty, a little beside the way.
+      const back = yaws.slice(1).reduce((sum, yaw, n) => sum + Math.max(0, (yaws[n]! - yaw) * Math.sign(way)), 0)
+      expect(back, name).toBeLessThan(0.5)
+      // It hovers meanwhile.
+      const [far] = [distance(placeOf(flight.poseAt(end - 2)), placeOf(flight.poseAt(end + 2)))]
+      expect(far, name).toBeLessThan(1.5)
+    }
+  })
+
+  it('goes through a year on each way: it is spring at both ends', () => {
+    for (const { from, to } of Object.values(WAYS)) {
+      expect(flight.yearAt(from)).toBeLessThan(0.1)
+      expect(flight.yearAt((from + to) / 2)).toBeCloseTo(0.5, 1)
+      expect(flight.yearAt(to)).toBeGreaterThan(0.9)
+      for (let t = from; t < to; t++) expect(flight.yearAt(t + 1)).toBeGreaterThan(flight.yearAt(t))
+    }
   })
 
   it('never comes close to the ground, a trunk, a log, a boulder or the walls', () => {
@@ -51,7 +112,7 @@ describe('the flight over the forest', () => {
       ({ a }) => Math.floor(a.x / STRETCH),
     )
     /** The least room that the camera ever has to each kind of thing, and where that is. */
-    const least = { ground: [Infinity, ''], walls: [Infinity, ''], trunk: [Infinity, ''], wood: [Infinity, ''], boulder: [Infinity, ''] } as Record<string, [number, string]>
+    const least = { ground: [Infinity, ''], walls: [Infinity, ''], canyon: [Infinity, ''], trunk: [Infinity, ''], wood: [Infinity, ''], boulder: [Infinity, ''] } as Record<string, [number, string]>
     const note = (kind: string, room: number, where: string): void => { if (room < least[kind]![0]) least[kind] = [room, where] }
     for (const t of moments(0.1)) {
       const pose = flight.poseAt(t)
@@ -59,16 +120,20 @@ describe('the flight over the forest', () => {
       const where = `after ${t.toFixed(1)} s at x ${pose.x.toFixed(1)}`
       note('ground', pose.y - terrainHeight(pose.x, pose.z), where)
       note('walls', distanceToWalls(pose.x, pose.z), where)
+      if (isBetweenWalls(pose.x, pose.z)) note('canyon', toRock(at), where)
       for (const tree of trees.between(pose.x - STRETCH, pose.x + STRETCH)) {
         for (const { a, b, radius } of trunkPieces(tree)) note('trunk', toPiece(at, a, b) - radius, `${where}, tree ${tree.id}`)
       }
       for (const cell of [-1, 0, 1]) for (const { a, b, r } of wood.get(Math.floor(pose.x / STRETCH) + cell) ?? []) note('wood', toPiece(at, a, b) - r, where)
       for (const { x, y, z, scale } of layout.boulders) {
-        if (Math.abs(x - pose.x) < 4) note('boulder', length(sub(at, vec3(x, y, z))) - scale * BOULDER_SIZE, where)
+        if (Math.abs(x - pose.x) < 4) note('boulder', distance(at, vec3(x, y, z)) - scale * BOULDER_SIZE, where)
       }
     }
     expect(least.ground![0], `ground ${least.ground![1]}`).toBeGreaterThan(1.2)
     expect(least.walls![0], `walls ${least.walls![1]}`).toBeGreaterThan(4)
+    // It does fly between them. The rock stands out a little further than the ground that this measures.
+    expect(least.canyon![0], `canyon ${least.canyon![1]}`).toBeGreaterThan(1.5)
+    expect(least.canyon![0]).toBeLessThan(20)
     expect(least.trunk![0], `trunk ${least.trunk![1]}`).toBeGreaterThan(0.5)
     expect(least.wood![0], `wood ${least.wood![1]}`).toBeGreaterThan(0.5)
     expect(least.boulder![0], `boulder ${least.boulder![1]}`).toBeGreaterThan(0.5)
@@ -78,21 +143,24 @@ describe('the flight over the forest', () => {
     const STEP = 0.1
     const poses = moments(STEP).map((t) => flight.poseAt(t))
     const ratesOf = (values: readonly number[]): readonly number[] => values.slice(1).map((v, n) => (v - values[n]!) / STEP)
-    const speeds = poses.slice(1).map((pose, n) => length(sub(placeOf(pose), placeOf(poses[n]!))) / STEP)
-    expect(Math.max(...speeds)).toBeLessThan(7.5)
-    // It sets out slowly and comes to rest at the spring, but it never stands still.
-    expect(Math.min(...speeds.slice(0, -1))).toBeGreaterThan(0.6)
-    // On its way it goes at one pace, near enough: nobody should notice when it changes, m/s².
-    const [out, rest] = [100, -120]
-    expect(Math.min(...speeds.slice(out, rest))).toBeGreaterThan(3.3)
-    ratesOf(speeds).slice(out, rest).forEach((change, n) => expect(Math.abs(change), `pace after ${10 + n * STEP} s`).toBeLessThan(0.7))
+    const speeds = poses.slice(1).map((pose, n) => distance(placeOf(pose), placeOf(poses[n]!)) / STEP)
+    expect(Math.max(...speeds)).toBeLessThan(6.6)
+    // On its ways it goes at one pace, near enough: nobody should notice when it changes, m/s².
+    for (const { from, to } of Object.values(WAYS)) {
+      const [out, rest] = [from, to].map((t) => Math.round(t / STEP)) as [number, number]
+      expect(Math.min(...speeds.slice(out, rest))).toBeGreaterThan(2.7)
+      ratesOf(speeds).slice(out, rest).forEach((change, n) => expect(Math.abs(change), `pace after ${from + n * STEP} s`).toBeLessThan(0.6))
+    }
     // Pace and bends together never push the camera harder than a lift does its passengers, m/s².
-    const pushes = poses.slice(2, -3).map((pose, n) => length(sub(sub(placeOf(pose), placeOf(poses[n + 1]!)), sub(placeOf(poses[n + 1]!), placeOf(poses[n]!)))) / STEP ** 2)
+    const pushes = poses.slice(2, -3).map((pose, n) => distance(sub(placeOf(pose), placeOf(poses[n + 1]!)), sub(placeOf(poses[n + 1]!), placeOf(poses[n]!))) / STEP ** 2)
     expect(Math.max(...pushes)).toBeLessThan(1.4)
     // Turning and nodding begin and end softly, rad/s and rad/s².
     const [turning, nodding] = [ratesOf(poses.map(({ yaw }) => yaw)), ratesOf(poses.map(({ pitch }) => pitch))]
-    expect(Math.max(...turning.map(Math.abs))).toBeLessThan(0.3)
-    expect(Math.max(...ratesOf(turning).map(Math.abs))).toBeLessThan(0.15)
+    const onItsWay = (_: number, n: number): boolean => Object.values(WAYS).some(({ from, to }) => n * STEP > from && n * STEP < to)
+    expect(Math.max(...turning.filter(onItsWay).map(Math.abs))).toBeLessThan(0.3)
+    // At the ends it turns all the way round.
+    expect(Math.max(...turning.map(Math.abs))).toBeLessThan(0.5)
+    expect(Math.max(...ratesOf(turning).map(Math.abs))).toBeLessThan(0.2)
     expect(Math.max(...nodding.map(Math.abs))).toBeLessThan(0.1)
     for (const { pitch } of poses) expect(Math.abs(pitch)).toBeLessThan(0.6)
   })
@@ -107,33 +175,36 @@ describe('the flight over the forest', () => {
     expect(reversals(({ y }) => y)).toBeLessThan(flight.seconds / 8)
   })
 
-  it('names every place of the tour in its turn, long enough to read it', () => {
+  it('names every place of the tour in its turn on both ways, long enough to read it', () => {
     // Finer than the names are short: with quarters of a second 3.1 s counted as 3 or 3.25, as the way began.
     const every = 0.05
-    const named = moments(every).map((t) => flight.sightAt(t))
-    const inTurn = named.filter((name, n) => name !== null && name !== named[n - 1])
-    expect(inTurn).toEqual(SIGHTS.map(({ sight }) => sight.name))
-    for (const { sight } of SIGHTS) expect(named.filter((name) => name === sight.name).length * every, sight.name).toBeGreaterThan(3)
+    const names = SIGHTS.map(({ sight }) => sight.name)
+    // At each end the place there is seen once: before the turn at the spring, after it over the lake.
+    for (const [from, to, expected] of [[0, atSpring, names], [atSpring, atLake, names.toReversed().slice(1)]] as const) {
+      const named = moments(every).filter((t) => t >= from && t < to).map((t) => flight.sightAt(t))
+      const inTurn = named.filter((name, n) => name !== null && name !== named[n - 1])
+      expect(inTurn[0] === 'The spring' ? inTurn.slice(1) : inTurn).toEqual(expected)
+      for (const name of expected) expect(named.filter((other) => other === name).length * every, name).toBeGreaterThan(3)
+    }
   })
 
   it('looks at every place while it is named', () => {
-    for (const stop of SIGHTS) {
+    // In the middle of the picture, radians. On the way back some places follow each other closely, and the camera does not hurry for them.
+    for (const { from, to, middle } of [{ from: 0, to: atSpring, middle: 0.15 }, { from: atSpring, to: atLake, middle: 0.35 }]) for (const stop of SIGHTS) {
       const place = sightPlace(stop)
-      const seen = moments(0.25).filter((t) => flight.sightAt(t) === stop.sight.name).map((t) => {
+      const seen = moments(0.25).filter((t) => t >= from && t < to && flight.sightAt(t) === stop.sight.name).map((t) => {
         const pose = flight.poseAt(t)
         const way = sub(place, placeOf(pose))
         const look = lookOf(pose)
         return { away: length(way), off: Math.acos((way.x * look.x + way.y * look.y + way.z * look.z) / length(way)) }
       })
-      // In the middle of the picture, and near enough to be seen through the mist of the usual day.
-      expect(seen.some(({ away, off }) => off < 0.15 && away < 30), stop.sight.name).toBe(true)
+      if (from > 0 && stop.sight.name === 'The spring') continue
+      // And near enough to be seen through the mist of the usual day.
+      expect(seen.some(({ away, off }) => off < middle && away < 30), `${stop.sight.name} after ${from} s`).toBe(true)
     }
   })
 
-  it('is the same every time, and stays where it ends', () => {
+  it('is the same every time', () => {
     expect(planFlight(layout).poseAt(77.7)).toEqual(flight.poseAt(77.7))
-    expect(flight.poseAt(flight.seconds + 9)).toEqual(flight.poseAt(flight.seconds))
-    expect(flight.poseAt(-3)).toEqual(flight.poseAt(0))
-    expect(flight.sightAt(flight.seconds + 9)).toBe('The spring')
   })
 })

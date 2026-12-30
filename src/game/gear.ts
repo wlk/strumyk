@@ -1,5 +1,6 @@
-import { add, clamp, length, scale, sub, vec3, type Vec3 } from '../core/math'
+import { add, clamp, distance, length, scale, sub, vec3, type Vec3 } from '../core/math'
 import { FILTER, type Item, type Owner, type PhysicsWorld } from '../physics/physicsWorld'
+import { poseOf } from '../physics/touching'
 import { addSoil, BACKPACK, EMPTY_BACKPACK, stow, takeFrom, takeSoil, without, type Backpack, type Slot, type SlotKind, type StowProblem } from '../player/backpack'
 import { BLOW_LANDS } from '../player/blow'
 import { FALLING_SECONDS } from '../player/digging'
@@ -141,7 +142,7 @@ export class Gear {
     const { eye, direction } = this.view
     // The eyes of somebody who bends down to the last spot are closer to the ground.
     const hit = this.world.castRay(add(eye, this.hands.bendAt()), direction, DIG_REACH, FILTER.solid)
-    return hit?.owner.type === 'ground' && length(sub(hit.point, eye)) < DIG_REACH ? hit.point : null
+    return hit?.owner.type === 'ground' && distance(hit.point, eye) < DIG_REACH ? hit.point : null
   }
 
   /** Where a stroke of the shovel would meet wood, stones or mud on them before it gets to the ground. */
@@ -159,7 +160,7 @@ export class Gear {
   standUp(): void {
     const { item } = this.hands
     if (!item || !this.canStandUp) return
-    const to = propOf(this.world, item, { position: item.body.translation(), rotation: item.body.rotation() }, this.view, (x, z) => this.ground.heightAt(x, z))
+    const to = propOf(this.world, item, poseOf(item), this.view, (x, z) => this.ground.heightAt(x, z))
     if (typeof to === 'string') return this.emit({ type: 'notice', notice: to })
     const { slot } = this
     this.dropPlans()
@@ -230,22 +231,26 @@ export class Gear {
     if (!same) this.takeOut(index)
   }
 
-  private takeOut(index: number): void {
+  /** The last thing of a slot. From here on it is no longer in the backpack. */
+  private lastOf(index: number): Item | null {
     const { pack, id } = takeFrom(this.pack, index)
     const item = id === null ? undefined : this.world.items.get(id)
-    if (!item) return
+    if (!item) return null
     this.pack = pack
+    return item
+  }
+
+  private takeOut(index: number): void {
+    const item = this.lastOf(index)
+    if (!item) return
     this.hands.take(item.id)
     this.slot = index
   }
 
   /** Take the last thing out of a slot and lay it down, whatever the hands hold. */
   dropFrom(index: number): void {
-    const { pack, id } = takeFrom(this.pack, index)
-    const item = id === null ? undefined : this.world.items.get(id)
-    if (!item) return
-    this.pack = pack
-    this.hands.setFree(item, this.view)
+    const item = this.lastOf(index)
+    if (item) this.hands.setFree(item, this.view)
   }
 
   /** Another player took the thing a moment earlier: it is neither in these hands nor in this backpack. */
@@ -417,7 +422,7 @@ export class Gear {
 
   /** The blade is in the ground, or soil begins to slide off it. */
   private finishStroke({ action, spot, mud, left }: Stroke): void {
-    if (!this.hasShovel || length(sub(spot, this.view.eye)) > DIG_REACH + 1) return
+    if (!this.hasShovel || distance(spot, this.view.eye) > DIG_REACH + 1) return
     if (action === 'heap') { this.pour = { spot, mud, left, load: this.load, landed: 0 }; return }
     const volume = mud ? this.works.take(mud, LOAD) : this.ground.dig(spot.x, spot.z)
     this.pack = addSoil(this.pack, volume).pack

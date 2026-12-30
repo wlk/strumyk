@@ -20,7 +20,7 @@ export const tubesOf = ({ branches, roots }: TreeSkeleton, { radius, flare }: Sp
 
 /** The finest twigs as ribbons: thinner than a pixel from a few steps on. */
 export const ribbonsOf = ({ twigs }: TreeSkeleton, every: number): readonly Tube[] =>
-  twigs.filter((_, n) => n % every === 0).map(({ from, to, r, phase }) => ({ nodes: [{ ...from, r }, { ...to, r: r * TWIG_TIP }], sides: 2, phase, flex: TWIG_FLEX }))
+  twigs.filter((_, n) => n % every === 0).map(({ from, to, r, phase }) => ({ nodes: [{ ...from, r }, { ...to, r: r * TWIG_TIP, gives: 1 }], sides: 2, phase, flex: TWIG_FLEX }))
 
 /** Berries hang from the last twigs: how many of those have one, and its half size, metres. */
 const BERRIES = { share: 0.2, r: 0.0052 } as const
@@ -29,7 +29,7 @@ export const berriesOf = ({ twigs }: TreeSkeleton, every: number): readonly Tube
   const random = createRandom(twigs.length)
   return twigs.filter(() => random() < BERRIES.share / every).map(({ to, phase }) => {
     const r = BERRIES.r * (0.8 + random() * 0.4)
-    const at = (down: number, width: number) => ({ x: to.x, y: to.y - down * r, z: to.z, r: r * width })
+    const at = (down: number, width: number) => ({ x: to.x, y: to.y - down * r, z: to.z, r: r * width, gives: 1 })
     return { nodes: [at(0, 0.55), at(1, 1), at(2, 0.55)], sides: 2, phase, flex: [TWIG_FLEX[1], TWIG_FLEX[1]], isFruit: true }
   })
 }

@@ -1,4 +1,4 @@
-import { scale, sub, vec3, type Vec3 } from '../core/math'
+import { clamp, levelLength, scale, sub, vec3, type Vec3 } from '../core/math'
 import type { PhysicsWorld } from '../physics/physicsWorld'
 import type { View } from './hands'
 import { levelEyes } from './stoop'
@@ -51,7 +51,7 @@ export const comeCloser = (before: Coming, upright: View, dt: number): Coming | 
 /** Where the feet go, m/s. */
 export const paceCloser = ({ to }: Coming, upright: View): Vec3 => {
   const way = { ...sub(to, levelEyes(upright)), y: 0 }
-  const away = Math.hypot(way.x, way.z)
+  const away = levelLength(way)
   const left = away - AWAY.near
-  return left <= 0 ? vec3(0, 0, 0) : scale(way, Math.min(PACE.most, Math.max(PACE.least, left * PACE.slowing)) / away)
+  return left <= 0 ? vec3(0, 0, 0) : scale(way, clamp(left * PACE.slowing, PACE.least, PACE.most) / away)
 }

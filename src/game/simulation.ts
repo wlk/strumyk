@@ -43,9 +43,8 @@ import { SYSTEMS } from './systems/systems'
 import { Treading } from './systems/treading'
 import { Woods } from './systems/woods'
 
-export type { Deed, GameEvent, Telling, Told } from './events'
+export type { Deed, GameEvent, Told } from './events'
 export type { WarmUp } from './systems/approach'
-export type { Surface } from './systems/collisions'
 export type { StepSurface } from './systems/footsteps'
 export { viewDirection } from './systems/gaze'
 
@@ -98,7 +97,7 @@ export class Simulation {
   /** All that the player changed, to go on later. See `Memory`. */
   remember(view: { readonly yaw: number; readonly pitch: number }, far: readonly LyingThing[] = []): SavedWalk { return this.get(Memory).remember(view, far) }
   /** For a player who comes back into a room: the forest is told by the others then. Only before the first step. */
-  recall(walk: Pick<SavedWalk, 'places' | 'sights' | 'seconds'>): void { this.get(Memory).recall(walk) }
+  recall(walk: Pick<SavedWalk, 'places' | 'sights' | 'seconds' | 'logged'>): void { this.get(Memory).recall(walk) }
 
   /** Jump to another place, for tests and pictures. */
   teleport(x: number, z: number): void {

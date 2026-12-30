@@ -1,4 +1,4 @@
-import { add, type Vec3 } from '../core/math'
+import { add, levelLength, type Vec3 } from '../core/math'
 import { STEP, type PhysicsWorld } from '../physics/physicsWorld'
 import { looksOf, lookOf, type Look } from '../player/look'
 import { startClimb, type Climb } from '../player/ontoTrunk'
@@ -19,7 +19,7 @@ export const stepAt = (clock: number): number => Math.round(clock / STEP)
 
 /** `at`: the step in which it was so. */
 interface Sample { readonly at: number; readonly pose: WalkerPose }
-const speedOf = ({ motion }: WalkerPose): number => Math.hypot(motion.x, motion.z)
+const speedOf = ({ motion }: WalkerPose): number => levelLength(motion)
 
 /** One other player: the last poses that arrived, and where that puts them now. */
 export class Companion {

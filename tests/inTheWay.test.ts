@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, lerp3, sub, type Vec3 } from '../src/core/math'
+import { distance, lerp3, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
@@ -23,7 +23,7 @@ const depthOfBoots = ({ depthOf }: WalkScene, moment: Moment): number =>
 const roomBelow = ({ gapBelow }: WalkScene, before: Moment | null, moment: Moment): number =>
   Math.max(0, ...SIDES.map((side) => {
     const [was, is] = [before && solePoints(before, side), solePoints(moment, side)]
-    return was && [0, 1].every((n) => length(sub(was[n]!, is[n]!)) < STILL) ? Math.min(gapBelow(is[0]), gapBelow(is[1])) : 0
+    return was && [0, 1].every((n) => distance(was[n]!, is[n]!) < STILL) ? Math.min(gapBelow(is[0]), gapBelow(is[1])) : 0
   }))
 const PACES: readonly (readonly [string, Partial<MoveIntent>])[] = [
   ['sneaks', { forward: 1, slow: true }], ['walks', { forward: 1 }], ['runs', { forward: 1, run: true }],

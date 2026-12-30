@@ -1,15 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dot, length, normalize, quatFromYaw, quatInverse, quatMultiply, rotate, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, dot, length, normalize, quatFromYaw, quatInverse, quatMultiply, rotate, sub, vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { fasten, fromPack, placeOn } from '../src/player/pickUp'
 import { SIDES, type Side } from '../src/player/skeleton'
 import { rockSurface } from '../src/player/touch'
+import { place } from './bones'
 import { beyondHuman, EYES, fingerEnds, handScene, type Lying, type Picture } from './handScene'
 
 beforeAll(loadRapier)
 
-const distance = (a: Vec3, b: Vec3): number => length(sub(a, b))
-const place = ({ pose }: Picture, bone: Parameters<Picture['pose']['get']>[0]): Vec3 => pose.get(bone)!.position
 /** Stones and sticks on the ground around the feet of the player. */
 const STONES: readonly Lying[] = [
   { kind: 'rock', size: 0.6, at: vec3(0.1, 0.1, -0.7) },
@@ -46,7 +45,7 @@ describe('picking something up', () => {
         if (!there) { expect(moved, `${lying.kind} ${lying.size}`).toBeLessThan(0.005); touched += STEP; return }
         if (risen === 0) risen = touched
         // The arms are long enough: the drawn hand is where the grip is, all the time.
-        for (const side of SIDES) if (grips[side]) expect(distance(place(picture, `${side}:hand`), grips[side]!.position), `${lying.kind} ${lying.size}, ${side}`).toBeLessThan(0.004)
+        for (const side of SIDES) if (grips[side]) expect(distance(place(picture.pose, `${side}:hand`), grips[side]!.position), `${lying.kind} ${lying.size}, ${side}`).toBeLessThan(0.004)
       })
       expect(risen).toBeGreaterThan(0.2)
       expect(risen).toBeLessThan(0.75)
@@ -77,11 +76,11 @@ describe('picking something up', () => {
     const before = scene.go(0.1)
     scene.hands.take(1, STONES[0]!.at)
     let lowest = before
-    const after = scene.go(2, (picture) => { if (place(picture, 'chest').y < place(lowest, 'chest').y) lowest = picture })
-    expect(place(lowest, 'chest').y).toBeLessThan(place(before, 'chest').y - 0.35)
-    for (const side of SIDES) expect(place(lowest, `${side}:foot`).y).toBeLessThan(0.2)
+    const after = scene.go(2, (picture) => { if (place(picture.pose, 'chest').y < place(lowest.pose, 'chest').y) lowest = picture })
+    expect(place(lowest.pose, 'chest').y).toBeLessThan(place(before.pose, 'chest').y - 0.35)
+    for (const side of SIDES) expect(place(lowest.pose, `${side}:foot`).y).toBeLessThan(0.2)
     expect(scene.hands.bendAt()).toEqual(expect.objectContaining({ y: expect.closeTo(0, 2) }))
-    expect(place(after, 'chest').y).toBeCloseTo(place(before, 'chest').y, 1)
+    expect(place(after.pose, 'chest').y).toBeCloseTo(place(before.pose, 'chest').y, 1)
   })
 
   it('does not bend for something at the height of the hands', () => {
@@ -104,7 +103,7 @@ describe('picking something up', () => {
         const next = sub(now, last)
         // Speed in metres per second, and how much it changes from one step to the next.
         expect(length(next) / STEP).toBeLessThan(5)
-        expect(length(sub(next, speed)) / STEP).toBeLessThan(0.75)
+        expect(distance(next, speed) / STEP).toBeLessThan(0.75)
         ;[last, speed] = [now, next]
       })
     }
@@ -149,7 +148,7 @@ describe('picking something up', () => {
     scene.item.body.setLinvel(vec3(0.8, 0, 0), true)
     const picture = scene.go(0.5)
     expect(picture.handling.reaching.right?.hand ?? 1).toBe(1)
-    expect(distance(place(picture, 'right:hand'), picture.handling.grips.right!.position)).toBeLessThan(0.004)
+    expect(distance(place(picture.pose, 'right:hand'), picture.handling.grips.right!.position)).toBeLessThan(0.004)
   })
 
   it('a hand that has not arrived yet lets the thing lie', () => {
@@ -169,7 +168,7 @@ describe('picking something up', () => {
     // From the tip of the thumb to that of the middle finger.
     const spans: number[] = []
     scene.go(1.2, (picture) => {
-      const tip = (finger: number) => place(picture, `right:finger${finger}2` as 'right:finger22')
+      const tip = (finger: number) => place(picture.pose, `right:finger${finger}2` as 'right:finger22')
       spans.push(distance(tip(0), tip(2)))
     })
     const widest = Math.max(...spans)
@@ -187,7 +186,7 @@ describe('the backpack', () => {
     expect(first.x).toBeGreaterThan(0.15)
     const last = scene.go(0.8)
     expect(last.at.position.z).toBeLessThan(-0.3)
-    expect(distance(place(last, 'right:hand'), last.handling.grips.right!.position)).toBeLessThan(0.004)
+    expect(distance(place(last.pose, 'right:hand'), last.handling.grips.right!.position)).toBeLessThan(0.004)
   })
 
   it('the left hand packs what the right one has no room for', () => {
@@ -217,9 +216,9 @@ describe('carrying', () => {
         for (const side of SIDES) {
           const grip = picture.handling.grips[side]
           if (!grip) continue
-          expect(distance(place(picture, `${side}:hand`), grip.position), `${lying.kind} ${lying.size} at ${pitch}`).toBeLessThan(0.004)
+          expect(distance(place(picture.pose, `${side}:hand`), grip.position), `${lying.kind} ${lying.size} at ${pitch}`).toBeLessThan(0.004)
           // Elbows stay bent: nobody carries with straight arms.
-          const [shoulder, elbow, wrist] = [`${side}:upperArm`, `${side}:foreArm`, `${side}:hand`].map((bone) => place(picture, bone as 'left:hand'))
+          const [shoulder, elbow, wrist] = [`${side}:upperArm`, `${side}:foreArm`, `${side}:hand`].map((bone) => place(picture.pose, bone as 'left:hand'))
           const angle = Math.PI - Math.acos(dot(normalize(sub(shoulder!, elbow!)), normalize(sub(wrist!, elbow!))))
           expect(angle, `${lying.kind} ${lying.size} at ${pitch}`).toBeGreaterThan(0.3)
         }
@@ -239,7 +238,7 @@ describe('a second thing', () => {
       scene.hands.collect(second)
       let lowest = Infinity
       scene.go(2, (picture) => {
-        const [shoulder, hand] = [place(picture, 'right:upperArm'), place(picture, 'right:hand')]
+        const [shoulder, hand] = [place(picture.pose, 'right:upperArm'), place(picture.pose, 'right:hand')]
         lowest = Math.min(lowest, shoulder.y)
         expect(hand.y, held.kind).toBeLessThan(shoulder.y - 0.1)
         expect(distance(hand, picture.handling.grips.right!.position), held.kind).toBeLessThan(0.004)

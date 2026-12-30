@@ -1,4 +1,5 @@
 import { isTimeOf, type FrogLife } from '../../config/frogs'
+import { levelDistance } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { canSee, type Watcher } from '../fauna/watcher'
 import { isScared, type Walker } from './alarm'
@@ -6,7 +7,7 @@ import { Creature, traitsOf, type Frog } from './frog'
 import { Habits, SAFE, type FrogNews, type Neighbours } from './habits'
 import type { Seat, Shore } from './shore'
 
-export type { Frog, FrogDoing } from './frog'
+export type { Frog } from './frog'
 export type { FrogNews } from './habits'
 
 /** Who could see a frog appear. Yaw 0 looks toward -z. */
@@ -82,7 +83,7 @@ export class Pondlife implements Neighbours {
     for (let n = this.all.length - 1; n >= 0; n--) {
       const frog = this.all[n]!
       const hides = frog.doing === 'hides'
-      const isLost = Math.hypot(frog.x - eyes.x, frog.z - eyes.z) > (hides ? AROUND.lostHiding : AROUND.lost)
+      const isLost = levelDistance(frog, eyes) > (hides ? AROUND.lostHiding : AROUND.lost)
       const isOver = this.all.length > most || !isTimeOf(frog, this.season)
       if (isLost || (isOver && (hides || !this.isSeen(eyes, frog)))) this.all.splice(n, 1)
     }
@@ -100,7 +101,7 @@ export class Pondlife implements Neighbours {
     const [x, z] = [eyes.x + between(random, -1, 1) * AROUND.reach, eyes.z + between(random, -1, 1) * AROUND.reach]
     const seat = this.shore.seatFrom(x, z, random() < 0.5 ? 1 : -1, random)
     if (!seat || this.isTaken(seat) || isScared(walkers, seat.x, seat.z, SAFE)) return
-    const metres = Math.hypot(seat.x - eyes.x, seat.z - eyes.z)
+    const metres = levelDistance(seat, eyes)
     if (metres > AROUND.reach) return
     this.due = this.waitIn(life)
     this.bring(life, seat, metres < AROUND.nearest || this.isSeen(eyes, seat))

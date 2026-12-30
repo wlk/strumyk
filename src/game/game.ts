@@ -9,15 +9,19 @@ import type { Action, Input } from '../player/input'
 import type { PanelPress } from '../player/padControls'
 import type { GameView } from '../render/gameView'
 import { PortraitsPart } from '../render/parts/portraitsPart'
+import type { TextureOrder } from '../render/textures'
 import { BackpackPanel } from '../ui/backpackPanel'
 import { ClosedDoor } from '../ui/closedDoor'
+import type { Cheat } from '../ui/commandLine'
 import { isHandheld } from '../ui/device'
 import type { Loading } from '../ui/loading'
 import { Menu } from '../ui/menu'
 import { FLIGHT_ALONE, FLIGHT_FAILED, NO_SOUND_YET, ROOM_EVENTS, ROOM_PROBLEMS, UNKNOWN_CONTROLLER, WALK_TROUBLES, welcomeFor } from '../ui/messages'
 import { useWithPad } from '../ui/panelFocus'
+import { onPressBeside } from '../ui/pressBeside'
 import { firstStep, startChoices, type StartId } from '../ui/startChoices'
 import { StartScreen } from '../ui/startScreen'
+import { Terminal } from '../ui/terminal'
 import type { Layout } from '../world/layout'
 import { START } from '../world/places'
 import { noteChosenWalk, takeChosenWalk } from './chosenWalk'
@@ -26,11 +30,13 @@ import type { Door, Rooms, RoomState } from './rooms'
 import type { SavedWalk } from './savedWalk'
 import { Album } from './shell/album'
 import { choose, choosesWeather, chosen, climateNow, concernsClimate, followRoom, followSky, toSave, walkAlone, type Choices } from './shell/choices'
+import { DOES } from './shell/cheats'
 import { COMMANDS, type Commanded } from './shell/commands'
 import { Devices } from './shell/devices'
 import { Flyover } from './shell/flyover'
 import { Introduction } from './shell/introduction'
 import { Lobby, visit } from './shell/lobby'
+import { Lookout } from './shell/lookout'
 import { Loop } from './shell/loop'
 import { Overlay } from './shell/overlay'
 import { Picture } from './shell/picture'
@@ -41,6 +47,7 @@ import { TurnToSeat } from './shell/turnToSeat'
 import { poseOf, poseOfCamera } from './shell/viewpoint'
 import type { Simulation } from './simulation'
 import { Environment } from './systems/environment'
+import { Logbook } from './systems/logbook'
 import { Sitting } from './systems/sitting'
 import { Skies } from './systems/skies'
 import { WalkKeeper, type WalkTrouble } from './walkKeeper'
@@ -57,6 +64,7 @@ export interface Beginning {
   readonly start: WalkStart
   /** The room that the address of the page names, where the player has knocked already. */
   readonly door: Door | null
+  readonly textures: TextureOrder
 }
 
 /**
@@ -73,11 +81,14 @@ export class Game implements Commanded {
   private readonly bag: BackpackPanel
   private readonly album = new Album()
   private readonly menu: Menu
+  private readonly terminal = new Terminal({ onRun: (cheat) => this.cheat(cheat), onClose: () => this.goOn() })
   private readonly startScreen = new StartScreen(startChoices({ rooms: ROOMS_ADDRESS !== '' }), (id) => this.beginWith(id, true))
   /** In front of the forest when an invitation did not lead into its room. The address still names the room, so loading the page again knocks once more. */
   private readonly closedDoor = new ClosedDoor({ onAgain: () => location.reload(), onAlone: () => this.play() })
   /** The flight over the forest that can be watched before the walk. */
   readonly flyover: Flyover
+  /** The view from above for whoever sits and does nothing. */
+  readonly lookout: Lookout
   private readonly picture: Picture
   private readonly pointer: PointerLock
   private readonly loop: Loop
@@ -106,6 +117,7 @@ export class Game implements Commanded {
     this.menu = this.createMenu()
     this.devices = this.createDevices()
     this.flyover = this.createFlyover()
+    this.lookout = new Lookout(ui)
     this.input.yaw = START.yaw
     this.picture = new Picture(canvas, this.handheld, {
       quality: () => this.settings.quality, onProgress: (text) => this.menu.progress(text),
@@ -115,13 +127,14 @@ export class Game implements Commanded {
         this.menu.fail(message)
       },
     })
-    this.pointer = new PointerLock(canvas, () => this.playing, () => this.pause())
+    // Browsers take Escape for themselves while they hold the mouse. As any other key it only brings the camera back.
+    this.pointer = new PointerLock(canvas, () => this.playing, () => { if (this.lookout.height > 0) this.lookout.stir(); else this.pause() })
     this.loop = new Loop(this.handheld, {
-      poll: (elapsed) => this.devices.poll(elapsed, this.playing ? 'forest' : this.openPanel ? 'panel' : 'nowhere'),
+      poll: (elapsed) => this.devices.poll(elapsed, this.lookout.on ? 'nowhere' : this.playing ? 'forest' : this.openPanel ? 'panel' : 'nowhere'),
       isReady: () => this.picture.shown !== null, step: () => this.advance(), draw: (alpha, elapsed) => this.draw(alpha, elapsed),
     })
     // Before the loading screen, which stays where it is: moving it on the page would interrupt its animations.
-    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, ...this.flyover.roots, this.menu.root)
+    ui.prepend(this.input.catcher, ...this.overlay.roots, this.devices.buttons, this.bag.root, this.terminal.root, this.overlay.notice, this.startScreen.root, this.closedDoor.root, this.lookout.root, ...this.flyover.roots, this.menu.root)
     this.listen()
   }
 
@@ -154,6 +167,10 @@ export class Game implements Commanded {
         onRemove: (id) => this.withWalks((keeper) => keeper.remove(id)), onClear: () => this.withWalks((keeper) => keeper.clear()),
       },
       onSteam: () => this.devices.connectSteam(),
+      onCheats: () => {
+        this.menu.close()
+        this.openTerminal()
+      },
     })
   }
 
@@ -175,6 +192,7 @@ export class Game implements Commanded {
 
   private listen(): void {
     this.canvas.addEventListener('click', () => { if (this.playing) this.capturePointer() })
+    onPressBeside(this.canvas, () => this.paused, () => this.goOn())
     // Browsers allow sound only after the first key or click. Touching counts when the finger leaves the screen.
     for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend'] as const) addEventListener(type, () => { if (this.started) this.audio.start(this.heard) }, { capture: true })
     // On a phone nobody expects a page to go on playing after switching to something else.
@@ -189,8 +207,10 @@ export class Game implements Commanded {
   /** For tests: the same as the buttons in the settings. */
   get roomActions(): Pick<Rooms, 'start' | 'join' | 'leave' | 'lock'> | null { return this.rooms }
   get gameView(): GameView | null { return this.picture.view }
-  get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen }
-  private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.startScreen, this.closedDoor].find(({ isOpen }) => isOpen)?.root ?? null }
+  get playing(): boolean { return this.started && !this.menu.isOpen && !this.bag.isOpen && !this.terminal.isOpen }
+  /** The walk waits behind the settings, the backpack or the terminal. */
+  private get paused(): boolean { return this.started && !this.playing }
+  private get openPanel(): HTMLElement | null { return [this.menu, this.bag, this.terminal, this.startScreen, this.closedDoor].find(({ isOpen }) => isOpen)?.root ?? null }
   get piece(): Audio['piece'] { return this.audio.piece }
   get sound(): Audio['levels'] { return this.audio.levels }
   get soundRunning(): boolean { return this.audio.running }
@@ -200,7 +220,7 @@ export class Game implements Commanded {
   fail(message: string): void { this.loading.fail(message) }
 
   /** With a `door` the walk begins in the room behind it, if that room lets the player in. */
-  async begin({ sim, layout, shelf, walk, start, door }: Beginning): Promise<void> {
+  async begin({ sim, layout, shelf, walk, start, door, textures }: Beginning): Promise<void> {
     this.sim = sim
     sim.configure(this.settings)
     sim.settleEnvironment()
@@ -211,7 +231,7 @@ export class Game implements Commanded {
     if (ROOMS_ADDRESS !== '') await this.openRooms(sim, shelf, door)
     // Only now: a room takes the player to the others, and into its own season.
     sim.welcome(this.settings.season, this.input.yaw)
-    await this.picture.begin(sim, layout, () => poseOf(sim, this.input.yaw, this.input.pitch, 1))
+    await this.picture.begin(sim, layout, () => poseOf(sim, this.input.yaw, this.input.pitch, 1), textures)
     this.loop.run()
     this.loading.done()
     this.unwelcomed = start
@@ -264,8 +284,8 @@ export class Game implements Commanded {
   }
 
   /**
-   * Shows the forest from the air before the walk begins: from the lake up to the spring, past the places worth a look.
-   * The player stays where the walk will begin, and the choices are back when the flight is over or was ended.
+   * Shows the forest from the air before the walk begins: from the lake up to the spring and back again, without end, past the places
+   * worth a look. The player stays where the walk will begin, and the choices are back when somebody ends the flight.
    */
   private fly(): void {
     const { sim } = this
@@ -296,6 +316,8 @@ export class Game implements Commanded {
       onChange: (state, url) => {
         this.menu.syncRoom(state, url)
         if (state.status !== 'together') this.choices = walkAlone(this.choices)
+        // Why nobody answered turns out a moment later.
+        if (state.problem && this.closedDoor.isOpen) this.closedDoor.open(ROOM_PROBLEMS[state.problem])
       },
     })
     if (!door) return
@@ -387,8 +409,15 @@ export class Game implements Commanded {
     this.introduction.cover()
   }
 
+  /** Out of whatever panel is open, back into the forest. */
+  private goOn(): void {
+    if (this.bag.isOpen) return this.toggleBag(false)
+    this.terminal.close()
+    this.play()
+  }
+
   private toggleBag(open: boolean): void {
-    if (!this.started || this.menu.isOpen) return
+    if (!this.started || this.menu.isOpen || this.terminal.isOpen) return
     // Release the keyboard first: the panel takes the focus when it opens.
     if (open) this.letGoOfControls()
     this.bag.toggle(open)
@@ -398,9 +427,27 @@ export class Game implements Commanded {
   switchBackpack(): void { this.toggleBag(!this.bag.isOpen) }
 
   switchMenu(): void {
-    if (this.bag.isOpen) this.toggleBag(false)
-    else if (this.playing) this.pause()
-    else if (this.started) this.play()
+    if (this.playing) this.pause()
+    else if (this.started) this.goOn()
+  }
+
+  switchTerminal(): void {
+    if (this.playing) this.openTerminal()
+    else if (this.terminal.isOpen) this.goOn()
+  }
+
+  private openTerminal(): void {
+    if (!this.started) return
+    this.letGoOfControls()
+    this.terminal.open(this.devices.now)
+  }
+
+  private cheat(cheat: Cheat): void {
+    if (!this.sim) return
+    const answer = DOES[cheat](this.sim)
+    if ('inside' in answer) return this.terminal.say(answer.inside)
+    this.goOn()
+    this.overlay.notify(answer.over)
   }
 
   releaseDevices(): void { this.devices.release() }
@@ -434,6 +481,7 @@ export class Game implements Commanded {
   /** Called for every picture while a controller is in use. */
   private welcomePad(): void {
     void this.flyover.land()
+    this.lookout.stir()
     // Not every browser counts the buttons of a controller as somebody who may switch the sound on.
     const mayPlay = navigator.userActivation?.hasBeenActive ?? true
     if (this.started && mayPlay && !this.audio.running) this.audio.start(this.settings)
@@ -455,6 +503,7 @@ export class Game implements Commanded {
     // Only now: keys that are held have just turned the view.
     const { yaw, pitch } = input
     this.introduction.step(intent, pitch, this.devices.controller)
+    sim.get(Logbook).pause(!this.started || this.menu.isOpen)
     sim.step(intent, pitch)
     const events = sim.takeEvents()
     view?.handle(events)
@@ -468,10 +517,11 @@ export class Game implements Commanded {
       if (ambience) soundOf(event, ambience, { listener: this.ears(sim, yaw), env: sim.environment })
     }
     this.rooms?.update(yaw, pitch, events)
+    this.lookout.step(sim, view, input, this.playing)
   }
 
-  /** In the head of the player, or with the camera on its flight. */
-  private ears(sim: Simulation, yaw: number): Listener { return this.flyover.cameraAt(1) ?? listenerOf(sim, yaw) }
+  /** In the head of the player, or with the camera. */
+  private ears(sim: Simulation, yaw: number): Listener { return this.flyover.cameraAt(1) ?? this.lookout.earsOf(sim, listenerOf(sim, yaw)) }
 
   private draw(alpha: number, elapsed: number): void {
     const { sim, playing, devices, input } = this
@@ -480,10 +530,10 @@ export class Game implements Commanded {
     this.turnToSeat.update(sim.get(Sitting).seat, sim.time - (1 - alpha) * STEP, input)
     const { yaw, pitch } = input
     const camera = this.flyover.cameraAt(alpha)
-    view.render(camera ? poseOfCamera(camera) : poseOf(sim, yaw, pitch, alpha), alpha, elapsed)
+    view.render(camera ? poseOfCamera(camera) : this.lookout.poseOf(poseOf(sim, yaw, pitch, alpha), alpha), alpha, elapsed)
     this.flyover.show()
-    // Three minutes without a key or a touch.
-    if (this.flyover.on) devices.keepAwake()
+    // Minutes without a key or a touch.
+    if (this.flyover.on || this.lookout.isWatched) devices.keepAwake()
     const [situation, belongings] = [situationOf(sim, yaw), this.album.show(belongingsOf(sim), view.get(PortraitsPart))]
     this.overlay.update(sim, view, { situation, belongings, yaw, alpha, playing, device: devices.now, controller: devices.controller })
     devices.update(situation, playing)

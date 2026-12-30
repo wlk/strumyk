@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Gear, type GearEvent } from '../src/game/gear'
 import { loadRapier, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
-import { normalize, vec3 } from '../src/core/math'
+import { levelDistance, normalize, vec3 } from '../src/core/math'
 import { countOf } from '../src/player/backpack'
 import { Ground } from '../src/world/ground'
 import { zAt } from '../src/world/stream'
@@ -225,7 +225,7 @@ describe('shovel', () => {
     run(1.5, aside)
     const heap = events.flatMap((e) => (e.type === 'soil' && e.action === 'heap' ? [e.position] : []))
     expect(heap).toHaveLength(1)
-    expect(Math.hypot(heap[0]!.x - asked.x, heap[0]!.z - asked.z)).toBeLessThan(0.02)
+    expect(levelDistance(heap[0]!, asked)).toBeLessThan(0.02)
     expect(ground.changeAt(asked.x, asked.z)).toBeGreaterThan(0.08)
   })
 

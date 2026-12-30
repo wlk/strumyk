@@ -1,8 +1,8 @@
 import type { AnimalKind } from '../../config/fauna'
-import { clamp01, lerp } from '../../core/math'
+import { clamp01, lerp, levelDistance } from '../../core/math'
 import { boldness } from './trust'
 import type { Range } from './walking'
-import { distanceTo, type Watcher } from './watcher'
+import type { Watcher } from './watcher'
 
 /** They notice somebody who walks up to them at this distance, metres. High in the sky nobody cares. */
 const NOTICES: Readonly<Partial<Record<AnimalKind, number>>> = {
@@ -31,7 +31,7 @@ interface Shy { readonly kind: AnimalKind; readonly isCurious: boolean; readonly
 export const alarmAt = ({ kind, isCurious, shyness }: Shy, watcher: Watcher, at: { readonly x: number; readonly z: number }): number => {
   if (watcher.isCamera) return 0
   const { speedX, speedZ } = watcher
-  const [speed, away] = [Math.hypot(speedX, speedZ), Math.max(1e-6, distanceTo(watcher, at))]
+  const [speed, away] = [Math.hypot(speedX, speedZ), Math.max(1e-6, levelDistance(watcher, at))]
   const usual = (isCurious ? CURIOUS : (NOTICES[kind] ?? 0) * shyness) * boldness(watcher)
   if (speed < SPEEDS.still) return usual * NOISE.still
   const coming = ((at.x - watcher.x) * speedX + (at.z - watcher.z) * speedZ) / (away * speed)

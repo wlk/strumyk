@@ -1,4 +1,4 @@
-import { add, rotate, scale, type Vec3 } from '../../core/math'
+import { placedBy, type Vec3 } from '../../core/math'
 import type { Item } from '../../physics/physicsWorld'
 import type { Sole } from '../../player/soles'
 import type { LeafLitter, LitterWeather } from './leafLitter'
@@ -34,7 +34,7 @@ const pieceOf = (a: Vec3, b: Vec3, radius: number, height: number, litter: LeafL
 const piecesOf = ({ shape, scale: size, body }: Item, litter: LeafLitter): readonly Piece[] => {
   const [place, rotation] = [body.translation(), body.rotation()]
   if (shape.kind === 'rock') return [pieceOf(place, place, ((shape.radii.x + shape.radii.z) / 2) * size, shape.radii.y * size, litter)]
-  const inWorld = (v: Vec3): Vec3 => add(place, rotate(rotation, scale(v, size)))
+  const inWorld = placedBy(place, rotation, size)
   return shape.capsules.map(({ a, b, radius }) => pieceOf(inWorld(a), inWorld(b), radius * size, radius * size, litter))
 }
 

@@ -22,6 +22,8 @@ test('Z sits down on a trunk, with the forest in front, and a step stands up aga
   await game.advance(USED_TO)
   expect((await game.state()).stillness).toBe(1)
 
+  // By now the camera may hang over them: the first key would only bring it back.
+  await page.keyboard.press('KeyQ')
   await page.keyboard.down('KeyW')
   await untilSitting(game, false)
   await page.keyboard.up('KeyW')

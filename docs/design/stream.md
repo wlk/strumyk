@@ -6,7 +6,7 @@ Along which places the stream runs, and how 1.1 km of it exist without costing m
 
 - `world/places.ts` is the list of places.
   Each is a set of numbers (slope, width, banks, trees, meadow, wet ground) that blend into the next one; terrain, plants, trees and water all read from it.
-  Single things (mill, beaver dam, footbridge, jetty) are in `world/structures.ts`.
+  Single things (mill, beaver dam, footbridge, jetty) are in `world/structures.ts`, and the walls of the [canyon](canyon.md) in `world/canyon.ts`.
 - Nothing exists for the whole length at once except the list of what lies where.
   Ground, colliders, pictures of terrain and plants are made in pieces around the player: `core/rolling.ts` follows the player and spends a limited time per picture.
   A jump to another place makes everything at once.

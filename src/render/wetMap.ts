@@ -1,5 +1,8 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
+import { clamp } from '../core/math'
 import type { WetMark, WetMarks } from '../sim/wetMarks'
+import { mapOf } from './dataTextures'
+import { float } from './glsl'
 import { shared } from './shaderKit'
 
 /**
@@ -36,16 +39,16 @@ uniform sampler2D uWetMap;
 uniform vec2 uWetCorner;
 uniform float uWetDried;
 float spilledAt(vec2 p){
-  if (uWetDried > ${SPAN.toFixed(1)}) return 0.0;
-  vec2 at = vec2(p.y - uWetCorner.y, p.x - uWetCorner.x) * ${(1 / TEXEL).toFixed(1)} - 0.5;
+  if (uWetDried > ${float(SPAN)}) return 0.0;
+  vec2 at = vec2(p.y - uWetCorner.y, p.x - uWetCorner.x) * ${float(1 / TEXEL)} - 0.5;
   ivec2 cell = ivec2(floor(at));
   if (min(cell.x, cell.y) < 0 || max(cell.x, cell.y) > ${TEXELS - 2}) return 0.0;
   vec2 f = at - vec2(cell);
   vec4 until = vec4(texelFetch(uWetMap, cell, 0).r, texelFetch(uWetMap, cell + ivec2(1, 0), 0).r, texelFetch(uWetMap, cell + ivec2(0, 1), 0).r, texelFetch(uWetMap, cell + ivec2(1, 1), 0).r);
-  vec4 film = max(until * ${SPAN.toFixed(1)} - uWetDried, 0.0);
+  vec4 film = max(until * ${float(SPAN)} - uWetDried, 0.0);
   return mix(mix(film.x, film.y, f.x), mix(film.z, film.w, f.x), f.y);
 }
-#define soakedBy(spill, p) smoothstep(0.0, ${SOAK.soaked.toFixed(3)}, (spill) - ${SOAK.ragged.toFixed(3)} * vnoise((p) * ${SOAK.grain.toFixed(1)}))
+#define soakedBy(spill, p) smoothstep(0.0, ${float(SOAK.soaked)}, (spill) - ${float(SOAK.ragged)} * vnoise((p) * ${float(SOAK.grain)}))
 `
 
 /**
@@ -54,7 +57,7 @@ float spilledAt(vec2 p){
  */
 export class WetMap {
   private readonly data = new Uint8Array(TEXELS * TEXELS)
-  private readonly texture: THREE.DataTexture
+  private readonly texture: THREE.DataTexture = mapOf(this.data, TEXELS, 'nearest')
   /** World position of the first cell, and the reading of `dried` that the cells count from. */
   private corner = { x: 0, z: 0 }
   private base = 0
@@ -66,10 +69,6 @@ export class WetMap {
   private changed = false
 
   constructor(private readonly marks: WetMarks) {
-    this.texture = new THREE.DataTexture(this.data, TEXELS, TEXELS, THREE.RedFormat, THREE.UnsignedByteType)
-    this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter
-    this.texture.unpackAlignment = 1
-    this.texture.needsUpdate = true
     shared.uWetMap.value = this.texture
     shared.uWetDried.value = NOTHING
   }
@@ -120,7 +119,7 @@ export class WetMap {
   private draw({ x, z, radius, film, until }: WetMark): void {
     const { data, corner } = this
     const [dried, left] = [this.marks.dried - this.base, until - this.base]
-    const cell = (v: number): number => Math.min(TEXELS - 2, Math.max(1, Math.floor(v / TEXEL)))
+    const cell = (v: number): number => clamp(Math.floor(v / TEXEL), 1, TEXELS - 2)
     for (let i = cell(x - radius - corner.x); i <= cell(x + radius - corner.x); i++) {
       const dx = Math.max(0, Math.abs(corner.x + (i + 0.5) * TEXEL - x) - TEXEL / 2)
       for (let k = cell(z - radius - corner.z); k <= cell(z + radius - corner.z); k++) {

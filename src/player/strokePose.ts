@@ -1,4 +1,4 @@
-import { add, clamp, cross, dot, lerp, lerp3, quatFromAxes, quatFromYaw, rotate, scale, smoothstep, softMin, sub, turnBetween, vec3, type Vec3 } from '../core/math'
+import { add, clamp, cross, dot, lerp, lerp3, levelDistance, quatFromAxes, quatFromYaw, rotate, scale, smoothstep, softMax, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { FILTER, type PhysicsWorld } from '../physics/physicsWorld'
 import { SHOVEL } from '../world/itemShapes'
 import type { View } from './hands'
@@ -64,13 +64,12 @@ export const shovelFrom = (end: Vec3, way: Vec3, roll: number, up: SideUp): Bone
 /** What is left of the length of a handle along the ground if it goes down by `high`, and the other way round. */
 const levelFor = (high: number): number => Math.sqrt(Math.max(0, LONG * LONG - Math.max(0, high) ** 2))
 const highFor = levelFor
-const softMax = (a: number, b: number): number => -softMin(-a, -b, SOFT)
 /** Above the spot, or in it. `heading`: the direction of the spot, `far` away. */
 const overSpot = (blade: Blade, spot: Vec3, heading: number, far: number, { view, bent }: Stand): Held => {
   const { beyond, gives } = blade
   const [ahead, angle] = [aheadOf(heading), blade.angle + CLOSE.steeper * (1 - smoothstep(CLOSE.to, CLOSE.from, far))]
   const [room, highest] = [far + beyond - dot(bent, ahead) - HAND.ahead, shouldersOf(view).middle.y + bent.y - LOWER - spot.y]
-  const wanted = softMax(Math.cos(angle) * LONG, levelFor(highest - blade.up))
+  const wanted = softMax(Math.cos(angle) * LONG, levelFor(highest - blade.up), SOFT)
   const further = clamp(wanted - room, 0, GIVES.ahead * gives)
   const level = clamp(Math.min(wanted, room + further), HAND.level, LONG)
   const least = Math.min(blade.up, blade.up * lerp(GIVES.firm, GIVES.yielding, gives))
@@ -85,14 +84,14 @@ const besideBody = ({ view, bent, room }: Stand, far: number): Held => {
   const ground = shoulders.y - room
   const ahead = lerp(CROUCHED.ahead, BESIDE.ahead, smoothstep(CROUCHED.to, CROUCHED.from, room))
   const { x, y, z } = add(add(shoulders, bent), rotate(quatFromYaw(yaw), vec3(BESIDE.right, -BESIDE.below, -ahead)))
-  const hand = vec3(x, softMax(y, ground + BESIDE.low), z)
+  const hand = vec3(x, softMax(y, ground + BESIDE.low, SOFT), z)
   return { hand, turn: yaw + lerp(BESIDE.turn, FAR_AWAY.turn, smoothstep(FAR_AWAY.from, FAR_AWAY.to, far)), steep: Math.asin(clamp((hand.y - ground - BESIDE.above) / LONG, 0, BESIDE.steepest)) }
 }
 
 /** The shovel of somebody who works at a spot. */
 export const strokeWith = (blade: Blade, spot: Vec3, stand: Stand, up: SideUp): BonePose => {
   const from = shouldersOf(stand.view).middle
-  const far = Math.hypot(spot.x - from.x, spot.z - from.z)
+  const far = levelDistance(spot, from)
   const front = overSpot(blade, spot, far > BELOW ? Math.atan2(from.x - spot.x, from.z - spot.z) : yawOf(stand.view), far, stand)
   const back = besideBody(stand, far)
   // The blade does not take the short way through the legs, but goes around the body.

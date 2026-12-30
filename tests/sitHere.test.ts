@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, sub, turnBetween, vec3, type Vec3 } from '../src/core/math'
+import { length, sub, turnBetween, type Vec3 } from '../src/core/math'
 import { situationOf } from '../src/game/shell/situation'
 import { FILTER } from '../src/physics/physicsWorld'
 import { limitToRange } from '../src/world/land/range'
@@ -18,18 +18,7 @@ const EYES = 0.82
 let scene: SeatSession
 beforeAll(async () => { scene = await seatSession() }, 120_000)
 
-/** Stands on whatever is highest there, up to `up` metres above the ground, and looks around. The poles of a deck have gaps. */
-const stand = (x: number, z: number, yaw: number, pitch: number, up = 2.6): Vec3 => {
-  const { sim, look, go } = scene
-  sim.teleport(x, z)
-  const from = sim.ground.heightAt(x, z) + up
-  const heights = [-0.03, 0, 0.03].map((dz) => sim.physics.castRay({ x: x + dz, y: from, z: z + dz }, { x: 0, y: -1, z: 0 }, up + 1, FILTER.boots)!.point.y)
-  sim.player.resume(vec3(x, Math.max(...heights), z), false)
-  look.yaw = yaw
-  look.pitch = pitch
-  go(0.8)
-  return sim.player.feet
-}
+const stand = (...where: Parameters<SeatSession['standOn']>): Vec3 => scene.standOn(...where)
 /** Sits down there, comes to rest, and stands up again. Meanwhile nothing goes through anything. */
 const sitAndRise = (where: string): void => {
   const { sim, sitting, go } = scene

@@ -1,4 +1,4 @@
-import { quatFromUp, quatFromYaw, quatMultiply, normalize, rotate, add, scale, vec3, type Quat, type Vec3 } from '../core/math'
+import { quatFromUp, quatFromYaw, quatMultiply, normalize, vec3, placedBy, type Quat, type Vec3 } from '../core/math'
 import { createRandom } from '../core/random'
 import type { TreePlacement } from './layout'
 import { growTree, SHAPES_PER_SPECIES, SPECIES, type TreeSkeleton } from './treeSkeleton'
@@ -14,8 +14,7 @@ export interface TrunkPiece { readonly a: Vec3; readonly b: Vec3; readonly radiu
 
 /** Trunk segments a player or a thrown rock can hit, in world space. */
 export const trunkPieces = (tree: TreePlacement, upTo = 9): readonly TrunkPiece[] => {
-  const rotation = treeRotation(tree)
-  const place = (p: Vec3): Vec3 => add(vec3(tree.x, tree.y, tree.z), rotate(rotation, scale(p, tree.scale)))
+  const place = placedBy(vec3(tree.x, tree.y, tree.z), treeRotation(tree), tree.scale)
   return TREE_SHAPES[tree.species]![tree.shape]!.stems.flatMap((nodes) =>
     nodes.slice(1).flatMap((b, i) => {
       const a = nodes[i]!

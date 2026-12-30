@@ -80,12 +80,24 @@ vec3 film(vec3 x){
 }
 `
 
+/** developed(light, uv): how that light looks at a place of the finished picture, which is a little darker toward its corners. */
+export const GLSL_DEVELOPED = /* glsl */ `
+${GLSL_FILM}
+vec3 developed(vec3 light, vec2 uv){
+  vec2 q = (uv - 0.5) * vec2(1.0, 0.86);
+  return film(light * uExposure) * (1.0 - dot(q, q) * 0.42);
+}
+`
+
+/** The scene in linear light, and how brightly it is shown: for the last pass and for whatever lies on the lens. */
+export const PICTURE = { tColor: { value: null as THREE.Texture | null }, uExposure: { value: 1 } }
+
 const FINAL = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tColor, tOcclusion, tGlow; uniform float uOcclusion, uFogDensity, uTime, uExposure, uWarm; uniform vec2 uSize;
 ${DEPTH}
 #include <common>
-${GLSL_FILM}
+${GLSL_DEVELOPED}
 void main(){
   vec3 color = texture2D(tColor, vUv).rgb;
   if (uOcclusion > 0.0) {
@@ -94,10 +106,7 @@ void main(){
     color *= mix(1.0, pow(texture2D(tOcclusion, vUv).r, 1.5), uOcclusion * clear);
   }
   color += texture2D(tGlow, vUv).rgb * 0.16;
-  color = film(color * uExposure);
-  vec2 q = (vUv - 0.5) * vec2(1.0, 0.86);
-  color *= 1.0 - dot(q, q) * 0.42;
-  gl_FragColor = vec4(color, 1.0);
+  gl_FragColor = vec4(developed(color, vUv), 1.0);
   #include <colorspace_fragment>
   float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 91.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   gl_FragColor.rgb += grain * 0.016;
@@ -116,9 +125,11 @@ export class PostPipeline {
   private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   private readonly quadScene = new THREE.Scene()
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  /** Drawn over the finished picture. */
+  private readonly onLens = new THREE.Group()
   private readonly materials: Record<'reduce' | 'occlusion' | 'blur' | 'glow' | 'final', THREE.ShaderMaterial>
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly samples: number, private readonly useOcclusion: boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly samples: number, private readonly useOcclusion: boolean, onLens: readonly THREE.Object3D[] = []) {
     const make = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ vertexShader: FULLSCREEN, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false })
     const depth = () => ({ tDepth: { value: null }, uNear: { value: 0.1 }, uFar: { value: 100 } })
@@ -128,12 +139,14 @@ export class PostPipeline {
       blur: make(BLUR, { tView: { value: null }, tInput: { value: null }, uStep: { value: new THREE.Vector2() } }),
       glow: make(GLOW, { tInput: { value: null }, uStep: { value: new THREE.Vector2() }, uFirst: { value: 0 } }),
       final: make(FINAL, {
-        ...depth(), tColor: { value: null }, tOcclusion: { value: null }, tGlow: { value: null }, uOcclusion: { value: useOcclusion ? 1 : 0 },
-        uFogDensity: { value: 0.03 }, uTime: { value: 0 }, uExposure: { value: 1 }, uWarm: { value: 0 }, uSize: { value: new THREE.Vector2() },
+        ...PICTURE, ...depth(), tOcclusion: { value: null }, tGlow: { value: null }, uOcclusion: { value: useOcclusion ? 1 : 0 },
+        uFogDensity: { value: 0.03 }, uTime: { value: 0 }, uWarm: { value: 0 }, uSize: { value: new THREE.Vector2() },
       }),
     }
     this.quad.frustumCulled = false
-    this.quadScene.add(this.quad)
+    this.onLens.visible = false
+    this.onLens.add(...onLens)
+    this.quadScene.add(this.quad, this.onLens)
     ;[this.scene, this.view, this.occlusion, this.glow] = this.allocate(1, 1)
   }
 
@@ -199,13 +212,15 @@ export class PostPipeline {
     this.spread(materials.glow, h.texture, g, 2.6 / g.width, 0)
     this.spread(materials.glow, g.texture, h, 0, 2.6 / g.height)
     const f = materials.final.uniforms
-    f.tColor!.value = this.scene.texture
+    PICTURE.tColor.value = this.scene.texture
+    PICTURE.uExposure.value = look.exposure
     f.tOcclusion!.value = this.occlusion[0].texture
     f.tGlow!.value = h.texture
     f.uFogDensity!.value = look.fogDensity
-    f.uExposure!.value = look.exposure
     f.uTime!.value = look.time
+    this.onLens.visible = true
     this.pass(materials.final, null)
+    this.onLens.visible = false
     renderer.shadowMap.autoUpdate = shadows
   }
 

@@ -1,4 +1,4 @@
-import { lerp } from '../core/math'
+import { clamp, lerp } from '../core/math'
 import { WORLD } from './stream'
 import { SPECIES } from './treeSkeleton'
 import type { TreeIndex } from './woods'
@@ -55,7 +55,7 @@ export const litterBelow = (trees: TreeIndex, from: number, to: number, [minZ, m
     }
   }
   return (x, z, usual) => {
-    const [fr, fk] = [Math.min(rows - 1.001, Math.max(0, x / STEP - firstX)), Math.min(columns - 1.001, Math.max(0, z / STEP - firstZ))]
+    const [fr, fk] = [clamp(x / STEP - firstX, 0, rows - 1.001), clamp(z / STEP - firstZ, 0, columns - 1.001)]
     const [r, k] = [Math.floor(fr), Math.floor(fk)]
     const at = (values: Float32Array): number => {
       const c = r * columns + k

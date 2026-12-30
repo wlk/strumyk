@@ -6,6 +6,7 @@ import { isName } from '../net/words'
 import { el, onTap, show } from './dom'
 import { ROOM_PROBLEMS } from './messages'
 import { drawCode } from './qr'
+import { asName } from './typed'
 
 export interface RoomCallbacks {
   readonly onStart: () => void
@@ -19,8 +20,6 @@ export interface RoomCallbacks {
 const COPIED_SECONDS = 4
 const EXAMPLE = 'fast-spring-duck-sings'
 const button = (text: string, id: string): HTMLButtonElement => el('button', { type: 'button', 'data-testid': id }, text)
-/** What people type: capitals, spaces around it, and spaces where the hyphens belong. */
-const tidy = (typed: string): string => typed.trim().toLowerCase().replace(/[\s_]+/g, '-')
 
 /** The part of the settings for walking with others: open a room, pass its address on, enter one, leave. */
 export class RoomPanel {
@@ -112,7 +111,7 @@ export class RoomPanel {
   }
 
   private join(): void {
-    const [room, key] = [tidy(this.nameField.value), tidy(this.keyField.value)]
+    const [room, key] = [asName(this.nameField.value), asName(this.keyField.value)]
     if (!isName(room) || (key !== '' && !isName(key))) return this.say(`Names of rooms and passwords are four words, like ${EXAMPLE}.`, true)
     this.callbacks.onJoin({ room, key: key === '' ? null : key })
   }
