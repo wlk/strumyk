@@ -44,8 +44,6 @@ const ENDS = { from: 40, until: 45.5 } as const
 /** Slopes of the small waves: on water that rests, on a slow stream, and so much more where it is fast. Above `moves`, m/s, water does not rest. */
 const WAVES = { resting: 0.018, slow: 0.07, fast: 0.345, moves: 0.012 } as const
 const DRY = -999
-/** In a cube of pictures everything is taken to be so far away, metres, and is so blurred: on water that rests, on fast water and on ice, in levels of detail. */
-const CUBE = { away: 13, still: 0.6, busy: 1.6, ice: 3 } as const
 /** Slopes that no wave of ours has, and which blur the mirror image all the same: the foam and the smallest waves of fast water, and rough ice. */
 const ROUGH = { busy: 0.012, ice: 0.03 } as const
 /** How sharp the light of the sun is on smooth water, and how strong. */
@@ -53,8 +51,8 @@ const GLITTER = { sharp: 420, strong: 14 } as const
 /** The height of the water is written so many rows beyond it, where the shore is drawn. */
 const SHORE = 2
 
-/** Whether there is water in the picture is looked up for every so many columns. Where its level is not known it is taken to be so far below the eyes, metres. */
-const LOOK_EVERY = 8
+/** Whether there is water in the picture is looked up for every so many columns: no puddle is as short. Where its level is not known it is taken to be so far below the eyes, metres. */
+const LOOK_EVERY = 3
 const ABOVE_WATER = 2
 const [VIEW, TO_VIEW, PIECE] = [new THREE.Frustum(), new THREE.Matrix4(), new THREE.Sphere()]
 
@@ -92,11 +90,13 @@ void main(){
   gl_Position = projectionMatrix * mv;
 }`
 
+/** A mirrored ray looks for the banks at so many places: the first is so far away, metres, and each of the others so many times as far as the one before. */
+const BANKS = { first: 0.4, further: 1.9, times: 6 } as const
+
 const FRAGMENT = /* glsl */ `
-uniform sampler2D uRipple;
-uniform samplerCube uReflection;
-uniform float uIsStill;
-uniform vec3 uProbe, uSun, uSunColor, uLight, fogColor;
+uniform sampler2D uRipple, uBed;
+uniform float uCell;
+uniform vec3 uSun, uSunColor, uLight, fogColor;
 uniform float uTime, uSunPower, uRain, uIce, uSnowfall, fogDensity, uMiddle;
 uniform sampler2D uSiltMap;
 uniform float uMuddy, uRunoff;
@@ -111,6 +111,20 @@ ${GLSL_STILL}
 vec4 ripple(vec2 p){
   vec4 a = texture2D(uRipple, p * 0.62), b = texture2D(uRipple, p * 1.83 + 0.37);
   return vec4(a.xy + b.xy * 0.8, (a.z + b.z) * 0.5, max(0.0, a.w - dot(a.xy, a.xy)) + max(0.0, b.w - dot(b.xy, b.xy)) * 0.64);
+}
+// How far a ray from the water goes until it meets the ground, metres. 0: it goes over the banks.
+float toBank(vec3 ray, float depth){
+  float away = ${float(BANKS.first)}, before = 0.0, clear = depth;
+  ivec2 size = textureSize(uBed, 0);
+  for (int n = 0; n < ${BANKS.times}; n++) {
+    vec3 at = vPos + ray * away;
+    ivec2 c = ivec2(floor((at.zx - uWaterRect.yx) / uCell));
+    if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, size))) return 0.0;
+    float above = at.y - texelFetch(uBed, c, 0).r;
+    if (above < 0.0) return mix(before, away, clear / (clear - above));
+    before = away; clear = above; away *= ${float(BANKS.further)};
+  }
+  return 0.0;
 }
 vec2 rainRings(vec2 p){
   vec2 sum = vec2(0.0);
@@ -128,11 +142,6 @@ vec2 rainRings(vec2 p){
     sum += d / max(r, 0.02) * wave * step(hash12(cell * 1.7 + floor(clock)), uRain);
   }
   return sum;
-}
-// rough: the square of the slopes that the picture is too coarse for.
-vec3 mirrored(vec3 bounce, float rough, float busy, float ice){
-  if (uIsStill > 0.5) return stillAlong(vPos, bounce, rough + busy * busy * ${float(ROUGH.busy ** 2)} + ice * ice * ${float(ROUGH.ice ** 2)});
-  return textureLod(uReflection, vPos - uProbe + bounce * ${float(CUBE.away)}, ${float(CUBE.still)} + busy * ${float(CUBE.busy)} + ice * ${float(CUBE.ice)}).rgb;
 }
 void main(){
   float depth = vEta - vBed;
@@ -181,7 +190,8 @@ void main(){
   float fresnel = 0.06 + 0.94 * pow(1.0 - facing, 3.2);
   vec3 bounce = reflect(-view, n);
   bounce.y = abs(bounce.y) + 0.02;
-  vec3 mirror = mirrored(bounce, rough, busy, ice);
+  // Seen through the mist all the way from the eyes.
+  vec3 mirror = stillAlong(vPos, bounce, toBank(bounce, depth), rough + busy * busy * ${float(ROUGH.busy ** 2)} + ice * ice * ${float(ROUGH.ice ** 2)});
 
   // What the water itself adds and hides: sandy upstream, silty on the floodplain. Rain that stands on old leaves is as dark as that.
   float plain = max(smoothstep(42.0, 56.0, vPos.x), 1.0 - moves);
@@ -237,8 +247,6 @@ void main(){
   }
 
   float fog = 1.0 - exp(-pow(fogDensity * max(vFogDepth, 0.0), 1.5));
-  // The mirror image of a flight was seen through the mist all the way from the eyes. The cube was made here, at the water.
-  if (uIsStill < 0.5) mirror = mix(mirror, fogColor, fog);
   color = mix(color, fogColor * max(0.0, alpha - shine), fog) + mirror * shine;
   float ends = 1.0 - smoothstep(${float(ENDS.from)}, ${float(ENDS.until)}, abs(vPos.x - uMiddle));
   gl_FragColor = vec4(color, alpha) * edge * ends;
@@ -250,7 +258,6 @@ export class WaterSurface {
   readonly texture: THREE.DataTexture
   /** Height of the original ground under the map, the same numbers that the ground itself uses. */
   private readonly bed: THREE.DataTexture
-  readonly probe: THREE.WebGLCubeRenderTarget
   /** What it mirrors in this very picture. */
   readonly still: StillMirror
   private readonly data: Float32Array<ArrayBuffer>
@@ -272,7 +279,7 @@ export class WaterSurface {
   private readonly rings: THREE.Vector4[] = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -100, 0))
 
   /** `pools`: water that rests beside the stream. The solver does not look at it, so it does not know either where it is. */
-  constructor(private readonly sim: WaterSim, private readonly ground: Ground, ice: IceSheet, silt: Silt, private readonly pools: Pick<RainPools, 'eachSpan'>, detail: Pick<QualityPreset, 'reflectionSize' | 'mirror'>) {
+  constructor(private readonly sim: WaterSim, private readonly ground: Ground, ice: IceSheet, silt: Silt, private readonly pools: Pick<RainPools, 'eachSpan'>, { mirror }: Pick<QualityPreset, 'mirror'>) {
     const { nx, nz } = sim
     this.columns = Math.min(nx, WINDOW)
     this.data = new Float32Array(this.columns * nz * 4)
@@ -282,10 +289,7 @@ export class WaterSurface {
     this.velocity = new Float32Array(nz * 2)
     this.bands = new Bands(this.columns)
     this.oldBands = new Bands(this.columns)
-    this.probe = new THREE.WebGLCubeRenderTarget(detail.reflectionSize, {
-      type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
-    })
-    this.still = new StillMirror(detail.mirror)
+    this.still = new StillMirror(mirror)
     this.bed = mapOf(this.bedFrom(0), nz, 'nearest')
     const geometry = new THREE.BufferGeometry()
     // Room for water from one side to the other: only the part in use goes to the graphics card.
@@ -296,8 +300,8 @@ export class WaterSurface {
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, ...SEE_THROUGH, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
-        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: ripples() }, uReflection: { value: this.probe.texture }, ...this.still.uniforms, uIsStill: { value: 0 },
-        uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },
+        uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: ripples() }, ...this.still.uniforms,
+        uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings },
         uSun: shared.uSun, uSunPower: shared.uSunPower, uTime: shared.uTime, ...noiseUniforms, uRain: shared.uRain, uIce: shared.uIce, uIceMap: shared.uIceMap, uIcePatches: { value: this.holes.patches.texture }, uIceGrid: { value: this.holes.patches.grid }, uSnowfall: shared.uSnowfall, uSiltMap: { value: this.mud.texture }, uMuddy: { value: 0 }, uRunoff: { value: 0 }, uMiddle: { value: 0 }, ...shadowUniforms, ...sunUniforms,
         uSunColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
       },
@@ -315,15 +319,9 @@ export class WaterSurface {
     this.bed.dispose()
     this.holes.dispose()
     this.mud.dispose()
-    this.probe.dispose()
     this.still.dispose()
     ;(this.material.uniforms.uRipple!.value as THREE.Texture).dispose()
   }
-
-  get probePosition(): THREE.Vector3 { return this.material.uniforms.uProbe!.value as THREE.Vector3 }
-
-  /** It shows the mirror image that is made for this very picture, and not the cube around somebody who walks. */
-  set isStill(is: boolean) { this.material.uniforms.uIsStill!.value = Number(is) }
 
   /** Whether any of the water that is drawn lies in the picture of these eyes, or is only hidden behind something. */
   isInView(eyes: THREE.PerspectiveCamera): boolean {

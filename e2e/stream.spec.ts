@@ -1,4 +1,5 @@
 import { expect, test } from './game'
+import { pixelsOf } from './pixels'
 
 test.beforeEach(async ({ game }) => {
   await game.open('&season=lateAutumn&weather=overcast')
@@ -35,4 +36,20 @@ test('a dam of rocks holds the water back until it flows over', async ({ game })
   expect(levels.before).toBeGreaterThan(0.02)
   expect(levels.after).toBeGreaterThan(levels.before * 1.6)
   expect(levels.below, 'water still gets past the dam').toBeGreaterThan(0.004)
+})
+
+test('below a steep bank the water shows its earth and not the sky behind it', async ({ page }) => {
+  await page.keyboard.down('KeyC')
+  await page.evaluate(() => {
+    const g = window.__strumyk!
+    g.teleport(4, 0)
+    g.look(Math.PI / 2, -0.2)
+    g.advance(1)
+  })
+  await page.waitForTimeout(500)
+  // Nothing but water along the foot of the bank. Its waves had white flecks where the mirror image shows the sky through the earth.
+  const pixels = await pixelsOf(page, { clip: { x: 400, y: 325, width: 100, height: 150 } })
+  const pale = await pixels.evaluate((values) => values.filter((_, i) => i % 4 === 0 && Math.min(values[i]!, values[i + 1]!, values[i + 2]!) > 150).length / (values.length / 4))
+  await page.keyboard.up('KeyC')
+  expect(pale).toBeLessThan(0.01)
 })

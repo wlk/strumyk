@@ -9,12 +9,11 @@ import type { Frame, Studio, ViewPart } from './studio'
 /** Rocks, sticks, branches, logs and the shovel. */
 export class ThingsPart implements ViewPart {
   readonly objects
-  readonly hiddenInCube
   private readonly items: ItemRenderer
 
   constructor(private readonly studio: Studio) {
     this.items = new ItemRenderer([...studio.layout.items, ...spareStones(studio.layout)])
-    this.objects = this.hiddenInCube = [this.items.group]
+    this.objects = [this.items.group]
   }
 
   /** Where things appear in this picture, for hands that hold them. */
@@ -25,8 +24,11 @@ export class ThingsPart implements ViewPart {
   handle(event: GameEvent): void { if (event.type === 'splash' && event.itemId !== null) this.items.markWet(event.itemId) }
 
   update({ alpha, dt, env, sight }: Frame): void {
-    const { physics, snow } = this.studio.sim
+    const { physics, snow, hands } = this.studio.sim
     const { keepsDry } = this.studio.sim.get(Building)
-    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id) }, sight)
+    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id), inHand: hands.carrying }, sight)
   }
+
+  /** The body that holds them is not in the mirror image either: without it a stone would hover over the water. */
+  mirrored(is: boolean): void { this.items.leaveOutHeld(is) }
 }

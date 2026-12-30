@@ -64,8 +64,6 @@ export interface ViewPart {
   readonly objects?: readonly THREE.Object3D[]
   /** What the stream does not mirror: it is too small, or below the water. */
   readonly hiddenInMirror?: readonly THREE.Object3D[]
-  /** What only a true mirror image shows. In the cube of pictures around somebody who walks it would be in the wrong place. */
-  readonly hiddenInCube?: readonly THREE.Object3D[]
   /** What lies on the lens and not in the forest: it is drawn over the finished picture. */
   readonly onLens?: readonly THREE.Object3D[]
   /** Pieces of the surroundings that are made while the player walks. */
@@ -75,6 +73,8 @@ export interface ViewPart {
   /** Comes before every step of the simulation. */
   beforeStep?(): void
   handle?(event: GameEvent): void
+  /** Comes before and after the drawing of the mirror image, for what cannot be hidden as a whole. */
+  mirrored?(is: boolean): void
   update?(frame: Frame): void
   dispose?(): void
 }

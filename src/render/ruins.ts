@@ -51,8 +51,8 @@ export class RuinsView {
   constructor({ stones, boards, growth }: Ruins, density: number) {
     this.ivy = new IvyLeaves(growth.leaves, density)
     const vines = createFallenWood(growth.vines.map((nodes) => ({ nodes, moss: 0.1, solid: false })))
-    vines.traverse((part) => { part.castShadow = false })
-    this.details.add(vines, createPlants(growth.plants, 'fern', this.growth.fern), createPlants(growth.plants, 'grass', this.growth.grass), this.jackdaws.mesh)
+    for (const vine of vines) vine.castShadow = false
+    this.details.add(...vines, createPlants(growth.plants, 'fern', this.growth.fern), createPlants(growth.plants, 'grass', this.growth.grass), this.jackdaws.mesh)
     this.group.add(createMasonry(stones), createBoards(boards), this.ivy.mesh, this.details)
   }
 

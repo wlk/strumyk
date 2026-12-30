@@ -5,7 +5,6 @@ import type { Frame, Studio, ViewPart } from './studio'
 export class GroundCoverPart implements ViewPart {
   readonly objects
   readonly hiddenInMirror
-  readonly hiddenInCube
   readonly rows
   private readonly cover: GroundCover
 
@@ -14,7 +13,6 @@ export class GroundCoverPart implements ViewPart {
     const { inland, waterside } = this.cover
     this.objects = [inland, waterside]
     this.hiddenInMirror = [inland]
-    this.hiddenInCube = [waterside]
     this.rows = this.cover.rows
   }
 

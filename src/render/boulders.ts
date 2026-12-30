@@ -16,6 +16,8 @@ type RockShape = Extract<ItemShape, { kind: 'rock' }>
  * the scale. On a 4K screen the edges then move by a pixel or so when the level changes.
  */
 const LEVELS = [{ detail: 22, until: 6 }, { detail: 10, until: 16 }, { detail: 4, until: 250 }] as const
+/** In the water only those closer than this, again times their scale, are drawn finely: waves hide the few corners of all others. */
+const FINE_IN_WATER = 2.5
 /** Boulders out of sight are still drawn this close: they cast shadows. */
 const ALWAYS = 20
 const REASSIGN_DISTANCE = 0.8
@@ -78,8 +80,16 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
       sOcclusion = 0.6 + 0.4 * smoothstep(-0.8, 0.4, gNormal.y);`,
   })
 
-interface Level { readonly mesh: THREE.InstancedMesh; readonly look: THREE.InstancedBufferAttribute; readonly until: number }
-interface Variant { readonly levels: readonly Level[]; readonly stones: readonly { readonly place: BoulderPlacement; readonly matrix: THREE.Matrix4; readonly look: number }[] }
+interface Level {
+  readonly mesh: THREE.InstancedMesh
+  readonly look: THREE.InstancedBufferAttribute
+  readonly until: number
+  /** So many of the stones in the mesh, from the first one on, are for the eyes, and so many for the mirror image in the water. */
+  seen: number
+  mirrored: number
+}
+interface Stone { readonly place: BoulderPlacement; readonly matrix: THREE.Matrix4; readonly look: number }
+interface Variant { readonly levels: readonly Level[]; readonly stones: readonly Stone[] }
 
 /** Fixed blocks. They share shapes and material with the rocks one can carry. */
 export class Boulders {
@@ -109,7 +119,7 @@ export class Boulders {
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
     this.group.add(mesh)
-    return { mesh, look, until }
+    return { mesh, look, until, seen: 0, mirrored: 0 }
   }
 
   /** Choose which stones are drawn, and how finely. */
@@ -119,18 +129,35 @@ export class Boulders {
     Object.assign(last, { x: sight.x, z: sight.z, yaw: sight.yaw })
     for (const { levels, stones } of this.variants) {
       for (const { mesh } of levels) mesh.count = 0
-      for (const { place, matrix, look } of stones) {
-        const distance = Math.hypot(place.x - sight.x, place.z - sight.z)
-        const level = levels.find(({ until }) => distance < until * place.scale)
-        if (!level || !isInSight(sight, place.x, place.z, ALWAYS)) continue
-        const at = level.mesh.count++
-        level.mesh.setMatrixAt(at, matrix)
-        level.look.setXYZW(at, 0, 0.15, look, 0.85)
-      }
-      for (const { mesh, look } of levels) {
-        mesh.visible = mesh.count > 0
-        mesh.instanceMatrix.needsUpdate = look.needsUpdate = true
-      }
+      const near = stones.flatMap((stone) => {
+        const { place } = stone
+        const away = Math.hypot(place.x - sight.x, place.z - sight.z) / place.scale
+        const level = levels.find(({ until }) => away < until)
+        return level && isInSight(sight, place.x, place.z, ALWAYS) ? [{ stone, away, level }] : []
+      }).toSorted((a, b) => a.away - b.away)
+      const [finest, coarsest] = [levels[0]!, levels.at(-1)!]
+      for (const { stone, level } of near) this.add(level, stone)
+      for (const level of levels) [level.seen, level.mirrored] = [level.mesh.count, 0]
+      // The closest ones come first in the finest mesh. All others are there once more, behind those that everybody sees with few corners.
+      finest.mirrored = near.filter(({ away }) => away < FINE_IN_WATER).length
+      for (const { stone, level } of near.slice(finest.mirrored)) if (level !== coarsest) this.add(coarsest, stone)
+      coarsest.mirrored = coarsest.mesh.count
+      for (const { mesh, look } of levels) mesh.instanceMatrix.needsUpdate = look.needsUpdate = true
+    }
+    this.showMirrored(false)
+  }
+
+  private add({ mesh, look }: Level, stone: Stone): void {
+    const at = mesh.count++
+    mesh.setMatrixAt(at, stone.matrix)
+    look.setXYZW(at, 0, 0.15, stone.look, 0.85)
+  }
+
+  /** `is`: from now on as the water shows them, or as eyes see them again. */
+  showMirrored(is: boolean): void {
+    for (const { levels } of this.variants) for (const { mesh, seen, mirrored } of levels) {
+      mesh.count = is ? mirrored : seen
+      mesh.visible = mesh.count > 0
     }
   }
 }

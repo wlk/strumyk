@@ -74,6 +74,8 @@ export class LitterView {
   private readonly drawn = new Map<LeafTile, Drawn>()
   private readonly map: LitterMap
   private mapped = 0
+  /** How far the leaves reach, while a picture without them is drawn. */
+  private reach = NOWHERE
 
   /** `isShaded`: see `LitterMap`. */
   constructor(texture: THREE.Texture, private readonly sim: Simulation, plan: LeafPlan, isShaded: boolean) {
@@ -116,12 +118,10 @@ export class LitterView {
   }
 
   /** For pictures without these leaves, like the mirror image: there the picture on the ground stands for them everywhere. */
-  leaveOut(draw: () => void): void {
+  leaveOut(is: boolean): void {
     const { value } = shared.uLitterAround
-    const reach = value.z
-    value.z = NOWHERE
-    draw()
-    value.z = reach
+    if (is) this.reach = value.z
+    value.z = is ? NOWHERE : this.reach
   }
 
   private show(tile: LeafTile, eye: THREE.Vector3): void {

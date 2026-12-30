@@ -30,13 +30,16 @@ Here is what concerns the whole picture and all sound.
 - Trees near the player are there twice (`render/layers.ts`): as finely as eyes see them, and with all branches but few corners for the water and for shadows far away.
 - **The water mirrors the very forest that stands there.**
   The forest is drawn once more for eyes that are as far below the water as the real ones are above it (`render/stillMirror.ts`), at the level of the water ahead, and without the bed and what lies on it.
-  The water has waves and steps, and the image may be a picture old. So its shader follows each mirrored ray to where it meets something (`stillAlong`): a small second picture says how far away things are.
+  The water has waves and steps, and the image may be a few pictures old. So its shader follows each mirrored ray to where it meets something (`stillAlong`): a small second picture says how far away things are.
   A trunk therefore stands on its own mirror image, also where the stream falls.
+- Eyes below the water look through the banks, which have no underside, and see the sky there.
+  So a ray first asks the height map of the ground whether it meets the bank beside the stream (`toBank` in `render/waterSurface.ts`), and only a ray that goes over it looks for things in the image.
+- Everybody gets this mirror image, with fewer pixels at lower quality and on phones, and walkers as well as a camera that flies.
+  Somebody who walks used to see a cube of pictures instead, one side of it after the other, because that was thought to be less work for weak computers. Measured at low quality with a processor four times slower, it was more.
+- What the image leaves out is a matter of its parts (`render/mirrorPass.ts`).
+  `hiddenInMirror` hides whole objects, and `mirrored` tells a part that wants to show less: the closest boulders are as fine as ever and all others coarse, no fallen wood is further away than 80 m, and what the player carries is not there, because the player is not there either.
 - Waves that are too small for the picture smear the mirror image, far up and down and little to the sides, as on real water.
   Without that they would tear it into dots, which flash as soon as the eyes move.
-- On weak computers and on phones, somebody who walks sees a cube of pictures in the water instead (`render/reflection.ts`), one side of it after the other: to draw the forest once more is above all work for the processor.
-  `mirror.onFoot` in `render/quality.ts` says so. A camera that flies covers six metres in a second and has left that place before the cube is complete, so in flight the other image is there for everybody.
-  It is given back when nobody needs it any more, because it takes about 20 MB on a phone, and 120 MB at 3840 × 2160.
 - **While a camera flies, each picture keeps something of the last ones** (`render/steadier.ts`), and so does every mirror image.
   Leaves and twigs are smaller than a pixel: which of them a pixel meets changes with every picture, and the whole forest would flicker.
   Every place is looked up where it was in the last picture, and four fifths of the colour there stay.
@@ -87,12 +90,17 @@ Here is what concerns the whole picture and all sound.
 | Thin twigs shimmer in fog | Minimum pixel width in the vertex shader plus alpha to coverage |
 | Below a camera that flies the water changes its colour at once, shines and blinks | Its mirror image was a cube made around a place far behind; now it is one for this very picture |
 | Trees in the water bend like bananas, or do not stand where they grow | A cube knows directions, but not how far away things are. The image of `stillMirror.ts` does, and the ray of every pixel is followed to what it meets |
+| Eyes close to the water, or in front of a step, see white water below dark banks | The camera of the image was above the plane where its picture begins, and then what is far away hides what is near. It always stays below that plane (`UNDER`), and water as high as the eyes does not count for its level |
+| White flecks with hard edges on waves below steep banks | There the image shows the sky, through earth that has no underside. The ray meets the height map of the ground before it looks into the image |
+| A stone in the hand hovers over the water, held by nobody | The body is not in the mirror image, so what it holds is left out as well |
+| Water far away gets dark at the horizon | Above it the image was empty, and the smear of the waves took that black in. Now it has the colour of the mist there |
 | The water looks painted with a broad brush, always in the same direction | The waves of the ripples ran mostly one way. A tile of its own (`core/rippleTile.ts`) has as many in every direction, and knows how steep it is where it is seen smaller |
 | All water pulses about every two thirds of a second | Two copies of the ripples take turns, and halfway both are there. They are weighted by sine and cosine, so that together they are as strong at every moment |
 | Calm pictures drag ghosts behind them: leaves in the air, a branch that has passed, black dots that grow | What is kept has to lie among the colours that are there now, and as near as before (`sameThing`). A browser test compares a picture that has come to rest with one that is made alone |
 | Calm pictures are soft | The last picture is read as sharply as it was drawn (Catmull and Rom), and not more than four fifths of it stay: with 0.88 the bark was visibly softer |
 | Leaves that are blended instead of cut out would be calm by themselves | Tried: 20 ms more for a picture at 3840 × 2160 |
-| The mirror image and the calm pictures take graphics memory | They are made when they are needed and given back afterwards. The calm pictures take 130 MB at 3840 × 2160, and only while the camera flies |
+| The mirror image and the calm pictures take graphics memory | At 3840 × 2160 the mirror image takes about 90 MB, and on a phone 12 MB. The calm pictures take 130 MB, but only while the camera flies: then they are given back |
+| Drawing the forest twice halves the picture rate | The image is renewed in every other picture at most, and in every fourth while the eyes rest. It has its own coarse trees and boulders, two samples for a pixel instead of four, and no pixels above the horizon, where there is no water |
 | One pixel that is not a number makes a whole pond black or white: the mirror image is blurred, and the blur spreads it | At the edge of a thing the distance for the mist was guessed beyond the thing and fell below zero. It is taken where the thing covers the pixel (`withinTriangle`), and the water never lets it be negative |
 | Waves in the picture of the water jump whenever its map moves on | The map keeps what it knew of the columns that stay (`shift`), and its last rows are faded out |
 | Shadows end a few steps ahead, and spring up as one walks or flies on | The wide square goes on to where the mist takes them. It is drawn anew after five metres, and moves in whole pixels, or all edges would crawl |
@@ -115,7 +123,8 @@ Here is what concerns the whole picture and all sound.
 
 ## Tests
 
-- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror steadier rippleTile upkeep viewParts particles noiseTile`
+- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror mirrorPass steadier rippleTile upkeep viewParts particles noiseTile`
+- `npx playwright test stream`: the water below a steep bank shows its earth.
 - What a shader works out with single numbers can be tested without a graphics card: `tests/shaderFunctions.ts` runs its functions in the page.
 - `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert hearing audio`
 - `npx playwright test settings`: all looks.

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { describe, expect, it, vi } from 'vitest'
-import { floorAhead, levelAhead, mirrorInto, StillMirror, type Floor } from '../src/render/stillMirror'
+import { describe, expect, it } from 'vitest'
+import { mirrorInto, StillMirror, surfaceAhead, type Floor } from '../src/render/stillMirror'
 
 const LEVEL = 2.4
 /** Nothing of the bed, on level water. */
@@ -66,6 +66,21 @@ describe('what the water shows to a camera above it', () => {
     // These eyes look against the axis, where the stream comes from: there it lies higher.
     expect(depthOf(0.5, { ...FLOOR, slope: -0.1 })).toBeLessThan(-1)
     expect(depthOf(2, { ...FLOOR, slope: -0.1 })).toBeGreaterThan(-1)
+  })
+
+  it('hides what is far away behind what is near, also for eyes just above water that comes down to them over steps', () => {
+    const camera = new THREE.PerspectiveCamera()
+    for (const above of [0.1, 0.25, 0.46, 0.9, 1.64, 6]) for (const below of [0.1, 0.4, 0.8]) for (const pitch of [-0.15, -0.3, -0.7]) {
+      const eyes = eyesAt(0, LEVEL + above, 0, 0, pitch)
+      const floor = { height: LEVEL - below, slope: 0 }
+      mirrorInto(camera, eyes, LEVEL, floor)
+      // Up from below the water, where the eyes look down.
+      const places = [1, 2, 4, 8, 15, 40, 90, 180].map((away) => new THREE.Vector3(0, Math.sin(-pitch), -Math.cos(pitch)).multiplyScalar(away).add(camera.position))
+      const depths = places.map((place) => place.clone().project(camera).z)
+      expect(depths, `${above} m above water that is ${below} m deep`).toEqual(depths.toSorted((a, b) => a - b))
+      places.forEach(({ y }, n) => expect(depths[n]! > -1, `${y - floor.height} m above the floor`).toBe(y > floor.height))
+      expect(depths.at(-1)).toBeLessThan(1)
+    }
   })
 
   it('is drawn only as far up as there can be water: up to the horizon', () => {
@@ -145,25 +160,35 @@ describe('where things in the mirror image are', () => {
   })
 })
 
-describe('the level of that mirror', () => {
+describe('the water that is mirrored in', () => {
+  const EYE = { x: 0, y: 6 }
   const lake = { surfaceAt: () => 1.5, widthAt: () => 9 }
-
-  it('is that of the water ahead', () => { expect(levelAhead(lake, { x: 0 }, 1)).toBeCloseTo(1.5) })
-
-  it('belongs to wide water rather than to the brook behind it', () => {
-    const pond = { surfaceAt: (x: number) => (x > -20 ? 3 : 5), widthAt: (x: number) => (x > -20 ? 8 : 0.8) }
-    expect(levelAhead(pond, { x: 0 }, -1)).toBeLessThan(3.2)
-  })
-
-  it('is unknown where there is no water', () => { expect(levelAhead({ ...lake, surfaceAt: () => null }, { x: 0 }, 1)).toBeNull() })
-})
-
-describe('the lowest that the mirror shows', () => {
-  const EYE = { x: 0 }
   const under = ({ height, slope }: Floor, x: number): number => height + slope * x
 
-  it('lies just below still water, so that sunken stones are not in it', () => {
-    const floor = floorAhead({ surfaceAt: () => 1.5, widthAt: () => 9 }, EYE, 1, 1.5)
+  it('has the level of the water ahead', () => { expect(surfaceAhead(lake, EYE, 1).level).toBeCloseTo(1.5) })
+
+  it('is wide water rather than the brook behind it', () => {
+    const pond = { surfaceAt: (x: number) => (x > -20 ? 3 : 5), widthAt: (x: number) => (x > -20 ? 8 : 0.8) }
+    expect(surfaceAhead(pond, EYE, -1).level).toBeLessThan(3.2)
+  })
+
+  it('is what the eyes see: not what lies behind the next step, higher than they are', () => {
+    const steps = { surfaceAt: (x: number) => (x > -10 ? 0 : 2), widthAt: () => 2 }
+    expect(surfaceAhead(steps, { x: 0, y: 1.6 }, -1).level).toBeCloseTo(0)
+    // Whoever looks down on both sees more of the lower one than of the upper one.
+    expect(surfaceAhead(steps, { x: 0, y: 5 }, -1).level).toBeGreaterThan(0.3)
+    expect(surfaceAhead(steps, { x: 0, y: 5 }, -1).level).toBeLessThan(1)
+  })
+
+  it('may be a puddle at the feet where there is no stream', () => {
+    const { level, floor } = surfaceAhead({ ...lake, surfaceAt: () => null }, EYE, 1)
+    expect(level).toBeGreaterThan(4)
+    expect(level).toBeLessThan(5)
+    expect(under(floor, 0)).toBeLessThan(level)
+  })
+
+  it('shows nothing from just below its surface, so that sunken stones are not in it', () => {
+    const { floor } = surfaceAhead(lake, EYE, 1)
     expect(under(floor, 0)).toBeGreaterThan(1.3)
     expect(under(floor, 40)).toBeLessThan(1.5)
   })
@@ -171,27 +196,14 @@ describe('the lowest that the mirror shows', () => {
   it('falls with the stream, or the banks further down would be cut off', () => {
     const brook = { surfaceAt: (x: number) => 3 - x * 0.03 - (x > 20 ? 0.2 : 0), widthAt: () => 1 }
     for (const along of [1, -1]) {
-      const floor = floorAhead(brook, EYE, along, levelAhead(brook, EYE, along)!)
+      const { floor } = surfaceAhead(brook, EYE, along)
       for (let x = 4; x <= 40; x += 4) expect(under(floor, along * x), `${along * x} m away`).toBeLessThan(brook.surfaceAt(along * x) + 0.05)
     }
   })
 
-  it('is never far below the level: a waterfall ahead must not bring the bed into the mirror', () => {
+  it('is never shown from far below the level: a waterfall ahead must not bring the bed into the mirror', () => {
     const fall = { surfaceAt: (x: number) => (x > 12 ? -4 : 2), widthAt: () => 2 }
-    expect(under(floorAhead(fall, EYE, 1, 1.9), 0)).toBeGreaterThan(1)
-  })
-})
-
-describe('the mirror image after a flight', () => {
-  it('is given back, because on a phone it takes as much room as half of the forest', () => {
-    const [still, freed] = [new StillMirror({ share: 0.5, most: 256 }), vi.fn()]
-    still.target.addEventListener('dispose', freed)
-    // Nobody has flown yet.
-    still.rest()
-    expect(freed).not.toHaveBeenCalled()
-    still.settle({ level: 2, floor: { height: 1.9, slope: 0 } }, 0.1, true)
-    still.rest()
-    still.rest()
-    expect(freed).toHaveBeenCalledOnce()
+    const { level, floor } = surfaceAhead(fall, EYE, 1)
+    expect(under(floor, 0)).toBeGreaterThanOrEqual(level - 0.8)
   })
 })

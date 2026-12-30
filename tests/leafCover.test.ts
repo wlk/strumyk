@@ -8,7 +8,7 @@ const hidden = (layers: number): number => 1 - Math.exp(-layers)
 
 /** Far away the ground takes on the colour of the leaves that are drawn close by. With another share of it a circle would go along with the player. */
 describe('the cover of leaves that the ground shows far away', () => {
-  it('is as thick as the one that each quality draws', () => {
+  it('hides hardly any ground less than the loose leaves of a strong computer, and leaves gaps on a weak one', () => {
     const [low, medium, high] = [QUALITY.low, QUALITY.medium, QUALITY.high].map(({ litter }) => hidden(layersOf(litter)))
     // Measured in pictures: a weak computer shows about a third of the ground between the leaves, a strong one hardly any.
     expect(high).toBeGreaterThan(0.9)

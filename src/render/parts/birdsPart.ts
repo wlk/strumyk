@@ -9,10 +9,9 @@ const ROOM = { walker: 2.2, camera: 3.6 } as const
 /** Birds in the air: they pass over the forest, or hunt over open water. */
 export class BirdsPart implements ViewPart {
   readonly objects
-  readonly hiddenInCube
   private readonly birds = new FlyingBirds()
 
-  constructor(private readonly studio: Studio) { this.objects = this.hiddenInCube = [this.birds.group] }
+  constructor(private readonly studio: Studio) { this.objects = [this.birds.group] }
 
   get count(): number { return this.birds.count }
 

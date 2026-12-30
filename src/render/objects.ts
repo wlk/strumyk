@@ -22,11 +22,10 @@ import { BROKEN_FACE, dentsOf, SAWN_FACE, tubeOf } from './woodTubes'
 const STRETCH = { long: 16, wide: 32 } as const
 const stretchOf = ({ nodes: [first] }: FallenWood): string => `${Math.floor(first!.x / STRETCH.long)}/${Math.round(first!.z / STRETCH.wide)}`
 
-/** Fallen trunks, roots, stumps and brush, with the limbs that are left on them. Those give way to `fungi`. */
-export const createFallenWood = (wood: readonly FallenWood[], fungi: readonly Vec3[] = []): THREE.Group => {
+/** Fallen trunks, roots, stumps and brush, with the limbs that are left on them. Those give way to `fungi`. One mesh for every stretch of the forest, with its bounds. */
+export const createFallenWood = (wood: readonly FallenWood[], fungi: readonly Vec3[] = []): readonly THREE.Mesh[] => {
   const [material, depth] = [createWoodMaterial(), createWoodDepthMaterial()]
-  const stretches = Map.groupBy(wood, stretchOf)
-  return new THREE.Group().add(...stretches.values().map((pieces) => createStretch(pieces.flatMap((piece) => [piece, ...grownOn(piece, fungi)]), material, depth)))
+  return [...Map.groupBy(wood, stretchOf).values()].map((pieces) => createStretch(pieces.flatMap((piece) => [piece, ...grownOn(piece, fungi)]), material, depth))
 }
 
 const createStretch = (wood: readonly FallenWood[], material: THREE.Material, depth: THREE.Material): THREE.Mesh => {
@@ -95,6 +94,7 @@ const LAST_UNTIL = 200
 const ALWAYS = 12
 
 interface ItemPose { readonly position: THREE.Vector3; readonly rotation: THREE.Quaternion }
+const [PLACE, TURN, SIZE, SKY] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()]
 
 export interface ItemMoment {
   /** Share of the time between the last two physics steps. */
@@ -103,6 +103,8 @@ export interface ItemMoment {
   /** Snow on things that have none of their own yet. */
   readonly cover: (place: THREE.Vector3) => number
   readonly snowOn: (id: number) => SnowCap | null
+  /** What the player carries. */
+  readonly inHand: readonly Item[]
 }
 
 /** What a thing looks like close by. Everything but rocks and the shovel shares the material of wood. */
@@ -135,6 +137,9 @@ export class ItemRenderer {
   private readonly matrix = new THREE.Matrix4()
   private readonly wetness = new Map<number, number>()
   private readonly shovel = createShovel()
+  /** Things in the hands of the player come last in their meshes: how many there are with and without them. */
+  private readonly held = new Map<THREE.InstancedMesh, { readonly all: number; readonly others: number }>()
+  private isShovelHeld = false
 
   /** `spawns` tells how many things of every shape there can be. */
   constructor(spawns: readonly Pick<ItemSpawn, 'kind' | 'variant'>[]) {
@@ -191,33 +196,49 @@ export class ItemRenderer {
   }
 
   /** Draw the things around the player. */
-  update(items: Iterable<Item>, { alpha, dt, cover, snowOn }: ItemMoment, sight: Sight): void {
-    const [position, rotation, size, sky] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()]
+  update(items: Iterable<Item>, moment: ItemMoment, sight: Sight): void {
+    const { inHand } = moment
     this.shovel.visible = false
+    this.held.clear()
     for (const versions of this.batches.values()) for (const { mesh } of versions) mesh.count = 0
-    for (const item of items) {
-      const wet = this.dry(item.id, dt)
-      // Things in the backpack are not in the world.
-      if (!item.body.isEnabled()) continue
-      this.place(item, alpha, position, rotation)
-      if (item.kind === 'shovel') {
-        this.shovel.visible = true
-        this.shovel.position.copy(position)
-        this.shovel.quaternion.copy(rotation)
-        continue
-      }
-      const versions = this.batches.get(item.shape)
-      const sizes = Math.hypot(position.x - sight.x, position.z - sight.z) / item.scale
-      if (!versions || sizes > LAST_UNTIL || !isInSight(sight, position.x, position.z, ALWAYS)) continue
-      const { mesh, look, shake } = versions[sizes < FINE_UNTIL ? 0 : versions.length - 1]!
-      const slot = mesh.count++
-      mesh.setMatrixAt(slot, this.matrix.compose(position, rotation, size.setScalar(item.scale)))
-      look.setXYZW(slot, ...lookOf(item, wet))
-      const cap = snowOn(item.id)
-      const side = cap && sky.copy(cap.up).normalize().applyQuaternion(rotation)
-      shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(position))
+    for (const item of items) if (!inHand.includes(item)) this.show(item, moment, sight)
+    for (const item of inHand) {
+      const mesh = this.show(item, moment, sight)
+      if (mesh) this.held.set(mesh, { all: mesh.count, others: this.held.get(mesh)?.others ?? mesh.count - 1 })
     }
+    this.isShovelHeld = this.shovel.visible && inHand.some(({ kind }) => kind === 'shovel')
     this.upload()
+  }
+
+  /** `is`: from now on without what the player carries, or with it again. */
+  leaveOutHeld(is: boolean): void {
+    for (const [mesh, { all, others }] of this.held) mesh.count = is ? others : all
+    if (this.isShovelHeld) this.shovel.visible = !is
+  }
+
+  /** Returns the mesh in which it is drawn now, as the last one there. */
+  private show(item: Item, { alpha, dt, cover, snowOn }: ItemMoment, sight: Sight): THREE.InstancedMesh | null {
+    const wet = this.dry(item.id, dt)
+    // Things in the backpack are not in the world.
+    if (!item.body.isEnabled()) return null
+    this.place(item, alpha, PLACE, TURN)
+    if (item.kind === 'shovel') {
+      this.shovel.visible = true
+      this.shovel.position.copy(PLACE)
+      this.shovel.quaternion.copy(TURN)
+      return null
+    }
+    const versions = this.batches.get(item.shape)
+    const sizes = Math.hypot(PLACE.x - sight.x, PLACE.z - sight.z) / item.scale
+    if (!versions || sizes > LAST_UNTIL || !isInSight(sight, PLACE.x, PLACE.z, ALWAYS)) return null
+    const { mesh, look, shake } = versions[sizes < FINE_UNTIL ? 0 : versions.length - 1]!
+    const slot = mesh.count++
+    mesh.setMatrixAt(slot, this.matrix.compose(PLACE, TURN, SIZE.setScalar(item.scale)))
+    look.setXYZW(slot, ...lookOf(item, wet))
+    const cap = snowOn(item.id)
+    const side = cap && SKY.copy(cap.up).normalize().applyQuaternion(TURN)
+    shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(PLACE))
+    return mesh
   }
 
   private dry(id: number, dt: number): number {
