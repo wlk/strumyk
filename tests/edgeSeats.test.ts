@@ -67,6 +67,16 @@ describe('a seat where somebody stands', () => {
     }
   })
 
+  it('is above ice as well, however far below the edge that lies', () => {
+    const { world } = edgeScene({ build: deck(0.4), at: DECK })
+    for (const below of [0.45, 0.7, 0.9]) {
+      const seat = findSeat(world, vec3(START.x, DECK, START.z), EAST, (x) => (x > START.x + 0.4 ? DECK - below : null))
+      expect(seat, `${below} m`).not.toBeNull()
+      // The boots stand on it, or hang above it.
+      expect(seat!.boots.y, `${below} m`).toBeGreaterThan(DECK - below - 0.01)
+    }
+  })
+
   it('is not where a rail would be in front of the chest', () => {
     const rail = (world: PhysicsWorld): void => {
       deck(0.4)(world)

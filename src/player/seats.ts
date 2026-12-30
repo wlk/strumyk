@@ -276,7 +276,9 @@ class Search {
     const highest = Math.max(...heights)
     const solid = highest > -Infinity ? highest : null
     const ice = this.iceAt(x, z, true)
-    return ice !== null && ice > (solid ?? -Infinity) && ice - this.feet.y < GROUND.up ? ice : solid
+    // Below a footbridge it is as far away as the ground there, and the legs hang.
+    const isInReach = ice !== null && ice - this.feet.y < GROUND.up && this.feet.y - ice < GROUND.down
+    return isInReach && ice > (solid ?? -Infinity) ? ice : solid
   }
 
   private bootsFor(top: Vec3, out: Vec3, lowest: number): Pick<Seat, 'boots' | 'hangs'> | null {
