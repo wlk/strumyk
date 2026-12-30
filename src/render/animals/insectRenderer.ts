@@ -3,6 +3,7 @@ import type { InsectKind } from '../../config/fauna'
 import { createRandom } from '../../core/random'
 import { FLIERS, Insects, SWARMS, swarmsNear, type Flier } from '../../sim/insects'
 import { changing, geometryOf, manyOf, square } from '../geometry'
+import { SEE_THROUGH } from '../seeThrough'
 import { patchMaterial, shared } from '../shaderKit'
 
 /** So many of a kind at most, more than any season has. */
@@ -145,7 +146,7 @@ const createMidges = (): THREE.Mesh => {
   const random = createRandom(77)
   const seeds = Float32Array.from({ length: MIDGES * 4 }, (_, i) => (i % 4 === 3 ? Math.floor(i / 4) % SWARMS : random()))
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
+    ...SEE_THROUGH,
     uniforms: { uTime: shared.uTime, uPixel: shared.uPixel, uSunPower: shared.uSunPower, uSwarm: { value: Array.from({ length: SWARMS }, () => new THREE.Vector3()) } },
     vertexShader: /* glsl */ `
       attribute vec4 aSeed; varying vec2 vUv; varying float vAlpha;

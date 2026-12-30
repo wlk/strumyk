@@ -174,7 +174,7 @@ export class GameView {
     renderer.shadowMap.needsUpdate = square !== undefined
     // The first picture of a place needs a complete mirror image; later one side now and then is enough.
     this.reflect(frame, chores.includes('mirror'), arrived)
-    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value })
+    this.post.render(scene, camera, { fogDensity: env.fogDensity, exposure: env.exposure * this.exposure(frame), time: shared.uTime.value, isFlying: pose.apart === true, hasJumped: arrived })
   }
 
   /**

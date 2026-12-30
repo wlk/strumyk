@@ -4,6 +4,7 @@ import { GLSL_DAYLIGHT } from './daylightShader'
 import { manyOf, square } from './geometry'
 import { vec } from './glsl'
 import { GLSL_ROOF } from './mud/roofMap'
+import { SEE_THROUGH } from './seeThrough'
 import { shared } from './shaderKit'
 
 /** So many drops and flakes there are at the best quality, and the numbers that their places are drawn from. */
@@ -80,7 +81,7 @@ const seedsFor = (count: number, first: number): Float32Array => {
 const createFalling = (kind: 'rain' | 'snow', amount: number): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> => {
   const count = Math.floor(MOST[kind] * amount)
   const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: true, defines: kind === 'rain' ? { RAIN: 1 } : {}, vertexShader: VERTEX, fragmentShader: FRAGMENT,
+    ...SEE_THROUGH, fog: true, defines: kind === 'rain' ? { RAIN: 1 } : {}, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: shared.uTime, uWind: shared.uWind, uPixel: shared.uPixel, uRoofMap: shared.uRoofMap, uRoofCorner: shared.uRoofCorner, uAmount: { value: 0 } },
   })
   const mesh = new THREE.Mesh(manyOf(square(), { aSeed: new THREE.InstancedBufferAttribute(seedsFor(count, SEEDS[kind]), 4) }, count), material)

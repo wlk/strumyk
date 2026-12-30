@@ -12,6 +12,7 @@ import { mapOf, tileOf } from './dataTextures'
 import { float, vec } from './glsl'
 import { GLSL_BROKEN_ICE, IceMap } from './iceMap'
 import type { QualityPreset } from './quality'
+import { SEE_THROUGH } from './seeThrough'
 import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 import { SiltMap } from './siltMap'
 import { GLSL_STILL, StillMirror } from './stillMirror'
@@ -291,10 +292,7 @@ export class WaterSurface {
     geometry.setIndex(this.index)
     geometry.setDrawRange(0, 0)
     this.material = new THREE.ShaderMaterial({
-      vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, transparent: true, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      // The alpha of the picture becomes how much of what lies below still shows: see the last pass in post.ts.
-      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, ...SEE_THROUGH, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
         uWaterMap: { value: this.texture }, uWaterRect: shared.uWaterRect, uBed: { value: this.bed }, uDugMap: shared.uDugMap, uDugRect: shared.uDugRect, uRipple: { value: ripples() }, uReflection: { value: this.probe.texture }, ...this.still.uniforms, uIsStill: { value: 0 },
         uRows: { value: nz }, uCell: { value: sim.cell }, uRings: { value: this.rings }, uProbe: { value: new THREE.Vector3() },

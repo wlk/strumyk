@@ -1,4 +1,4 @@
-const TYPES = '(?:float|vec2|vec3|bool|int)'
+const TYPES = '(?:float|vec2|vec3|vec4|bool|int)'
 
 /**
  * Functions of a shader as functions of the page, so that a test can put numbers into them. In both languages they look the same apart from the

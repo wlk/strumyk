@@ -4,7 +4,7 @@ import { Fullscreen, pictureMaterial } from './fullscreen'
 import { float } from './glsl'
 import { SEEN_BY } from './layers'
 import { withShared } from './shaderKit'
-import { Steadier, type Seen } from './steadier'
+import { seenThrough, Steadier, type Seen } from './steadier'
 
 /** So much more than the picture is in its mirror image, in both directions: waves turn the view a little. */
 const WIDER = 1.17
@@ -34,7 +34,6 @@ export interface Floor { readonly height: number; readonly slope: number }
 
 const [PLANE, CORNER, MIDDLE, SIZE] = [new THREE.Plane(), new THREE.Vector4(), new THREE.Vector3(), new THREE.Vector2()]
 const [RIGHT, UP, BACK] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
-const [HALVE, TURN] = [new THREE.Matrix4(), new THREE.Matrix4()]
 
 /** How far up in the picture of these eyes there can be level water: up to the horizon, on the side where that is higher. -1..1 is the picture. */
 const horizonOf = ({ projectionMatrix: { elements } }: THREE.PerspectiveCamera): number =>
@@ -183,6 +182,7 @@ export class StillMirror implements Seen {
   readonly uniforms: Readonly<Record<'uStill' | 'uStillNear', THREE.IUniform<THREE.Texture>> & Record<'uStillView', THREE.IUniform<THREE.Matrix4>> & Record<'uStillEye', THREE.IUniform<THREE.Vector3>>>
   /** From a depth in the image and its place there to the place in the forest, seen from `eye`. */
   readonly back = new THREE.Matrix4()
+  focus = 1
   private readonly near: THREE.WebGLRenderTarget
   private readonly camera = new THREE.PerspectiveCamera()
   private readonly pass = new Fullscreen()
@@ -240,7 +240,7 @@ export class StillMirror implements Seen {
     target.setSize(wide, room)
     near.setSize(Math.ceil(wide / COARSER), Math.ceil(room / COARSER))
     target.viewport.set(0, 0, wide, rows)
-    this.relate(rows / room)
+    seenThrough(this, camera, rows / room)
     // Twigs are as wide as a pixel of the picture that they are in.
     withShared({ uPixel: Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / high }, () => {
       renderer.setRenderTarget(target)
@@ -251,16 +251,6 @@ export class StillMirror implements Seen {
     this.steadier.mix(renderer, target, this, KEPT)
     this.uniforms.uStill.value = this.steadier.texture
     renderer.setRenderTarget(null)
-  }
-
-  /** `used`: share of the rows of the image that this picture has filled. */
-  private relate(used: number): void {
-    const { camera, view, back } = this
-    HALVE.makeTranslation(0.5, 0.5 * used, 0.5).multiply(TURN.makeScale(0.5, 0.5 * used, 0.5))
-    // Without the place of the camera: far down the stream the numbers are too large for a shader.
-    TURN.extractRotation(camera.matrixWorldInverse)
-    view.multiplyMatrices(camera.projectionMatrix, TURN).premultiply(HALVE)
-    back.copy(view).invert()
   }
 
   /** Nobody looks at it any more. The image is given back until somebody does: some fifty megabytes, which a phone needs for other things. */
