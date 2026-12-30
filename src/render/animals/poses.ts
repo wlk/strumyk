@@ -1,7 +1,7 @@
 import { clamp, fraction, lerp } from '../../core/math'
 import { noise2 } from '../../core/noise'
-import type { Animal } from '../../sim/fauna/route'
 import { TRAY } from '../../world/feeder/place'
+import type { Animal } from '../../sim/fauna/route'
 import type { Gait } from './gait'
 import { legJoints, LEGS, TAIL } from './quadruped'
 import type { Puppet } from './puppet'
