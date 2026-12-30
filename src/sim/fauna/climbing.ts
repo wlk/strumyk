@@ -174,7 +174,8 @@ export const escapeUpTree = (scene: Scene, from: Place): Climbing | null => {
   if (!trunk) return null
   const side = toward(trunk, from)
   const foot = footOf(scene, trunk, side)
-  const walker = { ...WALKERS.squirrel, shy: 0, room: 0.02 }
+  // Who flees goes straight up a slope, as in `runAway`.
+  const walker = { ...WALKERS.squirrel, shy: 0, room: 0.02, easy: WALKERS.squirrel.steep }
   const way = findWay(scene, walker, from, (at) => toward(at, foot.at), levelDistance(from, foot.at) * 1.5 + 1, (at) => levelDistance(at, foot.at) < AT_FOOT)
   if (levelDistance(way.at(-1)!, foot.at) >= AT_FOOT) return null
   const run = levelDistance(from, foot.at) > 0.05 ? [move(onGround(scene, walker, [...way, foot.at]), ...walker.flight)] : []

@@ -22,7 +22,8 @@ const AIRBORNE: ReadonlySet<Animal['action']> = new Set(['fly', 'glide'])
 const HOLDING: ReadonlySet<Animal['action']> = new Set([...AIRBORNE, 'climb', 'cling', 'swim', 'float'])
 /**
  * Ways are planned with fewer points than the ground has: whoever is this close to the ground stands on it, metres. Further away it is on something
- * else, such as a log. `change`: from one to the other, per second.
+ * else, such as a log. `change`: from one to the other, per second. But whoever lets go of the ground does so at once: a squirrel that has leapt
+ * onto a trunk would be pulled down after it, and into the bark.
  */
 const GROUNDED = { within: 0.3, change: 9 } as const
 /** For the first pictures one body is drawn out of sight: compiling the shader later would stop the picture. */
@@ -146,9 +147,9 @@ export class AnimalRenderer {
     this.back.copy(mesh.quaternion)
     const ahead = this.toEye.set(1, 0, 0).applyQuaternion(this.back)
     nose.set(ahead.x, ahead.z).normalize()
-    const isOnGround = !HOLDING.has(action) && Math.abs(this.heightAt(at.x, at.z) - at.y) < GROUNDED.within
-    const wanted = isOnGround ? 1 : 0
-    shown.grounded = Number.isNaN(shown.grounded) ? wanted : shown.grounded + (wanted - shown.grounded) * ease(GROUNDED.change, dt)
+    const isHolding = HOLDING.has(action)
+    const wanted = !isHolding && Math.abs(this.heightAt(at.x, at.z) - at.y) < GROUNDED.within ? 1 : 0
+    shown.grounded = isHolding || Number.isNaN(shown.grounded) ? wanted : shown.grounded + (wanted - shown.grounded) * ease(GROUNDED.change, dt)
     if (Math.abs(shown.grounded - wanted) < 1e-3) shown.grounded = wanted
     this.grounded = shown.grounded
   }

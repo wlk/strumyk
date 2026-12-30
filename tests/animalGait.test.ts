@@ -107,12 +107,16 @@ const paceOf = (pictures: readonly Picture[], low: number): readonly [perSecond:
   return [steps / ((last.n - first.n) * STEP), (last.x - first.x) / steps]
 }
 
-/** Every foot is put down again and again, and stays where it was put. */
+/** Every foot is put down again and again, at every step, and stays where it was put. */
 const expectPlanted = (pictures: readonly Picture[], leg: number): void => {
   for (const foot of [0, 1, 2, 3]) {
-    const all = stands(pictures, foot, leg * DOWN)
+    const low = leg * DOWN
+    const all = stands(pictures, foot, low)
     expect(all.length, `foot ${foot}`).toBeGreaterThan(2)
     for (const stand of all.slice(1, -1)) expect(driftOf(stand), `foot ${foot}`).toBeLessThan(leg * DRIFT)
+    // One that hovers over the ground for a step is missing for twice as long as usual.
+    const missing = pictures.flatMap(({ above }, n) => (above[foot]! < low ? [n] : [])).map((n, i, down) => n - (down[i - 1] ?? n)).filter((gap) => gap > 1)
+    expect(Math.max(...missing), `foot ${foot} is in the air for so many pictures`).toBeLessThan(missing.toSorted((x, y) => x - y)[Math.floor(missing.length / 2)]! * 1.6 + 2)
   }
 }
 

@@ -66,12 +66,17 @@ describe('ways over steep ground', () => {
     expect(height(way.at(-1)!.x)).toBeGreaterThan(4)
   })
 
-  it('it does not change sides at every step', () => {
+  it('it does not change sides at every step, although now one and now the other is a little shorter', () => {
     const height = hill(0.6)
-    const way = findWay(sceneOn(height), WALKERS.roeDeer, HERE, () => 0, 40)
-    const headings = way.slice(1).map(({ x, z }, n) => Math.atan2(z - way[n]!.z, x - way[n]!.x))
-    const turns = headings.slice(1).filter((heading, n) => Math.abs(heading - headings[n]!) > 0.3)
-    expect(turns.length).toBeLessThan(5)
+    // Where it wants to go lies a little to the left, then to the right, and so on: every way wavers like that among trees.
+    const wavers = ({ x }: Place): number => 0.12 * Math.sign(Math.sin(x * 4))
+    const way = findWay(sceneOn(height), WALKERS.roeDeer, HERE, wavers, 40)
+    const slope = way.filter(({ x }) => x > HERE.x + 5 && x < HERE.x + 23)
+    const headings = slope.slice(1).map(({ x, z }, n) => Math.atan2(z - slope[n]!.z, x - slope[n]!.x))
+    expect(headings.length).toBeGreaterThan(30)
+    expect(Math.min(...headings.map(Math.abs))).toBeGreaterThan(0.5)
+    const sides = headings.slice(1).filter((heading, n) => Math.sign(heading) !== Math.sign(headings[n]!))
+    expect(sides.length).toBeLessThan(3)
   })
 
   it('where it is not steep it goes straight on, as before', () => {

@@ -7,6 +7,8 @@ export type Floor = (ahead: number, right: number) => number
 const FOLLOW = 7
 /** One corner is felt for in this time, seconds: the ground below a body changes slowly, and to ask for its height takes time. */
 const CORNER = 1 / 60
+/** The ground is felt for at least this far to each side, as a share of the length of the legs: feet close together would take every bump for a hillside. */
+const ASIDE = 0.4
 /** Nobody walks where it is steeper; a corner over a hole or a ledge tells nothing about the slope. Rise per run. */
 const STEEPEST = 1
 /**
@@ -55,8 +57,7 @@ export class Lie {
   /** `standing` 0..1: how much of the body is carried by the legs. Who sits or lies has the ground right below, and is as steep as that. */
   feel(floor: Floor, dt: number, standing: number): void {
     const { corners, front, hind, isNew } = this
-    // Feet close together would take every bump for a hillside.
-    const wide = Math.max(this.side, this.leg * 0.4)
+    const wide = Math.max(this.side, this.leg * ASIDE)
     for (let left = isNew ? 4 : Math.min(4, Math.ceil(dt / CORNER)); left > 0; left--) {
       corners[this.next] = floor(this.next < 2 ? front : hind, this.next % 2 === 0 ? wide : -wide)
       this.next = (this.next + 1) % 4

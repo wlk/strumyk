@@ -120,5 +120,5 @@ Frogs are no visitors but live here: `sim/frogs` and `render/frogs`.
 
 ## Tests
 
-- `npx vitest run fauna wildlife alongTheWay quietSitter flight opening individual animalBodies animalGait steepGround insects birdsong concert frog skyLife birdTrack`
+- `npx vitest run fauna wildlife alongTheWay quietSitter flight opening individual animalBodies animalGait animalRenderer steepGround insects birdsong concert frog skyLife birdTrack`
 - `npx playwright test animals frogs birds`
