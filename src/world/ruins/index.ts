@@ -50,8 +50,13 @@ export const plantRuins = (firstId: number): readonly TreePlacement[] => {
 
 /** Room that trees leave around the walls; crowns need more of it. */
 const ROOM = { big: 1.5, small: 0.5, fallen: 0.55, view: 2.2 } as const
-/** Seen from the top, the first metres of the way to the pond. In summer a crown there would hide everything behind it. */
-const VIEW: { readonly from: Place; readonly to: Place } = { from: [2, -1.6], to: [12, -3.1] }
+/** What nothing may hide: a crown there would do so for half of the year. */
+const VIEWS: readonly { readonly from: Place; readonly to: Place }[] = [
+  // From the top, the first metres of the way to the pond.
+  { from: [2, -1.6], to: [12, -3.1] },
+  // From the stream, the wall with the door and the window: for somebody who comes down along it, and for somebody who stands before it.
+  { from: [-1, -3.5], to: [-7, -8] }, { from: [-1, -3.5], to: [1.5, -10] },
+]
 /** Distance from a straight line between two places of the tower, metres. */
 const fromLine = (root: Place, tip: Place, x: number, z: number): number => {
   const [a, b] = localOf(TOWER, x, z)
@@ -71,5 +76,5 @@ export const isClearOfRuins = ({ x, z, species, scale }: Pick<TreePlacement, 'x'
   const { height, radius, footprint } = SPECIES[species]!
   const room = (height > 8 ? ROOM.big : ROOM.small) + (radius + footprint) * scale
   return distanceToWalls(x, z) > room && onTrail(x, z) <= TRAIL_ROOM
-    && fromLine(FALLEN_TREE.root, FALLEN_TREE.tip, x, z) > ROOM.fallen + (radius + footprint) * scale && fromLine(VIEW.from, VIEW.to, x, z) > ROOM.view
+    && fromLine(FALLEN_TREE.root, FALLEN_TREE.tip, x, z) > ROOM.fallen + (radius + footprint) * scale && VIEWS.every(({ from, to }) => fromLine(from, to, x, z) > ROOM.view)
 }

@@ -4,13 +4,15 @@ import { planFlight, type FlightPose } from '../src/game/flyover/flight'
 import { BOULDER_SIZE } from '../src/world/aside'
 import { isBetweenWalls, sideOf } from '../src/world/canyon'
 import { createLayout } from '../src/world/layout'
-import { distanceToWalls } from '../src/world/site'
-import { SOURCE_X, WORLD } from '../src/world/stream'
+import { distanceToWalls, TOWER } from '../src/world/site'
+import { bankHeight, bedHeight, SOURCE_X, WORLD } from '../src/world/stream'
 import { JETTY } from '../src/world/structures'
 import { terrainHeight } from '../src/world/terrain'
+import { MOUNTAIN } from '../src/world/land/mountain'
 import { sightPlace, TOUR, type TourSight, type TourStop } from '../src/world/tour'
 import { trunkPieces } from '../src/world/treeShapes'
 import { TreeIndex } from '../src/world/woods'
+import { mountainSlope, thicket, wallsFacing } from './sightLines'
 
 const layout = createLayout()
 /** One round: up the stream, down again, and round both ends. */
@@ -19,6 +21,8 @@ const trees = new TreeIndex(layout.trees)
 /** Trees and logs are looked up by stretches of this length, metres. */
 const STRETCH = 8
 const SIGHTS = TOUR.filter((stop): stop is TourStop & { readonly sight: TourSight } => stop.sight !== null)
+/** What is seen on the way up the stream, or down. */
+const sightsOn = (way: 'up' | 'down'): typeof SIGHTS => SIGHTS.filter(({ sight: { only } }) => only === undefined || only === way)
 
 const moments = (every: number): readonly number[] => Array.from({ length: Math.floor(flight.seconds / every) + 1 }, (_, n) => n * every)
 const placeOf = ({ x, y, z }: FlightPose): Vec3 => vec3(x, y, z)
@@ -178,9 +182,9 @@ describe('the flight over the forest', () => {
   it('names every place of the tour in its turn on both ways, long enough to read it', () => {
     // Finer than the names are short: with quarters of a second 3.1 s counted as 3 or 3.25, as the way began.
     const every = 0.05
-    const names = SIGHTS.map(({ sight }) => sight.name)
+    const namesOn = (way: 'up' | 'down'): readonly string[] => sightsOn(way).map(({ sight }) => sight.name)
     // At each end the place there is seen once: before the turn at the spring, after it over the lake.
-    for (const [from, to, expected] of [[0, atSpring, names], [atSpring, atLake, names.toReversed().slice(1)]] as const) {
+    for (const [from, to, expected] of [[0, atSpring, namesOn('up')], [atSpring, atLake, namesOn('down').toReversed().slice(1)]] as const) {
       const named = moments(every).filter((t) => t >= from && t < to).map((t) => flight.sightAt(t))
       const inTurn = named.filter((name, n) => name !== null && name !== named[n - 1])
       expect(inTurn[0] === 'The spring' ? inTurn.slice(1) : inTurn).toEqual(expected)
@@ -190,7 +194,7 @@ describe('the flight over the forest', () => {
 
   it('looks at every place while it is named', () => {
     // In the middle of the picture, radians. On the way back some places follow each other closely, and the camera does not hurry for them.
-    for (const { from, to, middle } of [{ from: 0, to: atSpring, middle: 0.15 }, { from: atSpring, to: atLake, middle: 0.35 }]) for (const stop of SIGHTS) {
+    for (const { way, from, to, middle } of [{ way: 'up', from: 0, to: atSpring, middle: 0.15 }, { way: 'down', from: atSpring, to: atLake, middle: 0.35 }] as const) for (const stop of sightsOn(way)) {
       const place = sightPlace(stop)
       const seen = moments(0.25).filter((t) => t >= from && t < to && flight.sightAt(t) === stop.sight.name).map((t) => {
         const pose = flight.poseAt(t)
@@ -199,9 +203,63 @@ describe('the flight over the forest', () => {
         return { away: length(way), off: Math.acos((way.x * look.x + way.y * look.y + way.z * look.z) / length(way)) }
       })
       if (from > 0 && stop.sight.name === 'The spring') continue
-      // And near enough to be seen through the mist of the usual day.
-      expect(seen.some(({ away, off }) => off < middle && away < 30), `${stop.sight.name} after ${from} s`).toBe(true)
+      // And near enough for its size.
+      expect(seen.some(({ away, off }) => off < middle && away < (stop.sight.turning ? 45 : 30)), `${stop.sight.name} after ${from} s`).toBe(true)
     }
+  })
+
+  describe('shows from the right height', () => {
+    /** The camera above the bank of the stream, metres. */
+    const above = ({ x, y }: FlightPose): number => y - bedHeight(x) - bankHeight(x)
+    /** How high it is when it comes to a place, twelve metres before it. */
+    const heightAt = (name: string): number => {
+      const { x, sight: { only } } = SIGHTS.find(({ sight }) => sight.name === name)!
+      return above(flight.poseAt(moments(0.2).find((t) => (only === 'down' ? t > atSpring && flight.poseAt(t).x > x - 12 : flight.poseAt(t).x < x + 12))!))
+    }
+
+    it('rises and sinks all the way, and gently', () => {
+      const STRETCH_OF_WAY = 45
+      for (const { from, to } of Object.values(WAYS)) for (let t = from; t + STRETCH_OF_WAY < to; t += 5) {
+        const heights = moments(1).filter((now) => now >= t && now <= t + STRETCH_OF_WAY).map((now) => above(flight.poseAt(now)))
+        expect(Math.max(...heights) - Math.min(...heights), `between ${t} s and ${t + STRETCH_OF_WAY} s`).toBeGreaterThan(1.4)
+      }
+      const climbs = moments(0.5).slice(1).map((t) => (flight.poseAt(t).y - flight.poseAt(t - 0.5).y) / 0.5)
+      expect(Math.max(...climbs.map(Math.abs))).toBeLessThan(1.6)
+    })
+
+    it('what lies flat from above, and what stands or falls from close to the ground', () => {
+      for (const name of ['The lake', 'The islands', 'The meadow', 'Beaver dam', 'The fen']) expect(heightAt(name), name).toBeGreaterThan(3.9)
+      for (const name of ['Beech hollow', 'Boulders and rapids', 'Shelter of sticks', 'Bare roots', 'Side brook']) expect(heightAt(name), name).toBeLessThan(3.8)
+    })
+  })
+
+  describe('shows what is large', () => {
+    /** Half of what the picture shows across and up, radians. Things at its very edge do not count. */
+    const PICTURE = { across: 0.62, up: 0.42 } as const
+    const atRuins = thicket(layout.trees.filter(({ x, z }) => x > 50 && x < 135 && z > -14 && z < 24))
+    /** On the way up the leaves have just fallen there, on the way back they hang on the trees. */
+    const atMountain = [true, false].map((isBare) => thicket(layout.trees.filter(({ x, z }) => x > -12 && x < 92 && z > -14 && z < 66), isBare)) as [ReturnType<typeof thicket>, ReturnType<typeof thicket>]
+    /** The share of these places that is in the picture and that no trunk, no leaves and no slope hide. */
+    const shown = (pose: FlightPose, places: readonly Vec3[], isSeen: (eye: Vec3, place: Vec3) => boolean): number => places.filter((place) => {
+      const way = sub(place, placeOf(pose))
+      const [turn, rise] = [around(Math.atan2(-way.x, -way.z) - pose.yaw), Math.atan2(way.y, Math.hypot(way.x, way.z)) - pose.pitch]
+      return turn < PICTURE.across && Math.abs(rise) < PICTURE.up && isSeen(placeOf(pose), place)
+    }).length / places.length
+    /** For how many seconds of a way that is more than `share`. */
+    const lasts = ({ from, to }: { readonly from: number; readonly to: number }, share: number, shareAt: (pose: FlightPose) => number): number =>
+      moments(0.5).filter((t) => t > from && t < to && shareAt(flight.poseAt(t)) >= share).length * 0.5
+
+    it('the mountain, from its slopes up to its top', () => {
+      const slope = mountainSlope()
+      const at = (canSee: ReturnType<typeof thicket>) => (pose: FlightPose): number => (Math.abs(pose.x - MOUNTAIN.x) < 50 ? shown(pose, slope, canSee) : 0)
+      expect(lasts(WAYS.up, 0.4, at(atMountain[0])), 'on the way up').toBeGreaterThan(5)
+      expect(lasts(WAYS.down, 0.25, at(atMountain[1])), 'on the way down').toBeGreaterThan(3)
+    })
+
+    it('the ruins, from near enough to see their windows', () => {
+      const at = (pose: FlightPose): number => (Math.hypot(pose.x - TOWER.x, pose.z - TOWER.z) < 24 ? shown(pose, wallsFacing(placeOf(pose)), atRuins) : 0)
+      for (const [name, way] of Object.entries(WAYS)) expect(lasts(way, 0.6, at), `on the way ${name}`).toBeGreaterThan(3)
+    })
   })
 
   it('is the same every time', () => {

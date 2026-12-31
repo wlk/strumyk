@@ -28,10 +28,10 @@ beforeAll(() => {
 type Place = Pick<Watcher, 'x' | 'z' | 'yaw'>
 const FLEES: ReadonlySet<string> = new Set(['run', 'fly', 'climb'])
 
-interface Met { readonly flownAt: number; readonly looked: number; readonly furthest: number }
+interface Met { readonly from: number; readonly flownAt: number; readonly looked: number; readonly furthest: number }
 /**
- * Somebody goes up to an animal that has come into view. `flownAt`: how far away it was when it fled, and `looked`: how long it looked at
- * them before. `furthest`: how far it got from them within the next seconds.
+ * Somebody goes up to an animal that has come into view, `from` so many metres away. `flownAt`: how far away it was when it fled, and `looked`: how
+ * long it looked at them before. `furthest`: how far it got from them within the next seconds.
  */
 const meet = (kind: AnimalKind, season: Season, speed: number, seed: number): Met | null => {
   const wildlife = new Wildlife(habitat, createRandom(seed))
@@ -42,11 +42,11 @@ const meet = (kind: AnimalKind, season: Season, speed: number, seed: number): Me
   let animal = step()
   for (let t = 0; t < 40 && !(animal && levelDistance(animal.position, at) < 26 && ['graze', 'peck', 'stand', 'sit', 'perch', 'cling', 'hop', 'walk'].includes(animal.action)); t += STEP) animal = step()
   if (!animal || levelDistance(animal.position, at) > 26) return null
-  const { id } = animal
+  const [{ id }, from] = [animal, levelDistance(animal.position, at)]
   let [looked, flownAt, furthest] = [0, Number.NaN, 0]
   for (let t = 0; t < 30; t += STEP) {
     const now = wildlife.animals.find((one) => one.id === id)
-    if (!now) return { flownAt, looked, furthest: Math.max(furthest, 40) }
+    if (!now) return { from, flownAt, looked, furthest: Math.max(furthest, 40) }
     const away = levelDistance(now.position, at)
     if (Number.isNaN(flownAt)) {
       if (now.action === 'watch') looked += STEP
@@ -56,7 +56,7 @@ const meet = (kind: AnimalKind, season: Season, speed: number, seed: number): Me
     } else furthest = Math.max(furthest, away)
     step()
   }
-  return { flownAt, looked, furthest }
+  return { from, flownAt, looked, furthest }
 }
 const meetings = (kind: AnimalKind, season: Season, speed: number, count = 6): readonly Met[] => {
   const met: Met[] = []
@@ -81,7 +81,8 @@ describe('animals that see somebody come', () => {
   })
 
   it('let somebody who sneaks come closer', () => {
-    const [sneaking, walking] = [SNEAKING, WALKING].map((speed) => middle(meetings('fox', 'winter', speed, 8).map(({ flownAt }) => flownAt)))
+    // Only foxes that were far enough away to begin with can tell.
+    const [sneaking, walking] = [SNEAKING, WALKING].map((speed) => middle(meetings('fox', 'winter', speed, 24).filter(({ from }) => from > 17).map(({ flownAt }) => flownAt)))
     expect(sneaking).toBeLessThan(walking! * 0.8)
   })
 

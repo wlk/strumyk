@@ -8,7 +8,7 @@ import { openWeight, valleyWidth, WORLD } from '../stream'
 import { terrainNormal } from '../terrain'
 import { speciesIndex, SPECIES } from '../treeSkeleton'
 import { chooseSpecies, footing, isHero, mixAt, SECTION, TreeIndex } from '../woods'
-import { MOUNTAIN } from './mountain'
+import { isInGlade, MOUNTAIN } from './mountain'
 import { isBlocked, isOnLand, isOnMountain, isOpen, randomOf } from './room'
 
 /**
@@ -45,18 +45,18 @@ const seedling = (section: number, side: number, index: TreeIndex, isTaken: Occu
   const [shape, yaw, scale] = [random() < 0.5 ? 0 : 1, random() * Math.PI * 2, between(random, 0.8, 1.2)]
   const [leanX, leanZ] = [between(random, -1, 1) * 0.08, between(random, -1, 1) * 0.08]
   if (isGlade(x, z, random) || !index.isFree(x, z, height > APART.tall ? APART.big : APART.small) || isBlocked(x, z, sizeOf(species, scale), isTaken)) return null
-  if (terrainNormal(x, z, 0.5)[1] < STEEPEST || isFlooded(x, z)) return null
+  if (terrainNormal(x, z, 0.5)[1] < STEEPEST || isFlooded(x, z) || isInGlade(x, z, sizeOf(species, scale))) return null
   return { species, shape, x, y: footing(name, x, z, scale), z, yaw, scale, leanX, leanZ }
 }
 
 /** In the canyon the crowns need room to the walls, metres, and this share of the trees is left between them: one should see the rock. */
 const CANYON_ROOM = { toWall: 0.9, left: 0.4 } as const
 const isThinned = ({ id, x, z }: TreePlacement): boolean => !isHero(id) && isBetweenWalls(x, z) && 0.5 + 0.5 * noise2(id, 61) > CANYON_ROOM.left
-/** Whether a tree of the forest along the stream has to go, because the land was shaped where it stands, or because it would stand in a pond. */
+/** Whether a tree of the forest along the stream has to go, because the land was shaped where it stands, or because it would stand in a pond or a glade. */
 const isInTheWay = (tree: TreePlacement): boolean => {
   const { x, z, species, scale } = tree
   const size = sizeOf(species, scale)
-  return isFlooded(x, z) || (isOnLand(x, z) && isOpen(x, z, size)) || isOnCliff(x, z, size + CANYON_ROOM.toWall) || isThinned(tree)
+  return isFlooded(x, z) || isInGlade(x, z, size) || (isOnLand(x, z) && isOpen(x, z, size)) || isOnCliff(x, z, size + CANYON_ROOM.toWall) || isThinned(tree)
 }
 export const standingOnLand = (trees: readonly TreePlacement[]): readonly TreePlacement[] => trees.filter((tree) => !isInTheWay(tree))
 

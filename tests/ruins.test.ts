@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { levelDistance, rotate, sub, type Vec3 } from '../src/core/math'
+import { levelDistance, rotate, sub, vec3, type Vec3 } from '../src/core/math'
 import { daylightAt } from '../src/world/daylight'
 import { createLayout } from '../src/world/layout'
 import type { Block } from '../src/world/ruins/blocks'
 import { localOf, onTrail, placeIn, TOWER, type Place } from '../src/world/site'
-import { bedHeight, centerZ, halfWidth, pondWeight, streamDistance } from '../src/world/stream'
+import { bedHeight, centerZ, halfWidth, pondWeight, streamDistance, zAt } from '../src/world/stream'
 import { limitToRange } from '../src/world/land/range'
 import { SITE_LEVEL, terrainHeight, terrainMasks } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
+import { thicket, wallsFacing } from './sightLines'
 
 const layout = createLayout()
 const { ruins } = layout
@@ -42,6 +43,18 @@ describe('the place of the ruins', () => {
 
   it('numbers trees by their place in the list', () => {
     layout.trees.forEach(({ id }, n) => expect(id).toBe(n))
+  })
+})
+
+describe('the walls', () => {
+  it('can be seen from the stream: no crown hides the door and the window', () => {
+    const canSee = thicket(layout.trees.filter(({ x, z }) => Math.abs(x - TOWER.x) < 26 && z > -12 && z < 22))
+    const seenFrom = (x: number, distance: number): number => {
+      const eye = vec3(x, terrainHeight(x, zAt(x, distance)) + 1.65, zAt(x, distance))
+      const walls = wallsFacing(eye)
+      return walls.filter((place) => canSee(eye, place)).length / walls.length
+    }
+    for (const x of [78, 80, 82, 84, 88, 92]) expect(seenFrom(x, 2.4), `from x ${x}`).toBeGreaterThan(0.85)
   })
 })
 

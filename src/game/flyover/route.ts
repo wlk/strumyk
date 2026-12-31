@@ -1,4 +1,5 @@
 import { lerp, smoothstep } from '../../core/math'
+import { nearestIn } from '../../core/tables'
 import type { Layout } from '../../world/layout'
 import { zAt } from '../../world/stream'
 import type { TourStop } from '../../world/tour'
@@ -45,10 +46,10 @@ export const planRoute = (layout: Layout, stops: readonly TourStop[]): Route => 
   const count = Math.floor((first.x - last.x - SHORT) / GRAIN) + 1
   const xs = Float64Array.from({ length: count }, (_, n) => first.x - n * GRAIN)
   const lift = xs.map((x) => between(stops, x, ({ lift: up }) => up))
-  const [tops, trunks] = [topsOf(layout), trunksOf(layout)]
   const levelled = (floor: Float64Array): Float64Array =>
     gliding(heights(floor, lift, GRAIN), CALM.up / GRAIN, { low: floor.map((y) => y + LEAST), high: floor.map(() => Infinity) })
   const planned = gliding(xs.map((x) => between(stops, x, (stop) => zAt(stop.x, stop.pass))), CALM.plan / GRAIN)
+  const [tops, trunks] = [topsOf(layout), trunksOf(layout, (x) => nearestIn(planned, Math.round((first.x - x) / GRAIN)))]
   let y = levelled(floors(xs, planned, tops))
   const passing = betweenTrunks(xs, y, planned, trunks, GRAIN)
   let z = passing

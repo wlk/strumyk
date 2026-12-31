@@ -3,6 +3,7 @@ import { SEASONS, type Season } from '../src/config/settings'
 import { mean } from '../src/core/math'
 import { createRandom } from '../src/core/random'
 import { planFlight } from '../src/game/flyover/flight'
+import { alongTheWay } from '../src/sim/fauna/alongTheWay'
 import { Habitat } from '../src/sim/fauna/habitat'
 import type { Animal } from '../src/sim/fauna/route'
 import { isInSight } from '../src/sim/fauna/sight'
@@ -40,7 +41,7 @@ interface Seen { readonly animals: readonly Animal[]; readonly camera: Standpoin
 
 const cameraAt = (time: number): Standpoint => {
   const { x, y, z, yaw } = flight.poseAt(time)
-  return { x, z, yaw, eye: y, range: RANGE, isCamera: true }
+  return { x, z, yaw, eye: y, range: RANGE, isCamera: true, passes: flight.passes }
 }
 /** From so many seconds after its beginning to so many. It jumps there in the dark. */
 const fly = (season: Season, from: number, to: number, look: (seen: Seen) => void, seed = 1): void => {
@@ -90,6 +91,24 @@ describe('animals beside the way of the flight', () => {
     expect(mean(shares)).toBeGreaterThan(0.2)
   })
 
+  it('stand where it sees them, also where it leaves the stream and looks up at the mountain', () => {
+    const isBeside = ({ position: { x } }: Animal): boolean => x > 5 && x < 75
+    for (const [name, from, to] of [['up', TURNS - 150, TURNS - 90], ['down', TURNS + 80, TURNS + 132]] as const) {
+      /** For how long each of them was seen, seconds. */
+      const seen = new Map<string, number>()
+      for (const seed of [1, 2, 3, 4, 5, 6]) fly('lateAutumn', from, to, ({ animals, camera, isKnown }) => {
+        for (const animal of animals) if (!HIGH.has(animal.look) && animal.action !== 'fly') {
+          const who = `${seed} ${animal.id}`
+          if (!isKnown(animal) && isBeside(animal)) seen.set(who, 0)
+          if (seen.has(who) && away(camera, animal) < NEAR && isInView(camera, animal)) seen.set(who, seen.get(who)! + STEP)
+        }
+      }, seed)
+      const long = [...seen.values()].filter((seconds) => seconds > 2)
+      expect(seen.size, name).toBeGreaterThan(5)
+      expect(long.length / seen.size, `on the way ${name}`).toBeGreaterThan(0.8)
+    }
+  })
+
   it('never turn up where somebody could see it', () => {
     for (const [from, to] of [[0, 120], [150, 300], [400, flight.seconds + 20]] as const) {
       fly('autumn', from, to, ({ animals, camera, time, isKnown }) => {
@@ -113,6 +132,23 @@ describe('animals beside the way of the flight', () => {
     }
   })
 
+  it('bring all of their group along, also to the side of a hill, and everybody has somewhere to go', () => {
+    const wildlife = new Wildlife(habitat, createRandom(5))
+    for (const kind of ['roeDeer', 'wildBoar', 'hare', 'fox'] as const) {
+      let [groups, members, still] = [0, 0, 0]
+      for (let time = 5; time < flight.seconds; time += 3) for (const tried of [0, 9]) {
+        const scene = { ...wildlife.sceneAt(cameraAt(time)), isDark: true }
+        const group = alongTheWay(scene, kind, 'autumn', [18, 66], tried)
+        if (!group) continue
+        groups++
+        members += group.length
+        still += group.filter(({ legs }) => !legs.some(({ type }) => type === 'move')).length
+      }
+      expect(groups, kind).toBeGreaterThan(15)
+      expect(still, `${still} of ${members}, ${kind}`).toBe(0)
+    }
+  })
+
   it('are there from the first picture on', () => {
     for (const season of SEASONS) {
       let first: Seen | null = null
@@ -122,14 +158,14 @@ describe('animals beside the way of the flight', () => {
   })
 
   it('stand on the ground, and not on the walls of the canyon', () => {
-    for (const season of ['spring', 'lateAutumn'] as const) {
+    for (const [season, seed] of [['spring', 1], ['lateAutumn', 1], ['lateAutumn', 2], ['summer', 3]] as const) {
       fly(season, 170, 280, ({ animals }) => {
         for (const { look, position: { x, y, z }, action } of animals) {
           if (['fly', 'glide', 'climb', 'cling', 'perch', 'swim', 'float'].includes(action)) continue
           expect(isOnCliff(x, z, -CUTS), `${look} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(false)
           expect(Math.abs(y - habitat.heightAt(x, z)), look).toBeLessThan(0.6)
         }
-      })
+      }, seed)
     }
   })
 

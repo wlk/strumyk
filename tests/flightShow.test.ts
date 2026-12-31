@@ -97,7 +97,7 @@ describe('the show of the flight over the forest', () => {
     const [before, now] = [show.cameraAt(0)!, show.cameraAt(1)!]
     expect(show.state!.seconds).toBeCloseTo(2, 1)
     expect(now.x).toBeLessThan(from.x - 2)
-    expect(watched.at(-1)).toEqual(now)
+    expect(watched.at(-1)).toMatchObject(now)
     // The picture between two steps lies between them: one step back at most.
     expect(before.x).toBeGreaterThan(now.x)
     expect(before.x - now.x).toBeLessThan(12 * STEP)
