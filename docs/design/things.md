@@ -23,6 +23,9 @@
 - **The ground says how firmly it holds** (`world/bedding.ts`): leaves count 1, bare or dug-up earth 1.5, mud and the bed of the stream up to 2.6.
   That multiplies both the limit and the force that is lost to the ground, so a thick log in mud cannot be moved with the legs at all, and the walker steps onto it.
   What floats is not held.
+- **The body walks on a ground of its own**, with cells of 20 cm instead of 10 (`BODY_GROUND` in `physics/physicsWorld.ts`).
+  In every step the engine goes several times through all triangles around the body, and that was a third of a millisecond.
+  Things lie on the fine ground, and the boots that are drawn follow it as well.
 - Put things to sleep with `PhysicsWorld.rest` and `layStill`, never with `body.sleep()`: see the risks below.
   `tools/check_rules.sh` looks for it.
 
@@ -52,5 +55,5 @@
 
 ## Tests
 
-- `npx vitest run physics settling comingBack tests/carrying backpack gear finds pickUp lettingGo throwing strike runs dragging pushing shaking treeLoad snowCaps`: floating, bouncing off trunks, coming to rest, also in piles.
+- `npx vitest run physics bodyGround settling comingBack tests/carrying backpack gear finds pickUp lettingGo throwing strike runs dragging pushing shaking treeLoad snowCaps`: floating, bouncing off trunks, coming to rest, also in piles.
 - `npx playwright test things backpack pushing`

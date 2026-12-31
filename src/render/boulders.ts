@@ -2,11 +2,13 @@ import * as THREE from 'three'
 import { ITEM_SHAPES, type ItemShape } from '../world/itemShapes'
 import type { BoulderPlacement } from '../world/layout'
 import { GLSL_BOOT_MARKS } from './bootMarkMap'
-import { atRest, ballOf } from './geometry'
+import { Edges } from './edges'
+import { atRest, ballOf, fixedInPlace, reachOf } from './geometry'
 import { float, vec } from './glsl'
+import { drawShares, settleFor, type Shares } from './layers'
 import { GLSL_MUD, GLSL_NOISE, patchMaterial } from './shaderKit'
 import { GLSL_COVER, GLSL_SKIN, glslLayers } from './surfaceShader'
-import { isInSight, type Sight } from './sight'
+import { isInSight } from './sight'
 import { GLSL_SPILLED } from './wetMap'
 
 type RockShape = Extract<ItemShape, { kind: 'rock' }>
@@ -80,29 +82,29 @@ export const createRockMaterial = (): THREE.MeshStandardMaterial =>
       sOcclusion = 0.6 + 0.4 * smoothstep(-0.8, 0.4, gNormal.y);`,
   })
 
-interface Level {
+interface Level extends Shares {
   readonly mesh: THREE.InstancedMesh
   readonly look: THREE.InstancedBufferAttribute
   readonly until: number
-  /** So many of the stones in the mesh, from the first one on, are for the eyes, and so many for the mirror image in the water. */
-  seen: number
-  mirrored: number
 }
 interface Stone { readonly place: BoulderPlacement; readonly matrix: THREE.Matrix4; readonly look: number }
-interface Variant { readonly levels: readonly Level[]; readonly stones: readonly Stone[] }
+interface Variant { readonly levels: readonly Level[]; readonly stones: readonly Stone[]; /** From the middle of a stone of this shape to its furthest corner, metres. */ readonly reach: number }
+/** A stone that somebody sees, and how finely the eyes and the sun do. `away`: in times its scale. */
+interface Near { readonly stone: Stone; readonly level: Level; readonly away: number; readonly isSeen: boolean }
 
 /** Fixed blocks. They share shapes and material with the rocks one can carry. */
 export class Boulders {
   readonly group = new THREE.Group()
   private readonly variants: readonly Variant[]
-  private readonly last = { x: Infinity, z: 0, yaw: 0 }
+  private readonly edges = new Edges({ moved: REASSIGN_DISTANCE, turned: REASSIGN_ANGLE })
 
   constructor(boulders: readonly BoulderPlacement[]) {
     const material = createRockMaterial()
     this.variants = ITEM_SHAPES.rock.flatMap((shape, variant): Variant[] => {
       const own = boulders.filter((b) => b.variant === variant)
       if (shape.kind !== 'rock' || own.length === 0) return []
-      return [{ levels: LEVELS.map(({ detail, until }) => this.createLevel(rockGeometry(shape, detail), material, own.length, until)), stones: own.map((place, i) => ({
+      const levels = LEVELS.map(({ detail, until }) => this.createLevel(rockGeometry(shape, detail), material, own.length, until))
+      return [{ levels, reach: reachOf(levels.at(-1)!.mesh.geometry), stones: own.map((place, i) => ({
         place, look: i * 0.71 + place.scale,
         matrix: new THREE.Matrix4().compose(
           new THREE.Vector3(place.x, place.y, place.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), place.yaw), new THREE.Vector3().setScalar(place.scale),
@@ -118,46 +120,64 @@ export class Boulders {
     geometry.setAttribute('aShake', new THREE.InstancedBufferAttribute(atRest(count), 4))
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
-    this.group.add(mesh)
-    return { mesh, look, until, seen: 0, mirrored: 0 }
+    this.group.add(fixedInPlace(mesh))
+    const level: Level = { mesh, look, until, seen: 0, size: 0, mirrored: 0 }
+    drawShares(mesh, level)
+    return level
   }
 
-  /** Choose which stones are drawn, and how finely. */
-  assign(sight: Sight): void {
-    const { last } = this
-    if (Math.hypot(sight.x - last.x, sight.z - last.z) < REASSIGN_DISTANCE && Math.abs(sight.yaw - last.yaw) < REASSIGN_ANGLE) return
-    Object.assign(last, { x: sight.x, z: sight.z, yaw: sight.yaw })
-    for (const { levels, stones } of this.variants) {
-      for (const { mesh } of levels) mesh.count = 0
-      const near = stones.flatMap((stone) => {
-        const { place } = stone
-        const away = Math.hypot(place.x - sight.x, place.z - sight.z) / place.scale
-        const level = levels.find(({ until }) => away < until)
-        return level && isInSight(sight, place.x, place.z, ALWAYS) ? [{ stone, away, level }] : []
-      }).toSorted((a, b) => a.away - b.away)
-      const [finest, coarsest] = [levels[0]!, levels.at(-1)!]
-      for (const { stone, level } of near) this.add(level, stone)
-      for (const level of levels) [level.seen, level.mirrored] = [level.mesh.count, 0]
-      // The closest ones come first in the finest mesh. All others are there once more, behind those that everybody sees with few corners.
-      finest.mirrored = near.filter(({ away }) => away < FINE_IN_WATER).length
-      for (const { stone, level } of near.slice(finest.mirrored)) if (level !== coarsest) this.add(coarsest, stone)
-      coarsest.mirrored = coarsest.mesh.count
+  /** Choose which stones are drawn, and how finely. `camera` turns first aside, then up, then tilts. */
+  assign(camera: THREE.PerspectiveCamera): void {
+    if (!this.edges.follow(camera)) return
+    for (const variant of this.variants) {
+      const { levels } = variant
+      const near = this.around(variant, camera)
+      const [seen, others] = [near.filter(({ isSeen }) => isSeen), near.filter(({ isSeen }) => !isSeen)]
+      for (const level of levels) level.size = 0
+      for (const { stone, level } of seen) this.add(level, stone)
+      for (const level of levels) level.seen = level.size
+      for (const { stone, level } of others) this.add(level, stone)
+      this.addMirrored(levels, seen, others)
       for (const { mesh, look } of levels) mesh.instanceMatrix.needsUpdate = look.needsUpdate = true
     }
     this.showMirrored(false)
   }
 
-  private add({ mesh, look }: Level, stone: Stone): void {
-    const at = mesh.count++
-    mesh.setMatrixAt(at, stone.matrix)
-    look.setXYZW(at, 0, 0.15, stone.look, 0.85)
+  /** The stones that somebody sees, the closest ones first. */
+  private around({ levels, stones, reach }: Variant, { position: { x, z }, rotation: { y: yaw } }: THREE.PerspectiveCamera): readonly Near[] {
+    return stones.flatMap((stone): Near[] => {
+      const { place } = stone
+      const away = Math.hypot(place.x - x, place.z - z) / place.scale
+      const level = levels.find(({ until }) => away < until)
+      if (!level || !isInSight({ x, z, yaw }, place.x, place.z, ALWAYS)) return []
+      // Whoever looks down at the water sees in it the stones that stand above the picture.
+      return [{ stone, level, away, isSeen: away < FINE_IN_WATER || this.edges.mayShowBall(place.x, place.y, place.z, reach * place.scale) }]
+    }).toSorted((a, b) => a.away - b.away)
   }
 
-  /** `is`: from now on as the water shows them, or as eyes see them again. */
+  /** In the water the closest stones are as fine as for the eyes. All others are there once more with few corners, behind those that everybody sees like that. */
+  private addMirrored(levels: readonly Level[], seen: readonly Near[], others: readonly Near[]): void {
+    const [finest, coarsest] = [levels[0]!, levels.at(-1)!]
+    const fine = seen.filter(({ away }) => away < FINE_IN_WATER).length
+    const { size } = coarsest
+    for (const { stone, level } of [...seen.slice(fine), ...others]) if (level !== coarsest) this.add(coarsest, stone)
+    for (const level of levels) level.mirrored = 0
+    finest.mirrored = fine
+    coarsest.mirrored = coarsest.size
+    coarsest.size = size
+  }
+
+  private add(level: Level, stone: Stone): void {
+    const at = level.size++
+    level.mesh.setMatrixAt(at, stone.matrix)
+    level.look.setXYZW(at, 0, 0.15, stone.look, 0.85)
+  }
+
+  /** `is`: from now on the water is shown them, or eyes and sun again. */
   showMirrored(is: boolean): void {
-    for (const { levels } of this.variants) for (const { mesh, seen, mirrored } of levels) {
-      mesh.count = is ? mirrored : seen
-      mesh.visible = mesh.count > 0
+    for (const { levels } of this.variants) for (const level of levels) {
+      level.mesh.visible = (is ? level.mirrored : level.size) > 0
+      settleFor(level.mesh, level)
     }
   }
 }

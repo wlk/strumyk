@@ -38,5 +38,8 @@ export class PlayerView {
     this.soles = solesOf(figure)
   }
 
+  /** To be called after `update`. */
+  showTo(camera: THREE.PerspectiveCamera): void { this.body.showTo(camera) }
+
   dispose(): void { this.body.dispose() }
 }

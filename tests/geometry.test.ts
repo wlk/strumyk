@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { atRest, ballOf, changing, geometryOf, manyOf, square, squares } from '../src/render/geometry'
+import * as THREE from 'three'
+import { atRest, ballOf, changing, fixedInPlace, geometryOf, manyOf, square, squares } from '../src/render/geometry'
 
 describe('a mesh out of its numbers', () => {
   it('uses a buffer as it is, and makes one out of a list', () => {
@@ -23,6 +24,18 @@ describe('a mesh out of its numbers', () => {
     const position = Array.from({ length: 9 }, () => 0)
     expect(geometryOf({ position: [position, 3] }, index).getIndex()!.array).toBe(index)
     expect([...geometryOf({ position: [position, 3] }, [2, 1, 0]).getIndex()!.array]).toEqual([2, 1, 0])
+  })
+})
+
+describe('what is fixed in place', () => {
+  it('stays where it was put, and is not worked out again for every picture', () => {
+    const [scene, stone] = [new THREE.Scene(), new THREE.Mesh()]
+    stone.position.set(1, 2, 3)
+    scene.add(fixedInPlace(stone))
+    const where = (): readonly number[] => { scene.updateMatrixWorld(); return new THREE.Vector3().setFromMatrixPosition(stone.matrixWorld).toArray() }
+    expect(where()).toEqual([1, 2, 3])
+    stone.position.set(9, 9, 9)
+    expect(where()).toEqual([1, 2, 3])
   })
 })
 

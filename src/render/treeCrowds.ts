@@ -4,7 +4,8 @@ import type { BushName } from '../world/bushes'
 import type { Species, TreeSkeleton } from '../world/treeSkeleton'
 import { BUSH_LOOKS, createBushTint } from './bushLooks'
 import { createDropletMaterial, createFoliageDepthMaterial, createFoliageMaterial, dropletGeometry, foliageGeometry } from './foliage'
-import { LAYERS } from './layers'
+import { fixedInPlace } from './geometry'
+import { drawShares, LAYERS, type Shares } from './layers'
 import { mostLeaves, type Version } from './treeDetail'
 import { berriesOf, ribbonsOf, tubesOf, type Detail, type Twigs } from './treeTubes'
 import { buildTubes } from './tubes'
@@ -32,16 +33,25 @@ const BUSH_LEVELS: Levels = {
   sketch: { sides: [5, 2], skip: [6, 4], levels: 1 },
   mirrored: { sides: [5, 2, 2, 2], skip: [4, 4, 4, 4] },
 }
+/** The layer of a crowd while the picture shows some of it, and while only the sun or the water sees it. */
+const PLACES = {
+  fine: [LAYERS.fine, LAYERS.shade],
+  distant: [LAYERS.distant, LAYERS.simple],
+  simple: [LAYERS.simple, LAYERS.simple],
+} as const
+type Place = keyof typeof PLACES
+
 /** Trees of one kind and one level of detail: wood, twigs and leaves stand in the same places, so they share the numbers of each tree. */
-export interface Crowd {
+export interface Crowd extends Shares {
   readonly meshes: readonly THREE.InstancedMesh[]
   readonly matrix: THREE.InstancedBufferAttribute
   readonly shake: THREE.InstancedBufferAttribute
   readonly look: THREE.InstancedBufferAttribute
+  readonly place: Place
 }
 interface Drawn { readonly geometry: THREE.BufferGeometry; readonly material: THREE.Material; readonly depth?: THREE.Material; readonly isShaded?: boolean }
 
-const crowdOf = (capacity: number, drawn: readonly Drawn[], layer: number = LAYERS.fine): Crowd => {
+const crowdOf = (capacity: number, drawn: readonly Drawn[], place: Place = 'fine'): Crowd => {
   const numbers = (size: number): THREE.InstancedBufferAttribute => new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size)
   const [matrix, shake, look] = [numbers(16), numbers(4).setUsage(THREE.DynamicDrawUsage), numbers(4)]
   const meshes = drawn.map(({ geometry, material, depth, isShaded = depth !== undefined }) => {
@@ -51,10 +61,26 @@ const crowdOf = (capacity: number, drawn: readonly Drawn[], layer: number = LAYE
     mesh.castShadow = depth !== undefined
     mesh.receiveShadow = isShaded
     if (depth) mesh.customDepthMaterial = depth
-    mesh.layers.set(layer)
-    return mesh
+    mesh.layers.set(LAYERS[place])
+    return fixedInPlace(mesh)
   })
-  return { meshes, matrix, shake, look }
+  const crowd: Crowd = { meshes, matrix, shake, look, place, size: 0, seen: 0, mirrored: 0 }
+  for (const mesh of meshes) drawShares(mesh, crowd)
+  return crowd
+}
+/**
+ * Call it when all trees are in their crowds: first those that the picture shows, then those that are there for their shadows and for the water. A
+ * mesh of which somebody sees nothing would still cost them a call, and a fifth of all calls were such: so it is hidden, or moved to where only
+ * those look who see something of it.
+ */
+export const settle = (crowd: Crowd): void => {
+  const [seen, unseen] = PLACES[crowd.place]
+  crowd.mirrored = crowd.size
+  for (const mesh of crowd.meshes) {
+    mesh.count = crowd.size
+    mesh.visible = crowd.size > 0
+    mesh.layers.set(crowd.seen > 0 ? seen : unseen)
+  }
 }
 
 /** The same shape for another crowd. The graphics card keeps it only once. */
@@ -63,11 +89,9 @@ const sameShape = ({ index, attributes }: THREE.BufferGeometry): THREE.BufferGeo
   for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute)
   return geometry
 }
-export const sizeOf = ({ meshes }: Crowd): number => meshes[0]!.count
 /** Leaves come first in a crowd. */
 const leavesOf = (crowds: Readonly<Record<Version, Crowd>>, cards: number): Archetype['leaves'] =>
-  (Object.keys(crowds) as Version[]).map((version) => ({ mesh: crowds[version].meshes[0]!, countOf: (near, left) => Math.ceil(cards * mostLeaves(version, near, left)) }))
-export const resize = ({ meshes }: Crowd, count: number): void => { for (const mesh of meshes) mesh.count = count }
+  (Object.keys(crowds) as Version[]).map((version) => ({ crowd: crowds[version], mesh: crowds[version].meshes[0]!, countOf: (near, left) => Math.ceil(cards * mostLeaves(version, near, left)) }))
 
 /** All trees of one species and shape. */
 export interface Archetype {
@@ -81,7 +105,7 @@ export interface Archetype {
   /** On the closest trees only, so they are counted on their own. */
   readonly droplets: Crowd
   /** `countOf`: how many cards one of these trees may show at most, where so many of its leaves are left. */
-  readonly leaves: readonly { readonly mesh: THREE.InstancedMesh; readonly countOf: (near: number, left: number) => number }[]
+  readonly leaves: readonly { readonly crowd: Crowd; readonly mesh: THREE.InstancedMesh; readonly countOf: (near: number, left: number) => number }[]
   /** Fine twigs further away, which are hidden behind leaves. Those of bushes are part of their wood: one mesh less for each of them. */
   readonly farTwigs?: THREE.InstancedMesh
   /** Bushes have colours of their own. */
@@ -108,8 +132,8 @@ export const createNursery = (sprays: THREE.Texture): Nursery => {
     const crowds = {
       near: crowdOf(capacity, [leaves('near'), wood('near'), twigs('near', 'all')]),
       far: crowdOf(capacity, [leaves('far'), wood('far'), twigs('far', 'few')]),
-      sketch: crowdOf(capacity, [leaves('sketch'), wood('sketch')], LAYERS.distant),
-      mirrored: crowdOf(capacity, [leaves('mirrored'), wood('mirrored')], LAYERS.simple),
+      sketch: crowdOf(capacity, [leaves('sketch'), wood('sketch')], 'distant'),
+      mirrored: crowdOf(capacity, [leaves('mirrored'), wood('mirrored')], 'simple'),
     }
     return { species, ...crowds, isBush: false, droplets: dropletsOn(species, skeleton, capacity), farTwigs: crowds.far.meshes[2]!, leaves: leavesOf(crowds, cards) }
   }
@@ -121,14 +145,14 @@ export const createNursery = (sprays: THREE.Texture): Nursery => {
     const shape = (version: Version, which?: Twigs): THREE.BufferGeometry =>
       buildTubes([...tubesOf(skeleton, species, BUSH_LEVELS[version]), ...(which ? ribbonsOf(skeleton, which) : []), ...(which && bush.berries ? berriesOf(skeleton, which) : [])])
     // Their shadows end sooner than those of trees: further away nobody misses them.
-    const crowd = (version: Version, which?: Twigs, layer?: number): Crowd => {
+    const crowd = (version: Version, which?: Twigs, place?: Place): Crowd => {
       const isCasting = version === 'near'
       return crowdOf(capacity, [
         { geometry: sameShape(geometry), material: createFoliageMaterial(sprays, version, tint.leaves), isShaded: true, ...(isCasting && { depth: createFoliageDepthMaterial(sprays, version, tint.leaves) }) },
         { geometry: shape(version, which), material: createWoodMaterial(version !== 'near', tint.wood, version), isShaded: true, ...(isCasting && { depth: createWoodDepthMaterial(version, tint.wood) }) },
-      ], layer)
+      ], place)
     }
-    const crowds = { near: crowd('near', 'all'), far: crowd('far', 'few'), sketch: crowd('sketch'), mirrored: crowd('mirrored', undefined, LAYERS.simple) }
+    const crowds = { near: crowd('near', 'all'), far: crowd('far', 'few'), sketch: crowd('sketch'), mirrored: crowd('mirrored', undefined, 'simple') }
     return { species, ...crowds, isBush: true, droplets: dropletsOn(species, skeleton, capacity), paint: tint.update, leaves: leavesOf(crowds, cards) }
   }
   return { grow: (species, skeleton, capacity) => (species.name in BUSH_LOOKS ? growBush : growTree)(species, skeleton, capacity) }

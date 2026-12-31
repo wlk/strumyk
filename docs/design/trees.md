@@ -47,6 +47,9 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
   Its wood has three: with all twigs close by, with every third one, bolder, further away, and a sketch from 46 m on.
   Where one takes over from another both are there for a metre and a half, and twigs and branches come and go one after the other.
   The graphics card works this out for every tree in every picture; the lists of trees only say which versions may be needed until they are made anew.
+- **Trees outside of the picture are not drawn for the eyes** (`isSeen` in `render/treeRenderer.ts`).
+  An outline in storeys of three metres (`render/treeOutline.ts`) says how much room a tree of a shape takes, so a trunk behind the player is out although its crown hangs over them.
+  They stay in the lists behind the others, for the shadows that they throw into the picture and for the water.
 - A new kind of tree goes to the end of `SPECIES`, because the seeds of the shapes count the places there.
   It needs a row in `BARKS`, and one in `LEAVES_BELOW` if its leaves should cover the ground.
 
@@ -76,6 +79,7 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 | Drops from touched twigs fall behind somebody who walks, who never sees them | A touched twig shakes those beside it on the same tree, up to about a metre around the body (`SHAKES`) |
 | Looking for touched twigs costs time in every step | The twigs within reach are looked for once per metre, and the high ones are left out before anything is turned |
 | Birds sit on twigs that cannot carry them | Twigs are kept apart from `branches`, where birds look for a perch |
+| Trees behind the player cost as much as those ahead, because all of a kind are one mesh | Those in the picture come first in every list, and each viewer draws only as many as they see (`drawShares`). With it a fifth of all calls went away, which had drawn nothing |
 | More kinds mean more draw calls, and there were none to spare | The water has trees of its own (`mirrored`, in `LAYERS.simple`): one coarse mesh of wood and one of leaves for each kind, and bushes only close by. A bush draws its twigs with its wood and casts a shadow only close by. Drops are left out on dry days |
 | Every kind and level of detail is a crowd whose numbers go to the graphics card in every frame | Only crowds in which a tree has moved, or got wetter or whiter, are sent again (`NOTICED`). Trees rest most of the time |
 | Coarse trees in the water look thin when they are bare | They keep all their branches, as ribbons. Only the finest twigs are missing |
@@ -98,7 +102,7 @@ The picture is in `render/treeRenderer.ts`, `render/treeCrowds.ts`, `render/tube
 - `npx vitest run treeGrowth treeFoot woodDetail woodTubes tubes`: how trees grow, paws on the bark, limbs of fallen wood, ridges and splinters.
 - `npx vitest run uprooted uprootedWalk`: walls of earth that stick in the ground, hollows behind them, and somebody who walks around both.
 - `npx vitest run bushes`: the outline of each kind, where it grows, room around it, and which leaves stay.
-- `npx vitest run treeRenderer treeDetail`: which trees the picture draws, which the water, that resting trees are not sent again, and that nothing changes at once for somebody who walks up to a tree.
+- `npx vitest run treeRenderer treeDetail edges`: which trees the picture draws, which the water, that resting trees are not sent again, and that nothing changes at once for somebody who walks up to a tree.
 - `npx vitest run undergrowth`: the small plants below them, see [places](places.md).
 - Look at the crowns against a clear sky (`?season=lateAutumn&weather=clear`), at a hazel close by, and at a fallen trunk from both ends.
 - Look at each bush in all five seasons: dogwood is red in the snow, hawthorn white in May, juniper always green.

@@ -59,6 +59,12 @@ export class Bands {
     counts.fill(0, by > 0 ? kept : 0, by > 0 ? columns : columns - kept)
   }
 
+  /** From now on column n is like that of another map. */
+  copy(n: number, other: Bands): void {
+    this.empty(n)
+    this.addAll(n, other, n, 0)
+  }
+
   /** The pieces of column `m` of another map, each by `wider` rows on both sides. */
   addAll(n: number, other: Bands, m: number, wider: number): void {
     for (let piece = 0; piece < other.count(m); piece++) this.add(n, other.from(m, piece) - wider, other.to(m, piece) + wider)

@@ -37,7 +37,9 @@ const PLAYER = 0x0004
 const STEPPABLE = 0x0008
 /** Feet stand on what is to be seen: on the steps of the tower, and not on the slope that carries the player there. */
 const BOOT = 0x0010
-const EVERYBODY = ITEM | STEPPABLE | PLAYER | BOOT
+/** The body on its way. It meets everything that a look of the player does, only that its ground has fewer corners. */
+const BODY = 0x0020
+const EVERYBODY = ITEM | STEPPABLE | PLAYER | BOOT | BODY
 const groups = (member: number, filter: number): number => ((member << 16) | filter) >>> 0
 /** Wood that stands fast is a wall for walkers, but it stays a thing that can be kicked and taken. */
 const FAST = groups(STATIC | ITEM, EVERYBODY)
@@ -47,6 +49,7 @@ export const FILTER = {
   world: groups(ITEM | STEPPABLE, STATIC | ITEM | STEPPABLE),
   solid: groups(ITEM | STEPPABLE, STATIC),
   walk: groups(PLAYER, STATIC | STEPPABLE),
+  body: groups(BODY, STATIC | STEPPABLE),
   boots: groups(BOOT, STATIC | STEPPABLE),
   items: groups(0xffff, ITEM | STEPPABLE),
   none: 0,
@@ -73,10 +76,17 @@ const UNDERFOOT: Record<ItemKind, number> = { rock: 0, stick: Infinity, branch: 
 const TRUNK_BOUNCE = 0.52
 /** Stems thinner than this bend aside for a walking player, metres. Stones still bounce off them. */
 const BENDING = 0.04
+export const bendsAside = ({ radius }: Segment): boolean => radius < BENDING
 /** What a part of a building stops when it is not there for everybody. */
-const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { player: PLAYER, things: ITEM | STEPPABLE | BOOT }
+const STOPS: Readonly<Record<NonNullable<BuiltSolid['only']>, number>> = { player: PLAYER | BODY, things: ITEM | STEPPABLE | BOOT }
 /** Columns of cells per ground collider: only the pieces under a hole are built again. */
 export const TILE = 80
+/**
+ * The body moves on a ground that knows only every second height, along and across. In each step the engine goes several times through all
+ * triangles around the body, which took a third of a millisecond, and takes less than half of that now. Nobody is so small that they would feel
+ * the difference.
+ */
+const BODY_GROUND = 2
 /**
  * How far ahead contacts are looked for while nobody is there yet, metres. It is a tenth of what the engine does otherwise and halves the
  * time that a thing takes. Sticks fly and roll half as far again with it, so it is not for things that the player moves.
@@ -192,7 +202,7 @@ export class PhysicsWorld {
   private readonly events = new RAPIER.EventQueue(true)
   private readonly owners = new Map<number, Owner>()
   private readonly capsules = new Map<number, Segment>()
-  private readonly tiles = new Map<number, RAPIER.Collider>()
+  private readonly tiles = new Map<number, readonly RAPIER.Collider[]>()
   private impacts: Impact[] = []
   private close: readonly Item[] | null = null
   /** Things in the hands of another player: carried, or pulled along the ground. */
@@ -224,8 +234,10 @@ export class PhysicsWorld {
       for (let n = Math.max(0, Math.floor((area.i0 - 1) / TILE)); n <= Math.floor(area.i1 / TILE); n++) {
         const old = this.tiles.get(n)
         if (!old) continue
-        this.owners.delete(old.handle)
-        this.rapier.removeCollider(old, true)
+        for (const collider of old) {
+          this.owners.delete(collider.handle)
+          this.rapier.removeCollider(collider, true)
+        }
         this.addGroundTile(ground, n)
       }
       this.liftBuried(ground, area)
@@ -238,16 +250,25 @@ export class PhysicsWorld {
     this.tiles.set(n, this.buildTile(ground, n))
   }
 
-  private buildTile(ground: Ground, n: number): RAPIER.Collider {
-    const { nz, cell, minX, minZ } = ground
+  /** The ground of one tile: for things and feet as it is, and for the body with fewer corners. */
+  private buildTile(ground: Ground, n: number): readonly RAPIER.Collider[] {
+    return [this.buildGround(ground, n, 1, EVERYBODY & ~BODY), this.buildGround(ground, n, BODY_GROUND, BODY)]
+  }
+
+  /** `every`: how many cells of the ground lie between two corners. The last column of a tile is the first one of the next. */
+  private buildGround(ground: Ground, n: number, every: number, whom: number): RAPIER.Collider {
+    const { cell, minX, minZ, nx, nz } = ground
     const first = n * TILE
-    const nx = Math.min(TILE, ground.nx - 1 - first)
-    const heights = new Float32Array((nx + 1) * nz)
-    for (let at = 0; at < heights.length; at++) heights[at] = ground.cellHeight(first * nz + at)
-    const desc = RAPIER.ColliderDesc.heightfield(nz - 1, nx, heights, { x: nx * cell, y: 1, z: (nz - 1) * cell })
-      .setTranslation(minX + (first + 0.5 + nx / 2) * cell, 0, minZ + (nz / 2) * cell)
+    const [columns, rows, size] = [Math.ceil(Math.min(TILE, nx - 1 - first) / every), Math.ceil((nz - 1) / every), every * cell]
+    // The last corner may be one cell further out than the grid goes.
+    const heightOf = (i: number, k: number): number => (i < nx && k < nz ? ground.cellHeight(i * nz + k) : ground.heightAt(minX + (i + 0.5) * cell, minZ + (k + 0.5) * cell))
+    // Rapier: rows run along z, columns along x, stored column by column.
+    const heights = new Float32Array((columns + 1) * (rows + 1))
+    for (let i = 0, at = 0; i <= columns; i++) for (let k = 0; k <= rows; k++) heights[at++] = heightOf(first + i * every, k * every)
+    const desc = RAPIER.ColliderDesc.heightfield(rows, columns, heights, { x: columns * size, y: 1, z: rows * size })
+      .setTranslation(minX + (first + 0.5) * cell + (columns * size) / 2, 0, minZ + cell / 2 + (rows * size) / 2)
       .setFriction(0.95)
-      .setCollisionGroups(groups(STATIC, EVERYBODY))
+      .setCollisionGroups(groups(STATIC, whom))
     const collider = this.rapier.createCollider(desc)
     this.owners.set(collider.handle, GROUND)
     return collider
@@ -370,7 +391,7 @@ export class PhysicsWorld {
       .setFriction(0.6)
       .setRestitution(TRUNK_BOUNCE)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max)
-      .setCollisionGroups(groups(STATIC, radius < BENDING ? ITEM | STEPPABLE : EVERYBODY))
+      .setCollisionGroups(groups(STATIC, bendsAside({ a, b, radius }) ? ITEM | STEPPABLE : EVERYBODY))
     const { handle } = this.rapier.createCollider(desc)
     this.owners.set(handle, owner)
     this.capsules.set(handle, { a, b, radius })

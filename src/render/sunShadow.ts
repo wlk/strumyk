@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { float } from './glsl'
+import { float, vec } from './glsl'
 import { SEEN_BY } from './layers'
 
 /** Where the sun stands, all year round. */
@@ -28,8 +28,15 @@ const TALLEST = 34
 const SLOPES = 14
 /** How soft the edges of shadows are, pixels. */
 const SOFTNESS = 2.2
+/** Where shadows are looked up for one pixel, in shares of `SOFTNESS`: on a spiral, so that each of them stands for a piece of the disc of the same size. */
+const SPIRAL = Array.from({ length: 5 }, (_, n) => {
+  const [angle, away] = [n * Math.PI * (3 - Math.sqrt(5)), Math.sqrt((n + 0.5) / 5)]
+  return [Math.cos(angle) * away, Math.sin(angle) * away] as const
+})
 /** Of the way from the middle of a square to its edge, the part from where on its shadows give way to those of the wide one, and those to light. */
 const SOFT = { near: 0.82, far: 0.72 } as const
+
+const LOOKUPS = SPIRAL.map((place) => `texture( map, vec3( at + turned * ${vec(...place)} * radius, depth ) )`).join(' + ')
 
 /** For the shaders: from the small square into the wide one, where both lie in the picture (width of the small one, then left edge, width and height of the wide one), and how much of the far shadows is wanted. */
 export const shadowUniforms = {
@@ -51,18 +58,14 @@ export const sunUniforms = {
 /**
  * sunShadow(...): how much of the sun reaches a place, 0..1. Takes what `getShadow` of three.js takes, and a place in the small
  * square. Beyond the small square the wide one goes on, and at its end the shadows fade: there is no line where they stop.
- * Five places on a spiral are looked up, turned differently in every pixel, so that edges are soft without bands.
+ * The spiral is turned differently in every pixel, so that edges are soft without bands: all of it at once, because sines cost more than the lookups.
  */
 export const GLSL_SUN_SHADOW = /* glsl */ `
 uniform vec3 uFarScale, uFarShift; uniform vec4 uShadowCells; uniform float uFarBias, uFarSun;
 float shadowTaps( sampler2DShadow map, vec2 at, float depth, vec2 radius ) {
-  float turn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
-  float sum = 0.0;
-  for ( int i = 0; i < 5; i ++ ) {
-    float angle = float( i ) * 2.3999632 + turn;
-    sum += texture( map, vec3( at + vec2( cos( angle ), sin( angle ) ) * sqrt( ( float( i ) + 0.5 ) * 0.2 ) * radius, depth ) );
-  }
-  return sum * 0.2;
+  float turn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853, c = cos( turn ), s = sin( turn );
+  mat2 turned = mat2( c, s, -s, c );
+  return ( ${LOOKUPS} ) * ${float(1 / SPIRAL.length)};
 }
 float sunShadow( sampler2DShadow map, vec2 size, float intensity, float bias, float radius, vec4 place ) {
   vec3 near = place.xyz;

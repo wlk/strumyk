@@ -10,7 +10,9 @@ import { grownOn, twigletsOn } from '../world/woodDetail'
 import { createRockMaterial, rockGeometry } from './boulders'
 import { barkGeometry, fungusGeometry, mossGeometry } from './findMeshes'
 import { earthWallGeometry } from './earthWall'
-import { changing } from './geometry'
+import { Edges } from './edges'
+import { changing, fixedInPlace, reachOf } from './geometry'
+import { drawShares, moveCopy, settleFor, type Shares } from './layers'
 import { patchMaterial } from './shaderKit'
 import { isInSight, type Sight } from './sight'
 import { mossOn, skinOf } from './skins'
@@ -34,7 +36,7 @@ const createStretch = (wood: readonly FallenWood[], material: THREE.Material, de
   const mesh = new THREE.Mesh(geometry, material)
   mesh.customDepthMaterial = depth
   mesh.castShadow = mesh.receiveShadow = true
-  return mesh
+  return fixedInPlace(mesh)
 }
 
 /** Ash handle, worn steel blade with a bent edge. */
@@ -83,7 +85,15 @@ const createShovel = (): THREE.Mesh => {
 }
 
 /** The things of one shape, drawn in one or two versions: close by and further away. */
-interface Version { readonly mesh: THREE.InstancedMesh; readonly look: THREE.InstancedBufferAttribute; readonly shake: THREE.InstancedBufferAttribute }
+interface Version extends Shares {
+  readonly mesh: THREE.InstancedMesh
+  readonly look: THREE.InstancedBufferAttribute
+  readonly shake: THREE.InstancedBufferAttribute
+  /** All that every one of them has for itself. */
+  readonly buffers: readonly THREE.InstancedBufferAttribute[]
+  /** From the middle of such a thing to its furthest corner, metres. */
+  readonly reach: number
+}
 
 /** Detail of small rocks close by and further away. */
 const ROCK_DETAIL = [9, 3] as const
@@ -137,9 +147,9 @@ export class ItemRenderer {
   private readonly matrix = new THREE.Matrix4()
   private readonly wetness = new Map<number, number>()
   private readonly shovel = createShovel()
-  /** Things in the hands of the player come last in their meshes: how many there are with and without them. */
-  private readonly held = new Map<THREE.InstancedMesh, { readonly all: number; readonly others: number }>()
   private isShovelHeld = false
+  /** Things move, so they are looked for in every picture anew. */
+  private readonly edges = new Edges({ moved: 0, turned: 0 })
 
   /** `spawns` tells how many things of every shape there can be. */
   constructor(spawns: readonly Pick<ItemSpawn, 'kind' | 'variant'>[]) {
@@ -159,8 +169,10 @@ export class ItemRenderer {
     geometry.setAttribute('aShake', shake)
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false
-    this.group.add(mesh)
-    return { mesh, look, shake }
+    this.group.add(fixedInPlace(mesh))
+    const version: Version = { mesh, look, shake, buffers: [mesh.instanceMatrix, look, shake], reach: reachOf(geometry), seen: 0, size: 0, mirrored: 0 }
+    drawShares(mesh, version)
+    return version
   }
 
   /** Remember where things were before a physics step, for smooth motion in between. */
@@ -195,29 +207,32 @@ export class ItemRenderer {
     rotation.slerpQuaternions(before.rotation, rotation.clone(), alpha)
   }
 
-  /** Draw the things around the player. */
-  update(items: Iterable<Item>, moment: ItemMoment, sight: Sight): void {
+  /**
+   * Draw the things around the player. `eyes` turn first aside, then up, then tilt. Within a mesh those in the picture come first, then the others,
+   * which only the sun and the water see, and last whatever is in the hands: the water does not show it.
+   */
+  update(items: Iterable<Item>, moment: ItemMoment, eyes: THREE.PerspectiveCamera): void {
     const { inHand } = moment
+    const { position: { x, z }, rotation: { y: yaw } } = eyes
+    const sight = { x, z, yaw }
+    this.edges.look(eyes)
     this.shovel.visible = false
-    this.held.clear()
-    for (const versions of this.batches.values()) for (const { mesh } of versions) mesh.count = 0
-    for (const item of items) if (!inHand.includes(item)) this.show(item, moment, sight)
+    for (const versions of this.batches.values()) for (const version of versions) version.seen = version.size = 0
+    for (const item of items) if (!inHand.includes(item)) this.show(item, moment, sight, false)
+    for (const versions of this.batches.values()) for (const version of versions) version.mirrored = version.size
     for (const item of inHand) {
-      const mesh = this.show(item, moment, sight)
-      if (mesh) this.held.set(mesh, { all: mesh.count, others: this.held.get(mesh)?.others ?? mesh.count - 1 })
+      const version = this.show(item, moment, sight, true)
+      if (version) version.seen = version.size
     }
     this.isShovelHeld = this.shovel.visible && inHand.some(({ kind }) => kind === 'shovel')
     this.upload()
   }
 
-  /** `is`: from now on without what the player carries, or with it again. */
-  leaveOutHeld(is: boolean): void {
-    for (const [mesh, { all, others }] of this.held) mesh.count = is ? others : all
-    if (this.isShovelHeld) this.shovel.visible = !is
-  }
+  /** `is`: from now on without the shovel, if the player carries it, or with it again. */
+  leaveOutHeld(is: boolean): void { if (this.isShovelHeld) this.shovel.visible = !is }
 
-  /** Returns the mesh in which it is drawn now, as the last one there. */
-  private show(item: Item, { alpha, dt, cover, snowOn }: ItemMoment, sight: Sight): THREE.InstancedMesh | null {
+  /** Returns with which others it is drawn now. What is held stays behind all of them, wherever it is in the picture. */
+  private show(item: Item, { alpha, dt, cover, snowOn }: ItemMoment, sight: Sight, isHeld: boolean): Version | null {
     const wet = this.dry(item.id, dt)
     // Things in the backpack are not in the world.
     if (!item.body.isEnabled()) return null
@@ -231,14 +246,24 @@ export class ItemRenderer {
     const versions = this.batches.get(item.shape)
     const sizes = Math.hypot(PLACE.x - sight.x, PLACE.z - sight.z) / item.scale
     if (!versions || sizes > LAST_UNTIL || !isInSight(sight, PLACE.x, PLACE.z, ALWAYS)) return null
-    const { mesh, look, shake } = versions[sizes < FINE_UNTIL ? 0 : versions.length - 1]!
-    const slot = mesh.count++
+    const version = versions[sizes < FINE_UNTIL ? 0 : versions.length - 1]!
+    const { mesh, look, shake } = version
+    const slot = this.slotIn(version, !isHeld && this.edges.mayShowBall(PLACE.x, PLACE.y, PLACE.z, version.reach * item.scale))
     mesh.setMatrixAt(slot, this.matrix.compose(PLACE, TURN, SIZE.setScalar(item.scale)))
     look.setXYZW(slot, ...lookOf(item, wet))
     const cap = snowOn(item.id)
     const side = cap && SKY.copy(cap.up).normalize().applyQuaternion(TURN)
     shake.setXYZW(slot, side?.x ?? 0, side?.y ?? 1, side?.z ?? 0, cap?.amount ?? cover(PLACE))
-    return mesh
+    return version
+  }
+
+  /** Where one thing more goes. For one that is seen the first of those makes room that are not. */
+  private slotIn(version: Version, isSeen: boolean): number {
+    const last = version.size++
+    if (!isSeen) return last
+    const slot = version.seen++
+    if (slot < last) moveCopy(version.buffers, slot, last)
+    return slot
   }
 
   private dry(id: number, dt: number): number {
@@ -251,9 +276,11 @@ export class ItemRenderer {
   }
 
   private upload(): void {
-    for (const versions of this.batches.values()) for (const { mesh, look, shake } of versions) {
-      mesh.visible = mesh.count > 0
-      mesh.instanceMatrix.needsUpdate = look.needsUpdate = shake.needsUpdate = mesh.visible
+    for (const versions of this.batches.values()) for (const version of versions) {
+      const { mesh, size, buffers } = version
+      mesh.visible = size > 0
+      settleFor(mesh, version)
+      for (const buffer of buffers) buffer.needsUpdate = mesh.visible
     }
   }
 }

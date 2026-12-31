@@ -3,6 +3,7 @@ import { Rolling, type AnyRow } from '../core/rolling'
 import { levelAt, LEVELS, stripIndex } from '../world/gridLevels'
 import { makeStrip, terrainGrid, type TerrainGrid } from '../world/terrainStrips'
 import type { TreeIndex } from '../world/woods'
+import { fixedInPlace } from './geometry'
 import { LandMesh } from './landMesh'
 import { stripGeometry } from './terrainGeometry'
 import { createTerrainDepthMaterial, createTerrainMaterial } from './terrainMaterial'
@@ -44,7 +45,7 @@ export class Terrain {
     mesh.receiveShadow = mesh.castShadow = true
     mesh.customDepthMaterial = this.depthMaterial
     mesh.visible = false
-    this.group.add(mesh)
+    this.group.add(fixedInPlace(mesh))
     return { mesh, rows: points.rows, columns: points.columns, even: points.even }
   }
 

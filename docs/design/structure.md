@@ -48,15 +48,17 @@ Before you write a small helper, look here.
 | Smooth lines, and lines in so many parts | `core/curve.ts` |
 | What waits until somebody asks, and what counts only once | `core/queue.ts` |
 | Left and right | `core/side.ts` |
-| Meshes out of numbers, many of the same mesh, new numbers every picture, and a stand-in for what comes later | `render/geometry.ts` |
+| Meshes out of numbers, many of the same mesh, new numbers every picture, what never moves or lies on a long piece of ground, and a stand-in for what comes later | `render/geometry.ts` |
 | Numbers that shaders read as a texture | `render/dataTextures.ts` |
 | Numbers in the text of a shader, and changes to materials | `render/glsl.ts`, `render/shaderKit.ts` |
 | A picture made out of another one, and other values than those of the forest for a single drawing | `render/fullscreen.ts`, `withShared` in `render/shaderKit.ts` |
-| Who sees what: eyes, water and shadows; and water, drops and flakes, which cover without being solid | `render/layers.ts`, `render/seeThrough.ts` |
+| What may be in the picture: balls, boxes and upright things | `render/edges.ts` |
+| Who sees what: eyes, water and shadows, and how many copies in a mesh each of them draws; and water, drops and flakes, which cover without being solid | `render/layers.ts`, `render/seeThrough.ts` |
 | Panels that open and close, and are used with keys | `ui/dom.ts`, `ui/panelFocus.ts` |
 | Work for another core, also where browsers have no workers | `render/hire.ts` |
 | For tests: numbers in steps and how far they are spread, a season with its weather, places beside the stream, bones of a body, somebody with a shovel | `tests/measures.ts`, `tests/weather.ts`, `tests/alongStream.ts`, `tests/bones.ts`, `tests/handScene.ts` |
 | For tests of shaders: their functions, run with numbers and without a graphics card | `tests/shaderFunctions.ts` |
+| For tests of the picture: somebody who looks somewhere, and what eyes, water and sun draw then | `tests/viewers.ts` |
 | For browser tests: the pixels of the picture | `e2e/pixels.ts` |
 
 What runs for every tree, thing or leaf in every step keeps its formulas written out:
@@ -66,6 +68,17 @@ a function that gets objects of all kinds is slower there.
 
 - **Measure in the game itself**, before and after, and in turns with the other version.
   Alone in a benchmark the heights of the ground once took half the time, while in the game they took twice as long.
+  One version after the other shows nothing: from one minute to the next the same computer was a tenth slower, which is more than most changes bring.
+  So open both builds in one browser and let them take turns.
+- **For the graphics card** draw the same picture a few times and read one pixel, which waits until all of it is done; the least of a dozen turns is exact to a fifth of a millisecond.
+  **For the processor** make the screen tiny and slow the processor four times, as on a middling phone.
+- **What the picture does not show is not drawn, and not worked out either.**
+  three.js leaves out a mesh that is outside, but a crowd of trees is a single mesh, and so are all rocks of a shape.
+  So whoever makes such a list asks `Edges` and puts what is in the picture first, then what only the sun and the water see (`Shares` in `render/layers.ts`).
+  The water writes its map only where it is in the picture (`render/seenWater.ts`), and one's own body is skinned only for those who look at it.
+  All of it together made a picture a tenth cheaper for the graphics card, and a sixth to a quarter for a phone.
+- **A call that draws nothing costs as much as one that draws a tree**: about 2 µs on a fast computer and 10 on a phone, and a picture has several hundred calls.
+  A mesh with `count = 0` is such a call. Hide it (`visible`), or move it to a layer that only those see who see something of it.
 - **Numbers that are read millions of times are made with `constants`** (`core/constants.ts`), above all those behind the heights of the ground.
   V8 gives objects that are written alike one hidden layout.
   As soon as one of them gets a fraction where another has a whole number, it throws away what it had compiled for the layout, and then does so for ever: in every start the slopes of the land were thrown away 279 times, and took twice as long as they have to.
@@ -92,11 +105,12 @@ a function that gets objects of all kinds is slower there.
 | --- | --- |
 | Two parts need each other before one of them exists | `Parts.get` says so and stops. Ask in `step` or `update`, not in the constructor |
 | A new file is forgotten in the list and does nothing | `tests/systems.test.ts` and `tests/viewParts.test.ts` look for files that no list has |
+| Something is missing at the edge of the picture, or comes in late while somebody turns | `Edges` leaves room for how far the eyes may turn until the lists are made anew. Tests compare with the corners of what is drawn; in the browser the same picture was drawn with and without everything outside at 120 places, and nothing was missing |
 | Something reads what will only be brought up to date later in the step | The list is the only place that says who comes first, in groups that belong together |
 | An event comes from the player and from others in the room, and is told back for ever | `stage.events.add(event, false)` for what others told: see [rooms](rooms.md) |
 
 ## Tests
 
 - `npx vitest run systems viewParts commands loop choices situation eventSounds tests/simulation`
-- `npx vitest run math tables cells curve reported constants remembered geometry dataTextures glsl` for the tools.
+- `npx vitest run math tables cells curve reported constants remembered geometry dataTextures glsl edges inFrustum` for the tools.
 - `tools/check_rules.sh` watches the layers.

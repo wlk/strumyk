@@ -69,3 +69,27 @@ export const atRest = (count: number): Float32Array<ArrayBuffer> => {
   for (let n = 3; n < shake.length; n += 4) shake[n] = -1
   return shake
 }
+
+/** How far its corners reach from its own origin, metres. */
+export const reachOf = (geometry: THREE.BufferGeometry): number => {
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+  return geometry.boundingSphere!.center.length() + geometry.boundingSphere!.radius
+}
+
+/** For what never moves: where it is gets worked out once, and not for every picture again. Of 1300 things in the forest 1000 are such. */
+export const fixedInPlace = <T extends THREE.Object3D>(object: T): T => {
+  object.updateMatrix()
+  object.matrixAutoUpdate = false
+  return object
+}
+
+/**
+ * For copies that lie on a long piece of ground and never move: whether a picture shows any of them is found out with a box around them. three.js
+ * takes a ball, which is mostly air around something long: strips of plants behind the eyes were still drawn.
+ */
+export const judgedByBox = <T extends THREE.InstancedMesh>(mesh: T): T => {
+  mesh.computeBoundingBox()
+  const box = mesh.boundingBox!
+  mesh.intersectsFrustum = (frustum) => frustum.intersectsBox(box)
+  return fixedInPlace(mesh)
+}
