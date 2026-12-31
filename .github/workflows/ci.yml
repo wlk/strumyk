@@ -33,7 +33,8 @@ jobs:
       - run: npm run typecheck --prefix server
       - run: npm run check --prefix server
 
-  # One runner alone took half an hour for them. A part takes about seven minutes on a quick runner, but some take half as long again.
+  # One runner alone would need nearly an hour for them. A part takes about ten minutes, as the job of the built game does, but some runners need
+  # a quarter more. With four parts that came close to the limit.
   # tools/evenParts.ts gives each of them about as much to do.
   test-parts:
     name: Unit and simulation tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
@@ -43,7 +44,7 @@ jobs:
       # What fails in the other parts is worth knowing as well.
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
         with:

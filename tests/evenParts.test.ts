@@ -8,19 +8,19 @@ const files = readdirSync(TESTS).filter((name) => name.endsWith('.test.ts')).map
 const weightOf = (part: readonly string[]): number => part.reduce((sum, file) => sum + weigh(file), 0)
 
 describe('the parts that the tests are divided into on CI', () => {
-  it.each([1, 3, 4, 7])('are %d together all files, each of them once', (count) => {
+  it.each([1, 3, 6, 7])('are %d together all files, each of them once', (count) => {
     const parts = inParts(files, weigh, count)
     expect(parts).toHaveLength(count)
     expect(parts.flat().sort()).toEqual([...files].sort())
   })
 
   it('have about as much to do as each other', () => {
-    const weights = inParts(files, weigh, 4).map(weightOf)
+    const weights = inParts(files, weigh, 6).map(weightOf)
     expect(Math.max(...weights)).toBeLessThan(Math.min(...weights) * 1.1)
   })
 
   it('are the same on every computer, in whatever order the files are found', () => {
-    expect(inParts([...files].reverse(), weigh, 4)).toEqual(inParts(files, weigh, 4))
+    expect(inParts([...files].reverse(), weigh, 6)).toEqual(inParts(files, weigh, 6))
   })
 
   it('know what takes long: growing a forest, also with the help of another file, and then the engine', () => {
