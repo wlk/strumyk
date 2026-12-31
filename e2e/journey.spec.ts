@@ -29,7 +29,8 @@ test.describe('the long stream', () => {
       const { feet } = g.state()
       const log = g.items().filter(({ kind }) => kind === 'log').sort((a, b) => a.mass - b.mass)[0]!
       g.moveItem(log.id, feet.x + 1.4, feet.y + 0.3, feet.z)
-      g.advance(1.5)
+      // It may roll back toward the player first: that depends on how it lay before.
+      g.advance(5)
       return log.id
     })
     const before = await game.item(id)
