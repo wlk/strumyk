@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fraction, level, levelDistance, levelLength, placedBy, quatFromYaw, steepness, total, vec3 } from '../src/core/math'
+import { driven, fraction, level, levelDistance, levelLength, placedBy, quatFromYaw, steepness, total, vec3 } from '../src/core/math'
 
 describe('seen from above', () => {
   it('heights do not count', () => {
@@ -19,6 +19,39 @@ describe('a point of a thing', () => {
   it('lies in the world where the thing has been moved, turned and made larger', () => {
     const { x, y, z } = placedBy(vec3(10, 1, 0), quatFromYaw(Math.PI / 2), 2)(vec3(1, 0.5, 0))
     expect([x, y, z].map((v) => Math.round(v * 1e6) / 1e6 + 0)).toEqual([10, 2, -2])
+  })
+})
+
+describe('something with muscles', () => {
+  const MUSCLES = { most: 12, push: 300 } as const
+  const go = (goal: number, seconds: number, dt: number) => {
+    const way = [{ at: 0, speed: 0 }]
+    for (let time = 0; time < seconds; time += dt) way.push(driven(way.at(-1)!, goal, MUSCLES, dt))
+    return way
+  }
+
+  it('gets to a goal that is far away without a jerk, neither too fast nor beyond it', () => {
+    for (const dt of [1 / 144, 1 / 60, 1 / 30]) for (const goal of [-3, 0.4, 2]) {
+      const way = go(goal, 0.6, dt)
+      expect(way.at(-1)!.at).toBeCloseTo(goal, 6)
+      for (const [i, { at, speed }] of way.entries()) {
+        expect(Math.abs(speed)).toBeLessThanOrEqual(MUSCLES.most)
+        expect(Math.abs(at)).toBeLessThan(Math.abs(goal) + 0.05)
+        if (i > 0) expect(Math.abs(speed - way[i - 1]!.speed)).toBeLessThanOrEqual(MUSCLES.push * dt + 1e-9)
+      }
+    }
+  })
+
+  it('stays with a goal that moves slowly', () => {
+    let now = { at: 0, speed: 0 }
+    for (let i = 1; i < 30; i++) {
+      now = driven(now, i * 0.05, MUSCLES, 1 / 60)
+      expect(now.at).toBeCloseTo(i * 0.05, 9)
+    }
+  })
+
+  it('stays where it is while no time passes', () => {
+    expect(driven({ at: 1, speed: 2 }, 5, MUSCLES, 0)).toEqual({ at: 1, speed: 2 })
   })
 })
 

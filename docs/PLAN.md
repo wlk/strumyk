@@ -31,6 +31,7 @@ Read it before you change something there: most odd-looking code answers one of 
 | [feeder](design/feeder.md) | the deer feeder, the hide to watch it from, and who comes to eat |
 | [mushrooms](design/mushrooms.md) | where they grow and what they look like |
 | [body](design/body.md) | feet, hands, head and the way they move, sitting |
+| [joints](design/joints.md) | how far and how fast a body bends, and people who do anything at random |
 | [picture-and-sound](design/picture-and-sound.md) | what concerns the whole picture and all sound |
 | [lens](design/lens.md) | drops, mud, snow and bits of twigs that stick to the picture |
 | [loading](design/loading.md) | the start of the page and the first pictures |

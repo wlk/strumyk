@@ -1,4 +1,4 @@
-import { add, cross, dot, length, normalize, quatFromAxes, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, cross, dot, driven, length, normalize, quatFromAxes, scale, sub, vec3, type Muscles, type Quat, type Vec3 } from '../core/math'
 import { signOf, SIDES, type Side } from '../core/side'
 
 export { signOf, SIDES, type Side }
@@ -72,6 +72,24 @@ export const square = (wanted: Vec3, axis: Vec3): Vec3 => {
   const flat = sub(wanted, scale(axis, dot(wanted, axis)))
   if (length(flat) > 1e-4) return normalize(flat)
   return normalize(cross(axis, Math.abs(axis.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0)))
+}
+
+/** From one direction to another around this line, radians. */
+export const angleAround = (line: Vec3, from: Vec3, to: Vec3): number => {
+  const front = square(from, line)
+  return Math.atan2(dot(to, cross(line, front)), dot(to, front))
+}
+/** Turned by this angle around the line, from where `from` points: at right angles to it. */
+export const turnedAround = (line: Vec3, from: Vec3, angle: number): Vec3 => {
+  const front = square(from, line)
+  return add(scale(front, Math.cos(angle)), scale(cross(line, front), Math.sin(angle)))
+}
+/** A knee or an elbow: where it points, and how fast it swings around the line between the ends of its limb, radians per second. */
+export interface Hinge { readonly points: Vec3; readonly speed: number }
+/** The same a moment later, on the way to where it should point. */
+export const hingeOn = (line: Vec3, { points, speed }: Hinge, wished: Vec3, muscles: Muscles, dt: number): Hinge => {
+  const turn = driven({ at: 0, speed }, angleAround(line, points, wished), muscles, dt)
+  return { points: turnedAround(line, points, turn.at), speed: turn.speed }
 }
 
 /** A bone that hung straight down now points along `down`, with its front turned toward `front`. */

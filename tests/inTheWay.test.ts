@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { distance, lerp3, type Vec3 } from '../src/core/math'
+import { add, distance, lerp3, normalize, scale, sub, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import type { MoveIntent } from '../src/player/player'
 import { SIDES } from '../src/player/skeleton'
@@ -19,11 +19,14 @@ const BRUSHED = 0.04
 /** Metres that the ankles and soles are inside of something at most. */
 const depthOfBoots = ({ depthOf }: WalkScene, moment: Moment): number =>
   Math.max(...SIDES.flatMap((side) => [moment.pose.get(`${side}:foot`)!.position, ...solePoints(moment, side)].map(depthOf)))
+/** The ball of a foot is no point: on the edge of a step this much of it carries as well, metres. */
+const BALL = 0.01
 /** Room below the feet that stand, metres: those that have not moved since the last picture. The heel or the ball has to carry. */
 const roomBelow = ({ gapBelow }: WalkScene, before: Moment | null, moment: Moment): number =>
   Math.max(0, ...SIDES.map((side) => {
     const [was, is] = [before && solePoints(before, side), solePoints(moment, side)]
-    return was && [0, 1].every((n) => distance(was[n]!, is[n]!) < STILL) ? Math.min(gapBelow(is[0]), gapBelow(is[1])) : 0
+    const ball = add(is[1], scale(normalize(sub(is[0], is[1])), BALL))
+    return was && [0, 1].every((n) => distance(was[n]!, is[n]!) < STILL) ? Math.min(gapBelow(is[0]), gapBelow(is[1]), gapBelow(ball)) : 0
   }))
 const PACES: readonly (readonly [string, Partial<MoveIntent>])[] = [
   ['sneaks', { forward: 1, slow: true }], ['walks', { forward: 1 }], ['runs', { forward: 1, run: true }],

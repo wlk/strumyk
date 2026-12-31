@@ -69,7 +69,7 @@ export class Walking implements System {
     this.depth = this.waterAround(player.feet)
     player.step(intent, STEP, {
       waterDepth: this.depth, soft: softBed(player.feet.x, player.feet.z), most: footwork.speedLimit(wayOf(intent)),
-      isLed: pushing.isPushing || gear.hands.layPace !== null, legs: this.felt,
+      isLed: pushing.isPushing || gear.hands.layPace !== null, legs: this.felt, bent: Math.max(0, -gear.hands.bendAt().y),
       // The feet of somebody who pushes go exactly as fast as the rock.
       load: pushing.isPushing ? 1 : this.felt.load * gear.hands.slowdown(wayOf(intent), SPEED[player.pace]) * (1 - PACK_LOAD * weightOf(gear.backpack) / BACKPACK.maxWeight),
     })

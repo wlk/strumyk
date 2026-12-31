@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { distance, length, quatFromYaw, sub, vec3, type Vec3 } from '../src/core/math'
+import { distance, dot, length, quatFromAxis, rotate, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import type { FootPose } from '../src/player/gait'
-import { legPose, type LegState } from '../src/player/legPose'
+import { legPose, rollToReach, tilted, type LegState } from '../src/player/legPose'
 import { BODY, SHIN, THIGH } from '../src/player/skeleton'
 
 /** Hips of somebody who stands with the knees a little bent, of somebody who crouches, and who crouches with one foot up on something high. Metres. */
@@ -15,12 +15,21 @@ const FOLDED = 0.22
 const SWING = 4
 const QUICK = 16
 
+/** The feet of somebody who crouches point outward, radians. */
+const OUTWARD = 0.45
 /** The sole of the right foot, seen from the ground below its hip. `lifted`: so much room is below it. Metres. */
-interface Sole { readonly up: number; readonly ahead?: number; readonly aside?: number; readonly lifted?: number }
-const footAt = ({ up, ahead = 0, aside = 0, lifted = up }: Sole): FootPose => ({ at: vec3(BODY.hip.x + aside, up, -ahead), yaw: 0, tilt: 0, slope: 0, lifted })
-/** Knee and ankle of the right leg, seen from its hip. The player looks along -z. */
-const legOf = (hips: number, sole: Sole, before: LegState | null = null) => {
-  const leg = legPose('right', { position: vec3(0, hips, 0), rotation: quatFromYaw(0) }, footAt(sole), 0, null, 0, { leg: before, dt: STEP })
+interface Sole { readonly up: number; readonly ahead?: number; readonly aside?: number; readonly lifted?: number; readonly outward?: number }
+const footAt = ({ up, ahead = 0, aside = 0, lifted = up, outward = 0 }: Sole): FootPose => ({ at: vec3(BODY.hip.x + aside, up, -ahead), yaw: -outward, tilt: 0, slope: 0, lifted })
+/** A back that leans ahead by this, radians. */
+const leaning = (ahead: number) => quatFromAxis(vec3(1, 0, 0), -ahead)
+/**
+ * Knee and ankle of the right leg, seen from its hip. The player looks along -z, with a back that leans by `bent`, radians. The foot rolls onto
+ * its toes if the ankle needs that.
+ */
+const legOf = (hips: number, sole: Sole, before: LegState | null = null, bent = 0) => {
+  const [pelvis, flat] = [{ position: vec3(0, hips, 0), rotation: leaning(bent) }, footAt(sole)]
+  const foot = tilted(flat, flat.tilt + rollToReach('right', pelvis, flat, 0, before))
+  const leg = legPose('right', pelvis, foot, 0, null, 0, { leg: before, dt: STEP })
   const at = (bone: 'thigh' | 'shin' | 'foot'): Vec3 => leg.bones.find(([name]) => name === `right:${bone}`)![1].position
   return { knee: sub(at('shin'), at('thigh')), ankle: sub(at('foot'), at('thigh')), leg }
 }
@@ -50,9 +59,28 @@ describe('the knee', () => {
     }
   })
 
+  it('makes room for a chest that bends down to it', () => {
+    /** From the middle of the back to the middle of a thigh beside the chest, metres: clothes give way. */
+    const BESIDE = 0.145
+    for (const bent of [0.7, 0.9, 1.1]) for (const up of [0, 0.15, 0.3, 0.45]) for (const ahead of [-0.1, 0, 0.1, 0.2, 0.3]) for (const outward of [OUTWARD, 0, -0.2]) {
+      const { knee } = legOf(CROUCHED, { up, ahead, outward }, null, bent)
+      const [back, at] = [rotate(leaning(bent), vec3(0, 1, 0)), vec3(knee.x + BODY.hip.x, knee.y, knee.z)]
+      expect(length(sub(at, scale(back, dot(at, back)))), `bent by ${bent}, foot ${up} m up, ${ahead} m ahead, turned out by ${outward}`).toBeGreaterThan(BESIDE)
+    }
+  })
+
+  it('points where the foot does, inward as well as outward', () => {
+    // Hips of somebody who bends the knees a little: a leg that is nearly straight has no direction.
+    for (const outward of [-0.5, -0.3, 0, 0.3, 0.5]) {
+      const { knee, ankle } = legOf(0.8, { up: 0, lifted: 0, outward })
+      const off = sub(knee, scale(ankle, 0.5))
+      expect(Math.abs(Math.atan2(off.x, -off.z) - outward), `foot turned out by ${outward}`).toBeLessThan(0.15)
+    }
+  })
+
   it('of somebody who crouches with one foot up on something does not go into it', () => {
     for (const [hips, up] of [[CROUCHED, 0], [CROUCHED, 0.1], [CROUCHED, 0.18], [RAISED, 0.36]] as const) for (const ahead of [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2]) for (const aside of [-0.05, 0, 0.05]) {
-      const above = hips + legOf(hips, { up, ahead, aside, lifted: 0 }).knee.y - up
+      const above = hips + legOf(hips, { up, ahead, aside, lifted: 0, outward: OUTWARD }).knee.y - up
       expect(above, `foot ${up} m up, ${ahead} m ahead, ${aside} m to the side`).toBeGreaterThan(-0.01)
     }
   })
@@ -67,6 +95,17 @@ describe('a leg', () => {
     }
   })
 
+  it('has no place beside the hip where the foot has to go around it all at once', () => {
+    for (const up of [0.6, 0.7, 0.8, 0.9]) for (const aside of [-0.18, -0.12, -0.06, 0, 0.06]) {
+      let before: Vec3 | null = null
+      for (let ahead = -0.4; ahead < 0.4; ahead += 0.002) {
+        const { ankle } = legOf(UPRIGHT, { up, aside, ahead })
+        if (before) expect(distance(ankle, before), `${up} m up, ${aside} m to the side, ${ahead.toFixed(3)} m ahead`).toBeLessThan(0.02)
+        before = ankle
+      }
+    }
+  })
+
   it('does not jump when its foot is lifted right past the hip', () => {
     for (const ahead of [-0.1, 0, 0.1, 0.15]) for (const aside of [-0.05, 0, 0.05]) {
       let before = legOf(UPRIGHT, { up: 0.4, ahead, aside })
@@ -75,6 +114,17 @@ describe('a leg', () => {
         expect(distance(now.ankle, before.ankle) / STEP, `${up.toFixed(2)} m up, ${ahead} m ahead, ${aside} m to the side`).toBeLessThan(QUICK)
         before = now
       }
+    }
+  })
+})
+
+describe('a foot on the ground', () => {
+  it('rolls onto its heel where a flat sole is too far ahead for the leg, and onto its toes where it is left behind', () => {
+    const rolled = (ahead: number): number => rollToReach('right', { position: vec3(0, UPRIGHT, 0), rotation: leaning(0) }, footAt({ up: 0, ahead, lifted: 0 }), 0, null)
+    expect(rolled(0.1)).toBe(0)
+    for (const far of [0.4, 0.5, 0.6]) {
+      expect(rolled(far), `${far} m ahead`).toBeLessThan(-0.1)
+      expect(rolled(-far), `${far} m behind`).toBeGreaterThan(0.1)
     }
   })
 })

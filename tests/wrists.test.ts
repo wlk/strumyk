@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { add, quatFromYaw, rotate, vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { SIDES } from '../src/player/skeleton'
-import { beyondHuman, handScene, type Lying, type Picture } from './handScene'
+import { spinsOf } from './bodyWatch'
+import { askew, beyondHuman, handScene, type Lying, type Picture } from './handScene'
 
 beforeAll(loadRapier)
 
@@ -20,21 +21,27 @@ const THINGS: Readonly<Record<string, Lying>> = {
   'a cushion of moss': { kind: 'moss', size: 1, at: vec3(0.1, 0.1, -0.75) },
 }
 
-/** Looks at every picture and remembers by how much the worst one goes beyond what people can do. */
+/** Degrees: a hand that lies further askew on what it holds than this can be seen to. */
+const ASKEW = 6
+/** Looks at every picture and remembers by how much the worst one goes beyond what people can do, and how the hands lie on the thing in the end. */
 const watch = () => {
   let worst = { beyond: -Infinity, at: '' }
-  const hands = new Map<string, number>()
+  const [hands, ends] = [new Map<string, number>(), new Map<string, number>()]
   return {
-    seen: (what: string) => ({ pose, handling }: Picture): void => SIDES.forEach((side) => {
+    seen: (what: string) => (picture: Picture): void => SIDES.forEach((side) => {
+      const { pose, handling } = picture
       const isThere = handling.grips[side] !== null || what === 'afterwards'
       hands.set(what, (hands.get(what) ?? 0) + (isThere ? 1 : 0))
       if (!isThere) return
+      ends.set(`${what}, ${side}`, askew(picture, side))
       const arm = beyondHuman(pose, side)
       if (arm.beyond > worst.beyond) worst = { beyond: arm.beyond, at: `${what}, ${side}: ${arm.what}` }
     }),
     worst: () => {
       // Hands that hold nothing would pass every test.
       for (const [what, count] of hands) expect(count, `hands ${what}`).toBeGreaterThan(0)
+      // No wrist would break if the hands did not hold it at all.
+      for (const [what, off] of ends) expect(off, `askew when it was ${what}`).toBeLessThan(ASKEW)
       return worst
     },
   }
@@ -88,6 +95,30 @@ describe.each(Object.entries(THINGS))('no wrist is bent further than a person ca
       scene.hands.startSwing()
       scene.go(0.6, seen('brought down'))
       expect(worst().beyond, `pitch ${pitch}, ${worst().at}`).toBeLessThan(0)
+    }
+  })
+})
+
+/** Radians per second: a hand that is thrown open turns about half as fast. */
+const FLIPS = 40
+describe.each(Object.entries(THINGS))('no hand flips round within a moment: %s', (_, lying) => {
+  it.each<readonly [string, (scene: Scene) => void]>([
+    ['laid down', ({ hands, view }) => { hands.drop(view()) }], ['thrown', ({ hands, view }) => { hands.throwHeld(view(), 0.6) }], ['packed', ({ hands }) => { hands.putAway() }],
+  ])('is taken, carried and %s', (what, letGo) => {
+    for (const pitch of [-0.4, -0.9]) {
+      const scene = handScene(lying)
+      let [before, worst] = [scene.step().pose, { speed: 0, at: '' }]
+      const seen = (when: string) => ({ pose }: Picture): void => {
+        for (const side of SIDES) for (const [bone, speed] of spinsOf(before, pose, side)) if (bone === 'hand' && speed > worst.speed) worst = { speed, at: `${side}, ${when}` }
+        before = pose
+      }
+      take(scene)
+      scene.go(1.8, seen('taken'))
+      scene.player.pitch = pitch
+      scene.go(0.5, seen('carried'))
+      letGo(scene)
+      scene.go(1.6, seen(what))
+      expect(worst.speed, `${worst.at}, pitch ${pitch}`).toBeLessThan(FLIPS)
     }
   })
 })

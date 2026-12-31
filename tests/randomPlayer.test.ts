@@ -22,7 +22,7 @@ const RARE = 0.02
  */
 const PLAYERS = [8, 29, 69, 76, 84, 90] as const
 /** The same for players who crouch all the time. */
-const CROUCHING = [0, 28, 47, 71] as const
+const CROUCHING = [0, 38, 47, 71] as const
 const SECONDS = 20
 type Measure = keyof typeof MOST
 

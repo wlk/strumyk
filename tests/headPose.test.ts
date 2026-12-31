@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, distance, dot, length, lerp3, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
+import { add, distance, dot, length, lerp3, quatFromAxis, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf, eyesAt, rightOf } from '../src/player/head'
 import { HeadMotion, type Looking } from '../src/player/headPose'
@@ -9,11 +9,13 @@ const STILL: Quat = { x: 0, y: 0, z: 0, w: 1 }
 const level = vec3(4, 1.64, -2)
 const looking: Looking = { level, yaw: 0, pitch: 0 }
 const chest: BonePose = { position: vec3(4, BODY.waist, -1.96), rotation: STILL }
+/** The chest of somebody who looks that way with the whole body. */
+const chestOf = ({ yaw }: Looking): BonePose => ({ position: sub(vec3(4, BODY.waist, -2), scale(aheadOf(yaw), 0.04)), rotation: quatFromYaw(yaw) })
 
 type HeadPose = ReadonlyMap<Bone, BonePose>
 /** Poses of a head, one for each step, while it looks where `at` says. */
 const film = (seconds: number, at: (time: number) => Looking, head = new HeadMotion(7)): readonly HeadPose[] =>
-  Array.from({ length: Math.round(seconds / STEP) }, (_, n) => new Map(head.update(at(n * STEP), chest, STEP)))
+  Array.from({ length: Math.round(seconds / STEP) }, (_, n) => new Map(head.update(at(n * STEP), chestOf(at(n * STEP)), STEP)))
 const resting = (posture: Looking, seconds = 1): HeadPose => film(seconds, () => posture).at(-1)!
 /** Direction of the view of somebody, and of one eye. */
 const viewOf = ({ yaw, pitch }: Looking): Vec3 => add(scale(aheadOf(yaw), Math.cos(pitch)), vec3(0, Math.sin(pitch), 0))
@@ -23,6 +25,11 @@ const angleBetween = (a: Vec3, b: Vec3): number => Math.acos(Math.min(1, dot(a, 
 const upFrom = (pose: HeadPose, bone: Bone): number => {
   const { y, z } = rotate(quatMultiply(quatInverse(pose.get('head')!.rotation), pose.get(bone)!.rotation), vec3(0, 0, -1))
   return Math.atan2(y, -z)
+}
+/** By how much one bone is turned against another, or against itself a moment ago: radians. */
+const turnBetweenBones = (from: Quat, to: Quat): number => {
+  const { x, y, z, w } = quatMultiply(quatInverse(from), to)
+  return 2 * Math.atan2(Math.hypot(x, y, z), Math.abs(w))
 }
 const nodOf = (pose: HeadPose): number => Math.asin(rotate(pose.get('head')!.rotation, vec3(0, 0, -1)).y)
 /** 0 with open eyes, 1 with closed ones. */
@@ -103,6 +110,23 @@ describe('the head of a walker', () => {
     const [a, b] = [lids(1), lids(2)]
     expect(a.some((closed, n) => closed && !b[n])).toBe(true)
     expect(lids(1)).toEqual(a)
+  })
+
+  it('turns no further than a neck can, and never flips from one shoulder to the other, wherever the chest looks', () => {
+    for (const bent of [0, 0.7, 1.3]) for (const pitch of [0.5, 0, -0.9]) {
+      // Somebody takes something, looks away from it, and the chest goes once all around below the view.
+      const turned = (time: number): BonePose => ({ ...chest, rotation: quatMultiply(quatFromAxis(vec3(0, 1, 0), time * 2), quatFromAxis(vec3(1, 0, 0), -bent)) })
+      const head = new HeadMotion(7)
+      let last: HeadPose | null = null
+      for (let time = 0; time < Math.PI; time += STEP) {
+        const pose: HeadPose = new Map(head.update({ ...looking, pitch }, turned(time), STEP))
+        const what = `bent ${bent}, pitch ${pitch}, turned ${(time * 2).toFixed(2)}`
+        expect(turnBetweenBones(turned(time).rotation, pose.get('head')!.rotation), what).toBeLessThan(1.55)
+        // The chest turns by 2 radians in a second.
+        for (const bone of ['head', 'neck'] as const) if (last) expect(turnBetweenBones(last.get(bone)!.rotation, pose.get(bone)!.rotation) / STEP, `${bone}, ${what}`).toBeLessThan(8)
+        last = pose
+      }
+    }
   })
 
   it('sits on a neck that ends between chest and head, however they are turned', () => {

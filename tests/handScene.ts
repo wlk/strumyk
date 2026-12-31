@@ -17,7 +17,7 @@ export const LOW_EYES = 0.86
 const LEVEL: Quat = { x: 0, y: 0, z: 0, w: 1 }
 /** The part of a posture that says what somebody does who has nothing in their hands, and nothing in the way. */
 export const HANDS_FREE = {
-  grips: NO_GRIPS, things: { left: null, right: null }, reaching: { left: null, right: null }, drawn: 0, twist: 0, stoop: 0, load: 0, lunge: null, free: 2, kick: null,
+  grips: NO_GRIPS, things: { left: null, right: null }, reaching: { left: null, right: null }, drawn: 0, twist: 0, stoop: 0, load: 0, lunge: null, free: 2, touched: () => null, kick: null,
 } satisfies Partial<Posture>
 
 export interface Lying { readonly kind: ItemKind; readonly size: number; readonly at: Vec3; readonly turn?: Quat; readonly variant?: number }
@@ -49,7 +49,7 @@ export const handScene = ({ kind, size, at, turn = LEVEL, variant = 0 }: Lying) 
     const handling = handlingOf(hands, view, () => shown, (1 - alpha) * STEP)
     const pose = figure.update({
       ...walk, level, yaw: player.yaw, pitch: player.pitch, grounded: true,
-      footing: () => 0, kick: null, free: 2, lunge: hands.lunge, twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load, ...handling,
+      footing: () => 0, kick: null, free: 2, touched: () => null, lunge: hands.lunge, twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load, ...handling,
     }, STEP)
     return { pose, handling, at: shown, view }
   }
@@ -143,6 +143,18 @@ export const beyondHuman = (pose: FigurePose, side: Side): { readonly beyond: nu
     beyond: Math.max(flex - HUMAN.palm, -flex - HUMAN.back, aside - HUMAN.little, -aside - HUMAN.thumb, Math.abs(turn ?? 0) - HUMAN.turn),
     what: `flex ${flex.toFixed(0)}, aside ${aside.toFixed(0)}, turn ${turn?.toFixed(0) ?? 'free'}`,
   }
+}
+
+/**
+ * How far a hand is turned away from the way it should lie on what it holds, degrees: rather than bend a wrist too far the figure lets it lie
+ * askew. 0 on the way there, where the wrist is free.
+ */
+export const askew = ({ pose, handling: { grips, reaching } }: Pick<Picture, 'pose' | 'handling'>, side: Side): number => {
+  const grip = grips[side]
+  if (!grip || (reaching[side]?.hand ?? 1) < 1) return 0
+  const { x, y, z, w } = pose.get(`${side}:hand`)!.rotation
+  const same = x * grip.rotation.x + y * grip.rotation.y + z * grip.rotation.z + w * grip.rotation.w
+  return 2 * Math.acos(Math.min(1, Math.abs(same))) * (180 / Math.PI)
 }
 
 /** What is closer to the eyes than this is cut off in the picture, metres: `NEAR` in `render/gameView.ts`. */

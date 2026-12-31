@@ -120,8 +120,10 @@ describe('hands that pull', () => {
     const moments = pushed(sim, { stone, holds: 4, during: () => BACK }).filter(({ time }) => time > 2)
     for (const { pose, stone: middle } of moments) {
       const [left, right] = SIDES.map((side) => dot(sub(pose.get(`${side}:hand`)!.position, middle), rightOf(YAW)))
-      expect(left).toBeLessThan(-0.03)
-      expect(right).toBeGreaterThan(0.03)
+      // No rock is as wide to one side of its middle as to the other.
+      expect(left).toBeLessThan(-0.02)
+      expect(right).toBeGreaterThan(0.02)
+      expect(right! - left!).toBeGreaterThan(0.1)
       for (const side of SIDES) {
         expect(distance(pose.get(`${side}:hand`)!.position, middle), side).toBeLessThan(0.42)
         expect(beyondHuman(pose, side).beyond, side).toBeLessThan(18)

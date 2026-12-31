@@ -48,11 +48,33 @@ describe.each(PACES)('somebody who %s and turns at once', (_, intent) => {
       for (const side of SIDES) {
         const [ball, was] = [ballOf(moment, side), ballOf(before, side)]
         const speed = distance(ball, was) / STEP
-        // Both on the ground: then the foot is not on its way. That of a runner is still quick when it comes down, and turns with hips
-        // that faced the way they still ran while the view was round already.
-        if (scene.gapBelow(ball) < 0.004 && scene.gapBelow(was) < 0.004) expect(speed, `${side} slides, ${when}`).toBeLessThan(intent.run ? 1.7 : 1)
+        // Both on the ground: then the foot is not on its way, or has just left. That of a runner is still quick when it comes down, and turns
+        // with hips that faced the way they still ran while the view was round already.
+        if (scene.gapBelow(ball) < 0.004 && scene.gapBelow(was) < 0.004) expect(speed, `${side} slides, ${when}`).toBeLessThan(intent.run ? 1.7 : 1.2)
         if (speed < 0.05) expect(Math.min(...solePoints(moment, side).map(scene.gapBelow)), `${side} above the ground, ${when}`).toBeLessThan(HANGING[rate])
       }
     })
+  })
+})
+
+/** Keys that are held down: forward and to the right. */
+const KEYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]] as const
+/** A foot that far above the ground does not carry anybody, metres. No step takes longer than this many seconds, even if its way changes. */
+const [ALOFT, STEP_TAKES] = [0.045, 0.85]
+
+describe('somebody who runs one way, and walks another way from one moment to the next', () => {
+  it.each(KEYS)('%s ahead and %s to the right: no foot hangs in the air until it is its turn again', (forward, right) => {
+    for (const [ahead, aside] of KEYS) for (let late = 0; late < 0.6; late += 0.1) {
+      const scene = walkScene()
+      const hangs = { left: 0, right: 0 }
+      const watch = (moment: Moment): void => {
+        for (const side of SIDES) {
+          hangs[side] = Math.min(...solePoints(moment, side).map(scene.gapBelow)) > ALOFT ? hangs[side] + STEP : 0
+          expect(hangs[side], `${side}, then ${ahead} ahead and ${aside} to the right, after ${late.toFixed(1)} s, at ${moment.time.toFixed(2)} s`).toBeLessThan(STEP_TAKES)
+        }
+      }
+      scene.go(0.8 + late, { forward, right, run: true })
+      scene.go(1.6, { forward: ahead, right: aside }, watch)
+    }
   })
 })

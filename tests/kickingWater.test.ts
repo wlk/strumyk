@@ -7,12 +7,14 @@ import { STEP } from '../src/physics/physicsWorld'
 import { aheadOf } from '../src/player/head'
 import { KICK } from '../src/player/kick'
 import { BODY, type FigurePose } from '../src/player/skeleton'
-import { halfWidth, zAt } from '../src/world/stream'
+import { zAt } from '../src/world/stream'
 import { drawnPlayer } from './drawnPlayer'
 import { ofType, startSession, type Session } from './session'
 
 /** A natural hollow beside the stream, up to 9 cm deep and about 2 m wide. */
 const PUDDLE = { x: -0.8, z: -6.1 } as const
+/** The stream is a few centimetres deep there. Where it is shallower the boot passes above it every other time. */
+const IN_STREAM = { x: 22, z: zAt(22, 0) } as const
 const EAST = -Math.PI / 2
 
 let session: Session
@@ -53,7 +55,7 @@ describe('a kick through water', () => {
   }, 60_000)
 
   it('throws it up where the boot comes out, and not before the boot is there', () => {
-    const places = [{ x: PUDDLE.x - 0.4, z: PUDDLE.z }, { x: PUDDLE.x - 0.6, z: PUDDLE.z + 0.1 }, { x: -9.6, z: zAt(-9.6, halfWidth(-9.6) * 0.3) }]
+    const places = [{ x: PUDDLE.x - 0.4, z: PUDDLE.z }, { x: PUDDLE.x - 0.6, z: PUDDLE.z + 0.1 }, IN_STREAM]
     for (const [n, place] of places.entries()) {
       const found = splashesOf(kick(place))
       expect(found, `${n}`).toHaveLength(1)

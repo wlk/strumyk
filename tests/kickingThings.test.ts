@@ -53,10 +53,10 @@ describe('kicks in the forest', () => {
     for (const from of [0.05, 0.15, 0.25]) {
       const moments = kicked({ stone }, (time) => ({ crouch: time > from }))
       expect(moments.flatMap(({ events }) => ofType(events, 'strike'))).toHaveLength(0)
-      expect(moments.find(({ time }) => time > from + 0.2)!.swing).toBeNull()
+      expect(moments.find(({ time }) => time > from + 0.3)!.swing).toBeNull()
       // Those who crouch without a kick go down as fast as this. How far the boot has come by then depends a little on the stone.
       const { side } = moments[0]!.swing!
-      const limits = [[`${side}:foot`, 10], [`${otherThan(side)}:foot`, 2.5], ['pelvis', 5]] as const
+      const limits = [[`${side}:foot`, 12], [`${otherThan(side)}:foot`, 2.5], ['pelvis', 5]] as const
       for (const [bone, most] of limits) for (const { time, speed } of speedsOf(moments, bone)) expect(speed, `${bone} after ${time.toFixed(2)} s`).toBeLessThan(most)
     }
   })

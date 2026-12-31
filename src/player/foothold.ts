@@ -4,6 +4,12 @@ import { aheadOf } from './head'
 /** Height of what a foot can stand on, or null: there is a tree, or it is too high for a step. */
 export type Footing = (x: number, z: number) => number | null
 
+/** The same without what is higher than this, metres in the world: there is no room for the leg up there. */
+export const upTo = (footing: Footing, highest: number): Footing => (x, z) => {
+  const height = footing(x, z)
+  return height !== null && height > highest ? null : height
+}
+
 /** What a whole boot stands on. */
 export interface Foothold {
   /** On the sole, below the ankle. */

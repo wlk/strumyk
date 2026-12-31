@@ -2,7 +2,7 @@ import type { Vec3 } from '../core/math'
 import type { PhysicsWorld } from '../physics/physicsWorld'
 import type { Posture } from '../player/figure'
 import type { Footing } from '../player/foothold'
-import { footingAround, roomAhead } from '../player/footing'
+import { footingAround, roomAhead, touchedIn } from '../player/footing'
 import { handlingBy, type Busy, type Drawn, type Handling } from '../player/handling'
 import { placedAt } from '../player/handPose'
 import type { BonePose, Side } from '../player/skeleton'
@@ -41,6 +41,6 @@ export const postureOf = (
   const level = companion.levelIn(pose, alpha)
   return {
     feet, level, yaw, pitch, motion, grounded, stride, lunge, kick, seat, climb: companion.climbIn(pose),
-    footing: footing(feet), free: roomAhead(physics, level, yaw), ...body, ...handlingIn(physics, pose, drawn),
+    footing: footing(feet), free: roomAhead(physics, level, yaw), touched: touchedIn(physics), ...body, ...handlingIn(physics, pose, drawn),
   }
 }

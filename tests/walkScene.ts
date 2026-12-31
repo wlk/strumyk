@@ -1,7 +1,8 @@
 import { add, distance, dot, rotate, vec3, type Vec3 } from '../src/core/math'
 import { FILTER, PhysicsWorld, STEP } from '../src/physics/physicsWorld'
 import { Figure } from '../src/player/figure'
-import { footingAround } from '../src/player/footing'
+import type { Manner } from '../src/player/armPose'
+import { footingAround, touchedIn } from '../src/player/footing'
 import { handlingOf } from '../src/player/handling'
 import { Hands, type View } from '../src/player/hands'
 import { aheadOf, eyesAt, rightOf } from '../src/player/head'
@@ -25,6 +26,8 @@ export interface Surroundings {
   readonly build?: (world: PhysicsWorld) => void
   /** Pictures per second. The simulation always makes its 60 steps, and the pictures show what is between two of them. */
   readonly rate?: number
+  /** How arms hang that have nothing to do: those of others, or those of the player. */
+  readonly manner?: Manner
 }
 /** What is to be seen after a step. `share` of a climb, or null before and after it. */
 export interface Moment { readonly pose: FigurePose; readonly eye: Vec3; readonly share: number | null; readonly time: number }
@@ -37,13 +40,13 @@ export const solePoints = ({ pose }: Pick<Moment, 'pose'>, side: Side): readonly
 }
 
 /** Somebody who walks through a small world: the whole body, with whatever is in the hands. */
-export const walkScene = ({ groundAt = () => 0, build = () => {}, rate = 1 / STEP }: Surroundings = {}) => {
+export const walkScene = ({ groundAt = () => 0, build = () => {}, rate = 1 / STEP, manner = 'carried' }: Surroundings = {}) => {
   const world = new PhysicsWorld()
   const heightAt = (x: number): number => groundAt(x - START.x)
   world.addGround(heightAt, { minX: START.x - SIZE, maxX: START.x + SIZE, minZ: START.z - SIZE, maxZ: START.z + SIZE }, 0.5)
   build(world)
   world.step()
-  const [player, hands, figure] = [new Player(world, START.x, START.z, heightAt), new Hands(world), new Figure()]
+  const [player, hands, figure] = [new Player(world, START.x, START.z, heightAt), new Hands(world), new Figure(0, manner)]
   const look = { yaw: EAST, pitch: -0.6 }
   const steps = new Steps(1)
   const viewFrom = (level: Vec3): View => {
@@ -63,7 +66,7 @@ export const walkScene = ({ groundAt = () => 0, build = () => {}, rate = 1 / STE
     const [feet, level, climb] = [player.feetAt(alpha), add(player.eye(alpha), hands.bendAt(alpha)), player.climbAt(alpha)]
     const pose = figure.update({
       feet, level, ...look, motion: player.motion, grounded: player.isGrounded, climb, seat: player.seatAt(alpha), crouch: player.crouchAt(alpha), stride: steps.strideAt(alpha),
-      footing: footingAround(world, feet), kick: null, free: 2, lunge: hands.lunge, twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load,
+      footing: footingAround(world, feet), kick: null, free: 2, touched: touchedIn(world), lunge: hands.lunge, twist: hands.twistAt(alpha), drawn: hands.drawn, stoop: hands.stoop, load: hands.load,
       ...handlingOf(hands, viewFrom(level), ({ body }) => ({ position: body.translation(), rotation: body.rotation() }), (1 - alpha) * STEP, climb),
     }, dt)
     return { pose, eye: level, share: climb && climb.time / climb.seconds, time }

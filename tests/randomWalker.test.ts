@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { distance, quatFromYaw, rotate, scale, sub, type Vec3 } from '../src/core/math'
+import { distance, quatInverse, rotate, scale, sub, type Vec3 } from '../src/core/math'
 import { loadRapier, STEP } from '../src/physics/physicsWorld'
 import { SIDES } from '../src/player/skeleton'
 import { walkAtRandom } from './randomWalker'
@@ -15,10 +15,10 @@ beforeAll(loadRapier)
 const MOST = { eyes: 12.5, hips: 11.5, foot: 20, knee: 21, hand: 7.5 } as const
 const WALKERS = [1, 2, 3, 4, 5, 6, 7, 8] as const
 const SECONDS = 20
-/** Places after a step. Hands are seen from the chest: they move with the body. */
-const placesOf = ({ pose, eye }: Moment, yaw: number) => {
+/** Places after a step. Hands are seen from the chest: they move with it, also where it comes round later than the view. */
+const placesOf = ({ pose, eye }: Moment) => {
   const at = (bone: Parameters<typeof pose.get>[0]): Vec3 => pose.get(bone)!.position
-  const seen = (point: Vec3): Vec3 => rotate(quatFromYaw(-yaw), sub(point, at('chest')))
+  const seen = (point: Vec3): Vec3 => rotate(quatInverse(pose.get('chest')!.rotation), sub(point, at('chest')))
   return {
     eyes: eye, hips: at('pelvis'), feet: SIDES.map((side) => at(`${side}:foot`)), knees: SIDES.map((side) => sub(at(`${side}:shin`), at(`${side}:thigh`))),
     hands: SIDES.map((side) => seen(at(`${side}:hand`))),
@@ -29,9 +29,9 @@ describe('whichever way somebody goes among trunks, jumps, crouches and climbs',
   it.each(WALKERS)('no part of the body jumps (walker %i)', (seed) => {
     let before: ReturnType<typeof placesOf> | null = null
     let speeds: readonly Vec3[] | null = null
-    walkAtRandom(seed, SECONDS, (moment, time, { look }) => {
+    walkAtRandom(seed, SECONDS, (moment, time) => {
       const when = `after ${time.toFixed(2)} s${moment.share === null ? '' : `, climbing ${moment.share.toFixed(2)}`}`
-      const [now, last] = [placesOf(moment, look.yaw), before]
+      const [now, last] = [placesOf(moment), before]
       if (last) {
         expect(distance(now.eyes, last.eyes) / STEP, `eyes ${when}`).toBeLessThan(MOST.eyes)
         expect(distance(now.hips, last.hips) / STEP, `hips ${when}`).toBeLessThan(MOST.hips)

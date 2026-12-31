@@ -5,7 +5,7 @@ import { fasten, fromPack, placeOn } from '../src/player/pickUp'
 import { SIDES, type Side } from '../src/player/skeleton'
 import { rockSurface } from '../src/player/touch'
 import { place } from './bones'
-import { beyondHuman, EYES, fingerEnds, handScene, type Lying, type Picture } from './handScene'
+import { askew, beyondHuman, EYES, fingerEnds, handScene, type Lying, type Picture } from './handScene'
 
 beforeAll(loadRapier)
 
@@ -264,6 +264,7 @@ describe('a second thing', () => {
         expect(hand.y, held.kind).toBeLessThan(shoulder.y - 0.1)
         expect(distance(hand, picture.handling.grips.right!.position), held.kind).toBeLessThan(0.004)
         expect(beyondHuman(picture.pose, 'right').beyond, held.kind).toBeLessThan(0)
+        expect(askew(picture, 'right'), held.kind).toBeLessThan(1)
       })
       expect(lowest).toBeLessThan(1)
       expect(scene.hands.state).toEqual({ mode: 'holding', itemId: 1 })
