@@ -61,7 +61,7 @@ describe('bodies of animals', () => {
     const { joints } = MODELS.roeDoe.body()
     const puppet = new Puppet(ownGeometry(bodyOf('roeDoe'), individual(createRandom(3), 'roeDoe')), new THREE.MeshBasicMaterial(), joints)
     puppet.rest()
-    MODELS.roeDoe.actor(joints, 0.4)(puppet, { action: 'watch', speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward, dt: 1, step: { along: 0, aside: 0, rise: 0, turn: 0 }, size: [1, 1, 1], floor: () => 0 })
+    MODELS.roeDoe.actor(joints, 0.4)(puppet, { action: 'watch', tracks: false, speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward, dt: 1, step: { along: 0, aside: 0, rise: 0, turn: 0 }, size: [1, 1, 1], floor: () => 0 })
     puppet.settle(1, () => false)
     puppet.mesh.updateMatrixWorld(true)
     const head = puppet.mesh.skeleton.bones[joints.findIndex(({ name }) => name === 'head')]!
@@ -81,7 +81,7 @@ describe('bodies of animals', () => {
     const puppet = new Puppet(ownGeometry(geometry, individual(createRandom(3), look)), new THREE.MeshBasicMaterial(), joints, MODELS[look].sizes)
     const pose = MODELS[look].actor(joints, 0.4)
     puppet.rest()
-    pose(puppet, { action, speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward: 0, dt: 1, step: { along: 0, aside: 0, rise: 0, turn: 0 }, size: [size, size, size], floor: () => 0 })
+    pose(puppet, { action, tracks: false, speed: 0, travelled: 0, time: 1, seed: 0.4, carriage: 0, toward: 0, dt: 1, step: { along: 0, aside: 0, rise: 0, turn: 0 }, size: [size, size, size], floor: () => 0 })
     puppet.settle(1, () => true)
     puppet.mesh.updateMatrixWorld(true)
     puppet.mesh.skeleton.update()

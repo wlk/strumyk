@@ -3,8 +3,9 @@ import type { Season } from '../../config/settings'
 import { levelDistance } from '../../core/math'
 import { FEEDER } from '../../world/feeder/place'
 import { atTray } from './atTray'
+import type { Member } from './company'
 import { birdsAtTray, squirrelAtTray } from './crumbs'
-import { boars, deer, hares, squirrelLook, type Member, type Plan } from './plans'
+import { boars, deer, hares, squirrelLook, type Plan } from './plans'
 import type { Scene } from './walking'
 import type { Watcher } from './watcher'
 
@@ -29,7 +30,7 @@ const MEALS: Readonly<Partial<Record<AnimalKind, Plan>>> = {
   wildBoar: (scene, season) => atTray(scene, 'wildBoar', boars(scene, season)),
   hare: (scene, season) => atTray(scene, 'hare', hares(scene, season)),
   squirrel: (scene, season) => {
-    const visit = squirrelAtTray(scene)
+    const visit = squirrelAtTray(scene, season)
     return visit && [{ look: squirrelLook(scene, season), scale: 1, wait: 0, ...visit }]
   },
   tits: birdsAtTray('tits'),

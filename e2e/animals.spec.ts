@@ -82,6 +82,21 @@ test('butterflies fly in the summer sun and nobody in winter', async ({ game }) 
   await expect.poll(() => game.page.evaluate(() => window.__strumyk!.insects())).toBe(0)
 })
 
+test('wild boar turn the soil over, and one sees it fly', async ({ game }) => {
+  await game.open('&season=summer&weather=clear&quality=medium')
+  expect(await invite(game, 'wildBoar')).toBe(true)
+  const isRooting = (): Promise<boolean> => game.page.evaluate(() => {
+    const api = window.__strumyk!
+    for (let n = 0; n < 400; n++) {
+      if (api.animals().some(({ action }) => action === 'root')) return true
+      api.advance(0.25)
+    }
+    return false
+  })
+  expect(await isRooting()).toBe(true)
+  await expect.poll(() => game.page.evaluate(() => window.__strumyk!.particles('soil')), { timeout: 8000 }).toBeGreaterThan(0)
+})
+
 test('a deer runs away from somebody who comes too close', async ({ game }) => {
   await game.open('&season=summer&weather=clear')
   const known = (await game.page.evaluate(() => window.__strumyk!.animals())).map(({ id }) => id)

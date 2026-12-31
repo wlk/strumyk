@@ -1,5 +1,6 @@
 import { clamp, clamp01, ease, fraction, smoothstep } from '../../core/math'
 import type { Animal } from '../../sim/fauna/route'
+import { Footholds } from './foothold'
 import type { Floor, Lie } from './footing'
 
 /** One way of putting four feet down. Feet are always named in this order: front right, front left, hind right, hind left. */
@@ -31,6 +32,10 @@ export const leaping = (apart: number, flight: number): Pattern => ({ starts: [f
 const WAYS = ['walk', 'trot', 'leap'] as const
 type Way = (typeof WAYS)[number]
 const FEET = [0, 1, 2, 3] as const
+const PAWS = [0, 1] as const
+const HIND = [2, 3] as const
+/** Sitting, feet are wherever they were put. */
+export const ON_HAUNCHES: ReadonlySet<Animal['action']> = new Set(['sit', 'groom'])
 /** What is mixed while one way of going becomes another. */
 const MIXED = ['down', 'sweep', 'lift', 'crouch', 'spring'] as const
 
@@ -81,7 +86,19 @@ export interface Foot {
   toY: number
   toZ: number
 }
-interface Step extends Foot { /** Parts of a cycle that the way through the air takes. */ span: number; /** Back to where it stands at rest, in so many seconds. */ home: number }
+interface Step extends Foot {
+  /** Parts of a cycle that the way through the air takes. */
+  span: number
+  /** Back to where it stands at rest, in so many seconds, or so far ahead of that, and lifted so high, in parts of the leg. */
+  home: number
+  beyond: number
+  high: number
+  /** Beside the place where its step leads there is better ground: so far ahead of it and to its right. The foot turns there on its way, bit by bit. */
+  besideX: number
+  besideZ: number
+  betterX: number
+  betterZ: number
+}
 
 const GRAVITY = 9.81
 /** Stride length over height of the hips is 2.3 times (v² / g h) to the power of 0.3, from mice to horses (Alexander 1984). */
@@ -94,8 +111,17 @@ const WORTH = 0.35
 const OVERDUE = { steps: 1.35, reach: 0.03 } as const
 /** Seconds: no foot hangs in the air longer than this, and one of somebody who has stopped comes down in this time. */
 const AIRBORNE = { longest: 0.55, stopping: 0.26 } as const
-/** At rest a foot further from its place than this, in parts of the leg, is put there in so many seconds, half as high as in a step, and the next one waits. */
-const TIDY = { far: 0.2, seconds: 0.34, pause: 0.22, lift: 0.5 } as const
+/**
+ * At rest a foot further from its place than this, in parts of the leg, is put there in so many seconds, half as high as in a step, and the next one
+ * waits. Where all of them stand well, it looks again after `again` seconds.
+ */
+const TIDY = { far: 0.2, seconds: 0.34, pause: 0.22, lift: 0.055, again: 0.25 } as const
+/**
+ * Digging: a front paw reaches out `ahead` of where it stands at rest and pulls the soil back to `behind`, in parts of the leg, for the share `pull` of
+ * a stroke; for the rest of it the paw goes ahead again, `lift` high. The other paw is half a stroke behind. `often`: strokes per second of a leg of
+ * one metre, to the power of `size` for others.
+ */
+const DIG = { ahead: 0.26, behind: 0.14, lift: 0.17, pull: 0.55, often: 1.9, size: -0.45 } as const
 /** Feet do not stand side by side like those of a toy: each a little before or behind, in parts of the leg. */
 const STANCE = [0.07, -0.05, -0.04, 0.06] as const
 /** How much of the speed of the ground a foot still has when it has left it. All of it would make a leg trail far behind, stiff as a stick. */
@@ -114,6 +140,10 @@ const JUMP = { steps: 3, speeds: 3 } as const
 const WITHIN = { give: 0.04, reach: 0.97, least: 0.12 } as const
 /** Just off the ground. */
 const LIFTED = 1e-4
+/** In the first part of its way through the air a foot looks where it can stand, and it turns there so fast, per second. */
+const LOOKS = { until: 0.6, turns: 14 } as const
+/** Pictures so far apart that this part of the time on the ground passes from one to the next: a foot could land and leave again between two of them. */
+const APART = 0.5
 /** On a slope a foot that steps up is raised in the first part of its way through the air, and one that steps down goes down in the last: neither meets an edge. */
 const LEDGE = 0.7
 /** Steps get shorter by this share where it is as steep as anybody walks. */
@@ -163,27 +193,34 @@ export class Stride {
   private length = 1
   private pause = 0
   private floor: Floor = () => 0
+  private readonly holds: Footholds
 
   /** `lie`: how the ground is below the body. */
-  constructor(private readonly build: Build, private readonly lie: Pick<Lie, 'ahead' | 'right' | 'steep' | 'over'>) {
+  constructor(private readonly build: Build, private readonly lie: Pick<Lie, 'ahead' | 'right' | 'steep' | 'over' | 'at'>) {
     this.patterns = [WALK, TROT, build.leap ?? TROT]
     this.phase = build.seed
-    this.steps = build.homes.map(([x, z]) => ({ x, y: 0, z, air: 0, fromX: x, fromY: 0, fromZ: z, toX: x, toY: 0, toZ: z, span: 1, home: 0 }))
+    this.steps = build.homes.map(([x, z]) => ({ x, y: 0, z, air: 0, fromX: x, fromY: 0, fromZ: z, toX: x, toY: 0, toZ: z, span: 1, home: 0, beyond: 0, high: 0, besideX: 0, besideZ: 0, betterX: 0, betterZ: 0 }))
     this.feet = this.steps
+    this.holds = new Footholds(build.leg, lie)
   }
 
   /** Everybody back to where they stand: after sitting or lying, feet are wherever they were put. `floor`: the ground there. */
   stand(floor: Floor): void {
+    const { holds } = this
     this.steps.forEach((step, n) => {
-      step.x = this.homeOf(n) + STANCE[n]! * this.build.leg
-      step.z = this.build.homes[n]![1]
-      step.y = floor(step.x, step.z)
+      const [x, z] = [this.restOf(n), this.build.homes[n]![1]]
+      holds.look(floor, x, z)
+      step.x = x + holds.ahead
+      step.z = z + holds.right
+      step.y = holds.height
       step.air = step.home = 0
     })
   }
 
   /** Where the sole of a foot belongs below its shoulder or hip: ahead of the middle. */
   private homeOf(n: number): number { return this.build.homes[n]![0] + this.shifts[n]! }
+  /** Where it stands at rest. */
+  private restOf(n: number): number { return this.homeOf(n) + STANCE[n]! * this.build.leg }
 
   /** Put somewhere else: further than a step, and further than its speed could have brought it. */
   isElsewhere({ dt, speed, height, along, aside }: Readonly<Motion>): boolean {
@@ -205,16 +242,39 @@ export class Stride {
     if (gone > 1e-6) this.bend += (clamp((turn / gone) * swing, -BEND, BEND) - this.bend) * ease(CHANGE.way, dt)
     this.pace = way && dt > 0 ? along / dt : 0
     this.pause -= dt
+    // While the paws dig, only the hind feet are left to be put in order.
+    const resting = action === 'dig' ? HIND : FEET
     let isWaiting = !way
-    for (const { air } of this.steps) isWaiting &&= air === 0
+    for (const n of resting) isWaiting &&= this.steps[n]!.air === 0
     const sin = Math.sin(turn)
     const cos = Math.cos(turn)
     for (const n of FEET) {
-      if (this.steps[n]!.air === 0) this.standOn(n, dt, along, aside, rise, sin, cos, cycles, way !== null)
+      if (way && cycles > this.duties[n]! * APART) this.keepTime(n)
+      else if (this.steps[n]!.air === 0) this.standOn(n, dt, along, aside, rise, sin, cos, cycles, way !== null)
       else this.swing(n, dt, along, aside, rise, cycles, way !== null)
     }
-    if (isWaiting) this.tidy(action)
+    if (action === 'dig') this.scrape(dt, height)
+    if (isWaiting && !ON_HAUNCHES.has(action)) this.tidy(resting)
     this.carry()
+  }
+
+  /** The front paws in turn reach out and pull the soil back. */
+  private scrape(dt: number, height: number): void {
+    const { leg } = this.build
+    const seconds = 1 / (DIG.often * height ** DIG.size)
+    for (const n of PAWS) {
+      const step = this.steps[n]!
+      if (step.air > 0) continue
+      const last = this.restOf(n) - DIG.behind * leg
+      if (step.x > last) {
+        step.x = Math.max(last, step.x - ((DIG.ahead + DIG.behind) * leg * dt) / (DIG.pull * seconds))
+        step.y = this.holds.heightAt(this.floor, step.x, step.z)
+      }
+      if (step.x > last || this.steps[1 - n]!.air > 0) continue
+      this.leave(step, 1, (1 - DIG.pull) * seconds)
+      step.beyond = DIG.ahead * leg
+      step.high = DIG.lift
+    }
   }
 
   private mix(): void {
@@ -263,6 +323,26 @@ export class Stride {
     return swing
   }
 
+  /**
+   * Where the gait has a foot at this moment, whatever it did before. For pictures that are too far apart to follow it from one to the next: it would
+   * be left standing far behind, on a slope deep below the body as well, and pull the body down there.
+   */
+  private keepTime(n: number): void {
+    const { holds, floor } = this
+    const step = this.steps[n]!
+    const at = fraction(this.phase - this.now.starts[n]!)
+    const duty = this.duties[n]!
+    step.x = this.homeOf(n) + this.leans[n]! + this.halves[n]! - Math.min(at, duty) * this.length
+    step.z = this.build.homes[n]![1]
+    step.y = holds.heightAt(floor, step.x, step.z)
+    step.air = step.home = 0
+    if (at < duty) return
+    this.leave(step, 1 - duty, 0)
+    step.air = Math.max(LIFTED, (at - duty) / (1 - duty))
+    this.aim(n, 1)
+    this.fly(step, true)
+  }
+
   /** The ground carries a foot back while the body goes on and turns, until it is time to lift it. `sin`, `cos`: of the turn. */
   private standOn(n: number, dt: number, along: number, aside: number, rise: number, sin: number, cos: number, cycles: number, isGoing: boolean): void {
     const step = this.steps[n]!
@@ -276,7 +356,7 @@ export class Stride {
     const at = fraction(this.phase - this.now.starts[n]!)
     const isDue = at >= duty && 1 - at > WORTH * (1 - duty)
     const late = this.homeOf(n) + this.latest[n]! - step.x
-    if (!isDue && late <= 0) return
+    if (!isDue && late <= 0 && !this.holds.isStrained(step, this.build.homes[n]![1])) return
     // It left the ground between two pictures. One that is carried on until the picture comes would pull the whole body down, the more the faster it goes.
     const since = clamp01(isDue ? (at - duty) / Math.max(cycles, 1e-9) : late / Math.max(along, 1e-9))
     this.leave(step, 1 - duty, 0)
@@ -293,31 +373,56 @@ export class Stride {
     step.fromZ = step.z
     step.span = span
     step.home = home
+    step.beyond = 0
+    step.high = TIDY.lift
+    step.besideX = step.besideZ = 0
   }
 
   /** Through the air to where the body will be above the foot in the middle of the next step, also when the way bends. */
   private swing(n: number, dt: number, along: number, aside: number, rise: number, cycles: number, isGoing: boolean): void {
-    const { leg, homes } = this.build
     const step = this.steps[n]!
-    const side = homes[n]![1]
     const isHoming = step.home > 0
     step.air += isHoming ? dt / step.home : Math.max(cycles / step.span, dt / (isGoing ? AIRBORNE.longest : AIRBORNE.stopping))
-    const ahead = this.homeOf(n) + (isHoming ? STANCE[n]! * leg : this.leans[n]! + this.halves[n]!)
-    const bend = isHoming ? 0 : this.bend
-    step.toX = ahead * Math.cos(bend) + side * Math.sin(bend)
-    step.toZ = -ahead * Math.sin(bend) + side * Math.cos(bend)
-    step.toY = this.floor(step.toX, step.toZ)
+    this.aim(n, ease(LOOKS.turns, dt))
     // The place it left goes along with the body, over ground that rises as it does here.
     step.fromY += this.lie.ahead * along + this.lie.right * aside - rise
-    if (step.air >= 1) {
-      // It touched the ground between two pictures: since then the ground has carried it back.
-      const since = isHoming || cycles < 1e-9 ? 0 : Math.min(1, ((step.air - 1) * step.span) / cycles)
-      step.x = step.toX - along * since
-      step.z = step.toZ - aside * since
-      step.y = since > 0 ? this.floor(step.x, step.z) : step.toY
-      step.air = step.home = 0
+    if (step.air < 1) {
+      this.fly(step, isGoing)
       return
     }
+    // It touched the ground between two pictures: since then the ground has carried it back.
+    const since = isHoming || cycles < 1e-9 ? 0 : Math.min(1, ((step.air - 1) * step.span) / cycles)
+    step.x = step.toX - along * since
+    step.z = step.toZ - aside * since
+    step.y = since > 0 ? this.holds.heightAt(this.floor, step.x, step.z) : step.toY
+    step.air = step.home = 0
+  }
+
+  /** Where a foot in the air will meet the ground. It turns to better ground by the share `soft` of what is left. */
+  private aim(n: number, soft: number): void {
+    const { holds, floor } = this
+    const step = this.steps[n]!
+    const side = this.build.homes[n]![1]
+    const isHoming = step.home > 0
+    const ahead = isHoming ? this.restOf(n) + step.beyond : this.homeOf(n) + this.leans[n]! + this.halves[n]!
+    const bend = isHoming ? 0 : this.bend
+    const [x, z] = [ahead * Math.cos(bend) + side * Math.sin(bend), -ahead * Math.sin(bend) + side * Math.cos(bend)]
+    const isLooking = step.air < LOOKS.until
+    if (isLooking) {
+      holds.look(floor, x, z)
+      step.betterX = holds.ahead
+      step.betterZ = holds.right
+    }
+    step.besideX += (step.betterX - step.besideX) * soft
+    step.besideZ += (step.betterZ - step.besideZ) * soft
+    step.toX = x + step.besideX
+    step.toZ = z + step.besideZ
+    step.toY = isLooking ? holds.height : holds.heightAt(floor, step.toX, step.toZ)
+  }
+
+  /** Between the place that a foot has left and the one where it will be put down. */
+  private fly(step: Step, isGoing: boolean): void {
+    const isHoming = step.home > 0
     const u = step.air
     const smooth = u * u * (3 - 2 * u)
     // It meets the ground at the speed of the ground, so it does not scrape, and leaves it with a part of that speed.
@@ -326,24 +431,39 @@ export class Stride {
     step.z = step.fromZ + (step.toZ - step.fromZ) * smooth
     const climb = step.toY - step.fromY
     const line = step.fromY + climb * smoothstep(climb > 0 ? 0 : 1 - LEDGE, climb > 0 ? LEDGE : 1, u)
-    step.y = Math.max(line, this.floor(step.x, step.z)) + this.now.lift * leg * Math.sin(Math.PI * u) * (isHoming ? TIDY.lift : 1)
+    step.y = Math.max(line, this.holds.clearanceAt(this.floor, step.x, step.z)) + (isHoming ? step.high : this.now.lift) * this.build.leg * Math.sin(Math.PI * u)
   }
 
   /** Whoever has stopped with a foot far from its place brings it there, one at a time, as animals do before they settle. */
-  private tidy(action: Animal['action']): void {
-    if (action === 'sit' || this.pause > 0) return
-    const { leg, homes } = this.build
+  private tidy(feet: readonly number[]): void {
+    if (this.pause > 0) return
     let worst = 0
     let furthest = 0
-    for (const n of FEET) {
-      const away = Math.hypot(this.steps[n]!.x - this.homeOf(n) - STANCE[n]! * leg, this.steps[n]!.z - homes[n]![1])
+    for (const n of feet) {
+      const away = this.awayFromRest(n)
       if (away <= furthest) continue
       worst = n
       furthest = away
     }
-    if (furthest < TIDY.far * leg) return
+    if (furthest < TIDY.far * this.build.leg) {
+      this.pause = TIDY.again
+      return
+    }
     this.leave(this.steps[worst]!, 1, TIDY.seconds)
     this.pause = TIDY.seconds + TIDY.pause
+  }
+
+  /** How far a foot is from where it would stand at rest. Beside a hole that is not where it would stand on a meadow. */
+  private awayFromRest(n: number): number {
+    const { holds } = this
+    const step = this.steps[n]!
+    const { x, z } = step
+    const [restX, restZ] = [this.restOf(n), this.build.homes[n]![1]]
+    if (holds.isStrained(step, restZ)) return Infinity
+    const away = Math.hypot(x - restX, z - restZ)
+    if (away < TIDY.far * this.build.leg) return away
+    holds.look(this.floor, restX, restZ)
+    return Math.hypot(x - restX - holds.ahead, z - restZ - holds.right)
   }
 
   /** How much of the body rests on a foot: nothing in the air and at the ends of a step, all of it in the middle. */

@@ -1,86 +1,13 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Look } from '../src/config/fauna'
-import { createRandom } from '../src/core/random'
-import { MODELS } from '../src/render/animals/models'
-import { ownGeometry } from '../src/render/animals/ownGeometry'
-import { Puppet } from '../src/render/animals/puppet'
-import { legJoints, LEGS } from '../src/render/animals/quadruped'
-import { buildBody } from '../src/render/animals/shells'
 import { Trail } from '../src/render/animals/trail'
-import { individual } from '../src/sim/fauna/individual'
 import type { Animal } from '../src/sim/fauna/route'
+import { LEG, stage, STEP, type Land, type Picture, type Place } from './animalStage'
 import { range } from './measures'
 
-const STEP = 1 / 60
-/** As the simulation lets animals gain and lose speed, metres per second in a second. */
-const [GAIN, LOSS] = [5, 15]
-/** Height of the hips, metres: what counts as near the ground and as far depends on the size of the animal. */
-const LEG: Partial<Record<Look, number>> = { roeDoe: 0.62, boar: 0.5, fox: 0.33, hare: 0.19, squirrel: 0.056, hedgehog: 0.042, piglet: 0.2, fawn: 0.62 }
 /** A sole below this is on the ground, and one that stands may drift this far, in parts of the leg. */
 const [DOWN, DRIFT] = [0.02, 0.06]
-
-type Place = readonly [x: number, y: number, z: number]
-/** Height of the ground at a place. */
-type Land = (x: number, z: number) => number
-/**
- * `spine`: how far the back is bent; `tipped`: how far the chest and the head are tipped up, and `leaning`: how far the chest leans to its right, as
- * the world sees them, radians. `soles` and `tops` belong to the same legs, `above` is how high the soles are above the ground.
- */
-interface Picture {
-  readonly soles: readonly Place[]; readonly tops: readonly Place[]; readonly above: readonly number[]; readonly at: Place; readonly speed: number; readonly spine: number
-  readonly head: Place; readonly tipped: readonly [chest: number, head: number]; readonly leaning: number; readonly heading: number
-}
-
-/** One animal, moved along over the ground as the picture of the game moves it. */
-const stage = (look: Look, size: readonly [number, number, number] = [1, 1, 1], land: Land = () => 0) => {
-  const body = MODELS[look].body()
-  const puppet = new Puppet(ownGeometry(buildBody(body), individual(createRandom(3), look)), new THREE.MeshBasicMaterial(), body.joints, MODELS[look].sizes)
-  const pose = MODELS[look].actor(body.joints, 0.3)
-  const { mesh } = puppet
-  mesh.scale.set(...size)
-  const boneOf = (name: string): THREE.Bone => mesh.skeleton.bones[body.joints.findIndex((joint) => joint.name === name)]!
-  // Straight below the lowest joint of every leg, on the ground when it stands.
-  const soles = LEGS.map((leg) => {
-    const name = legJoints(leg)[3]
-    return { bone: boneOf(name), top: boneOf(legJoints(leg)[0]), below: new THREE.Vector3(0, -body.joints.find((joint) => joint.name === name)!.at[1], 0) }
-  })
-  const trail = new Trail()
-  const places = (v: THREE.Vector3): Place => [v.x, v.y, v.z]
-  const tippedUp = (bone: THREE.Bone): number => Math.asin(new THREE.Vector3(1, 0, 0).transformDirection(bone.matrixWorld).y)
-  const leaningRight = (bone: THREE.Bone): number => -Math.asin(new THREE.Vector3(0, 0, 1).transformDirection(bone.matrixWorld).y)
-  let [time, heading, speed] = [0, 0, 0]
-  const floor = (ahead: number, right: number): number => {
-    const { x, y, z } = mesh.position
-    const [sin, cos, along, aside] = [Math.sin(heading), Math.cos(heading), ahead * size[0], right * size[2]]
-    return (land(x + cos * along + sin * aside, z - sin * along + cos * aside) - y) / size[1]
-  }
-  mesh.position.y = land(0, 0)
-
-  /** `turning`: radians per second to the left; `dt`: seconds from one picture to the next. */
-  const go = (action: Animal['action'], wanted: number, seconds: number, turning = 0, dt = STEP): readonly Picture[] => Array.from({ length: Math.round(seconds / dt) }, () => {
-    time += dt
-    speed += Math.max(-LOSS * dt, Math.min(GAIN * dt, wanted - speed))
-    heading += turning * dt
-    mesh.position.x += Math.cos(heading) * speed * dt
-    mesh.position.z -= Math.sin(heading) * speed * dt
-    mesh.position.y = land(mesh.position.x, mesh.position.z)
-    mesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading)
-    puppet.rest()
-    pose(puppet, { action, speed, travelled: 0, time, seed: 0.3, carriage: 0, toward: 0, dt, step: trail.follow(mesh.position, mesh.quaternion), size, floor })
-    puppet.settle(dt, () => false)
-    mesh.updateMatrixWorld(true)
-    const feet = soles.map(({ bone, below }) => places(bone.localToWorld(below.clone())))
-    return {
-      soles: feet, tops: soles.map(({ top }) => places(top.getWorldPosition(new THREE.Vector3()))), above: feet.map(([x, y, z]) => y - land(x, z)), at: places(mesh.position), speed,
-      spine: boneOf('chest').rotation.z, head: places(boneOf('head').getWorldPosition(new THREE.Vector3())), tipped: [tippedUp(boneOf('chest')), tippedUp(boneOf('head'))],
-      leaning: leaningRight(boneOf('chest')), heading,
-    }
-  })
-  /** Somewhere else at once, as when it is put in another place. */
-  const jump = (metres: number): void => { mesh.position.x += metres; mesh.position.y = land(mesh.position.x, mesh.position.z) }
-  return { go, jump, leg: LEG[look]! * size[1] }
-}
 
 /** Every time a foot stood: the places of its sole from touching the ground to leaving it. */
 const stands = (pictures: readonly Picture[], foot: number, low: number): readonly (readonly Place[])[] => {
@@ -275,6 +202,19 @@ describe('animals on their way', () => {
         expect(Math.abs(sole[0] - picture.at[0] - (was[0] - before.at[0])), `foot ${foot}`).toBeLessThan(leg)
       })
       expect(Math.abs(picture.head[1] - before.head[1])).toBeLessThan(leg * 0.2)
+    }
+  })
+
+  it.each(WAYS)('%s, %s: two pictures of the same moment show the same, and it goes on from there', (look, action, speed) => {
+    const { go, draw, leg } = stage(look)
+    for (let i = 0; i < 40; i++) {
+      const [before] = go(action, speed, STEP).slice(-1)
+      const again = draw(action, speed, 0, 0, false)
+      again.soles.forEach((sole, foot) => expect(Math.hypot(...sole.map((v, k) => v - before!.soles[foot]![k]!)), `foot ${foot} in picture ${i}`).toBeLessThan(0.05 * leg))
+    }
+    for (const { above, soles } of go(action, speed, 1)) {
+      expect(soles.flat().every(Number.isFinite)).toBe(true)
+      expect(Math.min(...above)).toBeLessThan(0.4 * leg)
     }
   })
 

@@ -5,6 +5,7 @@ import type { FallenWood, Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
 import { WORLD } from '../../world/stream'
 import { SPECIES } from '../../world/treeSkeleton'
+import { UPROOTED, type Uprooted } from '../../world/uprooted'
 import type { TreeIndex } from '../../world/woods'
 
 /** Side of the squares by which things in the way are looked up, metres. */
@@ -20,7 +21,8 @@ const THIN = 0.02
 /** The ground that can be seen ends further out, metres. Trees stand up to about here. */
 const EDGE = { x: 24, z: 104 } as const
 
-interface Circle { readonly x: number; readonly z: number; readonly r: number }
+/** A trunk, a rock, or a piece of a log, as wide as it is on the ground, metres. */
+export interface Thing { readonly x: number; readonly z: number; readonly r: number }
 
 export interface Land {
   heightAt(x: number, z: number): number
@@ -30,6 +32,17 @@ export interface Land {
 
 const keyOf = (i: number, k: number): number => i * 4096 + k
 
+/** The wall of earth and roots at the foot of a tree that a storm threw over, from one side to the other. */
+const wallOfRoots = ({ foot, crown, radius, thickness }: Uprooted): readonly Thing[] => {
+  const long = Math.hypot(crown[0] - foot[0], crown[1] - foot[1])
+  const [dx, dz] = [-(crown[1] - foot[1]) / long, (crown[0] - foot[0]) / long]
+  const parts = Math.ceil((2 * radius) / LOG.every)
+  return Array.from({ length: parts + 1 }, (_, n) => {
+    const aside = radius * ((2 * n) / parts - 1)
+    return { x: foot[0] + dx * aside, z: foot[1] + dz * aside, r: thickness / 2 }
+  })
+}
+
 const isInTheWay = ({ solid, nodes }: FallenWood): boolean => {
   const heights = nodes.map(({ y }) => y)
   return solid && (nodes.some(({ r }) => r > LOG.radius) || Math.max(...heights) - Math.min(...heights) > STANDS)
@@ -37,10 +50,10 @@ const isInTheWay = ({ solid, nodes }: FallenWood): boolean => {
 
 /** The forest as animals know it: where to go, what is in the way, what to climb. */
 export class Habitat {
-  private readonly cells: ReadonlyMap<number, readonly Circle[]>
+  private readonly cells: ReadonlyMap<number, readonly Thing[]>
 
   constructor(layout: Pick<Layout, 'trees' | 'boulders' | 'wood'>, readonly trees: TreeIndex, private readonly land: Land) {
-    const circles: Circle[] = [
+    const circles: Thing[] = [
       ...layout.trees.map(({ x, z, species, scale }) => ({ x, z, r: (SPECIES[species]!.radius * 1.5 + SPECIES[species]!.footprint) * scale })),
       ...layout.boulders.map(({ x, z, scale }) => ({ x, z, r: BOULDER * scale })),
       ...layout.wood.filter(isInTheWay).flatMap(({ nodes }) => nodes.slice(1).flatMap((b, n) => {
@@ -48,6 +61,7 @@ export class Habitat {
         const parts = Math.max(1, Math.ceil(levelDistance(b, a) / LOG.every))
         return Array.from({ length: parts }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / parts, z: a.z + ((b.z - a.z) * i) / parts, r: a.r }))
       })),
+      ...Object.values(UPROOTED).flatMap(wallOfRoots),
     ]
     this.cells = Map.groupBy(circles, ({ x, z }) => keyOf(Math.floor(x / CELL), Math.floor(z / CELL)))
   }
@@ -65,6 +79,15 @@ export class Habitat {
       }
     }
     return true
+  }
+
+  /** Trunks, rocks and pieces of logs whose middle is closer than this, metres. */
+  thingsNear(x: number, z: number, reach: number): readonly Thing[] {
+    const found: Thing[] = []
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) for (let k = Math.floor((z - reach) / CELL); k <= Math.floor((z + reach) / CELL); k++) {
+      for (const thing of this.cells.get(keyOf(i, k)) ?? []) if ((thing.x - x) ** 2 + (thing.z - z) ** 2 < reach ** 2) found.push(thing)
+    }
+    return found
   }
 
   heightAt(x: number, z: number): number { return this.land.heightAt(x, z) }

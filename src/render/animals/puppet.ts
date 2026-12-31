@@ -8,6 +8,16 @@ const VALUES = 5
 const [SIZE, AHEAD] = [3, 4]
 /** How fast joints follow, per second. */
 const FOLLOW = 24
+/** However it stretches, no part of a body is further from its first joint than this, compared with the furthest one at rest. */
+const STRETCHED = 1.3
+
+/** Whether the picture shows an animal is judged by this ball: with all of its fur it is as dear as a tree, also behind the eyes. */
+const ballAround = (geometry: THREE.BufferGeometry, middle: THREE.Vector3): THREE.Sphere => {
+  const position = geometry.getAttribute('position')
+  let reach = 0
+  for (let n = 0; n < position.count; n++) reach = Math.max(reach, Math.hypot(position.getX(n) - middle.x, position.getY(n) - middle.y, position.getZ(n) - middle.z))
+  return new THREE.Sphere(middle.clone(), reach * STRETCHED)
+}
 
 /** A body on joints. A pose sets where they should be; they follow softly, so that no change is a jump. */
 export class Puppet {
@@ -50,8 +60,7 @@ export class Puppet {
     this.mesh.updateMatrixWorld(true)
     this.mesh.bind(new THREE.Skeleton([...this.bones]))
     this.mesh.castShadow = this.mesh.receiveShadow = true
-    // There are few of them, and the bounds of a moving body cost more than they save.
-    this.mesh.frustumCulled = false
+    this.mesh.boundingSphere = ballAround(geometry, this.bones[0]!.position)
     this.mesh.onBeforeRender = () => { geometry.instanceCount = this.layers }
     this.mesh.onBeforeShadow = () => { geometry.instanceCount = 1 }
   }
@@ -82,9 +91,10 @@ export class Puppet {
   }
 
   /** Bends a joint further than it was told, radians. */
-  add(joint: string, pitch: number, roll: number): void {
+  add(joint: string, pitch: number, roll: number, turn = 0): void {
     const at = this.numbers.get(joint)! * VALUES
     this.wanted[at]! += pitch
+    this.wanted[at + 1]! += turn
     this.wanted[at + 2]! += roll
   }
 

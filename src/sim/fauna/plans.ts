@@ -1,23 +1,17 @@
 import type { AnimalKind, Look, Voice } from '../../config/fauna'
 import type { Season } from '../../config/settings'
+import { paceOf, type SkyBird } from '../../config/skyBirds'
 import { between, type Random } from '../../core/random'
-import type { TreePlacement } from '../../world/layout'
 import { squirrelVisit } from './climbing'
+import type { Member, Walkers } from './company'
+import { doSomething } from './errands'
 import { buzzardVisit, formation, kingfisherVisit, mallardVisit, placesInView, pondsInView, songbirdVisit, woodpeckerVisit, type SongbirdHabits } from './flying'
-import { move, stay, type Leg } from './route'
+import { move, tracking, type Leg } from './route'
 import { choosiness } from './trust'
-import { aside, crossView, findWay, isPassable, onGround, sightLine, strollAcross, toward, wandering, WALKERS, type Runner, type Scene } from './walking'
+import { visit } from './visit'
+import { aside, findWay, isPassable, onGround, sightLine, toward, wandering, WALKERS, type Scene } from './walking'
 import { ahead } from './watcher'
 
-export interface Member {
-  readonly look: Look
-  readonly scale: number
-  /** Seconds after the first one. */
-  readonly wait: number
-  readonly legs: readonly Leg[]
-  /** The trees it climbs. */
-  readonly trunks?: readonly TreePlacement[]
-}
 /** Who comes and what they do, or null if this is no place for them. */
 export type Plan = (scene: Scene, season: Season) => readonly Member[] | null
 
@@ -25,25 +19,6 @@ const count = (random: Random, from: number, to: number): number => from + Math.
 const alone = (look: Look, legs: readonly Leg[] | null, scale = 1): readonly Member[] | null => legs && [{ look, legs, scale, wait: 0 }]
 /** `rare` that often instead of `usual`, 0..1. */
 const either = (random: Random, usual: Look, rare: Look, often: number): Look => (random() < often ? rare : usual)
-
-export interface Walkers { readonly looks: readonly (readonly [look: Look, scale: number])[]; readonly gap: number; /** Heard where the first one stops. */ readonly voice?: Voice }
-
-/** One behind the other on the same track, as deer and boar do. */
-const file = (scene: Scene, kind: Runner, { looks, gap, voice }: Walkers): readonly Member[] | null => {
-  const [walker, { random }] = [WALKERS[kind], scene]
-  const crossing = crossView(scene, walker)
-  if (!crossing) return null
-  let after = between(random, -5, 1)
-  const stops = Array.from({ length: count(random, ...walker.stops as [number, number]) }, () => {
-    after += between(random, 2.5, 7)
-    return { after, rest: walker.rest[Math.floor(random() * walker.rest.length)]!, seconds: between(random, ...walker.seconds) }
-  })
-  return looks.map(([look, scale], n) => ({
-    look, scale, wait: (n * gap) / walker.quick[1],
-    // Nobody goes on before the one in front does.
-    legs: strollAcross(crossing, walker, stops.map((stop) => ({ ...stop, seconds: stop.seconds + n * 0.7, voice: n === 0 ? voice : undefined })), n * gap),
-  }))
-}
 
 export const deer = ({ random }: Scene, season: Season): Walkers => {
   const herd = season === 'winter' || season === 'lateAutumn'
@@ -75,7 +50,7 @@ export type Songbird = 'tits' | 'blackbird' | 'jay' | 'bullfinches'
 const HABITS: Readonly<Record<Songbird, SongbirdHabits>> = {
   tits: { speed: 6.5, focus: [4.5, 10], stops: [3, 6], seconds: [1.5, 5], ground: 0, voice: 'greatTit', sings: 0.25 },
   blackbird: { speed: 8, focus: [6, 13], stops: [2, 3], seconds: [4, 10], ground: 0.7, voice: 'blackbird', sings: 0.6 },
-  jay: { speed: 8.5, focus: [9, 17], stops: [2, 4], seconds: [3, 8], ground: 0.35, voice: 'jay', sings: 0.6 },
+  jay: { speed: 7.5, focus: [9, 17], stops: [2, 4], seconds: [3, 8], ground: 0.35, voice: 'jay', sings: 0.6 },
   bullfinches: { speed: 6.5, focus: [5, 11], stops: [2, 4], seconds: [5, 13], ground: 0.15, voice: 'bullfinch', sings: 0.4 },
 }
 
@@ -105,7 +80,7 @@ const passing = (kind: Songbird): Plan => (scene, season) => {
 export const squirrelLook = ({ random }: Scene, season: Season): Look => (season === 'winter' || season === 'lateAutumn' ? 'squirrelWinter' : either(random, 'squirrel', 'squirrelDark', 0.3))
 
 /** So small and slow that it is simply there when the player comes along. */
-const hedgehog: Plan = (scene) => {
+const hedgehog: Plan = (scene, season) => {
   const { watcher, random } = scene
   const walker = WALKERS.hedgehog
   const place = aside(ahead(watcher, 3), sightLine(watcher) + between(random, -0.6, 0.6), between(random, ...walker.focus))
@@ -117,23 +92,24 @@ const hedgehog: Plan = (scene) => {
   const points = onGround(scene, walker, way)
   const legs: Leg[] = []
   for (let n = 0; n < points.length - 1; n += 7) {
-    legs.push(move(points.slice(n, n + 8), ...walker.slow), stay(random() < 0.7 ? 'graze' : 'stand', between(random, ...walker.seconds)))
+    // With its nose along the ground it finds what it eats.
+    legs.push(tracking(move(points.slice(n, n + 8), ...walker.slow)), ...doSomething(random, 'hedgehog', season))
   }
   return alone('hedgehog', legs)
 }
 
-const wedge = (looks: readonly [usual: Look, rare: Look], voice: Voice, from: number, to: number): Plan => (scene) =>
-  formation(scene, count(scene.random, from, to), voice).map((legs) => ({ look: either(scene.random, ...looks, 0.2), scale: 1, wait: 0, legs }))
+const wedge = (looks: readonly [usual: Look & SkyBird, rare: Look], voice: Voice, from: number, to: number): Plan => (scene) =>
+  formation(scene, count(scene.random, from, to), voice, paceOf(looks[0], 'journey')).map((legs) => ({ look: either(scene.random, ...looks, 0.2), scale: 1, wait: 0, legs }))
 
 export const PLANS: Readonly<Record<AnimalKind, Plan>> = {
   squirrel: (scene, season) => {
-    const visit = squirrelVisit(scene)
-    return visit && [{ look: squirrelLook(scene, season), scale: 1, wait: 0, ...visit }]
+    const comes = squirrelVisit(scene, season)
+    return comes && [{ look: squirrelLook(scene, season), scale: 1, wait: 0, ...comes }]
   },
-  roeDeer: (scene, season) => file(scene, 'roeDeer', deer(scene, season)),
-  wildBoar: (scene, season) => file(scene, 'wildBoar', boars(scene, season)),
-  fox: (scene) => file(scene, 'fox', { looks: [['fox', 1]], gap: 0 }),
-  hare: (scene, season) => file(scene, 'hare', hares(scene, season)),
+  roeDeer: (scene, season) => visit(scene, 'roeDeer', season, deer(scene, season)),
+  wildBoar: (scene, season) => visit(scene, 'wildBoar', season, boars(scene, season)),
+  fox: (scene, season) => visit(scene, 'fox', season, { looks: [['fox', 1]], gap: 0 }),
+  hare: (scene, season) => visit(scene, 'hare', season, hares(scene, season)),
   hedgehog,
   tits: passing('tits'),
   blackbird: passing('blackbird'),

@@ -1,20 +1,31 @@
 import * as THREE from 'three'
-import { clamp, ease } from '../../core/math'
+import { clamp, ease, smoothstep } from '../../core/math'
 import { Lie } from './footing'
 import { FRONT, HIND, Limb, type Bends } from './limb'
 import type { MammalShape, Moment } from './poses'
 import type { Puppet } from './puppet'
 import { legJoints, LEGS } from './quadruped'
 import { vectorOf, type Joint, type Point } from './shells'
-import { leaping, Stride, type Foot, type Motion } from './stride'
+import { leaping, ON_HAUNCHES, Stride, type Foot, type Motion } from './stride'
 
-/** The foot follows the swing of its leg by this share: heel first, toes last. Lifted, it hangs down by so many radians. */
-const FOOT = { roll: 0.5, hang: 0.85 } as const
+/** The foot follows the swing of its leg by this share: heel first, toes last. Lifted, it hangs down by so many radians. Sideways it turns no further than `over`: on a steep hillside it stands on its edge. */
+const FOOT = { roll: 0.5, hang: 0.85, over: 0.6 } as const
 /**
  * A leg on the ground is never asked for more than this share of its reach, and the body never sinks below this share of its height.
  * A foot in the air counts for this part of its way after leaving the ground and before landing.
  */
 const WITHIN = { reach: 0.985, lowest: 0.5, leaving: 0.25, landing: 0.4 } as const
+/**
+ * But no foot gets more of the body than this: hips and shoulders come down and go up by so many parts of the leg, and the back is tipped by so many
+ * radians. On a forest floor nobody needs more. What is still out of reach then is not reached.
+ */
+const GIVES = { down: 0.34, up: 0.45, tip: 0.5 } as const
+/** Nobody stands on a leg that is folded up further than this, compared to the shortest that it gets. The body goes up instead. */
+const FOLDED = 1.3
+/** A leg that has to get shorter than this part of its reach is tucked away as one that is lifted, all of it from the second share on: folded any further as it stands, its elbow would point up. */
+const TUCKED = { from: 0.64, to: 0.46 } as const
+/** The lowest joint of a leg stays at least this part of the folded leg below its top joint: above it the leg would turn over. */
+const BELOW = 0.5
 /** The body comes down for a foot that is about to be left behind this many seconds before, bit by bit, and looks ahead at these parts of that time. */
 const FORESEEN = { seconds: 0.1, at: [0.25, 0.5, 0.75] } as const
 /** Most that the back arches and hollows, radians, and how much of a turn of the way it takes on sideways. */
@@ -37,6 +48,8 @@ const MOUTH = 0.4
 const CARRIED = ['root', 'chest'] as const
 /** How fast legs are given up for sitting and taken back, per second; below this share feet are forgotten. */
 const SITTING = { change: 6, gone: 0.02 } as const
+/** With the mouth or the nose at the ground, however steep it is. */
+const AT_THE_GROUND: ReadonlySet<Moment['action']> = new Set(['graze', 'sniff', 'dig', 'root', 'drink'])
 
 interface Leg {
   readonly names: readonly [string, string, string, string]
@@ -184,7 +197,7 @@ export class Gait {
       // Into a bend the front of the body goes first.
       puppet.mix('chest', go, -arch, stride.bend * BACK.bends)
     }
-    this.feeding += ((action === 'graze' ? 1 : 0) - this.feeding) * ease(LEVEL.change, dt)
+    this.feeding += ((moment.tracks || AT_THE_GROUND.has(action) ? 1 : 0) - this.feeding) * ease(LEVEL.change, dt)
     puppet.lift += lie.lift(this.rump.x) + (this.rump.y + puppet.lift) * (lie.slant - 1) * (1 - this.standing)
     puppet.add('root', lie.pitch, lie.roll)
   }
@@ -201,19 +214,20 @@ export class Gait {
 
   /** Puts the feet where the stride has them. Call it when rump and chest have been told their bends: the legs hang on them. */
   plant(puppet: Puppet, { dt, action, floor }: Moment): void {
-    this.standing += ((action === 'sit' ? 0 : 1) - this.standing) * ease(SITTING.change, dt)
+    this.standing += ((ON_HAUNCHES.has(action) ? 0 : 1) - this.standing) * ease(SITTING.change, dt)
     if (this.standing < SITTING.gone) {
       this.stride.stand(floor)
       return
     }
     this.frames(puppet)
-    this.lowerOntoFeet(puppet)
+    this.holdOverFeet(puppet)
     this.frames(puppet)
     for (let n = 0; n < this.legs.length; n++) this.place(puppet, this.legs[n]!, n)
     // Feet and body move smoothly by themselves while it goes: followed softly, the legs would come after their own feet.
     puppet.snap = this.go
     for (const joint of CARRIED) puppet.keepUp(joint, this.go)
-    for (const { names } of this.legs) for (const joint of names) puppet.keepUp(joint, this.go)
+    const busy = action === 'dig' ? 1 : this.go
+    for (const { names, isFront } of this.legs) for (const joint of names) puppet.keepUp(joint, isFront ? busy : this.go)
   }
 
   /** Where rump and chest are and how they are turned, as the joints were told. */
@@ -249,6 +263,13 @@ export class Gait {
     return top.y - y - ankle.y - Math.sqrt(Math.max(most * most - (x + ankle.x - top.x) ** 2 - (z + ankle.z - top.z - leg.side) ** 2, (most * WITHIN.lowest) ** 2))
   }
 
+  /** How far the top of a leg is below where the leg has room between it and the foot. */
+  private tooLow(leg: Leg, top: THREE.Vector3, x: number, y: number, z: number): number {
+    const least = leg.limb.folded * FOLDED
+    const ankle = this.ankleOf(leg, top, x, y, 0, 0)
+    return y + ankle.y + Math.sqrt(Math.max(least * least - (x + ankle.x - top.x) ** 2 - (z + ankle.z - top.z - leg.side) ** 2, 0)) - top.y
+  }
+
   /** How far the top of a leg has to come down for a foot on the ground, now or in a moment. */
   private willNeed(leg: Leg, top: THREE.Vector3, { x, y, z }: Foot, n: number): number {
     let needs = this.tooHigh(leg, top, x, y, z)
@@ -259,22 +280,27 @@ export class Gait {
     return needs
   }
 
-  /** No leg is longer than it is: hips and shoulders come down until every foot on the ground is within reach. */
-  private lowerOntoFeet(puppet: Puppet): void {
-    let [hips, shoulders] = [0, 0]
+  /** No leg is longer than it is, or shorter than it folds: hips and shoulders come down until every foot on the ground is within reach, and go up until every leg has room. */
+  private holdOverFeet(puppet: Puppet): void {
+    let [hips, shoulders, hipsUp, shouldersUp] = [0, 0, 0, 0]
     for (let n = 0; n < this.legs.length; n++) {
       const [leg, foot] = [this.legs[n]!, this.stride.feet[n]!]
       const top = this.topOf(leg, n)
-      // In the air a foot may be out of reach. But the body rises only gradually from the place it left, and is down in time for the place where it lands.
+      // In the air a foot may be out of reach. But the body rises only gradually from the place it left, and is there in time for the place where it lands.
+      const landing = Math.max(0, (foot.air - 1) / WITHIN.landing + 1)
       const needs = foot.air === 0 ? this.willNeed(leg, top, foot, n) : Math.max(
-        this.tooHigh(leg, top, foot.fromX, foot.fromY, foot.fromZ) * Math.max(0, 1 - foot.air / WITHIN.leaving),
-        this.tooHigh(leg, top, foot.toX, foot.toY, foot.toZ) * Math.max(0, (foot.air - 1) / WITHIN.landing + 1),
+        this.tooHigh(leg, top, foot.fromX, foot.fromY, foot.fromZ) * Math.max(0, 1 - foot.air / WITHIN.leaving), this.tooHigh(leg, top, foot.toX, foot.toY, foot.toZ) * landing,
       )
-      if (leg.isFront) shoulders = Math.max(shoulders, needs)
-      else hips = Math.max(hips, needs)
+      const room = foot.air === 0 ? this.tooLow(leg, top, foot.x, foot.y, foot.z) : this.tooLow(leg, top, foot.toX, foot.toY, foot.toZ) * landing
+      if (leg.isFront) [shoulders, shouldersUp] = [Math.max(shoulders, needs), Math.max(shouldersUp, room)]
+      else [hips, hipsUp] = [Math.max(hips, needs), Math.max(hipsUp, room)]
     }
-    if (hips === 0 && shoulders === 0) return
-    const tip = -(shoulders - hips) / this.long
+    if (hips === 0 && shoulders === 0 && hipsUp === 0 && shouldersUp === 0) return
+    const { leg } = this.shape
+    // Somebody who sits down gives up its feet bit by bit.
+    hips = clamp(hips - hipsUp, -GIVES.up * leg, GIVES.down * leg) * this.standing
+    shoulders = clamp(shoulders - shouldersUp, -GIVES.up * leg, GIVES.down * leg) * this.standing
+    const tip = clamp((hips - shoulders) / this.long, -GIVES.tip, GIVES.tip)
     this.front += tip
     const { x: roll, y: turn, z: pitch } = puppet.told('root', this.euler)
     puppet.bend('root', pitch + tip, turn, roll)
@@ -295,9 +321,10 @@ export class Gait {
     const ankle = this.ankleOf(leg, top, foot.x, foot.y, lifted, Math.atan2(-forward.z, forward.x))
     // From the top joint to the lowest one, as that part of the body sees it.
     reach.set(foot.x, foot.y, foot.z).add(ankle).sub(top).applyQuaternion(turned.copy(turn).invert())
+    reach.y = Math.min(reach.y, -limb.folded * BELOW)
     const down = -Math.sqrt(Math.max(reach.y * reach.y + reach.z * reach.z - side * side, 1e-8))
     const roll = Math.atan2(reach.z, reach.y) - Math.atan2(side, down)
-    limb.solve(reach.x, down, lifted, bends)
+    limb.solve(reach.x, down, Math.max(lifted, smoothstep(TUCKED.from, TUCKED.to, Math.hypot(reach.x, down) / limb.reach)), bends)
     puppet.mix(names[0], standing, bends.top, 0, Math.atan2(Math.sin(roll), Math.cos(roll)))
     puppet.mix(names[1], standing, bends.middle)
     puppet.mix(names[2], standing, bends.lower)
@@ -305,6 +332,6 @@ export class Gait {
     const { euler } = this
     this.above.copy(turn).multiply(turned.setFromEuler(euler.set(roll, 0, bends.top + bends.middle + bends.lower))).invert().multiply(this.footTurn)
     euler.setFromQuaternion(this.above)
-    puppet.mix(names[3], standing, euler.z, euler.y, euler.x)
+    puppet.mix(names[3], standing, euler.z, euler.y, clamp(euler.x, -FOOT.over, FOOT.over))
   }
 }

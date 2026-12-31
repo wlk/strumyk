@@ -5,6 +5,7 @@ import { clamp01, lerp } from '../core/math'
 import type { SoilAction } from '../game/gear'
 import type { StepSurface } from '../game/simulation'
 import type { Pace } from '../player/player'
+import type { Act } from '../sim/fauna/stirring'
 import type { Drop } from '../sim/spatter'
 import { Birds } from './birds'
 import type { Listener } from './fromAfar'
@@ -79,6 +80,12 @@ const MUD_STEP = { squash: [330, 460], wet: [900, 1400], bubbles: 3, after: [0.2
  * a boot. A crack is a tick (hertz), and the longer ones sing: a note that falls to `falls` of its pitch within `long` seconds.
  */
 const ICE_CRACK = { knock: 0.3, tick: [2600, 6400], sings: [1700, 3100], falls: 0.5, long: [0.06, 0.13] } as const
+
+/**
+ * An animal moves something on the ground. Paws scrape (hertz and seconds), a snout pushes the soil up, and leaves rustle over it, those under a step
+ * less. In water a foot makes a small splash. All of it is soft: one has to stand still to notice who is there.
+ */
+const STIR = { dig: { thud: 520, seconds: 0.09 }, root: { thud: 260, seconds: 0.3 }, soil: 0.13, grit: 0.045, rustles: { dig: 0.6, root: 0.9, peck: 0.8, step: 0.55 }, crackles: 2, splash: 0.06 } as const
 
 export interface AmbienceState extends Pick<Around, 'land' | 'wetTrees' | 'insects' | 'sky' | 'onFoot'> {
   readonly env: EnvironmentState
@@ -252,11 +259,28 @@ export class Ambience {
     this.rustling(level * 0.4, 0.75, 0.3)
   }
 
+  /** An animal digs, turns the soil over, looks below the leaves or steps on them. `strength` 0..1, `leaves` how deep they lie there and `distance`, metres. */
+  stir(act: Act, strength: number, leaves: number, isWet: boolean, distance: number): void {
+    const level = strength / (1 + distance * 0.13)
+    if (level < UNHEARD) return
+    if (isWet) {
+      this.burst('bandpass', 700 + Math.random() * 500, 0.8, 0.2, STIR.splash * level, 0.02)
+      this.bubble(2 * level)
+      return
+    }
+    if (act === 'dig' || act === 'root') {
+      const { thud, seconds } = STIR[act]
+      this.burst('lowpass', thud * (0.85 + Math.random() * 0.3), 0.8, seconds, STIR.soil * level, seconds * 0.3)
+      this.burst('bandpass', 1500 + Math.random() * 900, 0.8, seconds * 1.2, STIR.grit * level, seconds * 0.3)
+    }
+    this.rustling(Math.min(1, leaves / LOUD_LEAVES) * level * STIR.rustles[act], 0.24, 0, STIR.crackles)
+  }
+
   /** Dry leaves that rub against each other: a soft rush, and many small crackles in it. */
-  private rustling(level: number, seconds: number, delay = 0): void {
+  private rustling(level: number, seconds: number, delay = 0, crackles = 4): void {
     if (level < 0.03) return
     this.burst('highpass', 2300 + Math.random() * 700, 0.4, seconds, 0.08 * level, seconds * 0.25, delay)
-    for (let i = 0; i < 4 + 10 * level; i++) {
+    for (let i = 0; i < crackles + 10 * level; i++) {
       this.burst('bandpass', 2400 + Math.random() * 3600, 1.6, 0.02 + Math.random() * 0.03, 0.09 * level * (0.3 + Math.random()), 0.002, delay + Math.random() * seconds)
     }
   }

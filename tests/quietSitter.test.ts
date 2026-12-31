@@ -82,15 +82,22 @@ describe('somebody who sits still', () => {
     expect(Math.min(...sits.map(({ least }) => least))).toBeGreaterThan(1)
   })
 
+  /** So far from the first one, and not nearer to any other of the herd. */
+  const beside = (watcher: At, wildlife: Wildlife, metres: number): At => {
+    const [first, ...others] = wildlife.animals
+    const places = Array.from({ length: 16 }, (_, n) => ({ x: first!.position.x + Math.cos(n * 0.39) * metres, z: first!.position.z + Math.sin(n * 0.39) * metres }))
+    const room = (place: { readonly x: number; readonly z: number }): number => Math.min(Infinity, ...others.map(({ position }) => levelDistance(position, place)))
+    return { ...watcher, ...places.reduce((best, place) => (room(place) > room(best) ? place : best)) }
+  }
+
   it('is hardly noticed by a deer that would run from somebody who stands there', () => {
     const flees = (stillness: number): boolean => {
       const [{ wildlife, watcher }] = visits('roeDeer', 'autumn', STANDS) as [{ wildlife: Wildlife; watcher: At }]
       live(wildlife, watcher, 14)
-      const { position, id } = wildlife.animals[0]!
-      const beside = { ...watcher, x: position.x + 3.5, z: position.z, stillness }
+      const { id } = wildlife.animals[0]!
       // To jump there is no movement: they are simply there.
       let isRunning = false
-      live(wildlife, beside, 1, (animal) => { isRunning ||= animal.id === id && animal.action === 'run' })
+      live(wildlife, { ...beside(watcher, wildlife, 3.9), stillness }, 1, (animal) => { isRunning ||= animal.id === id && animal.action === 'run' })
       return isRunning
     }
     expect(flees(STANDS)).toBe(true)
@@ -100,10 +107,10 @@ describe('somebody who sits still', () => {
   it('sees them run as soon as they stand up', () => {
     const [{ wildlife, watcher }] = visits('roeDeer', 'autumn', SITS) as [{ wildlife: Wildlife; watcher: At }]
     live(wildlife, watcher, 14)
-    const beside = { ...watcher, x: wildlife.animals[0]!.position.x + 3.5, z: wildlife.animals[0]!.position.z }
-    live(wildlife, beside, 1)
+    const here = beside(watcher, wildlife, 3.9)
+    live(wildlife, here, 1)
     expect(wildlife.animals.some(({ action }) => action === 'run')).toBe(false)
-    live(wildlife, { ...beside, stillness: STANDS }, 1)
+    live(wildlife, { ...here, stillness: STANDS }, 1)
     expect(wildlife.animals.some(({ action }) => action === 'run')).toBe(true)
   })
 

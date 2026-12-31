@@ -107,7 +107,7 @@ describe('the sounds around the player', () => {
     const drops = [{ delay: 0.2, flight: 0.3, radius: 0.004, inWater: true }, { delay: 0.05, flight: 0.2, radius: 0.007, inWater: false }]
     const happenings: Readonly<Record<string, (ambience: Ambience) => void>> = {
       brush: (a) => { for (let n = 0; n < 40; n++) a.brush(0.07, 0.07) }, cry: (a) => a.cry('raven', { x: 60, z: 20 }, listener), dig: (a) => a.soil('dig'), flush: (a) => a.flush(), heap: (a) => a.soil('heap'), hole: (a) => a.ice(0.8, true, 3), ice: (a) => a.ice(0.2, false, 0),
-      knock: (a) => a.knock('wood', 5, 2), leaves: (a) => a.leaves(0.1, 0), rustle: (a) => a.rustle(), shake: (a) => a.shake(0.6, 0.5, 0.5), splash: (a) => a.splash(0.7, 0.2, 2, drops as never), stone: (a) => a.knock('stone', 5, 2), swing: (a) => a.swing(), thud: (a) => a.knock('ground', 5, 2),
+      knock: (a) => a.knock('wood', 5, 2), leaves: (a) => a.leaves(0.1, 0), rustle: (a) => a.rustle(), shake: (a) => a.shake(0.6, 0.5, 0.5), splash: (a) => a.splash(0.7, 0.2, 2, drops as never), stirDig: (a) => a.stir('dig', 0.5, 0, false, 4), stirStep: (a) => a.stir('step', 0.6, 0.08, false, 5), stirWater: (a) => a.stir('step', 0.6, 0, true, 5), stone: (a) => a.knock('stone', 5, 2), swing: (a) => a.swing(), thud: (a) => a.knock('ground', 5, 2),
       ...Object.fromEntries((['earth', 'grass', 'ice', 'leaves', 'moss', 'mud', 'sand', 'snow', 'stone', 'water', 'wood'] as const).map((surface) => [`step on ${surface}`, (a: Ambience) => a.step(surface, 'walk', 0.05)])),
     }
     const [on, off] = [setUp(0.7), setUp(0)]
@@ -120,6 +120,22 @@ describe('the sounds around the player', () => {
       for (const { begins } of sources) expect(begins, name).not.toBe(Infinity)
     }
     expect(off.audio.nodes.filter(({ isSource }) => isSource)).toEqual([])
+  })
+
+  it('a herd in the leaves is heard, but only from nearby, and it is no storm', () => {
+    const begun = (distance: number): number => {
+      const { audio, ambience } = setUp()
+      const before = audio.nodes.length
+      // Ten boars and their young at a walk, for ten seconds.
+      for (let n = 0; n < 150; n++) {
+        audio.currentTime += 1 / 15
+        ambience.stir('step', 0.42, 0.07, false, distance)
+      }
+      return audio.nodes.slice(before).filter(({ isSource }) => isSource).length
+    }
+    expect(begun(6)).toBeGreaterThan(100)
+    expect(begun(6)).toBeLessThan(1000)
+    expect(begun(60)).toBe(0)
   })
 
   describe('twigs that somebody goes through', () => {

@@ -4,14 +4,15 @@ import { TRAY } from '../../world/feeder/place'
 import type { Animal } from '../../sim/fauna/route'
 import type { Floor } from './footing'
 import type { Gait } from './gait'
-import { legJoints, LEGS, TAIL } from './quadruped'
+import type { Posture } from './posture'
 import type { Puppet } from './puppet'
+import { legJoints, LEGS, TAIL } from './quadruped'
 
 /** Where a body went since the last picture, in its own directions: metres ahead, to its right and up, and radians turned to the left. */
 export interface Step { readonly along: number; readonly aside: number; readonly rise: number; readonly turn: number }
 
 /** An animal at one moment. Seconds since it came; `seed` keeps those of a herd out of step; `carriage` is how much higher it carries its head, radians. */
-export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled'> {
+export interface Moment extends Pick<Animal, 'action' | 'speed' | 'travelled' | 'tracks'> {
   readonly time: number
   readonly seed: number
   readonly carriage: number
@@ -39,6 +40,8 @@ export interface MammalShape {
   readonly spine: number
   /** Radians by which chest, neck, throat and head go down to feed. */
   readonly feed: readonly [chest: number, neck: number, throat: number, head: number]
+  /** The same with the nose at the ground, to smell and to drink. Not every neck is long enough for that: the whole body is tipped forward, by the first number. */
+  readonly nose: readonly [body: number, chest: number, neck: number, throat: number, head: number]
   /** Of those that eat out of the feeder: height of the muzzle at rest, and how far it sinks when they feed from the ground, metres of the body. */
   readonly muzzle?: readonly [height: number, sinks: number]
   readonly sits: 'upright' | 'low' | 'rolled up'
@@ -48,17 +51,23 @@ export interface MammalShape {
 
 type Bends = readonly [number, number, number, number]
 interface Sitting { /** Pitch of the trunk. */ readonly rise: number; /** How far the rump sinks, in parts of the leg. */ readonly drop: number; readonly head: readonly [neck: number, head: number]; readonly hind: Bends; readonly front: Bends }
+type Haunches = Exclude<MammalShape['sits'], 'rolled up'>
 /** The squirrel on its hind legs with its hands free, the hare on its haunches with the front paws on the ground. */
-const SITTING: Readonly<Record<'upright' | 'low', Sitting>> = {
+const SITTING: Readonly<Record<Haunches, Sitting>> = {
   upright: { rise: 0.95, drop: 0.3, head: [-0.35, -0.4], hind: [0.25, -0.5, -0.7, 0], front: [-0.1, 1.15, 0.35, -0.5] },
   low: { rise: 0.4, drop: 0.53, head: [0.05, -0.32], hind: [0.31, -0.46, 0.17, 0], front: [-0.36, -0.04, 0, 0] },
+}
+/** Sitting up with the face between the paws. `stroke`: how much the arms bend to go from the nose to the brow and back. */
+const WASHING: Readonly<Record<Haunches, Sitting & { readonly stroke: Bends }>> = {
+  upright: { ...SITTING.upright, head: [-1.1, -0.9], front: [-0.43, 0.53, -0.22, 0], stroke: [0.17, 0.03, 0, 0] },
+  low: { rise: 0.8, drop: 0.5, head: [-1.1, -0.9], hind: [-0.09, -0.46, 0.17, 0], front: [-0.02, 0.85, -0.1, 0.1], stroke: [0.05, 0.28, 0, 0] },
 }
 
 const TURN = Math.PI * 2
 const breathOf = (time: number, seed: number): number => Math.sin(time * 2.1 + seed * 9)
 
 /** Now and then to another side, and still in between. */
-const glance = (time: number, seed: number, seconds: number, much: number): number => {
+export const glance = (time: number, seed: number, seconds: number, much: number): number => {
   const now = time / seconds + seed * 17
   const [n, t] = [Math.floor(now), fraction(now)]
   const [a, b] = [noise2(n * 7.7 + 0.5, seed * 31) * 1.6, noise2(n * 7.7 + 8.2, seed * 31) * 1.6]
@@ -70,14 +79,19 @@ const MOVING = new Set<Animal['action']>(['walk', 'trot', 'run', 'hop', 'climb']
 
 /** How the head is carried on the way, radians: low and loose at a walk, up when leaping. Neck and head take back this much of what the body tips. */
 const HEAD = { walking: -0.1, leaping: 0.14, level: 0.06, steady: [0.55, 0.35], looks: 0.2, leads: [0.7, 0.5] } as const
+/** With the nose at a scent it is carried this much of the way down, and swings from side to side: radians and times per second. */
+const SCENT = { low: 0.9, swings: 0.13, often: 0.7 } as const
 
-const ALONG = ['neck', 'head', TAIL[1], TAIL[2]] as const
+const ALONG = ['neck', 'throat', 'head', TAIL[1], TAIL[2]] as const
 /** Head and tail of somebody on its way: the legs work, the head stays calm above them and turns first into a bend, the tail comes after. */
-const goAlong = (puppet: Puppet, { time, seed, carriage }: Moment, { go, haste, front, bend, tail }: Gait): void => {
+const goAlong = (puppet: Puppet, { time, seed, carriage }: Moment, { nose }: MammalShape, { go, haste, front, bend, tail }: Gait, scent: number): void => {
   if (go < 1e-3) return
-  puppet.mix('neck', go, lerp(HEAD.walking, HEAD.leaping, haste) + carriage - front * HEAD.steady[0], bend * HEAD.leads[0])
+  const swing = scent * SCENT.swings * Math.sin(TURN * SCENT.often * time + seed * 9)
+  const low = scent * SCENT.low
+  puppet.mix('neck', go, lerp(lerp(HEAD.walking, HEAD.leaping, haste) + carriage, nose[2], low) - front * HEAD.steady[0], bend * HEAD.leads[0] + swing)
+  puppet.mix('throat', go, nose[3] * low)
   // Who walks looks around, who flees looks ahead.
-  puppet.mix('head', go, HEAD.level - carriage * 0.7 - front * HEAD.steady[1], bend * HEAD.leads[1] + glance(time, seed, 2.6, HEAD.looks * (1 - haste)))
+  puppet.mix('head', go, lerp(HEAD.level - carriage * 0.7, nose[4], low) - front * HEAD.steady[1], bend * HEAD.leads[1] + swing + (1 - scent) * glance(time, seed, 2.6, HEAD.looks * (1 - haste)))
   puppet.mix(TAIL[1], go, tail[0])
   puppet.mix(TAIL[2], go, tail[1])
   // All of them answer the body, which does not follow softly while it goes.
@@ -86,11 +100,31 @@ const goAlong = (puppet: Puppet, { time, seed, carriage }: Moment, { go, haste, 
 
 /** `share`: how far the head goes down, 1 to the ground. */
 const feedOn = (puppet: Puppet, { time, seed }: Moment, { feed }: MammalShape, share = 1): void => {
-  const nibble = 0.05 * Math.sin(time * 7 + seed) * (Math.sin(time * 0.9 + seed * 5) > -0.2 ? 1 : 0)
   puppet.bend('chest', feed[0] * share)
   puppet.bend('neck', feed[1] * share, glance(time, seed, 3.4, 0.12))
   puppet.bend('throat', feed[2] * share)
-  puppet.bend('head', feed[3] * share + nibble)
+  puppet.bend('head', feed[3] * share)
+}
+
+/** What is done with the nose at the ground: how much further than for smelling the body is tipped forward, and what neck and head make of it, radians. */
+const NOSE_DOWN = {
+  sniff: [0, 0, 0],
+  drink: [-0.02, 0, 0],
+  // Over the hole, with the shoulders between the elbows.
+  dig: [-0.1, 0.32, -0.27],
+  // The snout goes into the soil.
+  root: [-0.07, 0, 0.05],
+} as const
+type NoseDown = keyof typeof NOSE_DOWN
+const isNoseDown = (action: Animal['action']): action is NoseDown => action in NOSE_DOWN
+
+const lowerNose = (puppet: Puppet, action: NoseDown, { nose }: MammalShape): void => {
+  const [body, neck, head] = NOSE_DOWN[action]
+  puppet.bend('root', nose[0] + body)
+  puppet.bend('chest', nose[1])
+  puppet.bend('neck', nose[2] + neck)
+  puppet.bend('throat', nose[3])
+  puppet.bend('head', nose[4] + head)
 }
 
 /** The muzzle is in the hay above the rim of the tray, metres. Small ones stretch instead of bending down, but only so far. */
@@ -107,21 +141,15 @@ const rollUp = (puppet: Puppet, leg: number): void => {
   for (const name of LEGS) puppet.resize(legJoints(name)[0], 0.3)
 }
 
-const sitDown = (puppet: Puppet, { time, seed }: Moment, leg: number, how: keyof typeof SITTING): void => {
-  const { rise, drop, head, hind, front } = SITTING[how]
-  const isUpright = how === 'upright'
-  // The upright one holds something to nibble at.
-  const nibble = isUpright ? Math.sin(time * 19) : 0
+const sitDown = (puppet: Puppet, { action, time, seed }: Moment, leg: number, how: Haunches): void => {
+  const washes = action === 'groom'
+  const { rise, drop, head, hind, front } = (washes ? WASHING : SITTING)[how]
   puppet.lift = -leg * drop
   puppet.bend('root', rise)
   puppet.bend('neck', head[0])
-  puppet.bend('head', head[1] + 0.05 * nibble, glance(time, seed, 1.6, 0.3))
-  LEGS.forEach((name, n) => {
-    const isFront = n < 2
-    const bends = isFront ? front : hind
-    legJoints(name).forEach((joint, j) => puppet.bend(joint, bends[j]! + (isFront && j === 1 ? 0.06 * nibble : 0)))
-  })
-  if (!isUpright) return
+  puppet.bend('head', head[1], washes ? 0 : glance(time, seed, 1.6, 0.3))
+  LEGS.forEach((name, n) => legJoints(name).forEach((joint, j) => puppet.bend(joint, (n < 2 ? front : hind)[j]!)))
+  if (how === 'low') return
   puppet.bend(TAIL[0], -1.5)
   puppet.bend(TAIL[1], -0.35 + 0.05 * breathOf(time, seed))
   puppet.bend(TAIL[2], 0.6)
@@ -148,105 +176,88 @@ const watchPlayer = (puppet: Puppet, { toward, time, seed, carriage }: Moment): 
   puppet.bend('earLeft', 0, glance(time, seed + 5, 1.7, 0.12))
 }
 
-/** `gait` belongs to this one animal: it knows where its feet stand. */
-export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape, gait: Gait): void => {
+/** Somebody small is quick in everything: how often it nibbles and sniffs, compared to a deer. */
+const quickness = (leg: number): number => (DEER_LEG / leg) ** 0.3
+const DEER_LEG = 0.62
+/** For a while, and then a pause: 0 or 1. `share` of the time it is busy. */
+const inBouts = (time: number, seed: number, seconds: number, share: number): number => (fraction(time / seconds + seed * 7) < share ? 1 : 0)
+
+/** Sniffing: the nose goes to and fro over what it smells, radians and times per second, and twitches with every breath. */
+const SNIFF = { swings: 0.13, often: 0.45, breaths: 5, twitches: 0.03 } as const
+/** Rooting: the snout is pushed into the soil and heaved up again so many times a second, radians of the whole body, the neck and the head. */
+const ROOT = { often: 1.1, body: 0.025, neck: 0.08, head: 0.2, aside: 0.12 } as const
+/** Washing: strokes per second, for as large a share of the time. */
+const WASH = { often: 2.2, busy: 0.75, seconds: 2.6, nods: 0.12 } as const
+
+/** Small quick movements on top of a posture. All of them begin and end softly, whatever comes before and after. */
+const stir = (puppet: Puppet, { time, seed }: Moment, { leg, sits }: MammalShape, posture: Posture): void => {
+  const quick = quickness(leg)
+  const wave = (often: number, late = 0): number => Math.sin(TURN * (often * time + seed) - late)
+  const eats = posture.of('graze') + posture.of('feed')
+  if (eats > STILL) puppet.add('head', eats * 0.05 * Math.sin(time * 7 * Math.sqrt(quick) + seed) * inBouts(time, seed, 7, 0.56), 0)
+  const smells = posture.of('sniff')
+  if (smells > STILL) {
+    const swing = smells * SNIFF.swings * wave(SNIFF.often * quick)
+    puppet.add('neck', 0.03 * smells * wave(SNIFF.often * quick * 0.7), 0, swing)
+    puppet.add('head', smells * SNIFF.twitches * wave(SNIFF.breaths * Math.sqrt(quick)), 0, swing + smells * 0.08 * wave(SNIFF.often * quick * 1.7))
+  }
+  const digs = posture.of('dig')
+  // The head follows the paws a little.
+  if (digs > STILL) puppet.add('head', digs * 0.03 * wave(1.6 * quick), 0, digs * 0.06 * wave(0.4 * quick))
+  const roots = posture.of('root')
+  if (roots > STILL) {
+    const often = ROOT.often * Math.sqrt(quick)
+    puppet.add('root', roots * ROOT.body * wave(often), 0)
+    puppet.add('neck', roots * ROOT.neck * wave(often, 0.5), 0, roots * ROOT.aside * wave(often * 0.31))
+    puppet.add('head', roots * ROOT.head * wave(often, 1), 0, roots * ROOT.aside * wave(often * 0.31, 0.6))
+  }
+  const drinks = posture.of('drink')
+  if (drinks > STILL) puppet.add('throat', drinks * 0.02 * wave(1.7 * Math.sqrt(quick)), 0)
+  const washes = posture.of('groom')
+  if (washes > STILL && sits !== 'rolled up') {
+    const stroke = washes * wave(WASH.often * Math.sqrt(quick)) * inBouts(time, seed, WASH.seconds, WASH.busy)
+    for (const name of ARMS) legJoints(name).forEach((joint, j) => puppet.add(joint, WASHING[sits].stroke[j]! * stroke, 0))
+    puppet.add('head', -WASH.nods * stroke, 0)
+  }
+  const sitsUp = sits === 'upright' ? posture.of('sit') : 0
+  if (sitsUp > STILL) {
+    // It holds something to nibble at.
+    const nibble = sitsUp * Math.sin(time * 19)
+    puppet.add('head', 0.05 * nibble, 0)
+    for (const name of ARMS) puppet.add(legJoints(name)[1], 0.06 * nibble, 0)
+  }
+}
+/** Less of a movement than this is not worth its time. */
+const STILL = 0.01
+const ARMS = LEGS.slice(0, 2)
+
+const rest = (puppet: Puppet, moment: Moment, shape: MammalShape): void => {
   const { action, time, seed } = moment
-  const { leg, sits, tail: [tailAngle, tailSwing] } = shape
+  const { sits, leg } = shape
+  puppet.bend('chest', 0.008 * breathOf(time, seed))
+  if (action === 'graze') feedOn(puppet, moment, shape)
+  else if (action === 'feed') feedOn(puppet, moment, shape, downToTray(moment, shape))
+  else if (action === 'watch') watchPlayer(puppet, moment)
+  else if (isNoseDown(action)) lowerNose(puppet, action, shape)
+  else if (action !== 'sit' && action !== 'groom') lookAround(puppet, moment)
+  else if (sits === 'rolled up') rollUp(puppet, leg)
+  else sitDown(puppet, moment, leg, sits)
+}
+
+/** `gait` and `posture` belong to this one animal: they know where its feet stand, and how it held itself a moment ago. */
+export const poseMammal = (puppet: Puppet, moment: Moment, shape: MammalShape, gait: Gait, posture: Posture): void => {
+  const { action, tracks, time, seed, dt } = moment
+  const [tailAngle, tailSwing] = shape.tail
+  const isMoving = MOVING.has(action)
   puppet.bend('earRight', 0, glance(time, seed + 3, 1.3, 0.5))
   puppet.bend('earLeft', 0, glance(time, seed + 5, 1.7, 0.5))
   puppet.bend(TAIL[0], tailAngle, tailSwing * Math.sin(time * 1.3 + seed))
-  if (!MOVING.has(action)) {
-    puppet.bend('chest', 0.008 * breathOf(time, seed))
-    if (action === 'graze') feedOn(puppet, moment, shape)
-    else if (action === 'feed') feedOn(puppet, moment, shape, downToTray(moment, shape))
-    else if (action === 'watch') watchPlayer(puppet, moment)
-    else if (action !== 'sit') lookAround(puppet, moment)
-    else if (sits === 'rolled up') rollUp(puppet, leg)
-    else sitDown(puppet, moment, leg, sits)
-  }
+  if (!isMoving) rest(puppet, moment, shape)
+  posture.settle(puppet, action, isMoving && tracks, dt)
+  stir(puppet, moment, shape, posture)
   // The gait goes on for a moment after the last step and takes over before the first one, so nothing jumps.
   gait.carry(puppet, moment)
   gait.plant(puppet, moment)
-  goAlong(puppet, moment, gait)
+  goAlong(puppet, moment, shape, gait, posture.of('tracks'))
   gait.level(puppet)
-}
-
-export interface BirdShape {
-  /** Beats per second, and how far the wings go up and down, radians. */
-  readonly beats: number
-  readonly reach: number
-  /** Beats in bursts and shoots along with closed wings in between. */
-  readonly bursts: boolean
-  /** How upright it sits, radians. */
-  readonly upright: number
-  /** Metres from the feet to the waterline of those that swim. */
-  readonly draught: number
-  /** Legs are stretched out behind the tail in flight; short ones disappear in the feathers. */
-  readonly longLegs: boolean
-}
-
-const BURST = { cycle: 0.62, beating: 0.66 } as const
-export const isWing = (joint: string): boolean => joint.startsWith('wing')
-
-const spread = (puppet: Puppet, open: number, inner: number, outer: number): void => {
-  for (const [side, sign] of [['Right', -1], ['Left', 1]] as const) {
-    puppet.bend(`wing${side}1`, 0, 0, sign * inner)
-    puppet.bend(`wing${side}2`, 0, 0, sign * outer)
-    puppet.resize(`wing${side}1`, open)
-    puppet.resize(`fold${side}`, 1 - open)
-  }
-}
-
-export const poseBird = (puppet: Puppet, { action, speed, travelled, time, seed, carriage }: Moment, { beats, reach, bursts, upright: usual, draught, longLegs }: BirdShape): void => {
-  const upright = usual + carriage
-  spread(puppet, 0, 0, 0)
-  if (action === 'fly' || action === 'glide') {
-    const isBeating = action === 'fly' && (!bursts || fraction(time / BURST.cycle + seed) < BURST.beating)
-    const beat = TURN * (time * beats + seed)
-    if (action === 'glide') spread(puppet, 1, 0.13 + 0.03 * Math.sin(time * 0.9 + seed), 0.06)
-    else if (isBeating) spread(puppet, 1, 0.12 + reach * Math.sin(beat), 0.7 * reach * Math.sin(beat - 1.1))
-    if (isBeating && !bursts) puppet.lift = -0.02 * Math.sin(beat)
-    for (const side of ['Right', 'Left'] as const) {
-      puppet.bend(`leg${side}`, -1.52)
-      puppet.resize(`leg${side}`, longLegs ? 1 : 0.35)
-    }
-    return
-  }
-  if (action === 'swim' || action === 'float') {
-    puppet.lift = -draught + 0.004 * Math.sin(time * 1.9 + seed * 7)
-    puppet.bend('body', 0.02 * Math.sin(time * 1.4 + seed * 3))
-    // Dabbling with the head under water now and then.
-    const dips = action === 'float' && Math.sin(time * 0.55 + seed * 11) > 0.55
-    puppet.bend('neck', dips ? -1.5 : 0.04 * Math.sin(time * 5) * Math.min(1, speed * 3), dips ? 0 : glance(time, seed, 2.4, 0.3))
-    puppet.bend('head', dips ? -0.5 : 0, dips ? 0 : glance(time, seed + 1, 1.9, 0.4))
-    for (const side of ['Right', 'Left'] as const) puppet.resize(`leg${side}`, 0.4)
-    return
-  }
-  // On feet: quick turns of the head, a flick of the tail.
-  const looks = glance(time, seed, 0.9, 0.85)
-  const flick = fraction(time * 0.45 + seed) < 0.09 ? 0.3 : 0
-  puppet.bend('body', upright)
-  puppet.bend('head', -upright * 0.75, looks)
-  puppet.bend('tail', -flick)
-  if (action === 'hop') {
-    puppet.lift = 0.028 * Math.abs(Math.sin((travelled / 0.17) * Math.PI))
-    puppet.bend('body', upright * 0.5)
-  } else if (action === 'peck' && fraction(time * 0.7 + seed) < 0.55) {
-    puppet.bend('body', upright - 0.95)
-    puppet.bend('neck', -0.35 + 0.18 * Math.sin(time * 16))
-    puppet.bend('head', -0.25)
-  } else if (action === 'climb') puppet.lift = 0.006 * Math.abs(Math.sin(travelled * 40))
-}
-
-/** On the bark: braced on the tail, hammering in bursts. */
-export const poseWoodpecker = (puppet: Puppet, moment: Moment, shape: BirdShape): void => {
-  const { action, time, seed } = moment
-  if (action === 'fly' || action === 'glide') { poseBird(puppet, moment, shape); return }
-  spread(puppet, 0, 0, 0)
-  const hammers = action === 'peck' && fraction(time * 0.75 + seed) < 0.5
-  // It points up the trunk. Leaning back brings the beak away from the bark, the hammering back to it.
-  puppet.bend('body', 0.28)
-  puppet.bend('tail', 0.12)
-  puppet.bend('neck', hammers ? -0.5 + 0.35 * Math.sin(time * 85) : 0.05)
-  puppet.bend('head', hammers ? -0.75 : -0.3, hammers ? 0 : glance(time, seed, 1.1, 0.7))
 }

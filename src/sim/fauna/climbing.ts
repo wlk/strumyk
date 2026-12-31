@@ -1,12 +1,14 @@
+import type { Season } from '../../config/settings'
 import { add, cross, lerp, levelDistance, normalize, quatInverse, rotate, scale, sub, vec3, type Vec3 } from '../../core/math'
 import { between, pick } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
 import { swellAt } from '../../world/treeFoot'
 import { TREE_SHAPES, treeRotation } from '../../world/treeShapes'
 import { SPECIES } from '../../world/treeSkeleton'
+import { doSomething } from './errands'
 import { move, stay, UP, type Leg, type Waypoint } from './route'
 import { choosiness, nearness } from './trust'
-import { aside, findWay, onGround, sightLine, toward, WALKERS, type Place, type Scene } from './walking'
+import { aside, findWay, onGround, sightLine, toward, wayTo, WALKERS, type Place, type Scene } from './walking'
 import { ahead, type Watcher } from './watcher'
 
 /** Trunks to climb: a single one, thick enough to hide behind, and bare up to here, metres. */
@@ -76,13 +78,6 @@ const OTHER_TREE = [2.5, 11] as const
 /** Trunks count as obstacles with some room around them: ways begin and end a little further out, metres. */
 const CLEAR = 0.5
 
-/** From one place to another, or null if no way leads there. */
-export const hopTo = (scene: Scene, from: Place, to: Place): readonly Place[] | null => {
-  const close = (at: Place): boolean => levelDistance(at, to) < 0.9
-  const way = findWay(scene, WALKERS.squirrel, from, (at) => toward(at, to), levelDistance(from, to) * 1.6 + 2, close)
-  return close(way.at(-1)!) ? [...way, to] : null
-}
-
 /** The foot of a trunk on the side that somebody comes from or goes to, and a place a little further out. */
 export const landingOf = (scene: Scene, tree: TreePlacement, other: Place): { readonly foot: Place; readonly out: Place } => {
   const side = toward(tree, other)
@@ -92,20 +87,20 @@ export const landingOf = (scene: Scene, tree: TreePlacement, other: Place): { re
 
 const groundWay = (scene: Scene, a: TreePlacement, b: TreePlacement): readonly Place[] | null => {
   const [start, end] = [landingOf(scene, a, b), landingOf(scene, b, a)]
-  const way = hopTo(scene, start.out, end.out)
+  const way = wayTo(scene, WALKERS.squirrel, start.out, end.out)
   return way && [start.foot, ...way, end.foot]
 }
 
-/** On the ground in short dashes, with a look around or something to nibble in between. */
-export const dashes = (scene: Scene, way: readonly Place[]): readonly Leg[] => {
+/** On the ground in short dashes. In between it smells what it has buried, digs it out, or sits up. */
+export const dashes = (scene: Scene, way: readonly Place[], season: Season): readonly Leg[] => {
   const { random } = scene
-  const { quick, slow, rest, seconds } = WALKERS.squirrel
+  const { quick, slow } = WALKERS.squirrel
   const points = onGround(scene, WALKERS.squirrel, way)
   const legs: Leg[] = []
   for (let at = 0; at < points.length - 1;) {
     const next = Math.min(points.length - 1, at + 3 + Math.floor(random() * 7))
     legs.push(move(points.slice(at, next + 1), ...(random() < 0.7 ? quick : slow)))
-    if (next < points.length - 1) legs.push(stay(pick(random, rest), between(random, ...seconds)))
+    if (next < points.length - 1) legs.push(...doSomething(random, 'squirrel', season))
     at = next
   }
   return legs
@@ -142,7 +137,7 @@ export const fromTreeToTree = (scene: Scene, [first, goal]: readonly [TreePlacem
   return { legs, trunks: [first, second] }
 }
 
-export const squirrelVisit = (scene: Scene): Climbing | null => {
+export const squirrelVisit = (scene: Scene, season: Season): Climbing | null => {
   const { watcher } = scene
   const there = ahead(watcher, 3)
   const [usual, most] = WALKERS.squirrel.focus
@@ -155,7 +150,7 @@ export const squirrelVisit = (scene: Scene): Climbing | null => {
   if (others.length === 0) return null
   const second = pickNear(scene, others)
   const way = groundWay(scene, first, second)
-  return way && fromTreeToTree(scene, [first, second], [second, first], () => dashes(scene, way))
+  return way && fromTreeToTree(scene, [first, second], [second, first], () => dashes(scene, way, season))
 }
 
 /** Seen from here the trunk is in between. */

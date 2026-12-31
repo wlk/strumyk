@@ -4,18 +4,21 @@ import { levelDistance, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import type { TreePlacement } from '../../world/layout'
 import { alarmAt, lookBeforeFlight } from './alarm'
-import { alongTheWay, headsFor, isTurning, whoIsMet } from './alongTheWay'
+import { alongTheWay, headsFor, isTurning, TRIES, whoIsMet, type Met } from './alongTheWay'
 import { climbAway, escapeUpTree, isBehindTrunk } from './climbing'
+import type { Member } from './company'
+import { runAway } from './escape'
 import { appetite, Guests } from './feeding'
 import { flyAway } from './flying'
+import { canStop, givesWay, isPatient } from './giveWay'
 import type { Habitat } from './habitat'
 import { individual } from './individual'
 import { opening } from './opening'
 import { Pace } from './pace'
-import { PLANS, type Member } from './plans'
-import { advance, lookUp, restOfWay, setOut, stay, turnBack, watching, type Animal, type Leg } from './route'
+import { PLANS } from './plans'
+import { advance, lookUp, pausing, restOfWay, setOut, stay, turnBack, watching, type Animal, type Leg } from './route'
 import { eagerness } from './trust'
-import { runAway, WALKERS, type Runner, type Scene } from './walking'
+import type { Runner, Scene } from './walking'
 import { canSee, type Standpoint, type Watcher } from './watcher'
 
 interface Visitor {
@@ -35,6 +38,10 @@ interface Visitor {
   readonly trunks?: readonly TreePlacement[]
   /** It was there first and is more curious than afraid. */
   readonly isCurious: boolean
+  /** It runs from somebody. */
+  readonly isFleeing: boolean
+  /** Another one stands in its way. For so many seconds it has waited already. */
+  readonly held: number
 }
 export interface Call { readonly voice: Voice; readonly position: Vec3 }
 
@@ -50,6 +57,8 @@ const BEWARE = 0.5
 /** Looking for a way out takes a moment: who has found none waits so long before the next try, seconds. */
 const TRIES_AGAIN = 1.2
 const CURLED_UP = 7
+/** One that runs takes those of its kind along that are not further away than this, metres. They look up and see it run first, seconds. */
+const HERD = { near: 14, after: [0.1, 0.6] } as const
 /** Left behind this far away, metres. */
 const LOST = 95
 /** Somebody small may disappear in the undergrowth here, metres. */
@@ -65,11 +74,16 @@ const CROWD = 14
  * A camera on its flight meets somebody every so many seconds. They stand this far ahead of it, metres, and are forgotten so far behind
  * it. Where it turns round they are nearer: it looks the other way when they turn up.
  */
-const MEETS = { every: [5, 9], ahead: [80, 92], turning: [20, 65], passed: 30 } as const
+const MEETS = { every: [4.5, 8], ahead: [80, 92], turning: [20, 65], passed: 30 } as const
+/** While a place is looked for beside its way, one is tried every so many seconds. */
+const SEEKS = 0.05
 /** Those that it meets first after a jump, metres ahead. */
 const MET_FIRST = [[18, 40], [42, 64], [66, 88]] as const
 /** Slowest and fastest groups, in parts of the usual speed. */
 const PACE = [0.86, 1.16] as const
+
+/** Where it looks, as an angle from +x to +z. */
+const facing = ({ forward }: Animal): number => Math.atan2(forward.z, forward.x)
 
 /** Whether a camera on its flight has left somebody behind. It does not turn round for them. */
 const hasPassed = (watcher: Watcher, at: Vec3): boolean => watcher.isCamera === true && (at.x - watcher.x) * headsFor(watcher) < -MEETS.passed && !canSee(watcher, at)
@@ -84,8 +98,10 @@ export class Wildlife {
   private usual: ReadonlyMap<AnimalKind, number> = new Map()
   private climate: Pick<Settings, 'season' | 'weather'> | null = null
   private untilRetry = 0
-  /** Seconds until a camera meets somebody again. */
+  /** Seconds until a camera meets somebody again, or until the next place for them is tried. */
   private untilMet = 0
+  /** Who that will be, and how many places were not good enough for them. */
+  private sought: { readonly kind: Met; readonly tried: number } | null = null
   private lastId = 0
   private readonly pace = new Pace()
   private readonly guests = new Guests()
@@ -106,15 +122,34 @@ export class Wildlife {
   step(dt: number, at: Standpoint, isFrozen = false): readonly Call[] {
     const scene: Scene = { habitat: this.habitat, random: this.random, isFrozen, watcher: { ...at, ...this.pace.follow(at, dt) } }
     const calls: Call[] = []
-    this.visitors = this.visitors.flatMap((visitor) => {
+    const before = this.visitors
+    this.visitors = before.flatMap((visitor) => {
       const next = this.live(visitor, scene, dt)
       const leg = next?.animal.legs[0]
       if (next && leg?.voice && next.wait <= 0 && (leg !== visitor.animal.legs[0] || visitor.isNew)) calls.push({ voice: leg.voice, position: next.animal.position })
       return next ? [{ ...next, isNew: next.wait > 0 }] : []
     })
+    this.takeAlong(new Set(before.filter(({ isFleeing }) => isFleeing).map(({ animal }) => animal.id)))
     this.invite(scene, dt)
     if (scene.watcher.isCamera) this.accompany(scene, dt)
     return calls
+  }
+
+  /** Where one of a herd begins to run, the others do not wait until they have seen why. Those in the air are on their way already. `ran`: those that ran before. */
+  private takeAlong(ran: ReadonlySet<number>): void {
+    const first = this.visitors.filter(({ isFleeing, animal }) => isFleeing && !ran.has(animal.id))
+    if (first.length === 0) return
+    this.visitors = this.visitors.map((visitor) => {
+      const { kind, animal, alert, isFleeing, wait } = visitor
+      if (isFleeing || wait > 0 || alert !== null || !canStop(animal) || !first.some((one) => one.kind === kind && levelDistance(one.animal.position, animal.position) < HERD.near)) return visitor
+      const seconds = between(this.random, ...HERD.after)
+      return { ...visitor, alert: seconds, cornered: 0, animal: watching(animal, seconds + BEWARE) }
+    })
+  }
+
+  /** Whether another one of its kind is in the way of this one. */
+  private isBlocked({ kind, animal, isFleeing }: Visitor): boolean {
+    return !isFleeing && this.visitors.some((other) => other.kind === kind && other.animal.id !== animal.id && other.wait <= 0 && givesWay(animal, other.animal))
   }
 
   /** Somebody comes right now if there is a place for them. */
@@ -132,29 +167,34 @@ export class Wildlife {
 
   /** A camera has jumped to another part of the forest, and the picture is dark: whom it meets first is there already. */
   populate(season: Season, scene: Scene): void {
-    for (const ahead of MET_FIRST) this.meet(season, scene, ahead, true)
+    for (const ahead of MET_FIRST) {
+      const kind = this.whoComes()
+      for (let tried = 0; kind && tried < TRIES; tried++) if (this.bring(kind, alongTheWay({ ...scene, isDark: true }, kind, season, ahead, tried))) break
+    }
+    this.sought = null
     this.untilMet = between(this.random, ...MEETS.every)
   }
 
-  private meet(season: Season, scene: Scene, ahead: readonly [near: number, far: number], isDark = false): boolean {
-    const kind = whoIsMet(this.random, (one) => this.usual.has(one))
-    return kind !== null && this.bring(kind, alongTheWay({ ...scene, isDark }, kind, season, ahead))
-  }
+  private whoComes(): Met | null { return whoIsMet(this.random, (one) => this.usual.has(one)) }
 
   /** A camera is past every place after a few seconds. So that it sees somebody at all, they are there before it comes. */
   private accompany(scene: Scene, dt: number): void {
     this.untilMet -= dt
     if (this.untilMet > 0 || !this.climate) return
-    const isCrowded = this.visitors.filter(({ kind }) => !HIGH_IN_THE_SKY.has(kind)).length > CROWD
-    const isMet = !isCrowded && this.meet(this.climate.season, scene, isTurning(scene.watcher) ? MEETS.turning : MEETS.ahead)
-    this.untilMet = isMet ? between(this.random, ...MEETS.every) : RETRY
+    this.untilMet = RETRY
+    if (this.visitors.filter(({ kind }) => !HIGH_IN_THE_SKY.has(kind)).length > CROWD) return
+    const { kind, tried } = this.sought ?? { kind: this.whoComes(), tried: 0 }
+    if (!kind) return
+    const isMet = this.bring(kind, alongTheWay({ ...scene, isDark: false }, kind, this.climate.season, isTurning(scene.watcher) ? MEETS.turning : MEETS.ahead, tried))
+    this.sought = isMet || tried + 1 >= TRIES ? null : { kind, tried: tried + 1 }
+    this.untilMet = isMet ? between(this.random, ...MEETS.every) : SEEKS
   }
 
   private bring(kind: AnimalKind, members: readonly Member[] | null, isCurious = false): boolean {
-    if (!members) return false
+    if (!members?.length) return false
     // Those who come together keep together.
     const pace = between(this.random, ...PACE)
-    this.visitors = [...this.visitors, ...members.filter(({ legs }) => legs.some(({ type }) => type === 'move')).map((member) => this.enter(kind, member, pace, isCurious))]
+    this.visitors = [...this.visitors, ...members.map((member) => this.enter(kind, member, pace, isCurious))]
     return true
   }
 
@@ -165,7 +205,7 @@ export class Wildlife {
 
   private enter(kind: AnimalKind, { look, scale, legs, wait, trunks }: Member, pace: number, isCurious: boolean): Visitor {
     const self = individual(this.random, look)
-    return { kind, wait, isCurious, isLeaving: false, alert: null, cornered: 0, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
+    return { kind, wait, isCurious, isLeaving: false, isFleeing: false, alert: null, cornered: 0, held: 0, isNew: true, animal: setOut({ id: ++this.lastId, look, scale: scale * self.size, self, legs, pace }), ...(trunks && { trunks }) }
   }
 
   private invite(scene: Scene, dt: number): void {
@@ -190,13 +230,14 @@ export class Wildlife {
     const { kind } = visitor
     const { watcher } = scene
     const isMoving = !watcher.isCamera && Math.hypot(watcher.speedX, watcher.speedZ) > NOTICED
-    const animal = advance(isMoving ? lookUp(visitor.animal) : visitor.animal, dt)
+    const held = this.isBlocked(visitor) ? visitor.held + dt : 0
+    const animal = held > 0 && isPatient(held) ? pausing(visitor.animal) : advance(isMoving ? lookUp(visitor.animal) : visitor.animal, dt)
     if (HIGH_IN_THE_SKY.has(kind)) return animal.legs.length > 0 ? { ...visitor, animal } : null
     const distance = levelDistance(watcher, animal.position)
     if (distance > LOST || hasPassed(watcher, animal.position)) return null
     if (animal.legs.length === 0) return this.isGone(animal, scene, distance) ? null : this.leave({ ...visitor, animal }, scene)
     if (!visitor.isLeaving && this.isOver(kind, scene)) return this.leave({ ...visitor, animal }, scene)
-    return this.beware({ ...visitor, animal }, scene, distance, dt)
+    return this.beware({ ...visitor, animal, held }, scene, distance, dt)
   }
 
   /** It runs away from somebody who comes too close, and again from somebody who goes after it. Most look at them for a moment first. */
@@ -232,11 +273,15 @@ export class Wildlife {
   private startle(visitor: Visitor, scene: Scene): Visitor {
     const { kind, animal } = visitor
     if (kind === 'hedgehog') return this.follow(visitor, [stay('sit', CURLED_UP), ...restOfWay(animal)])
-    if (BIRDS.has(kind)) return animal.action === 'fly' ? visitor : this.follow(visitor, [flyAway(scene, animal.position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
+    if (BIRDS.has(kind)) return animal.action === 'fly' ? visitor : this.follow({ ...visitor, isFleeing: true }, [flyAway(scene, animal.position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
     if (kind === 'squirrel') return this.startleSquirrel(visitor, scene)
-    const { flight } = WALKERS[kind as Runner]
-    const leg = runAway(scene, WALKERS[kind as Runner], animal.position, flight)
-    return leg ? this.follow(visitor, [leg]) : this.corner(visitor)
+    return this.run(visitor, scene)
+  }
+
+  private run(visitor: Visitor, scene: Scene): Visitor {
+    const { kind, animal } = visitor
+    const legs = runAway(scene, kind as Runner, animal.position, facing(animal), true)
+    return legs ? this.follow({ ...visitor, isFleeing: true }, legs) : this.corner(visitor)
   }
 
   private startleSquirrel(visitor: Visitor, scene: Scene): Visitor {
@@ -247,9 +292,7 @@ export class Wildlife {
       return back ? this.follow(visitor, [back]) : visitor
     }
     const escape = escapeUpTree(scene, animal.position)
-    if (escape) return { ...this.follow(visitor, escape.legs), trunks: escape.trunks }
-    const leg = runAway(scene, WALKERS.squirrel, animal.position, WALKERS.squirrel.flight)
-    return leg ? this.follow(visitor, [leg]) : this.corner(visitor)
+    return escape ? { ...this.follow(visitor, escape.legs), trunks: escape.trunks } : this.run(visitor, scene)
   }
 
   private follow(visitor: Visitor, legs: readonly Leg[]): Visitor { return { ...visitor, isLeaving: true, animal: { ...visitor.animal, legs, progress: 0 } } }
@@ -261,9 +304,7 @@ export class Wildlife {
     const [trunk] = trunks.toSorted((a, b) => levelDistance(position, a) - levelDistance(position, b))
     if (trunk && Math.abs(up.y) < 0.5) return this.follow(visitor, [climbAway(scene, trunk, position.y - trunk.y, Math.atan2(up.z, up.x))])
     if (BIRDS.has(kind)) return this.follow(visitor, [flyAway(scene, position, { speed: FLIGHT_SPEED, bounces: kind !== 'mallards' })])
-    const walker = WALKERS[kind as Runner]
-    const leg = runAway(scene, walker, position, walker.quick)
     // Nowhere to go: rest a little and try again.
-    return this.follow(visitor, [leg ?? stay('stand', 3)])
+    return this.follow(visitor, runAway(scene, kind as Runner, position, facing(animal), false) ?? [stay('stand', 3)])
   }
 }

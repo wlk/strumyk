@@ -33,6 +33,7 @@ const SOUNDS: Required<Handlers<readonly [ambience: Ambience, ear: Ear]>> = {
   soil: ({ action, position }, ambience, ear) => ambience.soil(action, apart(position, ear)),
   splash: ({ strength, size, position, drops }, ambience, ear) => ambience.splash(strength, size, apart(position, ear), drops),
   step: ({ surface, pace, leaves, position }, ambience, ear) => ambience.step(surface, pace, leaves, apart(position, ear)),
+  stir: ({ act, strength, leaves, isWet, position }, ambience, ear) => ambience.stir(act, strength, leaves, isWet, apart(position, ear)),
   strike: silent,
   swing: (_event, ambience) => ambience.swing(),
   // Rain and wind are heard as the forest gets them, little by little.

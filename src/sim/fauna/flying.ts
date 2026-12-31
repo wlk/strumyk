@@ -131,6 +131,8 @@ export interface SongbirdHabits {
 /** Too close to the player for a small bird. */
 export const isTooClose = ({ watcher }: Scene, at: Pick<Vec3, 'x' | 'z'>): boolean => levelDistance(watcher, at) < WALKERS.blackbird.shy * nearness(watcher)
 
+/** On the ground a bird pecks and looks around in turn, seconds. */
+const FORAGES = { rests: ['peck', 'perch'], seconds: [1, 3.5] } as const
 /** Pecking and hopping about. Returns null where there is no place to land. */
 const forage = (scene: Scene, at: Place): { readonly landing: Vec3; readonly legs: readonly Leg[]; readonly end: Vec3 } | null => {
   const { random, habitat } = scene
@@ -139,7 +141,7 @@ const forage = (scene: Scene, at: Place): { readonly landing: Vec3; readonly leg
   const points = onGround(scene, walker, findWay(scene, walker, at, wandering(random() * 6.28, random, 1.2), between(random, 1.6, 4)))
   const legs: Leg[] = [stay('perch', between(random, 0.5, 1.5))]
   for (let n = 0; n < points.length - 1; n += 2) {
-    legs.push(move(points.slice(n, n + 3), ...walker.slow), stay(pick(random, walker.rest), between(random, ...walker.seconds)))
+    legs.push(move(points.slice(n, n + 3), ...walker.slow), stay(pick(random, FORAGES.rests), between(random, ...FORAGES.seconds)))
   }
   return { legs, landing: points[0]!.at, end: points.at(-1)!.at }
 }
@@ -221,6 +223,10 @@ export const kingfisherVisit = (scene: Scene): readonly Leg[] | null => {
 }
 
 const POND = { search: 44, step: 4, share: 0.6 } as const
+/** Ducks slow down over the last metres, and need some until they are as fast as in the open: 18 metres per second there. */
+const DUCKS = { land: 11, leave: 13 } as const
+/** They swim a little and rest, so often and for so many seconds. */
+const SWIMS = { stops: [2, 4], seconds: [4, 12] } as const
 
 /** Down onto open water along the stream, some swimming, and off again. */
 export const mallardVisit = (scene: Scene, places: readonly Place[]): readonly Leg[] | null => {
@@ -231,15 +237,15 @@ export const mallardVisit = (scene: Scene, places: readonly Place[]): readonly L
   const start = vec3(from, habitat.levelAt(first.x, first.z) + 15, zAt(from, 0))
   if (canSee(watcher, start) && levelDistance(watcher, start) < 40) return null
   let here = first
-  const legs: Leg[] = [fly(scene, start, vec3(first.x, habitat.levelAt(first.x, first.z), first.z), { speed: 10, voice: 'mallard' }), stay('float', between(random, 2, 5))]
-  for (let n = pickCount(random, walker.stops); n > 0; n--) {
+  const legs: Leg[] = [fly(scene, start, vec3(first.x, habitat.levelAt(first.x, first.z), first.z), { speed: DUCKS.land, voice: 'mallard' }), stay('float', between(random, 2, 5))]
+  for (let n = pickCount(random, SWIMS.stops); n > 0; n--) {
     const way = findWay(scene, walker, here, wandering(random() * 6.28, random, 1), between(random, 4, 10))
     if (way.length < 3) continue
     here = way.at(-1)!
-    legs.push(move(onGround(scene, walker, way), ...walker.slow), stay('float', between(random, ...walker.seconds), random() < 0.3 ? 'mallard' : undefined))
+    legs.push(move(onGround(scene, walker, way), ...walker.slow), stay('float', between(random, ...SWIMS.seconds), random() < 0.3 ? 'mallard' : undefined))
   }
   const end = vec3(here.x, habitat.levelAt(here.x, here.z), here.z)
-  return [...legs, flyAway(scene, end, { speed: 11, voice: 'mallard' })]
+  return [...legs, flyAway(scene, end, { speed: DUCKS.leave, voice: 'mallard' })]
 }
 
 /** Open water close enough to be seen, for so many ducks next to each other. */
@@ -258,12 +264,12 @@ export const pondsInView = (scene: Scene, count: number): readonly (readonly Pla
   })
 }
 
-const SKY = { out: 165, speed: 13, height: [40, 58], past: [30, 70], calls: 4 } as const
+const SKY = { out: 165, height: [40, 58], past: [30, 70], calls: 4 } as const
 /** Distance between two birds of a formation, backward and sideways, metres. */
 const ECHELON = { back: 2.4, side: 1.9 } as const
 
-/** A wedge high above the trees. Returns the legs of every bird; the first one leads and calls. */
-export const formation = (scene: Scene, count: number, voice: Voice): readonly (readonly Leg[])[] => {
+/** A wedge high above the trees, so many metres per second fast. Returns the legs of every bird; the first one leads and calls. */
+export const formation = (scene: Scene, count: number, voice: Voice, speed: number): readonly (readonly Leg[])[] => {
   const { watcher, random, habitat } = scene
   const bearing = sightLine(watcher) + between(random, -0.4, 0.4)
   const over = aside(watcher, bearing, between(random, ...SKY.past))
@@ -278,7 +284,7 @@ export const formation = (scene: Scene, count: number, voice: Voice): readonly (
       return { up: UP, at: vec3(x, height + Math.sin(rank * 1.7) * 0.4, z) }
     }
     const cuts = n === 0 ? SKY.calls : 1
-    return Array.from({ length: cuts }, (_, k) => move([at(lerp(-SKY.out, SKY.out, k / cuts)), at(lerp(-SKY.out, SKY.out, (k + 1) / cuts))], 'fly', SKY.speed, n === 0 ? voice : undefined))
+    return Array.from({ length: cuts }, (_, k) => move([at(lerp(-SKY.out, SKY.out, k / cuts)), at(lerp(-SKY.out, SKY.out, (k + 1) / cuts))], 'fly', speed, n === 0 ? voice : undefined))
   })
 }
 

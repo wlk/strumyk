@@ -3,7 +3,8 @@ import { createRandom } from '../src/core/random'
 import { Habitat } from '../src/sim/fauna/habitat'
 import { individual } from '../src/sim/fauna/individual'
 import { advance, move, setOut, UP, type Gait } from '../src/sim/fauna/route'
-import { findWay, onGround, runAway, STEP as POINT, WALKERS, type Place, type Scene } from '../src/sim/fauna/walking'
+import { runAway } from '../src/sim/fauna/escape'
+import { findWay, onGround, STEP as POINT, WALKERS, type Place, type Scene } from '../src/sim/fauna/walking'
 import { TreeIndex } from '../src/world/woods'
 import { range } from './measures'
 
@@ -84,11 +85,14 @@ describe('ways over steep ground', () => {
     expect(range(way.map(({ z }) => z))).toBeLessThan(1e-9)
   })
 
-  it('who flees takes the shortest way, however steep', () => {
-    const scene = sceneOn(hill(0.6))
-    const leg = runAway(scene, WALKERS.roeDeer, HERE, WALKERS.roeDeer.flight)!
-    if (leg.type !== 'move') throw new Error('It does not run')
-    expect(range(leg.points.map(({ at }) => at.z))).toBeLessThan(1e-9)
+  it('who flees goes up steeper than somebody who has time, but does not run straight up the hill either', () => {
+    const height = hill(0.6)
+    const steepest = (isChased: boolean): number => {
+      const way = runAway(sceneOn(height), 'roeDeer', HERE, 0, isChased)!.flatMap((leg) => (leg.type === 'move' ? leg.points : []))
+      return Math.max(...way.slice(1).map(({ at }, n) => Math.abs(at.y - way[n]!.at.y) / Math.max(0.05, Math.hypot(at.x - way[n]!.at.x, at.z - way[n]!.at.z))))
+    }
+    expect(steepest(true)).toBeLessThan(0.55)
+    expect(steepest(false)).toBeLessThan(steepest(true) + 1e-9)
   })
 
   it('the way follows the ground', () => {

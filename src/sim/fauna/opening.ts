@@ -1,10 +1,11 @@
 import type { Season } from '../../config/settings'
 import { lerp, levelDistance, smoothstep } from '../../core/math'
 import { between } from '../../core/random'
-import { deer, type Member } from './plans'
+import type { Member } from './company'
+import { deer } from './plans'
 import { move, stay, type Leg, type Waypoint } from './route'
 import { isInSight, SIGHT } from './sight'
-import { aside, cutWay, findWay, isPassable, onGround, sightLine, STEP, toward, wandering, WALKERS, type Place, type Scene } from './walking'
+import { aside, cutWay, findWay, isPassable, onGround, roughWay, sightLine, STEP, toward, wandering, WALKERS, type Place, type Scene } from './walking'
 
 /** The scene at the beginning of every walk: deer that are there already when the mist opens, and take notice of the player. */
 
@@ -75,7 +76,7 @@ const findStage = (scene: Scene): Stage | null => {
     for (const away of COURSES) for (const side of [-1, 1]) {
       const heading = toward(watcher, place) + side * (Math.PI / 2 - away)
       const course = wandering(heading, random)
-      const way = findWay(scene, walker, place, course, LEAST_WAY)
+      const way = roughWay(scene, walker, place, course, LEAST_WAY)
       const end = way.at(-1)!
       if (levelDistance(end, place) < LEAST_WAY * STRAIGHT) continue
       const worth = standing + Array.from({ length: steps }, (_, n) => showing(scene, way[Math.round(((n + 1) * STAGE.every) / STEP)] ?? end)).reduce((sum, value) => sum + value, 0)
