@@ -13,6 +13,11 @@ import { Watching } from './watching'
 
 /** How often somebody who moves looks for a seat, and somebody who stands and looks at the same place, seconds. */
 const LOOKS = { often: 0.1, seldom: 0.6 } as const
+/**
+ * The ground is a seat only on a bank: with water in front that is no further away than `within` and at least so `deep`. And only for whoever
+ * looks at the ground, further down than `below`: otherwise the hint would be there wherever somebody stands beside the stream. Metres, radians.
+ */
+const BANK = { within: 3, every: 0.3, deep: 0.03, below: -0.3 } as const
 /** Somebody has moved: metres and radians. */
 const MOVED = { by: 0.02, turned: 0.03 } as const
 /** Slower than this they may sit down, and a little faster they are told that they could, m/s. */
@@ -26,8 +31,9 @@ const PATIENCE = 0.7
 const WATER = { boots: 0.3, below: 0.05, more: 0.04 } as const
 /** Nobody sits down on somebody else: metres from head to head, seen from above. */
 const TAKEN = 0.55
-/** A seat that is this much higher or lower than it was carries nobody any more, metres. */
+/** A seat that is this much higher or lower than it was carries nobody any more, metres, and on the ground: soil gives way a little. */
 const SHIFTED = 0.045
+const DUG = 0.09
 /** The forest gets used to somebody who sits still in so many seconds, and forgets that sooner. Not before they have come to rest there, as a share of the way down. */
 const STILLNESS = { comes: 15, goes: 1.5, from: 0.95 } as const
 
@@ -39,7 +45,7 @@ export class Sitting implements System {
   /** Seconds that are left of a wish to sit. */
   private wish = 0
   private quiet = 0
-  private seen: { readonly feet: Vec3; readonly yaw: number } | null = null
+  private seen: { readonly feet: Vec3; readonly yaw: number; readonly pitch: number } | null = null
   private readonly aside = new Aside()
   private readonly often = every(LOOKS.often)
   private readonly seldom = every(LOOKS.seldom)
@@ -69,12 +75,12 @@ export class Sitting implements System {
     return seat ? aheadOnSeat(seat, yaw, this.aside.now) : yaw
   }
 
-  step({ intent }: Moment): void {
+  step({ intent, pitch }: Moment): void {
     const seat = this.stage.player.seatAt()
     if (seat) this.aside.toward(seat.yaw, intent.yaw, STEP)
     else this.aside.forget()
     if (seat && this.taken) this.stay(this.taken)
-    else this.look(intent)
+    else this.look(intent, pitch)
     const isStill = seat !== null && seat.share > STILLNESS.from && !this.stage.player.isRising
     this.quiet = clamp01(this.quiet + STEP * (isStill ? 1 / STILLNESS.comes : -1 / STILLNESS.goes))
   }
@@ -86,7 +92,9 @@ export class Sitting implements System {
     if (this.often() && !(this.carries(seat) && this.isDry(seat, WATER.more))) this.rise()
   }
 
-  private carries({ item, top }: Seat): boolean {
+  private carries({ item, top, onGround }: Seat): boolean {
+    // Somebody else may dig there.
+    if (onGround) return Math.abs(this.stage.ground.heightAt(top.x, top.z) - top.y) < DUG
     // Trunks and boulders stay where they are.
     if (item === null) return true
     const { physics } = this.stage
@@ -94,14 +102,14 @@ export class Sitting implements System {
     return hit?.owner.type === 'item' && hit.owner.id === item && hit.distance > 0
   }
 
-  private look(intent: MoveIntent): void {
+  private look(intent: MoveIntent, pitch: number): void {
     this.taken = null
     this.wish = Math.max(0, this.wish - STEP)
     const { player } = this.stage
     if (!this.isFree) { this.offered = null; return }
-    if (this.wish > 0 && player.speed < SLOW.sits && intent.forward === 0 && intent.right === 0) return this.sitDown(intent.yaw)
+    if (this.wish > 0 && player.speed < SLOW.sits && intent.forward === 0 && intent.right === 0) return this.sitDown(intent.yaw, pitch)
     const [often, seldom] = [this.often(), this.seldom()]
-    if (seldom || (often && this.hasMoved(intent.yaw))) this.offered = player.speed < SLOW.told ? this.find(intent.yaw) : null
+    if (seldom || (often && this.hasMoved(intent.yaw, pitch))) this.offered = player.speed < SLOW.told ? this.find(intent.yaw, pitch) : null
   }
 
   /** On both feet, and with nothing else to do. */
@@ -112,16 +120,16 @@ export class Sitting implements System {
     return player.isGrounded && !player.isClimbing && !player.isCrouching && footwork.swingAt() === null && areHandsFree && !this.stage.get(Pushing).isPushing
   }
 
-  private hasMoved(yaw: number): boolean {
+  private hasMoved(yaw: number, pitch: number): boolean {
     const [{ feet }, seen] = [this.stage.player, this.seen]
-    if (seen && Math.hypot(feet.x - seen.feet.x, feet.z - seen.feet.z) < MOVED.by && Math.abs(turnBetween(seen.yaw, yaw)) < MOVED.turned) return false
-    this.seen = { feet, yaw }
+    if (seen && Math.hypot(feet.x - seen.feet.x, feet.z - seen.feet.z) < MOVED.by && Math.max(Math.abs(turnBetween(seen.yaw, yaw)), Math.abs(seen.pitch - pitch)) < MOVED.turned) return false
+    this.seen = { feet, yaw, pitch }
     return true
   }
 
-  private sitDown(yaw: number): void {
+  private sitDown(yaw: number, pitch: number): void {
     this.wish = 0
-    const seat = this.find(yaw)
+    const seat = this.find(yaw, pitch)
     if (!seat || !this.stage.player.sitDown(seat, turnBetween(yaw, seat.yaw))) return
     // A throw that was being prepared is not one any more.
     this.stage.get(Handiwork).gear.cancel()
@@ -129,10 +137,20 @@ export class Sitting implements System {
     this.offered = null
   }
 
-  private find(yaw: number): Seat | null {
+  private find(yaw: number, pitch: number): Seat | null {
     const { physics, player } = this.stage
-    const seat = findSeat(physics, player.feet, yaw, this.stage.get(Treading).footwork.carrying)
-    return seat && this.isDry(seat) && !this.isOccupied(seat) ? seat : null
+    const seat = findSeat(physics, player.feet, yaw, this.stage.get(Treading).footwork.carrying, {
+      bank: (at, out) => pitch < BANK.below && this.isBeforeWater(at, out),
+      suits: (found) => this.isDry(found),
+    })
+    // Whoever stands before a seat that is taken is not sent to another one.
+    return seat && !this.isOccupied(seat) ? seat : null
+  }
+
+  private isBeforeWater(at: Vec3, out: Vec3): boolean {
+    const { sim } = this.stage.water
+    for (let far: number = BANK.every; far <= BANK.within; far += BANK.every) if (sim.depthAt(at.x + out.x * far, at.z + out.z * far) > BANK.deep) return true
+    return false
   }
 
   private isDry({ boots, top }: Seat, more = 0): boolean {

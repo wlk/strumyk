@@ -97,7 +97,7 @@ Everything can be played with the keyboard alone. The mouse makes looking around
 | `Shift` | hold to walk slowly |
 | `Ctrl` or `C` | hold to crouch, also to get below fallen trunks |
 | `Space` | jump, or climb onto a trunk in front of you |
-| `Z` | sit down on a trunk, a log, a stump or a boulder; `Z` again, or any step, and you stand up |
+| `Z` | sit down on a trunk, a log, a stump or a boulder, on the edge of a footbridge, the jetty or a stair, or on the bank when you look at the ground; `Z` again, or any step, and you stand up |
 | `E` | pick up, take the shovel, shake a tree; hold to drag a branch, release to leave it |
 | `F` or left button | tap to hit with the thing in your hand, hold and release to throw it; with the shovel: dig (hold to keep digging); with empty hands: the same as `X` |
 | `X` | tap to kick, also with something in your hands; hold in front of a rock to push it |
@@ -123,7 +123,7 @@ counts: a key hides them, a touch brings them back.
 | Rest of the screen | drag to look around |
 | **Jump**, **Climb** | jump, or climb onto the trunk in front of you |
 | **Crouch** | crouch, tap again to stand up |
-| **Sit down**, **Stand up** | when there is something to sit on in front of you |
+| **Sit down**, **Stand up** | when there is something to sit on in front of you, when you stand at an edge, or when you look at the ground beside the water |
 | **Pick up**, **Take**, **Shake**, **Collect** | what you can do with the thing in the middle of the picture |
 | **Hold to drag** | a branch comes along until you let go; move the thumb to look around while you do |
 | **Hit / throw** | tap to hit, hold and let go to throw |
@@ -277,6 +277,10 @@ like, and stay as long as you like. After a quarter of a minute the forest has g
 little more often. You hear what is lost between your steps: the stream from further away, the wind in the crowns, birds in
 the distance, and the music steps back. Any step, a jump, a kick or `Z` again, and you stand up. You also do when the water
 rises to your seat, or when what you sit on is taken away. Hands and tools have to wait until then.
+
+You can also sit down where you stand. At the end of the jetty, on the footbridge, on the stairs of the tower, on a flat boulder
+or across a trunk over the stream your legs hang over the edge. On the bank you sit on the ground: stand within three metres of
+the water, face it, look down at the ground, and press `Z`.
 
 **Push with your legs.** Walk into a rock, stick, branch or log and it moves. Small logs roll away, the more so if you
 run; big ones move only a little and slow you down, and you can step onto them.

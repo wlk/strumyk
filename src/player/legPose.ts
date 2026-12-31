@@ -148,14 +148,17 @@ export const legPose = (
   const wanted = kneeOf(side, hip, target.ankle, hips, foot, footing)
   const knee = before ? swungAround(normalize(sub(target.ankle, hip)), rotate(quatFromYaw(hips), before.knee), wanted, KNEE_RATE * dt) : wanted
   const { joint, end } = bend(hip, target.ankle, THIGH, SHIN, knee)
-  const front = add(aheadOf(target.yaw), scale(UP, seated))
+  const ahead = aheadOf(target.yaw)
+  // The front of a bone is a quarter turn up from where it points: ahead for a leg that stands, up for a thigh that lies on a seat, and back for one whose knee is far above the hip.
+  const frontOf = (bone: Vec3): Vec3 => (seated === 0 ? ahead : lerp3(ahead, sub(scale(UP, dot(bone, ahead)), scale(ahead, bone.y)), seated))
+  const [thigh, shin] = [sub(joint, hip), sub(end, joint)].map(normalize) as [Vec3, Vec3]
   const pitched = (angle: number): BonePose['rotation'] => quatMultiply(quatFromYaw(target.yaw), quatFromAxis(vec3(1, 0, 0), target.slope - angle))
   const rotation = pitched(target.tilt)
   return {
     knee: rotate(quatFromYaw(-hips), knee), pushed,
     bones: [
-      [`${side}:thigh`, boneAlong(hip, sub(joint, hip), front)],
-      [`${side}:shin`, boneAlong(joint, sub(end, joint), front)],
+      [`${side}:thigh`, boneAlong(hip, thigh, frontOf(thigh))],
+      [`${side}:shin`, boneAlong(joint, shin, frontOf(shin))],
       [`${side}:foot`, { position: end, rotation }],
       [`${side}:toes`, { position: add(end, rotate(rotation, vec3(0, TOES.up - BODY.ankle, -TOES.ahead))), rotation: pitched(toePitch(target.tilt)) }],
     ],
