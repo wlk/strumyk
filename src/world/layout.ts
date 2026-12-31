@@ -19,6 +19,7 @@ import { roomFor } from './spots/room'
 import { isFlooded } from './pools'
 import { placeBoulders } from './stones'
 import { zAt } from './stream'
+import { GREW_AROUND, isAtFootbridge } from './structures'
 import { SPECIES, type BranchNode } from './treeSkeleton'
 import { plantTrees, TreeIndex } from './woods'
 
@@ -106,9 +107,9 @@ const placeShovelSpots = (trees: readonly TreePlacement[], boulders: readonly Bo
     return { x, z: zAt(x, distance), yaw: n * 1.7 }
   })
 
-/** The forest grew first: only what stands in the way of the ruins and the other places is taken out, everything else stays where it always was. */
+/** The forest grew first: only what stands in the way of the ruins, the footbridge and the other places is taken out, everything else stays where it always was. */
 const makeRoom = (trees: readonly TreePlacement[], isTaken: Occupies): readonly TreePlacement[] => {
-  const left = trees.filter((tree) => isClearOfRuins(tree) && !isTaken(tree.x, tree.z, trunkSize(tree))).map((tree, id) => ({ ...tree, id }))
+  const left = trees.filter((tree) => isClearOfRuins(tree) && !isTaken(tree.x, tree.z, trunkSize(tree)) && !isAtFootbridge(tree.x, tree.z, trunkSize(tree))).map((tree, id) => ({ ...tree, id }))
   const ruins = plantRuins(left.length)
   return [...left, ...ruins, ...plantSpots(left.length + ruins.length)]
 }
@@ -117,7 +118,7 @@ const trunkSize = ({ species, scale }: TreePlacement): number => (SPECIES[specie
 /** Boulders closer to the tower than this would stand in its walls, metres. */
 const BOULDER_ROOM = 0.8
 export const createLayout = (seed = 7): Layout => {
-  const trees = plantTrees(seed, crossings())
+  const trees = plantTrees(seed, crossings(GREW_AROUND))
   const strewn = placeBoulders(trees, createRandom(seed + 1))
   const { ruins, wood } = createRuins()
   const { spots, wood: spotWood, isTaken: isSpot } = createSpots()
@@ -137,7 +138,5 @@ export const createLayout = (seed = 7): Layout => {
   const bushes = plantBushes({ ...before, isTaken: isFull }, seed + 5)
   // It stands where there was room, and nothing makes room for it: see `feeder/place.ts`.
   const feeder = createFeeder()
-  // Its wood comes first. Physics takes solid things in the order in which they come, and with this one the log beside the start
-  // finds the same hold as ever. With it at the end that log slips off its trunk, and slides through the first picture of the walk.
-  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, feeder, wood: [...feeder.wood, ...fallen, ...wood, ...spotWood, ...land.wood] }
+  return { ...before, trees: [...land.trees, ...bushes], ruins, spots, feeder, wood: [...fallen, ...wood, ...spotWood, ...feeder.wood, ...land.wood] }
 }

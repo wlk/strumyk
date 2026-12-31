@@ -45,6 +45,18 @@ export const pulled = ({ at, speed }: Moving, goal: number, rate: number, dt: nu
   return { at: goal + left, speed: drift * kept - rate * left }
 }
 
+/** What muscles can do: the highest speed, and how fast they get there, per second and per second squared. */
+export interface Muscles { readonly most: number; readonly push: number }
+/** The same, driven to `goal` by muscles. It stays with a goal that moves slowly, and hurries to one that is suddenly somewhere else. */
+export const driven = (now: Moving, goal: number, { most, push }: Muscles, dt: number): Moving => {
+  if (dt <= 0) return now
+  const [off, each] = [goal - now.at, push * dt]
+  // No faster than it can still stop in time, which it does in steps.
+  const fastest = Math.min(most, Math.sqrt((each * each) / 4 + 2 * push * Math.abs(off)) - each / 2)
+  const speed = now.speed + clamp(clamp(off / dt, -fastest, fastest) - now.speed, -each, each)
+  return { at: now.at + speed * dt, speed }
+}
+
 export const vec3 = (x: number, y: number, z: number): Vec3 => ({ x, y, z })
 export const add = (a: Vec3, b: Vec3): Vec3 => vec3(a.x + b.x, a.y + b.y, a.z + b.z)
 export const sub = (a: Vec3, b: Vec3): Vec3 => vec3(a.x - b.x, a.y - b.y, a.z - b.z)

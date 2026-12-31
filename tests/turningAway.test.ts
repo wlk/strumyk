@@ -13,8 +13,11 @@ const WALKING = 2.1
 const walkOn = ({ player, gear: { hands } }: GearScene): void => { player.z -= WALKING * hands.slowdown(vec3(0, 0, -1)) * STEP }
 /** For this long, seconds. */
 const OVER_IT = 0.45
-/** Speed of the hips, seen from the head, m/s, and of the chest that turns, radians per second. The view alone turns with 7. */
-const MOST = { hips: 5, chest: 20 } as const
+/**
+ * Speed of the hips, seen from the head, m/s, and of the chest that turns, radians per second. The view alone turns with 7, and hips that have
+ * waited for a foot take the chest along with 12, while it still turns away from the thing.
+ */
+const MOST = { hips: 5, chest: 21 } as const
 const THINGS: readonly (readonly [ItemKind, number])[] = [['rock', 0.7], ['rock', 1.3], ['stick', 1]]
 
 const turnBy = ({ player, view }: GearScene, angle: number): void => {

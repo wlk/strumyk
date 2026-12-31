@@ -88,7 +88,7 @@ export class FlightShow {
     this.flown = 0
     this.phase = 'ready'
     // The lake is made at once: nothing moves for a moment, which nobody sees.
-    forest.watch(this.flight.poseAt(0), this.flight.yearAt(0))
+    this.look(forest, this.flight)
     await this.stage.settle(CALM.lake)
     if (this.phase !== 'ready') return
     this.stage.caption.open()
@@ -132,7 +132,12 @@ export class FlightShow {
     const { flight, forest } = this
     if (!flight || !forest || (this.phase !== 'aloft' && this.phase !== 'landing')) return
     this.flown += STEP
-    forest.watch(flight.poseAt(this.flown), flight.yearAt(this.flown))
+    this.look(forest, flight)
+  }
+
+  /** The forest hears where the camera is by now. */
+  private look(forest: Watched, flight: Flight): void {
+    forest.watch({ ...flight.poseAt(this.flown), passes: flight.passes }, flight.yearAt(this.flown))
   }
 
   /** The camera between the last two steps, `alpha` of the way from one to the other. Null while it is in the head of the player. */

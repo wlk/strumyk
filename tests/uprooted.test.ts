@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { distance, dot, sub } from '../src/core/math'
+import { distance, dot, scale, sub } from '../src/core/math'
 import { forestMark } from '../src/game/savedWalk'
 import { earthWallGeometry } from '../src/render/earthWall'
+import { GROUND_TILES } from '../src/render/groundTiles'
 import { landShare } from '../src/world/land/land'
 import { createLayout } from '../src/world/layout'
 import { edgeAt, wallPoint } from '../src/world/rootWall'
@@ -117,8 +118,35 @@ describe('a tree that was torn out with its roots', () => {
     }
   })
 
+  it('carries a picture of earth that is as large as real earth, and nowhere drawn out or squeezed to streaks', () => {
+    for (const { piece, wall } of walls) {
+      const { index, attributes: { position, uv } } = earthWallGeometry(wall, piece)
+      const corner = (n: number) => ({ x: position!.getX(n), y: position!.getY(n), z: position!.getZ(n) })
+      let [all, streaked, wrongSize] = [0, 0, 0]
+      for (let n = 0; n < index!.count; n += 3) {
+        const [a, b, c] = [index!.getX(n), index!.getX(n + 1), index!.getX(n + 2)]
+        const [ab, ac] = [sub(corner(b), corner(a)), sub(corner(c), corner(a))]
+        const [ub, vb, uc, vc] = [uv!.getX(b) - uv!.getX(a), uv!.getY(b) - uv!.getY(a), uv!.getX(c) - uv!.getX(a), uv!.getY(c) - uv!.getY(a)]
+        const area = Math.sqrt(Math.max(0, dot(ab, ab) * dot(ac, ac) - dot(ab, ac) ** 2)) / 2
+        const turn = ub * vc - uc * vb
+        // Metres that one picture covers along its two edges, and how much both of them lean on each other.
+        const [across, down] = [sub(scale(ab, vc / turn), scale(ac, vb / turn)), sub(scale(ac, ub / turn), scale(ab, uc / turn))]
+        const [e, f, g] = [dot(across, across), dot(across, down), dot(down, down)]
+        const [middle, spread] = [(e + g) / 2, Math.hypot((e - g) / 2, f)]
+        const [longest, shortest] = [Math.sqrt(middle + spread), Math.sqrt(Math.max(0, middle - spread))]
+        all += area
+        if (!(longest < shortest * 1.9)) streaked += area
+        const metres = GROUND_TILES[piece.skin === 'clay' ? 'CLAY' : 'SOIL'].metres
+        if (!(shortest > metres * 0.95 && shortest < metres * 1.05)) wrongSize += area
+      }
+      const where = `at ${wall.middle.x.toFixed(0)}`
+      expect(streaked / all, where).toBeLessThan(0.02)
+      expect(wrongSize / all, where).toBeLessThan(0.02)
+    }
+  })
+
   it('changes nothing that saved walks count on', () => {
-    // The mark of the forest since there is land beside the valley, and no tree stands in a pond. Another one ends every walk of the players.
-    expect(forestMark(layout)).toBe('1gaskep')
+    // The mark of the forest since the footbridge stands at the end of the path, and the mountain above a glade. Another one ends every walk of the players.
+    expect(forestMark(layout)).toBe('1hrvbde')
   })
 })

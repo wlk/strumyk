@@ -12,6 +12,14 @@
 - The camera glides. Its way, its height, its pace and where it looks are each the calmest row that stays within its bounds (`glide.ts`): the free room between trunks (`corridor`), the least height above what lies there, the speed that bends allow.
   So it gives way to a trunk long before it is there, and nothing is patched afterwards.
   It keeps one pace, near enough: 3.5 to 7 m/s, and nobody should notice when it changes.
+- It rises and sinks on its way, by a metre and a half or more within every 45 seconds, and never faster than 1.6 m/s.
+  What lies flat is shown from 4 to 6 m above the banks: the lake, the islands, the meadow, the ponds of the beaver, the fen.
+  What stands or falls is shown from 2 to 3.5 m: boulders, roots, hollow trees, the shelter. Only what is taller or lies across the stream is seen from higher up: the giant, the bent bough and the trunk that is a bridge from 4.4 to 5.6 m.
+  Each height was chosen by counting how much of the place is seen from there, not by eye.
+- The mountain and the ruins are looked at for long (`turning` in `world/tour.ts`), and the camera passes them as slowly as other places for all that time.
+  It leaves the stream for the mountain: up over its foot, about 18 m aside and 9 m above the banks, where nothing is left between the two.
+  Such a sight takes the look from every smaller one near it. Those that would be missed then are shown on the other way (`only`).
+- Nothing may stand between the stream and what is large: a glade at the foot of the mountain (`isInGlade`, [land](land.md)), and free lines to the front of the tower (`VIEWS`, [ruins](ruins.md)).
 - A year passes on each of the two ways (`year.ts`): spring at the lake, summer, autumn, late autumn, winter, and spring again at the spring.
   Every season stands still for a while and then turns slowly into the next. The weather is always clear.
 - The year is only looked at. `Environment.guide` puts it in the place of the settings, from moment to moment, and `FlownForest` takes it away again in the dark after the flight.
@@ -36,6 +44,9 @@
 | --- | --- |
 | A camera that follows the stream is thrown about: the stream winds a few metres to each side every dozen metres | The way of the flight meets the stream only at its stops. A search over all ways near it finds on which side to pass every trunk with the fewest turns, and `gliding` makes the calmest way of it. Tests limit the push on the camera, its turning and its tilt, and count how often it swings back |
 | Steps aside for each trunk, rounded one by one, make a camera that wavers and changes its pace all the time | One solution for the whole way instead, with bounds for all trunks at once. The camera changed its pace 218 times in a flight before, and about 30 times now |
+| Of the mountain a sixth is seen, and that for no moment in the middle of the picture: it stands 40 m beside the stream, behind trees and behind its own foot | The camera climbs toward it, and the forest stands back at its foot. A test looks along lines through trunks, branches and leaves at 20 places of its slope: 40 of 100 for more than five seconds on the way up, when the leaves have fallen, and 25 of 100 for more than three on the way down, when they hang on the trees |
+| Between two places on both sides of the way the camera looks at something in the middle between them, which is right in front of it, and then flies round | It mixes directions and not places |
+| A place that is large turns the head of the camera so far that it whirls back to its way | It lets go of it slowly, over 9 to 40 m, as each place says (`turning` in `world/tour.ts`). A test limits its turning to 0.3 rad/s on both ways and to 0.5 rad/s where it turns round |
 | The curve through the planned places jerks at each of them | `bent` is a B-spline: it passes close by them, and its bend has no jumps |
 | The flight leads through a trunk, a log, a wall or the ground | The floor of the way is the highest of ground, banks, logs and boulders within 5 m along it, evened out; a test measures the room to every trunk, log, boulder and wall of the forest for the whole flight |
 | A flight before the walk spoils what an earlier walk left: a dam lets its water go, things that float sink | The camera only moves the part of the forest that is alive, as walking there would. No time passes because it jumps: a test counts the steps of water and things |

@@ -38,7 +38,6 @@ beforeAll(async () => {
 }, 60_000)
 
 describe('things on the rough ground of the forest', () => {
-  // It is chance whether a log that leans on a trunk holds. Another order of the solid things in the forest can already change it: see `createLayout`.
   it('lie still where the walk begins: no log slides through the first picture', () => {
     expect(first.length).toBeGreaterThan(3)
     const left = first.filter(({ id, at }) => distance(at, sim.physics.items.get(id)!.body.translation()) > 0.6)

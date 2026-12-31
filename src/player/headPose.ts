@@ -1,4 +1,4 @@
-import { add, clamp, ease, lerp, lerp3, moveToward, quatFromAxis, quatFromYaw, quatMix, quatMultiply, rotate, sub, turnBetween, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, ease, lerp, lerp3, moveToward, quatFromAxis, quatFromYaw, quatInverse, quatMix, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Quat, type Vec3 } from '../core/math'
 import { between, createRandom, type Random } from '../core/random'
 import { jointAt } from './head'
 import { BODY, EYE, signOf, SIDES, type Bone, type BonePose, type Side } from './skeleton'
@@ -6,8 +6,13 @@ import { BODY, EYE, signOf, SIDES, type Bone, type BonePose, type Side } from '.
 /** The eyes with the head held level, and which way their owner looks. */
 export interface Looking { readonly level: Vec3; readonly yaw: number; readonly pitch: number }
 
-/** The neck does this share of a look up or down, as far as it bends, radians, and a moment later than the eyes: `rate` per second. */
-const NECK = { share: 0.72, down: 1, up: 0.78, rate: 9 } as const
+/**
+ * The neck does this share of a look up or down, as far as it bends, radians, and a moment later than the eyes: `rate` per second. To one side it
+ * tilts no further than `tilt`: a head above a body that leans further than that is not level any more.
+ */
+const NECK = { share: 0.72, down: 1, up: 0.78, rate: 9, tilt: 0.6 } as const
+/** Altogether a head is turned no further away from its chest than this, radians. */
+const FURTHEST = 1.5
 /** The eyes do the rest. They turn no further than this, radians. */
 const EYES_TURN = 0.6
 /** Whoever turns around looks there first: at what comes so many seconds later, and at most so far aside, radians. */
@@ -19,7 +24,7 @@ const BLINK = { soonest: 1.8, latest: 6, closing: 0.06, opening: 0.13 } as const
 /** The upper lid goes along with the eye by this share, but only so far up and down. `closed` it lies on the lower one. Radians. */
 export const LID = { share: 0.85, up: 0.16, down: 0.45, closed: 0.78 } as const
 
-const RIGHT = vec3(1, 0, 0)
+const [RIGHT, AHEAD_OF_FACE] = [vec3(1, 0, 0), vec3(0, 0, -1)]
 const [WAIST, THROAT, JOINT] = [BODY.waist, BODY.throat, BODY.head].map((y) => vec3(0, y, 0)) as [Vec3, Vec3, Vec3]
 const eyeOf = (side: Side): Vec3 => vec3(signOf(side) * EYE.x, EYE.y, -EYE.ahead)
 
@@ -28,6 +33,24 @@ const placeOn = ({ position, rotation }: BonePose, joint: Vec3, place: Vec3): Ve
 const turnedUp = (angle: number): Quat => quatFromAxis(RIGHT, angle)
 /** Turned to the left and up. */
 const turnedBy = (aside: number, up: number): Quat => quatMultiply(quatFromYaw(aside), turnedUp(up))
+/** A head that is held level above this chest, as far as the neck tilts for that. */
+const heldLevel = (head: Quat, chest: Quat): Quat => {
+  const tilt = Math.asin(clamp(rotate(quatMultiply(quatInverse(chest), head), RIGHT).y, -1, 1))
+  const tooFar = tilt - clamp(tilt, -NECK.tilt, NECK.tilt)
+  return tooFar === 0 ? head : quatMultiply(head, quatFromAxis(AHEAD_OF_FACE, tooFar))
+}
+/**
+ * A head on this chest, as far as the neck turns. Somebody who takes something and looks away from it has the chest behind them, in the end:
+ * what is exactly there is as far away over one shoulder as over the other, so the head comes back to the front instead of flipping.
+ */
+const onNeck = (head: Quat, chest: Quat): Quat => {
+  const { x, y, z, w } = quatMultiply(quatInverse(chest), head)
+  const sin = Math.hypot(x, y, z)
+  const far = 2 * Math.atan2(sin, Math.abs(w))
+  if (far <= FURTHEST) return head
+  const axis = scale(vec3(x, y, z), Math.sign(w || 1) / sin)
+  return quatMultiply(chest, quatFromAxis(axis, FURTHEST * (Math.PI - far) / (Math.PI - FURTHEST)))
+}
 /** 0..1 */
 const closedAfter = (time: number): number => (time < BLINK.closing ? time / BLINK.closing : Math.max(0, 1 - (time - BLINK.closing) / BLINK.opening))
 
@@ -54,7 +77,7 @@ export class HeadMotion {
   /** The bones above this chest. */
   update({ level, yaw, pitch }: Looking, chest: BonePose, dt: number): readonly (readonly [Bone, BonePose])[] {
     const nod = this.nodded(pitch, dt)
-    const head: BonePose = { position: jointAt(level, yaw, nod), rotation: quatMultiply(quatFromYaw(yaw), turnedUp(nod)) }
+    const head: BonePose = { position: jointAt(level, yaw, nod), rotation: onNeck(heldLevel(quatMultiply(quatFromYaw(yaw), turnedUp(nod)), chest.rotation), chest.rotation) }
     const { x, y } = this.glanced(dt)
     const [aside, up] = [clamp(this.turning(yaw, dt) + x, -EYES_TURN, EYES_TURN), clamp(pitch - nod + y, -EYES_TURN, EYES_TURN)]
     const lid = lerp(clamp(up * LID.share, -LID.down, LID.up), -LID.closed, this.blinked(dt))

@@ -24,13 +24,13 @@ OUT = ROOT / "public" / "seasons"
 ADDRESS = f"http://localhost:{os.environ.get('PORT', '5180')}"
 
 # In the water below the footbridge, looking up the stream.
-X = -104
+X = -64
 DISTANCE = 0
 # Window, radians to the left of +x and up from the horizon, and width of the finished picture. The game draws twice as
 # many pixels as the window has: made smaller, the leaves are calm and the files light.
 SHAPES = {
-    "wide": {"window": (1600, 900), "yaw": 1.57, "pitch": 0.0, "width": 1600},
-    "tall": {"window": (800, 1600), "yaw": 1.66, "pitch": 0.0, "width": 800},
+    "wide": {"window": (1600, 900), "yaw": 1.33, "pitch": 0.0, "width": 1600},
+    "tall": {"window": (800, 1600), "yaw": 1.36, "pitch": 0.0, "width": 800},
 }
 # The weather that shows each season best.
 WEATHERS = {"spring": "clear", "summer": "clear", "autumn": "clear", "lateAutumn": "fog", "winter": "clear"}

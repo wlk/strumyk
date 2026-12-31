@@ -3,13 +3,14 @@ import { levelDistance, vec3, type Vec3 } from '../../core/math'
 import { between, pick, type Random } from '../../core/random'
 import { FEEDER, TRAY } from '../../world/feeder/place'
 import { localOf, placeIn } from '../../world/site'
-import { dashes, fromTreeToTree, hopTo, landingOf, trunksNear, type Climbing } from './climbing'
+import { dashes, fromTreeToTree, landingOf, trunksNear, type Climbing } from './climbing'
+import type { Member } from './company'
 import { fly, flyAway, isTooClose, outOfSight, perchNear, pickCount, type SongbirdHabits } from './flying'
-import { flockOf, together, type Member, type Songbird } from './plans'
+import { flockOf, together, type Songbird } from './plans'
 import { stay, type Leg } from './route'
 import { crumbsFor } from './stalls'
 import { nearness } from './trust'
-import { isPassable, WALKERS, type Scene } from './walking'
+import { isPassable, wayTo, WALKERS, type Scene } from './walking'
 
 /** Small ones at the feeder: a squirrel beside it, and birds on the rim of the tray. */
 
@@ -19,7 +20,7 @@ const TREES = { near: [1.5, 12], apart: 2.5, tries: 6, places: 6 } as const
 const NIBBLES = { seconds: [6, 11], times: [2, 3], looks: [0.8, 2] } as const
 
 /** Down a tree, to a cob that fell out of the tray, and up another tree. */
-export const squirrelAtTray = (scene: Scene): Climbing | null => {
+export const squirrelAtTray = (scene: Scene, season: Season): Climbing | null => {
   const { random, watcher } = scene
   // Not down the tree that somebody leans against.
   const trunks = trunksNear(scene, FEEDER, TREES.near).filter((tree) => levelDistance(watcher, tree) > WALKERS.squirrel.focus[0] * nearness(watcher))
@@ -29,10 +30,10 @@ export const squirrelAtTray = (scene: Scene): Climbing | null => {
     const crumb = Array.from({ length: TREES.places }, () => crumbsFor(random, 'squirrel', 1).at).find((at) => isPassable(scene, WALKERS.squirrel, at))
     if (!crumb || levelDistance(first, second) < TREES.apart) continue
     const [start, end] = [landingOf(scene, first, crumb), landingOf(scene, second, crumb)]
-    const [there, back] = [hopTo(scene, start.out, crumb), hopTo(scene, crumb, end.out)]
+    const [there, back] = [wayTo(scene, WALKERS.squirrel, start.out, crumb), wayTo(scene, WALKERS.squirrel, crumb, end.out)]
     if (!there || !back) continue
     const meal = (): readonly Leg[] => Array.from({ length: pickCount(random, NIBBLES.times) }, () => [stay('sit', between(random, ...NIBBLES.seconds)), stay('stand', between(random, ...NIBBLES.looks))]).flat()
-    return fromTreeToTree(scene, [first, crumb], [second, crumb], () => [...dashes(scene, [start.foot, ...there]), ...meal(), ...dashes(scene, [...back, end.foot])])
+    return fromTreeToTree(scene, [first, crumb], [second, crumb], () => [...dashes(scene, [start.foot, ...there], season), ...meal(), ...dashes(scene, [...back, end.foot], season)])
   }
   return null
 }

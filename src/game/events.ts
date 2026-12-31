@@ -1,7 +1,7 @@
 import { Queue } from '../core/queue'
 import type { FootDeed, IceEvent, LeavesEvent } from './footwork'
 import type { GearEvent } from './gear'
-import type { CallEvent } from './systems/animals'
+import type { CallEvent, StirEvent } from './systems/animals'
 import type { BrushEvent } from './systems/brushing'
 import type { ImpactEvent } from './systems/collisions'
 import type { DiscoveryEvent } from './systems/discoveries'
@@ -31,6 +31,7 @@ export type GameEvent =
   | ShakeEvent
   | SplashEvent
   | StepEvent
+  | StirEvent
   | WeatherEvent
 
 export type EventType = GameEvent['type']

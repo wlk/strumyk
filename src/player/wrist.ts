@@ -1,4 +1,4 @@
-import { add, clamp, cross, dot, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
+import { add, clamp, cross, dot, lerp, normalize, quatFromAxis, quatInverse, quatMultiply, rotate, scale, sub, vec3, type Quat, type Vec3 } from '../core/math'
 import { handTurn } from './handPose'
 import { bend, FOREARM, signOf, square, UPPER_ARM, type BonePose, type Side } from './skeleton'
 
@@ -11,11 +11,22 @@ export interface Wrist {
   /** Toward the little finger, or toward the thumb. */
   readonly aside: number
 }
+/** Each way as far as it goes, radians. */
+interface Limits { readonly turn: number; readonly flex: number; readonly back: number; readonly little: number; readonly thumb: number }
 /**
  * What is still comfortable, radians. People get about 80° toward the palm, 70° back, 35° toward the little finger and 20°
  * toward the thumb, and turn the forearm by 80° each way, but nobody carries anything like that.
  */
-const MOST = { turn: 1.2, flex: 0.9, back: 1, little: 0.55, thumb: 0.3 } as const
+const MOST: Limits = { turn: 1.2, flex: 0.9, back: 1, little: 0.55, thumb: 0.3 }
+/** What people can do at all, radians. */
+const UTMOST: Limits = { turn: 1.75, flex: 1.25, back: 1.3, little: 0.75, thumb: 0.5 }
+
+/**
+ * A hand turns on its arm no faster than this, radians per second: one that holds something, as in a throw, and one that has let go. If it should
+ * turn by more than half a circle it has all at once gone too far the other way: then it goes back all the way that an arm can turn, and does not
+ * flip from one end of it to the other.
+ */
+const TURNS_BY = { holding: 30, loose: 14 } as const
 
 export interface Arm {
   readonly side: Side
@@ -56,11 +67,24 @@ export const wristOf = (side: Side, straight: Quat, hand: Quat): Wrist => {
   return { turn: -sign * angle, flex: -sign * bent.z * share, aside: -bent.x * share }
 }
 
-/** The closest to it that a person does without effort. `more`: with this much more or less effort. */
-export const comfortable = ({ turn, flex, aside }: Wrist, more = 1): Wrist => {
-  const far = Math.hypot(flex / (flex > 0 ? MOST.flex : MOST.back), aside / (aside > 0 ? MOST.little : MOST.thumb)) / more
+const within = ({ turn, flex, aside }: Wrist, limits: Limits, more = 1): Wrist => {
+  const far = Math.hypot(flex / (flex > 0 ? limits.flex : limits.back), aside / (aside > 0 ? limits.little : limits.thumb)) / more
   const share = far > 1 ? 1 / far : 1
-  return { turn: clamp(turn, -MOST.turn * more, MOST.turn * more), flex: flex * share, aside: aside * share }
+  return { turn: clamp(turn, -limits.turn * more, limits.turn * more), flex: flex * share, aside: aside * share }
+}
+/** The closest to it that a person does without effort. `more`: with this much more or less effort. */
+export const comfortable = (wrist: Wrist, more = 1): Wrist => within(wrist, MOST, more)
+/** The closest to it that a person can do at all: rather than break a wrist, a hand lies askew on what it holds. `loose`, 0..1: it holds nothing, and does what is comfortable. */
+export const possible = (wrist: Wrist, loose: number): Wrist => {
+  const [tight, free] = [within(wrist, UTMOST), comfortable(wrist)]
+  return { turn: lerp(tight.turn, free.turn, loose), flex: lerp(tight.flex, free.flex, loose), aside: lerp(tight.aside, free.aside, loose) }
+}
+
+/** The wrist a moment later, on the way to where it should be. `loose`: see above. */
+export const wristOn = (before: Wrist, wished: Wrist, loose: number, dt: number): Wrist => {
+  const far = Math.hypot(wished.turn - before.turn, wished.flex - before.flex, wished.aside - before.aside)
+  const share = Math.min(1, (lerp(TURNS_BY.holding, TURNS_BY.loose, loose) * dt) / Math.max(1e-9, far))
+  return { turn: lerp(before.turn, wished.turn, share), flex: lerp(before.flex, wished.flex, share), aside: lerp(before.aside, wished.aside, share) }
 }
 
 /**
@@ -90,8 +114,6 @@ export const easedPole = (arm: Arm, { position, rotation }: BonePose): Vec3 => {
   return swung((best + (bent > 1e-9 ? clamp((before! - after!) / (2 * bent), -0.5, 0.5) : 0)) * step - SWIVEL.in)
 }
 
-/** What people can do at all, radians. */
-const UTMOST = { turn: 1.75, flex: 1.25, back: 1.3, little: 0.75, thumb: 0.5 } as const
 /** How close this comes to what a wrist can do, with the elbow where it is best: 1 is the most. */
 export const strainOn = (arm: Arm, hand: BonePose): number => {
   const { turn, flex, aside } = wristOf(arm.side, straightHand({ ...arm, pole: easedPole(arm, hand) }, hand.position), hand.rotation)

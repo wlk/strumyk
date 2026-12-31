@@ -38,7 +38,7 @@ const ROWS: readonly Row[] = [
   ['bentBough', 'Bent bough', 'trunk', 278.3, 12.8, 6],
   ['poles', 'Old poles', 'pile', 326, 7.2, 6],
   ['beechHollow', 'Beech hollow', 'tree', 562, -7.4, 6],
-  ['fallenGiant', 'Fallen giant', 'trunk', 590.5, 9.2, 7],
+  ['fallenGiant', 'Fallen giant', 'trunk', 590.5, 9.2, 8],
 ]
 
 /** On the land beside the valley, also from upstream to downstream. There distances from the stream mean nothing: these are plain x and z. */

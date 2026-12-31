@@ -1,5 +1,5 @@
 import { between, createRandom } from '../core/random'
-import { clamp, rotate, type Vec3 } from '../core/math'
+import { clamp, lerp, rotate, type Vec3 } from '../core/math'
 import type { EnvironmentState } from '../config/environment'
 import { handleWith, type EventOf, type GameEvent, type Handlers } from '../game/events'
 import type { SoilAction } from '../game/gear'
@@ -52,6 +52,14 @@ const PLOP = { perMetre: 55, least: 0.1, most: 0.5, always: 0.004, seldom: 0.2, 
 /** A rock that is pushed: crumbs at full strength, how high they jump, water that hides them, metres, its rings, and from which cover on it is snow. */
 const SCRAPE = { crumbs: 14, throwUp: 0.55, wet: 0.03, ring: 0.35, snowy: 0.4 } as const
 
+type Range = readonly [least: number, most: number]
+/** What paws throw behind them and a snout pushes up: crumbs of a stroke at full strength, and how fast they fly back and up, m/s. */
+const THROWN: Readonly<Record<'dig' | 'root', { readonly crumbs: number; readonly back: Range; readonly up: Range }>> = {
+  dig: { crumbs: 9, back: [0.5, 1.7], up: [0.4, 1.3] }, root: { crumbs: 8, back: [-0.6, 0.3], up: [0.3, 0.9] },
+}
+/** How far those go astray, m/s, how far around the paws they begin, and the largest of them, metres, for the smallest and the heaviest animal. */
+const CRUMBS = { astray: 0.3, around: 0.05, largest: [0.006, 0.02] } as const
+
 /** Turns game events and weather into falling drops, snow and splashes, and shakes leaves off the trees. */
 export class Effects {
   private readonly random = createRandom(99)
@@ -79,6 +87,25 @@ export class Effects {
       this.surface.addRing(x, z, 0.5)
       this.sprinkle(x, z, STEP_SPLASH[pace], 0.05)
     },
+    stir: (event, env) => this.stirred(event, env),
+  }
+
+  /** An animal digs or roots: soil flies, or the snow above it. In water there are only rings around its feet. */
+  private stirred({ act, strength, isWet, forward, position: { x, y, z } }: EventOf<'stir'>, { snowCover }: EnvironmentState): void {
+    if (isWet) this.surface.addRing(x, z, 0.25 + 0.3 * strength)
+    if (isWet || act === 'step' || act === 'peck') return
+    const { random } = this
+    const { crumbs, back, up } = THROWN[act]
+    const largest = lerp(...CRUMBS.largest, strength)
+    const astray = (much: number): number => between(random, -much, much)
+    for (let n = 0; n < crumbs * strength * this.amount + random(); n++) {
+      const speed = between(random, ...back)
+      this.particles.spawn({
+        kind: snowCover > SCRAPE.snowy ? 'snow' : 'soil', x: x + astray(CRUMBS.around), y: y + 0.02, z: z + astray(CRUMBS.around),
+        vx: astray(CRUMBS.astray) - forward.x * speed, vy: between(random, ...up), vz: astray(CRUMBS.astray) - forward.z * speed,
+        size: between(random, CRUMB.least, largest), floor: y - 0.02, life: 2,
+      })
+    }
   }
 
   private shake(id: number, { drops, snow, strength }: { readonly drops: number; readonly snow: number; readonly strength: number }, env: EnvironmentState): void {

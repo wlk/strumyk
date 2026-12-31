@@ -2,6 +2,7 @@ import { wornAtFeeder } from '../feeder/trail'
 import { wornOnLand } from '../land/trail'
 import { naturalHeight } from '../naturalGround'
 import { placeIn } from '../site'
+import { wornOnTrails } from '../trails'
 import { FRAMES, trace } from './places'
 import { bareness, benched, trodden, type Tread } from './tread'
 import { createWay, type WayPoint } from './way'
@@ -29,5 +30,5 @@ export const withPath = (x: number, z: number, ground: number): number => benche
 /** 1 where feet have worn the ground bare, 0 beside the paths along the stream. */
 export const wornInValley = (x: number, z: number): number =>
   bareness(TREAD, Math.min(toPath(x, z)?.distance ?? Infinity, toRidge(x, z)?.distance ?? Infinity))
-/** The same with the path that leads up the mountain, and the trail to the feeder. */
-export const wornAt = (x: number, z: number): number => Math.max(wornInValley(x, z), wornOnLand(x, z), wornAtFeeder(x, z))
+/** The same with the path that leads up the mountain, and the trails to the feeder, the footbridge and the jetty. */
+export const wornAt = (x: number, z: number): number => Math.max(wornInValley(x, z), wornOnLand(x, z), wornAtFeeder(x, z), wornOnTrails(x, z))

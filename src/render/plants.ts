@@ -8,10 +8,12 @@ import { wornOnLand } from '../world/land/trail'
 import { isIndoors, onTrail } from '../world/site'
 import { barrenAt } from '../world/spots/ground'
 import { wornInValley } from '../world/spots/path'
+import { wornOnTrails } from '../world/trails'
 import { halfWidth, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
 import { wallowAt } from '../world/wallow'
 import { GLSL_BENDING } from './bending'
+import { judgedByBox } from './geometry'
 import { float } from './glsl'
 import { layOnGround } from './onGround'
 import { GLSL_BEECH, GLSL_IVY } from './leafPictures'
@@ -153,8 +155,8 @@ export function* scatter({ scale, accept }: Kind, tries: number, somewhere: () =
       rank: random() * 0.88,
       matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, terrainHeight(x, z) - 0.005, z), layOnGround(x, z, random, 0.12), new THREE.Vector3().setScalar(between(random, ...scale))),
     }
-    // The trail to the feeder came later. What stood on it has used its random numbers all the same, or everything after it would grow elsewhere.
-    if (wornAtFeeder(x, z) <= TRODDEN) plants.push(plant)
+    // The trails to the feeder and to the bridges came later. What stood on them has used its random numbers all the same, or everything after it would grow elsewhere.
+    if (Math.max(wornAtFeeder(x, z), wornOnTrails(x, z)) <= TRODDEN) plants.push(plant)
   }
   return plants
 }
@@ -173,7 +175,7 @@ export class Patch {
     this.mesh = new THREE.InstancedMesh(geometry, material, sorted.length)
     sorted.forEach(({ matrix }, n) => this.mesh.setMatrixAt(n, matrix))
     this.mesh.receiveShadow = true
-    this.mesh.computeBoundingSphere()
+    judgedByBox(this.mesh)
   }
 
   /** `away`: metres to the player. */

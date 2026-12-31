@@ -2,7 +2,7 @@ import { clamp } from '../../core/math'
 import type { Sight } from '../../world/tour'
 import { gliding } from './glide'
 import { GRAIN } from './route'
-import { metresBefore, type Way } from './way'
+import { metresBefore, turningOf, type Way } from './way'
 
 /** Metres per second between two places. */
 const CRUISE = 6.1
@@ -15,7 +15,7 @@ const GENTLE = { bend: 0.9, end: 0.4, over: 70 } as const
 const SLOWEST = 0.8
 /** How much the way bends is measured over this many metres to both sides. */
 const CHORD = 2
-/** It passes a sight at the speed of that sight, from so many metres before it until it lies so many behind. */
+/** It passes a sight at the speed of that sight, from so many metres before it until it lies so many behind. What it looks at for long it passes as slowly all that time. */
 const SLOW = { from: 14, to: -4 } as const
 /** How softly one limit of the speed takes over from another: the higher, the harder. */
 const CORNER = 4
@@ -35,7 +35,9 @@ const speedsOn = (way: Way, sights: readonly Sight[]): Float64Array => {
   const most = x.map((_, n) => clamp(Math.sqrt(GENTLE.bend / Math.max(1e-6, Math.hypot(bend(z, n), bend(y, n)))), SLOWEST, CRUISE))
   const wanted = most.map((allowed, n) => sights.reduce((slowest, { x: at, sight }) => {
     const before = metresBefore(way, x[n]!, at)
-    return before <= SLOW.from && before >= SLOW.to ? Math.min(slowest, sight.speed) : slowest
+    const turning = turningOf(way, sight)
+    const [from, to] = turning ? [turning.full, turning.gone] : [SLOW.from, SLOW.to]
+    return before <= from && before >= to ? Math.min(slowest, sight.speed) : slowest
   }, allowed))
   return gliding(wanted, GENTLE.over / GRAIN, { low: most.map(() => SLOWEST), high: most })
     .map((speed, n) => softLeast(speed, Math.sqrt(2 * GENTLE.end * GRAIN * Math.min(n, count - 1 - n))))

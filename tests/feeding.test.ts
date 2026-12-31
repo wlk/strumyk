@@ -256,7 +256,7 @@ describe('a visit to the tray', () => {
     for (const tree of trunksNear({ habitat } as Scene, FEEDER, [1.5, 12])) for (let n = 0; n < 12; n++) {
       const [turn, watcher] = [random() * Math.PI * 2, onBench(0)]
       const here = still({ ...watcher, x: tree.x + Math.cos(turn) * 1.2, z: tree.z + Math.sin(turn) * 1.2 })
-      const visit = squirrelAtTray({ habitat, watcher: here, random, isFrozen: false })
+      const visit = squirrelAtTray({ habitat, watcher: here, random, isFrozen: false }, 'autumn')
       if (!visit) continue
       visits++
       expect(Math.min(...visit.trunks.map((trunk) => levelDistance(trunk, here)))).toBeGreaterThan(3)

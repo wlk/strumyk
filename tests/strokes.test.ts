@@ -6,7 +6,7 @@ import { SIDES } from '../src/player/skeleton'
 import { DIG, Ground } from '../src/world/ground'
 import { SHOVEL } from '../src/world/itemShapes'
 import { zAt } from '../src/world/stream'
-import { beyondHuman, EYES, LOW_EYES, onShovel, roomBeforeEyes, spotOf, withShovel, type Picture, type Scene } from './handScene'
+import { askew, beyondHuman, EYES, LOW_EYES, onShovel, roomBeforeEyes, spotOf, withShovel, type Picture, type Scene } from './handScene'
 
 beforeAll(loadRapier)
 
@@ -140,6 +140,7 @@ describe('strokes one after the other', () => {
       for (const { picture, time } of all) for (const side of SIDES) {
         const { beyond, what } = beyondHuman(picture.pose, side)
         expect(beyond, `${name}, ${side} at ${time.toFixed(2)} s: ${what}`).toBeLessThan(0)
+        expect(askew(picture, side), `${name}, ${side} at ${time.toFixed(2)} s`).toBeLessThan(1)
         expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position), `${name}, ${side} at ${time.toFixed(2)} s`).toBeLessThan(0.015)
       }
     }
@@ -175,6 +176,7 @@ describe('strokes at a trunk, or from a crouch', () => {
       for (const side of SIDES) {
         const { beyond, what } = beyondHuman(picture.pose, side)
         expect(beyond, `${side} at ${time.toFixed(2)} s: ${what}`).toBeLessThan(0)
+        expect(askew(picture, side), `${side} at ${time.toFixed(2)} s`).toBeLessThan(1)
         expect(distance(picture.pose.get(`${side}:hand`)!.position, picture.handling.grips[side]!.position), `${side} at ${time.toFixed(2)} s`).toBeLessThan(0.02)
       }
     }

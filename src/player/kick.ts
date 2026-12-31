@@ -50,8 +50,8 @@ export type KickTarget =
 
 /** Seconds since a kick began, and how much of it is left after something else has ended it early, 0..1. */
 export interface KickTime { readonly time: number; readonly share: number }
-/** So long it takes until the leg follows something else, seconds. */
-const GIVING_UP = 0.15
+/** So long it takes until the leg follows something else, seconds. It has to stop first, and to stop there again. */
+const GIVING_UP = 0.25
 /** A boot that is set against a rock goes there at this share of the speed of a kick, and stays at this moment of it until it is taken off. */
 const AGAINST = { pace: 0.9, stays: 0.36 } as const
 
@@ -69,7 +69,7 @@ export class Kick {
   /** The kick that is going on, between the last two steps. */
   at(alpha = 1): KickTime | null {
     const { state } = this
-    return state && { time: lerp(state.before.time, state.time, alpha), share: lerp(state.before.share, state.share, alpha) }
+    return state && { time: lerp(state.before.time, state.time, alpha), share: smoothstep(0, 1, lerp(state.before.share, state.share, alpha)) }
   }
 
   /** Returns false while the last kick is not over. */

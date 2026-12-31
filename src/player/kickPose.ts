@@ -133,15 +133,16 @@ const slowed = (from: number, to: number, speed: number, time: number, seconds: 
 }
 /**
  * After the boot has landed the leg goes on with what is left of its speed. If nothing stops it, the hip pushes on until the leg is
- * nearly straight and well up in the air. `thigh`: where that came from.
+ * nearly straight and well up in the air. `thigh`: where that came from. One that is further up already, on a bank or below a bent body,
+ * goes no higher: the knee stretches while it comes down again, or the boot would end next to the shoulder.
  */
 const beyond = (goal: Leg, thigh: number, { goesOn, from, walking, time }: Swing): Leg => {
   // A stamp that meets no ice any more goes on like a kick.
   const [{ lands }, { highest }, through, { knee, turns, bends }] = [KICK, kickTimes(goesOn), throughOf(goesOn), drawnFor(from === 'above' ? 'behind' : from, walking)]
   const [since, lasts] = [time - lands, highest - lands]
   const speed = { thigh: (goesOn * THIGH_LEFT * (goal.thigh - thigh)) / (lands - turns), knee: (goesOn * 2 * (goal.knee - knee)) / (lands - bends) }
-  const coasted = { thigh: goal.thigh + (speed.thigh * COASTS) / 2, knee: Math.max(STRAIGHT, goal.knee + (speed.knee * COASTS) / 2) }
-  const end = { thigh: lerp(coasted.thigh, Math.max(coasted.thigh, HIGHEST.thigh), through), knee: lerp(coasted.knee, STRAIGHT, through) }
+  const coasted = { thigh: Math.min(goal.thigh + (speed.thigh * COASTS) / 2, Math.max(goal.thigh, HIGHEST.thigh)), knee: Math.max(STRAIGHT, goal.knee + (speed.knee * COASTS) / 2) }
+  const end = { thigh: lerp(coasted.thigh, HIGHEST.thigh, through), knee: lerp(coasted.knee, STRAIGHT, through) }
   const leg = { thigh: slowed(goal.thigh, end.thigh, speed.thigh, since, lasts), knee: slowed(goal.knee, end.knee, speed.knee, since, lasts) }
   return { ...goal, ...leg, ankle: lerp(goal.ankle, HIGHEST.tilt + leg.thigh - leg.knee, through * smoothstep(0, lasts, since)) }
 }

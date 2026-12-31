@@ -14,6 +14,8 @@ export const HIND: Folding = { ground: [-0.6, 0.5], lifted: [-0.75, 0.8] }
 
 /** Folding is looked for between these, radians, in steps of this size. */
 const RANGE = { open: -2, closed: 2.6, step: 0.02 } as const
+/** No joint bends further than this, radians: there the bones below it touch those above. */
+const BENT = 2.8
 /** A leg is never stretched out all the way: a straight one snaps when it has to give. Part of the way from rest to straight. */
 const STRETCH = 0.92
 /** Halvings on the way to the folding that fits: finer than anybody could see. */
@@ -76,7 +78,8 @@ export class Limb {
     // Some stand with a joint bent the other way: folding straightens it first.
     while (open >= 0 && open < RANGE.closed && longer(open, RANGE.step)) open += RANGE.step
     let closed = Math.max(0, open)
-    while (closed < RANGE.closed && !longer(closed, RANGE.step)) closed += RANGE.step
+    const most = Math.min(RANGE.closed, BENT / Math.max(Math.abs(middle), Math.abs(lower)))
+    while (closed < most && !longer(closed, RANGE.step)) closed += RANGE.step
     return [open < 0 ? open * STRETCH : open, closed]
   }
 

@@ -18,9 +18,9 @@ const scene = (gap?: number) => {
   if (gap !== undefined) world.addCapsule({ x: X + 2, y: gap + r, z: Z - 3 }, { x: X + 2, y: gap + r, z: Z + 3 }, r, { type: 'wood' })
   world.step()
   const player = new Player(world, X, Z, () => 0)
-  const move = (seconds: number, intent: Partial<MoveIntent> = {}, seen: (eyes: number) => void = () => {}) => {
+  const move = (seconds: number, intent: Partial<MoveIntent> = {}, seen: (eyes: number) => void = () => {}, bent: (time: number) => number = () => 0) => {
     for (let t = 0; t < seconds; t += STEP) {
-      player.step({ ...IDLE, yaw: EAST, ...intent }, STEP)
+      player.step({ ...IDLE, yaw: EAST, ...intent }, STEP, { waterDepth: 0, load: 1, bent: bent(t) })
       world.step()
       seen(player.eye(1).y - player.feet.y)
     }
@@ -85,6 +85,19 @@ describe('crouching', () => {
     expect(Math.max(...jumps)).toBeLessThan(0.16)
     expect(player.feet.y).toBeCloseTo(0, 1)
     expect(Math.hypot(player.feet.x - X, player.feet.z - Z)).toBeLessThan(0.01)
+  })
+
+  it('of somebody who is bent down already takes the head no lower than crouching or bending alone', () => {
+    // Bent down for something on the ground, and then upright again with it.
+    for (const bend of [0.3, 0.6, 0.83]) for (const late of [0.3, 0.6, 0.8]) {
+      const { move } = scene()
+      const bent = (time: number): number => bend * Math.min(1, Math.max(0, (time + late) / 0.3)) * Math.min(1, Math.max(0, (1.2 - time - late) / 0.4))
+      move(late, {}, () => {}, (time) => bent(time - late))
+      let [lowest, time] = [Infinity, 0]
+      move(1.5, { crouch: true }, (eyes) => { lowest = Math.min(lowest, eyes - bent(time)); time += STEP }, bent)
+      expect(lowest, `${bend} m, crouches after ${late} s`).toBeGreaterThan(Math.min(0.86, 1.64 - bend) - 0.06)
+      expect(lowest, `${bend} m, crouches after ${late} s`).toBeLessThan(0.87)
+    }
   })
 
   it('fits below a trunk that stops the upright player', () => {

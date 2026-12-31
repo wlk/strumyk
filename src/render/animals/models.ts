@@ -4,7 +4,9 @@ import { fawn, roeBuck, roeDoe, roeWinter } from './deer'
 import { buzzard, buzzardPale, crane, craneYoung, drake, duck, goose } from './largeBirds'
 import { fox, hare, hedgehog, squirrel, squirrelDark, squirrelWinter } from './smallMammals'
 import { Gait } from './gait'
-import { isWing, poseBird, poseMammal, poseWoodpecker, type BirdShape, type MammalShape, type Moment } from './poses'
+import { isWing, poseBird, poseWoodpecker, type BirdShape } from './birdPoses'
+import { poseMammal, type MammalShape, type Moment } from './poses'
+import { Posture } from './posture'
 import type { Puppet } from './puppet'
 import type { Body, Joint } from './shells'
 import { blackbird, blackbirdHen, blueTit, bullfinch, bullfinchHen, greatTit, jay, kingfisher, woodpecker, woodpeckerHen } from './songbirds'
@@ -25,7 +27,8 @@ const mammal = (body: () => Body, shape: MammalShape): Model => ({
   body, isQuick: never,
   actor: (joints, seed) => {
     const gait = new Gait(joints, shape, seed)
-    return (puppet, moment) => poseMammal(puppet, moment, shape, gait)
+    const posture = new Posture(shape.leg)
+    return (puppet, moment) => poseMammal(puppet, moment, shape, gait, posture)
   },
 })
 const bird = (body: () => Body, shape: Partial<BirdShape>, pose = poseBird): Model => {
@@ -37,9 +40,9 @@ const bird = (body: () => Body, shape: Partial<BirdShape>, pose = poseBird): Mod
 const GALLOP = [0.08, 0.5] as const
 const BOUND = [0.03, 0.56] as const
 
-const DEER: MammalShape = { leg: 0.62, stride: 1, leap: 0.2, bound: GALLOP, spine: 0.28, feed: [-0.1, -1.05, -1, 0.95], muzzle: [0.92, 0.77], sits: 'low', tail: [0, 0] }
-const BOAR: MammalShape = { leg: 0.5, stride: 1, leap: 0.06, bound: GALLOP, spine: 0.3, feed: [-0.06, -0.24, -0.22, -0.22], muzzle: [0.43, 0.33], sits: 'low', tail: [0, 0.35] }
-const SQUIRREL: MammalShape = { leg: 0.056, stride: 1.5, leap: 0.5, bound: BOUND, spine: 0.9, feed: [-0.15, -0.45, -0.35, 0.1], sits: 'upright', tail: [-0.12, 0.04] }
+const DEER: MammalShape = { leg: 0.62, stride: 1, leap: 0.2, bound: GALLOP, spine: 0.28, feed: [-0.1, -1.05, -1, 0.95], nose: [-0.14, -0.1, -1.05, -1, 1.1], muzzle: [0.92, 0.77], sits: 'low', tail: [0, 0] }
+const BOAR: MammalShape = { leg: 0.5, stride: 1, leap: 0.06, bound: GALLOP, spine: 0.3, feed: [-0.06, -0.24, -0.22, -0.22], nose: [-0.07, -0.06, -0.24, -0.22, -0.2], muzzle: [0.43, 0.33], sits: 'low', tail: [0, 0.35] }
+const SQUIRREL: MammalShape = { leg: 0.056, stride: 1.5, leap: 0.5, bound: BOUND, spine: 0.9, feed: [-0.15, -0.45, -0.35, 0.1], nose: [0, -0.16, -0.47, -0.36, 0.1], sits: 'upright', tail: [-0.12, 0.04] }
 
 const CRANE: Partial<BirdShape> = { beats: 2.3, bursts: false, upright: 0.3, longLegs: true, reach: 0.5 }
 const BUZZARD: Partial<BirdShape> = { beats: 2.6, bursts: false, upright: 0.8, reach: 0.5 }
@@ -53,13 +56,13 @@ export const MODELS: Readonly<Record<Look, Model>> = {
   roeDoe: mammal(roeDoe, DEER),
   roeWinter: mammal(roeWinter, DEER),
   // Young ones are all head, ears and legs.
-  fawn: { ...mammal(fawn, DEER), sizes: { head: 1.18, earRight: 1.12, earLeft: 1.12 } },
+  fawn: { ...mammal(fawn, { ...DEER, nose: [-0.09, -0.1, -1.05, -1, 1.1] }), sizes: { head: 1.18, earRight: 1.12, earLeft: 1.12 } },
   boar: mammal(boar, BOAR),
   boarYoung: { ...mammal(boarYoung, BOAR), sizes: { earRight: 1.15, earLeft: 1.15 } },
-  piglet: mammal(piglet, { ...BOAR, leg: 0.2, stride: 1.2 }),
-  fox: mammal(fox, { leg: 0.33, stride: 1, leap: 0.12, bound: GALLOP, spine: 0.6, feed: [-0.12, -0.75, -0.6, 0.35], sits: 'low', tail: [0.1, 0.12] }),
-  hare: mammal(hare, { leg: 0.19, stride: 1.4, leap: 0.35, bound: BOUND, spine: 0.9, feed: [-0.12, -0.4, -0.3, 0], sits: 'low', tail: [0, 0] }),
-  hedgehog: mammal(hedgehog, { leg: 0.042, stride: 1.3, leap: 0, bound: GALLOP, spine: 0, feed: [0, -0.15, -0.15, -0.1], sits: 'rolled up', tail: [0, 0] }),
+  piglet: mammal(piglet, { ...BOAR, leg: 0.2, stride: 1.2, nose: [-0.14, -0.06, -0.24, -0.22, -0.2] }),
+  fox: mammal(fox, { leg: 0.33, stride: 1, leap: 0.12, bound: GALLOP, spine: 0.6, feed: [-0.12, -0.75, -0.6, 0.35], nose: [-0.07, -0.11, -0.68, -0.54, 0.3], sits: 'low', tail: [0.1, 0.12] }),
+  hare: mammal(hare, { leg: 0.19, stride: 1.4, leap: 0.35, bound: BOUND, spine: 0.9, feed: [-0.12, -0.4, -0.3, 0], nose: [-0.12, -0.11, -0.36, -0.27, -0.2], sits: 'low', tail: [0, 0] }),
+  hedgehog: mammal(hedgehog, { leg: 0.042, stride: 1.3, leap: 0, bound: GALLOP, spine: 0, feed: [0, -0.15, -0.15, -0.1], nose: [0, 0, -0.13, -0.13, -0.2], sits: 'rolled up', tail: [0, 0] }),
   greatTit: bird(greatTit, { beats: 15 }),
   blueTit: bird(blueTit, { beats: 17, upright: 0.5 }),
   bullfinch: bird(bullfinch, { beats: 13, upright: 0.7 }),

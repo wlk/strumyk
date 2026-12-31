@@ -1,10 +1,11 @@
 import { clamp, lerp, smoothstep, vec3, type Vec3 } from '../../core/math'
+import type { Passing } from '../../sim/fauna/watcher'
 import type { Layout } from '../../world/layout'
-import { isSight, TOUR, type Sight, type TourStop } from '../../world/tour'
+import { isSight, TOUR, type Heading, type Sight, type TourStop } from '../../world/tour'
 import { gazeOn, placeOn, type Look } from './gaze'
 import { gliding } from './glide'
 import { timetable, type Timetable } from './pace'
-import { planRoute } from './route'
+import { GRAIN, planRoute } from './route'
 import { bent } from './rows'
 import { backAlong, metresBefore, upstream, type Way } from './way'
 
@@ -17,6 +18,8 @@ export interface Flight {
   readonly seconds: number
   /** The camera so many seconds after the beginning, in whatever round that is. */
   readonly poseAt: (seconds: number) => FlightPose
+  /** Where it is and looks when it passes a place of the stream. */
+  readonly passes: Passing
   /** The place that the camera has turned to then, or null on the way between two. */
   readonly sightAt: (seconds: number) => string | null
   /** How much of a year has passed then, from 0 to 1. Each way takes a year, so before and after a turn it is the same season. */
@@ -100,9 +103,10 @@ const namesOf = (moments: readonly Moment[]): readonly (string | null)[] => {
 
 /** The flight from the lake up to the spring and back. The forest is the same on every load, and so is this. */
 export const planFlight = (layout: Layout, stops: readonly TourStop[] = TOUR): Flight => {
-  const [upward, sights] = [upstream(planRoute(layout, stops)), stops.filter(isSight)]
-  const up = legOf(upward, sights)
-  const round = roundOf(up, legOf(backAlong(upward), sights.toReversed()))
+  const upward = upstream(planRoute(layout, stops))
+  const sightsOn = (way: Heading): readonly Sight[] => stops.filter(isSight).filter(({ sight: { only } }) => only === undefined || only === way)
+  const [up, down] = [legOf(upward, sightsOn('up')), legOf(backAlong(upward), sightsOn('down').toReversed())]
+  const [round, last] = [roundOf(up, down), upward.x.length - 1]
   const { seconds } = round
   const count = Math.round(seconds / TICK)
   const [tick, margin] = [seconds / count, Math.ceil(AROUND / TICK)]
@@ -120,6 +124,10 @@ export const planFlight = (layout: Layout, stops: readonly TourStop[] = TOUR): F
       const at = placeIn(time)
       const eye = vec3(bent(x, at), bent(y, at), bent(z, at))
       return { ...eye, yaw: bent(yaw, at), pitch: bent(pitch, at) }
+    },
+    passes: (at, heads) => {
+      const n = clamp((upward.x[0]! - at) / GRAIN, 0, last)
+      return { ...placeOn(upward, n), yaw: heads === -1 ? up.lookFrom(n).yaw : down.lookFrom(last - n).yaw }
     },
     sightAt: (time) => names[Math.floor(placeIn(time))] ?? null,
     yearAt: (time) => {

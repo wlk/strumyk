@@ -49,6 +49,15 @@ export const BROW = { deep: 1.15, from: 6, to: 8.2, fades: [13, 34], turn: -Math
 const browAt = (away: number, turn: number): number =>
   BROW.deep * smoothstep(BROW.from, BROW.to, away) * (1 - smoothstep(...BROW.fades, away)) * (1 - smoothstep(...BROW.wide, Math.abs(turnBetween(turn, BROW.turn))))
 
+/**
+ * From the stream nobody would see the mountain for all the trees at its foot. So the forest stands back there: a glade, its middle and how far it
+ * reaches along the valley and across, metres. `winding`: by so much of that its edge goes in and out, over `long` metres.
+ */
+const GLADE = { x: 55.5, z: 15.5, reach: [14.5, 10], winding: 0.26, long: 7 } as const
+/** Whether a tree of this size would stand in the glade. Bushes may: they hide nothing. */
+export const isInGlade = (x: number, z: number, size: number): boolean =>
+  Math.hypot((x - GLADE.x) / (GLADE.reach[0] + size), (z - GLADE.z) / (GLADE.reach[1] + size)) < 1 + GLADE.winding * noise2(x / GLADE.long, z / GLADE.long)
+
 /** How far a place is from the middle of the gully, metres. */
 export const fromChute = (x: number, z: number): number => (Math.abs(x - 40) > 20 ? Infinity : distanceToLine(CHUTE, x, z))
 

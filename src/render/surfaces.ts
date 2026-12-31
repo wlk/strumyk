@@ -11,7 +11,7 @@ export const RELIEF_DEPTH = {
   bark_mossy: 0.0044,
   bark_plated: 0.007,
   bark_smooth: 0.0024,
-  clay: 0.0039,
+  clay: 0.0095,
   cut_wood: 0.0022,
   deadwood: 0.0044,
   fungus: 0.0025,

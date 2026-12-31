@@ -18,7 +18,9 @@ export class PlayerPart implements ViewPart {
   update({ pose, alpha, dt, sunny }: Frame): void {
     this.hide(pose.apart === true || pose.above?.outside === true)
     // Below a camera that hangs over them it goes on unseen: that comes back soon.
-    if (!pose.apart) this.body.update(this.studio.sim, pose.above?.gaze ?? pose, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny)
+    if (pose.apart) return
+    this.body.update(this.studio.sim, pose.above?.gaze ?? pose, this.studio.get(ThingsPart).drawnAt(alpha), alpha, dt, sunny)
+    this.body.showTo(this.studio.camera)
   }
 
   /** Only when the camera leaves the head or comes back: somebody else may have hidden the body for a reason of their own. */

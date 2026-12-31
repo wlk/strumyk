@@ -59,14 +59,6 @@ const swallow: Figure = {
   tail: [[0, 0.012], [0.028, 0.018], [0.04, 0.026], [0.1, 0.042], [0.042, 0.012], [0.03, 0]], tails: () => [0.02, 0.025, 0.045],
   rest: [0.02, -0.06], stroke: 0.75,
 }
-const gull: Figure = {
-  body: [[-0.13, 0.008], [-0.09, 0.034], [-0.02, 0.054], [0.06, 0.055], [0.11, 0.041], [0.14, 0.035], [0.165, 0.033], [0.185, 0.022], [0.2, 0.01], [0.225, 0.003]],
-  coat: (ahead, up) => (ahead > 0.19 ? [0.42, 0.36, 0.08] : up > 0.45 && ahead < 0.09 && ahead > -0.08 ? [0.34, 0.37, 0.41] : WHITE),
-  wing: wingOf('gull', 0.135, { back: 0.3, tip: 0.12, bulge: 0.13 }), fingers: 0,
-  wings: { top: (out, back) => (out > 0.86 ? BLACK : back > 0.9 ? WHITE : [0.34, 0.37, 0.41]), below: (out, back) => (out > 0.88 ? [0.05, 0.05, 0.055] : back > 0.5 && out > 0.5 ? [0.4, 0.41, 0.42] : WHITE) },
-  tail: [[0, 0.03], [0.05, 0.05], [0.115, 0.066], [0.118, 0]], tails: () => WHITE,
-  rest: [0.24, -0.42], stroke: 0.55,
-}
 const GREY: Colour = [0.17, 0.2, 0.255]
 const pigeon: Figure = {
   body: [[-0.12, 0.01], [-0.09, 0.034], [-0.03, 0.058], [0.04, 0.066], [0.09, 0.054], [0.125, 0.034], [0.15, 0.026], [0.172, 0.025], [0.188, 0.014], [0.205, 0.004]],
@@ -145,4 +137,4 @@ const goose: Figure = {
   tail: [[0, 0.045], [0.07, 0.07], [0.13, 0.066], [0.135, 0]], tails: (behind) => (behind > 0.03 && behind < 0.1 ? shade(BROWN, 0.5) : WHITE), rest: [0.07, -0.05], stroke: 0.6,
 }
 
-export const FIGURES: Readonly<Record<SkyBird, Figure>> = { swallow, gull, pigeon, rook, raven, starling, fieldfare, mallard, heron, stork, eagle, crane, goose }
+export const FIGURES: Readonly<Record<SkyBird, Figure>> = { swallow, pigeon, rook, raven, starling, fieldfare, mallard, heron, stork, eagle, crane, goose }

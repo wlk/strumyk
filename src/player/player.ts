@@ -117,6 +117,8 @@ export interface Surroundings {
   readonly most?: number
   /** The feet are led by what the hands do: then nobody climbs onto what is in the way. */
   readonly isLed?: boolean
+  /** How far down the back has brought the head already, for something that the hands do: metres. */
+  readonly bent?: number
   /** What lies firm at the legs and stops them, and what they will never move: that is stepped onto. */
   readonly legs?: Pick<Resistance, 'against' | 'firm'>
 }
@@ -292,11 +294,14 @@ export class Player {
     this.collider.setTranslation(this.position)
   }
 
-  /** Crouch, or stand up as soon as there is room above. */
-  private crouch(wanted: boolean, dt: number): void {
+  /**
+   * Crouch, or stand up as soon as there is room above. Nobody goes down twice: the knees of somebody who is `bent` down already bend only
+   * as the back straightens. The head would end up in the grass.
+   */
+  private crouch(wanted: boolean, bent: number, dt: number): void {
     if (wanted && !this.isCrouching) this.changeBody(CROUCHED)
     else if (!wanted && this.isCrouching && roomFor(this.world, UPRIGHT)(this.feet)) this.changeBody(UPRIGHT)
-    this.moveEyes(this.isCrouching ? EYES.crouched : eyesOnTheMove(this.speed), dt)
+    this.moveEyes(this.isCrouching ? Math.max(EYES.crouched, Math.min(this.eyes.at, EYES.crouched + bent)) : eyesOnTheMove(this.speed), dt)
   }
   private moveEyes(height: number, dt: number): void {
     this.eyesBefore = this.eyes.at
@@ -468,7 +473,7 @@ export class Player {
   /** How far the body gets when it wants to go this way: walls, trunks and slopes are in it. */
   private wayPast(wanted: Vec3, jumping: boolean): Vec3 {
     if (jumping) this.controller.disableSnapToGround()
-    this.controller.computeColliderMovement(this.collider, wanted, undefined, FILTER.walk)
+    this.controller.computeColliderMovement(this.collider, wanted, undefined, FILTER.body)
     if (jumping) this.controller.enableSnapToGround(SNAP)
     const { x, y, z } = this.controller.computedMovement()
     return vec3(x, y, z)
@@ -552,7 +557,7 @@ export class Player {
     if (this.sit) return this.continueSitting(this.sit, intent, dt)
     this.lean = [STRAIGHT, this.lean[0]]
     // Nobody ducks where the head would end up under water.
-    this.crouch(intent.crouch && around.waterDepth < DUCKING_DEPTH, dt)
+    this.crouch(intent.crouch && around.waterDepth < DUCKING_DEPTH, around.bent ?? 0, dt)
     this.wanted = this.wishOf(intent, around)
     if (intent.jump && this.grounded && this.beginClimb(intent.yaw, intent.yaw, CLIMB.highest)) return
     const jumping = intent.jump && this.grounded && !this.isCrouching

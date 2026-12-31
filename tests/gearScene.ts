@@ -66,7 +66,7 @@ export const gearScene = (worksOf: (world: PhysicsWorld, ground: Ground) => Work
     const [bend, now] = [hands.bendAt(), view()]
     const handling = handlingOf(hands, { eye: add(now.eye, bend), direction: now.direction }, poseOf, 0)
     const pose = figure.update({
-      ...walkOn(feet(), player.yaw), level: add(level(), bend), crouch: (EYES - eyes.at) / (EYES - LOW_EYES), yaw: player.yaw, pitch: player.pitch, grounded: true, footing: heightAt, kick: null, free: 2,
+      ...walkOn(feet(), player.yaw), level: add(level(), bend), crouch: (EYES - eyes.at) / (EYES - LOW_EYES), yaw: player.yaw, pitch: player.pitch, grounded: true, footing: heightAt, kick: null, free: 2, touched: () => null,
       lunge: hands.lunge, twist: hands.twistAt(), drawn: hands.drawn, stoop: hands.stoop, load: hands.load, ...handling,
     }, STEP)
     return { pose, handling, bend, eye: add(level(), bend) }

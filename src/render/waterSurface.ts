@@ -17,6 +17,7 @@ import { GLSL_DUG, GLSL_NOISE, noiseUniforms, shared } from './shaderKit'
 import { SiltMap } from './siltMap'
 import { GLSL_STILL, StillMirror } from './stillMirror'
 import { GLSL_SUN_AT, shadowUniforms, sunUniforms } from './sunShadow'
+import { SeenWater } from './seenWater'
 import { Bands } from './waterBands'
 
 const WET = 0.002
@@ -264,14 +265,19 @@ export class WaterSurface {
   private readonly data: Float32Array<ArrayBuffer>
   private readonly index: THREE.BufferAttribute
   /** Where there is water in the map, and where there was when it was written last. */
-  private bands: Bands
-  private oldBands: Bands
+  private readonly bands: Bands
+  private readonly drawn: Bands
+  private readonly seen: SeenWater
+  /** In which columns how fast the water flows is known from the map before. */
+  private readonly known: Uint8Array
   /** The rows of one column that have to be looked at. */
   private readonly rows = new Bands(1)
   private readonly material: THREE.ShaderMaterial
   /** Velocities of one column, x and z in turn. */
   private readonly velocity: Float32Array
   private sinceUpload = Infinity
+  /** Whether the list of triangles is another one than the last. On the lake it has a million numbers, and the same ones for minutes. */
+  private isListNew = false
   private readonly columns: number
   /** First column of the ground grid that is in the map. At the beginning it is far from all of them. */
   private first = -WINDOW
@@ -289,7 +295,9 @@ export class WaterSurface {
     this.mud = new SiltMap(silt, this.columns, nz)
     this.velocity = new Float32Array(nz * 2)
     this.bands = new Bands(this.columns)
-    this.oldBands = new Bands(this.columns)
+    this.drawn = new Bands(this.columns)
+    this.seen = new SeenWater(sim, this.columns)
+    this.known = new Uint8Array(this.columns)
     this.still = new StillMirror(mirror)
     this.bed = mapOf(this.bedFrom(0), nz, 'nearest')
     const geometry = new THREE.BufferGeometry()
@@ -326,9 +334,9 @@ export class WaterSurface {
 
   /** Whether any of the water that is drawn lies in the picture of these eyes, or is only hidden behind something. */
   isInView(eyes: THREE.PerspectiveCamera): boolean {
-    const { oldBands: drawn, first, sim: { minX, minZ, cell } } = this
+    const { drawn, seen, first, sim: { minX, minZ, cell } } = this
     VIEW.setFromProjectionMatrix(TO_VIEW.multiplyMatrices(eyes.projectionMatrix, eyes.matrixWorldInverse))
-    for (let n = 0; n < this.columns; n += LOOK_EVERY) for (let m = 0; m < drawn.count(n); m++) {
+    for (let n = 0; n < this.columns; n += LOOK_EVERY) for (let m = 0; m < (seen.has(n) ? drawn.count(n) : 0); m++) {
       const [from, to] = [drawn.from(n, m), drawn.to(n, m)]
       const level = this.data[(n * this.sim.nz + from) * 4]!
       PIECE.center.set(minX + (first + n) * cell, level === DRY ? eyes.position.y - ABOVE_WATER : level, minZ + ((from + to) / 2) * cell)
@@ -365,22 +373,26 @@ export class WaterSurface {
     if (least < strength) this.rings[slot]!.set(x, z, now + delay, Math.min(RING.strongest, strength))
   }
 
-  /** `ahead`: how much a camera above the stream looks along it, -1 up and 1 down the stream. 0 for somebody who walks. */
-  update(dt: number, cameraX: number, ahead = 0): void {
+  /**
+   * `ahead`: how much a camera above the stream looks along it, -1 up and 1 down the stream. 0 for somebody who walks. Without `eyes` all of the
+   * water in the map is written and drawn. Otherwise only what they may see, and at once if they have turned to something else.
+   */
+  update(dt: number, cameraX: number, ahead = 0, eyes?: THREE.PerspectiveCamera): void {
     const middle = cameraX + ahead * AHEAD
     this.material.uniforms.uMiddle!.value = middle
     this.sinceUpload += dt
-    if (this.sinceUpload < UPLOAD_SECONDS) return
+    if (this.sinceUpload < UPLOAD_SECONDS && (!eyes || this.seen.isEnoughFor(eyes))) return
     this.sinceUpload = 0
-    const { sim, columns } = this
+    const { sim, columns, seen } = this
     const wanted = Math.round(((middle - sim.minX) / sim.cell - columns / 2) / WINDOW_STEP) * WINDOW_STEP
     const first = clamp(wanted, 0, sim.nx - columns)
     if (first !== this.first) this.moveWindow(first)
     this.findWater()
+    if (eyes) seen.find(eyes, first, [this.bands, this.drawn])
+    else seen.all()
     this.writeState()
     this.extendShores()
     this.writeIndex()
-    ;[this.bands, this.oldBands] = [this.oldBands, this.bands]
     this.holes.update(first)
     this.material.uniforms.uMuddy!.value = this.mud.update(first) ? 1 : 0
     this.texture.needsUpdate = true
@@ -401,7 +413,9 @@ export class WaterSurface {
       data[at] = DRY
       data[at + 1] = data[at + 2] = data[at + 3] = 0
     }
-    this.oldBands.shift(by)
+    this.drawn.shift(by)
+    this.known.copyWithin(Math.max(0, -by), Math.max(0, by), Math.max(0, by) + kept)
+    this.known.fill(0, unknown, unknown + columns - kept)
     this.bed.image = { data: this.bedFrom(first), width: sim.nz, height: columns }
     this.bed.needsUpdate = true
     shared.uWaterRect.value.set(sim.minX + first * sim.cell, sim.minZ, columns * sim.cell, sim.nz * sim.cell)
@@ -419,14 +433,17 @@ export class WaterSurface {
     this.pools.eachSpan(first, first + columns, (i, from, to) => bands.add(i - first, from, to))
   }
 
-  /** The new state of all water, and dry ground where there was some before. */
+  /** The new state of the water that may be seen, and dry ground where there was some before. Its shores are drawn after that of the columns beside them. */
   private writeState(): void {
-    const { rows, bands, oldBands, sim: { nz } } = this
+    const { rows, bands, drawn, seen, known, sim: { nz } } = this
     for (let n = 0; n < this.columns; n++) {
+      if (!seen.has(n, 2)) { known[n] = 0; continue }
       rows.clear()
-      rows.addAll(0, oldBands, n, SHORE)
+      rows.addAll(0, drawn, n, SHORE)
       rows.addAll(0, bands, n, SHORE)
       for (let m = 0; m < rows.count(0); m++) this.writeRows(n, Math.max(0, rows.from(0, m)), Math.min(nz - 1, rows.to(0, m)))
+      drawn.copy(n, bands)
+      known[n] = 1
     }
   }
 
@@ -434,12 +451,13 @@ export class WaterSurface {
     const { sim, data, velocity } = this
     const { nz, bed, depth } = sim
     const i = n + this.first
+    const usual = this.known[n] === 1 ? VELOCITY_EASE : 1
     sim.columnVelocity(i, from, to, velocity)
     for (let k = from, v = 0, at = (n * nz + from) * 4; k <= to; k++, v += 2, at += 4) {
       const c = i * nz + k
       const d = depth[c]!
       if (d > WET) {
-        const ease = data[at + 1] === 0 ? 1 : VELOCITY_EASE
+        const ease = data[at + 1] === 0 ? 1 : usual
         const oldX = data[at + 2]!
         const oldZ = data[at + 3]!
         data[at] = bed[c]! + d
@@ -460,6 +478,7 @@ export class WaterSurface {
   private extendShores(): void {
     const { rows, bands, sim: { nz } } = this
     for (let n = 1; n < this.columns - 1; n++) {
+      if (!this.seen.has(n, 1)) continue
       rows.clear()
       for (let beside = n - 1; beside <= n + 1; beside++) rows.addAll(0, bands, beside, 1)
       for (let m = 0; m < rows.count(0); m++) this.extendRows(n, Math.max(1, rows.from(0, m)), Math.min(nz - 2, rows.to(0, m)))
@@ -485,18 +504,22 @@ export class WaterSurface {
   }
 
   private writeIndex(): void {
-    const { index, rows, bands, sim: { nz } } = this
+    const { index, rows, bands, mesh, sim: { nz } } = this
     let count = 0
+    this.isListNew = false
     for (let n = 1; n < this.columns - 2; n++) {
+      if (!this.seen.has(n)) continue
       rows.clear()
       rows.addAll(0, bands, n, 1)
       rows.addAll(0, bands, n + 1, 1)
       for (let m = 0; m < rows.count(0); m++) count = this.joinRows(n, Math.max(1, rows.from(0, m)), Math.min(nz - 3, rows.to(0, m)), count)
     }
+    mesh.geometry.setDrawRange(0, count)
+    mesh.visible = count > 0
+    if (!this.isListNew) return
     index.clearUpdateRanges()
     index.addUpdateRange(0, count)
     index.needsUpdate = true
-    this.mesh.geometry.setDrawRange(0, count)
   }
 
   /** Two triangles for every four cells of columns n and n + 1 of which one is wet. Returns how long the index is with them. */
@@ -509,6 +532,7 @@ export class WaterSurface {
       const wet = data[w + 1]! + data[w + 5]! + data[w + nz * 4 + 1]! + data[w + nz * 4 + 5]!
       if (wet === 0) continue
       const a = n * nz + k
+      this.isListNew ||= out[count] !== a
       out[count] = a; out[count + 1] = a + 1; out[count + 2] = a + nz
       out[count + 3] = a + 1; out[count + 4] = a + nz + 1; out[count + 5] = a + nz
       count += 6

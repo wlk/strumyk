@@ -3,25 +3,25 @@ import { clamp01, lerp, vec3, type Vec3 } from '../../core/math'
 import { nearestIn } from '../../core/tables'
 import type { Layout } from '../../world/layout'
 import { distanceToWalls } from '../../world/site'
-import { streamDistance } from '../../world/stream'
 import { trunkPieces, type TrunkPiece } from '../../world/treeShapes'
 import type { Bounds } from './glide'
 
 /** The camera keeps this far from the bark of every trunk, and from the walls of the tower, metres. */
 const CLEAR = { bark: 1.1, walls: 4.5 } as const
-/** Trees further from the stream than this never reach the way, however they lean. */
+/** Trees further from the planned way than this never reach it, however they lean, metres. */
 const TREES_WITHIN = 16
 /** Trunks are looked up by stretches of this length, metres. */
 const CELL = 4
 
 /** A trunk with all its stems, and the box around it with the room it needs. */
 interface Trunk { readonly pieces: readonly TrunkPiece[]; readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
-/** The trunks near the stream: all of them, and by the stretches that they lean over. */
+/** The trunks near the way: all of them, and by the stretches that they lean over. */
 export interface Trunks { readonly all: readonly Trunk[]; readonly cells: ReadonlyMap<number, readonly Trunk[]> }
 
-export const trunksOf = ({ trees }: Layout): Trunks => {
+/** `planned`: where the way is meant to be at a place along the stream, across the world. */
+export const trunksOf = ({ trees }: Layout, planned: (x: number) => number): Trunks => {
   const cells = new Map<number, Trunk[]>()
-  const all = trees.filter(({ x, z }) => Math.abs(streamDistance(x, z)) <= TREES_WITHIN).flatMap((tree): readonly Trunk[] => {
+  const all = trees.filter(({ x, z }) => Math.abs(z - planned(x)) <= TREES_WITHIN).flatMap((tree): readonly Trunk[] => {
     const pieces = trunkPieces(tree)
     if (pieces.length === 0) return []
     const ends = pieces.flatMap(({ a, b, radius }) => [{ ...a, radius }, { ...b, radius }])

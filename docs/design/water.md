@@ -38,7 +38,7 @@ The solver is `sim/waterSim.ts`, what lies in the water is worked out in `sim/bl
 - The water of a puddle is ordinary water of the solver that rests (`WaterSim.rest`): it lies outside of the cells that are worked out, and costs nothing.
   Steps, things and ice find it like all water.
   Whatever touches it (`disturb`, a changed bed) wakes it, and `sim/rainPools.ts` puts it to rest again when it is calm.
-- The picture draws the moving water of each column, and beside it the puddles, in pieces (`render/waterBands.ts`).
+- The picture draws the moving water of each column, and beside it the puddles, in pieces (`render/waterBands.ts`), as far as it shows them ([picture](picture-and-sound.md)).
   Water that rests is smooth, and dark like everything that stands on old leaves.
   What it mirrors is told in [picture](picture-and-sound.md).
 - Water that has run the same way for a while is worked out in every fourth step only, column by column in turns (`WaterSim.takeTurns`).

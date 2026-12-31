@@ -1,4 +1,4 @@
-import { add, clamp01, lerp, lerp3, levelDistance, smoothstep, vec3, type Vec3 } from '../core/math'
+import { add, clamp01, driven, lerp, lerp3, levelDistance, scale, smoothstep, vec3, type Muscles, type Vec3 } from '../core/math'
 import { HEEL, TIP, type Foothold, type Footing } from './foothold'
 import { aheadOf } from './head'
 
@@ -13,6 +13,17 @@ export interface Way {
   /** Where the way led when the ground was looked at. */
   readonly seen: Vec3
 }
+
+/** A boot on its way, with so much room between it and the ground, metres. */
+export interface Swung extends Foothold { readonly lifted: number }
+/**
+ * How fast a leg gets its foot from one way onto another, seen from the new one: m/s, and m/s². Out of a stone that was not in the way a
+ * moment ago it comes with a speed of up to `out`, m/s, and pushes `harder` for that, by this factor: until then it goes through the edge,
+ * which looks better than a jump. The gait makes that slower still for somebody who walks slowly.
+ */
+const LEG: Muscles & { readonly out: number; readonly harder: number } = { most: 9, push: 260, out: 5, harder: 1.5 }
+/** Closer to its way than this a foot is on it, seen from above, metres. */
+const ON_THE_WAY = 0.01
 
 /** Distance between two places at which the ground is looked at, and room below a boot that steps over something, metres. */
 const SPACING = 0.06
@@ -85,7 +96,7 @@ const passed = ({ from, to }: Way, at: Vec3): number => {
  * end, 1 is the average, and `departure` the same for the beginning. A foot that is here `now` does not go back, although the way
  * over the edge of a step takes another time.
  */
-export const swungAt = (way: Way, time: number, room: number, arrival: number, now = way.from.at, departure = 0): Foothold & { readonly lifted: number } => {
+export const swungAt = (way: Way, time: number, room: number, arrival: number, now = way.from.at, departure = 0): Swung => {
   const { from, to, above } = way
   const [first, last] = [clearedAt(way, 0), clearedAt(way, 1)]
   const [up, down] = [Math.min(STRAIGHT.most, first * STRAIGHT.perMetre), Math.min(STRAIGHT.most, last * STRAIGHT.perMetre)]
@@ -96,4 +107,22 @@ export const swungAt = (way: Way, time: number, room: number, arrival: number, n
   const left = above * (1 - share)
   const lifted = clearedAt(way, share) * straight + Math.hypot(room, left)
   return { at: add(lerp3(from.at, to.at, share), vec3(0, lifted - left, 0)), slope: lerp(from.slope, to.slope, share), lifted }
+}
+/**
+ * A foot has weight. Whoever turns or stops in the middle of a step, or suddenly has something in the way, wants it to be somewhere else at
+ * once, and the leg brings it there as fast as it can. `was` and `is`: where it would have been a moment ago on the way it is on now, and
+ * where it would be. `yaw`: direction of the boot.
+ */
+export const broughtTo = (footing: Footing, foot: Vec3, speed: Vec3, was: Swung, is: Swung, yaw: number, dt: number): Swung => {
+  if (dt <= 0) return { ...is, at: foot, lifted: Math.max(0, is.lifted + foot.y - is.at.y) }
+  const on = (axis: 'x' | 'y' | 'z'): number =>
+    is.at[axis] + driven({ at: foot[axis] - was.at[axis], speed: speed[axis] - (is.at[axis] - was.at[axis]) / dt }, 0, LEG, dt).at
+  const at = vec3(on('x'), on('y'), on('z'))
+  // The way itself is free. A foot that is behind it is still above a higher step, on the way down the stairs, and its heel for longer.
+  const isFree = levelDistance(at, is.at) < ON_THE_WAY && at.y > is.at.y - 1e-6
+  const heel = add(at, scale(aheadOf(yaw), HEEL))
+  const ground = isFree ? at.y : Math.max(footing(at.x, at.z) ?? at.y, footing(heel.x, heel.z) ?? at.y)
+  const out = Math.min(LEG.out, speed.y + LEG.harder * LEG.push * dt)
+  const raised = Math.max(at.y, Math.min(ground, foot.y + out * dt))
+  return { at: { ...at, y: raised }, slope: is.slope, lifted: Math.max(0, is.lifted + raised - is.at.y) }
 }

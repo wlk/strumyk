@@ -7,6 +7,7 @@ import { stepLength } from '../src/player/sway'
 import { rangeAt } from '../src/world/land/range'
 import { streamDistance } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
+import { trunkPieces } from '../src/world/treeShapes'
 import { place } from './bones'
 import { startSession } from './session'
 import { EAST, START, walkScene } from './walkScene'
@@ -104,7 +105,9 @@ describe.each(WALKS)('somebody who %s', (_, walk) => {
 
 it.each(['is stopped by a tree', 'jumps'])('the view of a runner who %s does not jolt', async (what) => {
   const { sim, run } = await startSession({ season: 'summer', weather: 'clear' })
-  const tree = sim.layout.trees.find(({ x, z, leanX, leanZ }) => x > 55 && x < 70 && streamDistance(x, z) > 3 && streamDistance(x, z) < 7 && Math.hypot(leanX, leanZ) < 0.05)!
+  // A thick trunk: around a thin one the runner would slide.
+  const tree = sim.layout.trees.find((one) => one.x > 55 && one.x < 120 && streamDistance(one.x, one.z) > 3 && streamDistance(one.x, one.z) < 7
+    && Math.hypot(one.leanX, one.leanZ) < 0.05 && (trunkPieces(one)[0]?.radius ?? 0) > 0.2)!
   for (let from = 3; from < 4.3; from += 0.2) {
     sim.teleport(tree.x - from - 5, tree.z)
     run(0.2)

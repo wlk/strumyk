@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { length, levelDistance } from '../src/core/math'
+import { length, levelDistance, vec3 } from '../src/core/math'
 import { Pushing } from '../src/game/systems/pushing'
 import { loadRapier, PhysicsWorld, STEP, type Item } from '../src/physics/physicsWorld'
 import { IDLE, Player, SPEED, type MoveIntent } from '../src/player/player'
@@ -8,10 +8,11 @@ import { fromTop, MOUNTAIN } from '../src/world/land/mountain'
 import { BOULDER_RADIUS } from '../src/world/land/room'
 import { MOUNTAIN_PATH } from '../src/world/land/trail'
 import { createLayout } from '../src/world/layout'
-import { bedHeight } from '../src/world/stream'
+import { bedHeight, zAt } from '../src/world/stream'
 import { terrainHeight } from '../src/world/terrain'
 import { SPECIES } from '../src/world/treeSkeleton'
 import { startSession, type Session } from './session'
+import { mountainSlope, thicket } from './sightLines'
 
 beforeAll(loadRapier)
 
@@ -31,6 +32,16 @@ describe('the mountain', () => {
   it('is about thirty metres high, and one sees over the trees at its foot', () => {
     expect(terrainHeight(MOUNTAIN.x, MOUNTAIN.z) - bedHeight(MOUNTAIN.x)).toBeGreaterThan(25)
     expect(terrainHeight(MOUNTAIN.x, MOUNTAIN.z) - bedHeight(MOUNTAIN.x)).toBeLessThan(35)
+  })
+
+  it('shows itself to somebody at the stream, through a glade at its foot', () => {
+    const [canSee, slope] = [thicket(createLayout().trees.filter(({ x, z }) => x > 0 && x < 80 && z > -8 && z < 66)), mountainSlope()]
+    const seenFrom = (x: number): number => {
+      const z = zAt(x, 3)
+      return slope.filter((place) => canSee(vec3(x, terrainHeight(x, z) + 1.65, z), place)).length / slope.length
+    }
+    // In the time of leaves. Without the glade it was a tenth.
+    expect(Math.max(...[52, 54, 56, 58, 60, 62, 64].map(seenFrom))).toBeGreaterThan(0.3)
   })
 
   it('can be climbed along the path in a few minutes, without running and without getting stuck', () => {

@@ -11,6 +11,7 @@ import { scatterItems, slopeAt } from '../src/world/looseItems'
 import { distanceToWalls } from '../src/world/site'
 import { createSpots } from '../src/world/spots'
 import { halfWidth, streamDistance, WORLD } from '../src/world/stream'
+import { GREW_AROUND } from '../src/world/structures'
 import { terrainHeight } from '../src/world/terrain'
 import { crossings } from '../src/world/deadwood'
 import { plantTrees } from '../src/world/woods'
@@ -81,7 +82,7 @@ describe('finds', () => {
   })
 
   it('leave everything else as it was', () => {
-    const others = scatterItems(plantTrees(7, crossings()), createRandom(7 + 3))
+    const others = scatterItems(plantTrees(7, crossings(GREW_AROUND)), createRandom(7 + 3))
     const same = ({ id, kind, variant, scale }: ItemSpawn) => ({ id, kind, variant, scale })
     expect(layout.items.slice(0, others.length).map(same)).toEqual(others.map(same))
     // The finds come next, and last what lies on the land beside the valley.

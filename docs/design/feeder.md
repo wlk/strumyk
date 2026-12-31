@@ -15,6 +15,7 @@ A feeder with hay and maize on the land above the left bank, and a hide with a b
 - A faint trail leads up from the beginning of the walk to the open end of the hide, and on to the feeder (`trail.ts`).
   It is only worn ground: heights are as before, and nothing that asks where trees may stand knows of it.
   Small plants that stood on it are gone, and all others grow where they grew.
+- From there the trail goes on to the footbridge ([trails](places.md#rules-for-trails)), so nobody has to go back the same way.
 - On the map it is found from the bench already, not only at the tray.
 
 ### Feeder and hide

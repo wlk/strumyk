@@ -20,9 +20,9 @@ export class TreesPart implements ViewPart {
   }
 
   update({ pose, env }: Frame): void {
-    const { forest } = this.studio.sim
+    const { sim: { forest }, camera } = this.studio
     openCrowns(pose.eye, pose.above)
-    this.trees.assign(pose.eye, pose.yaw, smoothstep(SUN.from, SUN.all, env.sunIntensity))
+    this.trees.assign(camera, smoothstep(SUN.from, SUN.all, env.sunIntensity))
     this.trees.update((id) => forest.motion(id), (id) => forest.load(id), env)
   }
 }

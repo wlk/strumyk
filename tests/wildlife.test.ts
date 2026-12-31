@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { AnimalKind } from '../src/config/fauna'
-import type { Season, Weather } from '../src/config/settings'
+import { SEASONS, type Season, type Weather } from '../src/config/settings'
 import { distance, levelDistance, vec3 } from '../src/core/math'
 import { between, createRandom } from '../src/core/random'
 import { escapeUpTree } from '../src/sim/fauna/climbing'
 import { individual } from '../src/sim/fauna/individual'
 import { Habitat } from '../src/sim/fauna/habitat'
+import { PLANS } from '../src/sim/fauna/plans'
 import { move, setOut, turnBack, UP, type Animal } from '../src/sim/fauna/route'
 import { canSee, type Watcher } from '../src/sim/fauna/watcher'
 import { Wildlife } from '../src/sim/fauna/wildlife'
@@ -288,6 +289,19 @@ describe('small print', () => {
     wildlife.configure({ season: 'winter', weather: 'clear' })
     live(wildlife, 240, way, undefined, 1 / 20)
     expect(wildlife.kinds).not.toContain('hedgehog')
+  })
+
+  it('every plan leads somewhere: who only stands around could not even come', () => {
+    let members = 0
+    for (const kind of Object.keys(PLANS) as AnimalKind[]) for (const season of SEASONS) for (let seed = 1; seed < 25; seed++) {
+      const scene = { habitat, watcher: { ...standing(20 + ((seed * 37) % 600))(0), speedX: 0, speedZ: 0, range: 70 }, random: createRandom(seed), isFrozen: false }
+      for (const { legs } of PLANS[kind](scene, season) ?? []) {
+        members++
+        const way = legs.find((leg) => leg.type === 'move')
+        expect(way?.lengths[1] ?? 0, `${kind} in ${season}, seed ${seed}`).toBeGreaterThan(0)
+      }
+    }
+    expect(members).toBeGreaterThan(2000)
   })
 
   it('no plan looks at so many places that the picture stops', () => {

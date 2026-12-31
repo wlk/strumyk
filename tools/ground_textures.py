@@ -1,6 +1,8 @@
 """Tiles of the forest floor: leaves, earth, sand, moss. Each function makes one tile."""
 from dataclasses import dataclass
 
+import numpy as np
+
 import scans
 import texture_lib as tl
 from photos import crop, photo
@@ -154,12 +156,33 @@ def humus():
     return tile_of(pieces, (0.3, 0.255, 0.215), 200, 70, seed=49, even=(45, 0.85), mirror=True, coarse=8.0)
 
 
+# The wall of loam across the stream of location 1 in three photos: the time, how much larger it is here than in the photo, and its parts
+# without branches and without ochre.
+LOAM = (
+    ("11.52.31", 2.0, ((2560, 1735, 480, 275), (3040, 1735, 310, 200))),
+    ("11.52.32", 1.82, ((1440, 1530, 560, 290), (2000, 1530, 330, 200))),
+    ("11.53.02", 1.82, ((1760, 2390, 520, 310), (2280, 2390, 290, 250))),
+)
+# Whatever is finer than so many pixels comes from a scan: how strong it is in the colours, and in the heights.
+GRAIN = (7, 0.6, 0.11)
+
+
 def clay():
-    """Yellow sandy clay with roots and cracks: the plate of a tree that fell at location 8."""
-    near, far = photo(8, "13.21.38"), photo(8, "13.21.43")
-    pieces = [tl.resize(crop(near, *box), box[2] * 0.72, box[3] * 0.72) for box in ((2940, 880, 560, 620), (3180, 880, 420, 420))]
-    pieces += [tl.resize(crop(far, *box), box[2] * 0.92, box[3] * 0.92) for box in ((3900, 1230, 680, 620), (4460, 1190, 560, 420), (3500, 1830, 800, 520))]
-    return tile_of(pieces, (0.5, 0.42, 0.3), 260, 90, seed=31, even=(70, 0.8), coarse=10.0)
+    """A wall of earth that a stream has cut, with its slumps and cracks. It has the colour of the clay of location 9: the game stains it.
+
+    The photos were taken from the other bank, so everything finer than a pea comes from a scan. No part is turned over: cracks that
+    all lean one way look like a wall, and two that meet in a V look like a mistake.
+    """
+    mean = (0.545, 0.49, 0.395)
+    pieces = [tl.resize(crop(photo(1, time), *box), box[2] * scale, box[3] * scale) for time, scale, boxes in LOAM for box in boxes]
+    evened = [tl.calm(tl.even_out(tl.tame_highlights(piece, 0.4, 0.8), 110, 0.8), 0.7) for piece in pieces]
+    wall = tl.quilt([tl.match_mean(piece, mean) for piece in tl.level(evened)], SIZE, 250, 80, seed=44, reuse_penalty=0.6)
+    color = tl.match_mean(tl.even_out(wall, *SPOTS, edges="wrap"), mean)
+    coarsest, strong, high = GRAIN
+    # The scan repeats after its own width, and so it does here after one tile.
+    factor, rough = tl.fine_grain(scans.FOREST_EARTH.load(SIZE / scans.FOREST_EARTH.metres), coarsest)
+    heights = tl.heights(color, fine=1.5, coarse=13.0, coarse_weight=0.7, slow=90.0) + rough * high
+    return tl.Tile(tl.match_mean(np.clip(color * (1 + (factor[..., None] - 1) * strong), 0, 1), mean), np.clip(heights, 0, 1))
 
 
 def sand():

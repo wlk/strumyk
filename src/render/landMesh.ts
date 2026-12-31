@@ -5,6 +5,7 @@ import { LAND_LEVELS, LAND_ROWS, LAND_TILE, makeLandTile } from '../world/land/t
 import { WORLD } from '../world/stream'
 import type { StripPoints } from '../world/terrainStrips'
 import type { TreeIndex } from '../world/woods'
+import { fixedInPlace } from './geometry'
 import { stripGeometry } from './terrainGeometry'
 
 /** Tiles are made and given up a little outside of where they are drawn, metres. */
@@ -41,7 +42,7 @@ export class LandMesh {
     tile.castShadow = level <= LAST_SHADOW
     tile.customDepthMaterial = this.depthMaterial
     tile.visible = false
-    this.group.add(tile)
+    this.group.add(fixedInPlace(tile))
     return tile
   }
 

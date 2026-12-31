@@ -25,7 +25,7 @@ Everything about them is in `world/ruins`, and `world/site.ts` says where they s
 | The edge holds for a moment and then lets go: right at it the same place carries in one step and not in the next | What already hangs over an edge may go back, but whether it does is asked a little wider than whether a step leads over it |
 | Somebody comes to the rim from outside, up the stairs or off the fallen tree, stops in those few centimetres and never gets away: no slow step is long enough to reach hold | A boot without hold may go wherever hold lies near ahead, and nowhere else; a test starts every few millimetres around the rim and walks back, also crouching |
 | A gap between two planks counts as an edge and bars the way | A boot finds hold 15 cm around: narrower gaps are stepped over. Stubs of beams and the sapling in the hole carry nobody |
-| Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice |
+| Nobody finds the tower | It shows above the bank between the trees, a trodden trail leads to its door, a short notice. No tree stands in the lines from the stream to the wall with the door (`VIEWS`): a test counts the places of the walls that are seen from there |
 | From the top one sees only mist and stones | The mist gets thinner for eyes high above the ground; the walls have gaps toward the stream and the pond, and tests look through both |
 | Thousands of ivy leaves cost too much | One draw call with 4 triangles per leaf; from far away fewer and larger ones |
 | The ruins change the forest that people know | The forest grows as before; only trees in the way are taken out afterwards |

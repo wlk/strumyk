@@ -1,8 +1,8 @@
 import { smoothstep, total, vec3, type Vec3 } from '../../core/math'
-import { sightPlace, type Sight } from '../../world/tour'
+import { sightPlace, type Sight, type Turning } from '../../world/tour'
 import { GRAIN } from './route'
 import { along } from './rows'
-import { metresBefore, type Way } from './way'
+import { metresBefore, turningOf, type Way } from './way'
 
 /** Metres before a sight: there the camera begins to turn to it, and there it has. */
 const NEAR = { begins: 46, has: 20 } as const
@@ -33,25 +33,33 @@ export const placeOn = ({ heads, x, y, z }: Way, n: number): Vec3 => vec3(x[0]! 
 /** Where the camera looks from every place of a way: at the sights that it comes to, given in their order, and at its own way ahead between them. */
 export const gazeOn = (way: Way, sights: readonly Sight[]): ((n: number) => Look) => {
   const places = sights.map(sightPlace)
-  const letGo = sights.map(({ x }, n) => Math.max(LET_GO.least, LET_GO.aside * Math.abs(places[n]!.z - along(way.z, Math.abs(x - way.x[0]!) / GRAIN))))
-  /**
-   * How much of the look each sight has. A new one takes it from those before: the camera turns to what comes, and all shares
-   * together are never more than the whole.
-   */
+  const turnings = sights.map(({ x, sight }, n): Turning => {
+    const until = Math.max(LET_GO.least, LET_GO.aside * Math.abs(places[n]!.z - along(way.z, Math.abs(x - way.x[0]!) / GRAIN)))
+    return turningOf(way, sight) ?? { from: NEAR.begins, full: NEAR.has, until, gone: until * LET_GO.done }
+  })
+  const isLarge = (n: number): boolean => sights[n]!.sight.turning !== undefined
+  /** Whether one sight takes the look from another: a new one does from those before, and one that is looked at for long from all others. */
+  const takes = (m: number, n: number): boolean => m !== n && (isLarge(m) === isLarge(n) ? m > n : isLarge(m))
+  /** How much of the look each sight has. The camera turns to what comes, and all shares together are never more than the whole. */
   const looks = (x: number): readonly number[] => {
     const wanted = sights.map(({ x: at }, n) => {
-      const before = metresBefore(way, x, at)
-      return smoothstep(NEAR.begins, NEAR.has, before) * smoothstep(letGo[n]! * LET_GO.done, letGo[n]!, before)
+      const [before, { from, full, until, gone }] = [metresBefore(way, x, at), turnings[n]!]
+      return smoothstep(from, full, before) * smoothstep(gone, until, before)
     })
-    return wanted.map((share, n) => wanted.slice(n + 1).reduce((left, later) => left * (1 - later), share))
+    return wanted.map((share, n) => wanted.reduce((left, other, m) => (takes(m, n) ? left * (1 - other) : left), share))
   }
   return (n) => {
-    const [eye, there] = [placeOn(way, n), placeOn(way, n + AHEAD.metres / GRAIN)]
+    const eye = placeOn(way, n)
+    const ahead = placeOn(way, n + AHEAD.metres / GRAIN)
+    const [yaw, pitch] = toward(eye, vec3(ahead.x, ahead.y - AHEAD.lower, ahead.z))
     const shares = looks(eye.x)
-    const free = 1 - total(shares)
-    const goal = places.reduce((sum, place, m) => vec3(sum.x + place.x * shares[m]!, sum.y + place.y * shares[m]!, sum.z + place.z * shares[m]!),
-      vec3(there.x * free, (there.y - AHEAD.lower) * free, there.z * free))
-    const [yaw, pitch] = toward(eye, goal)
-    return { yaw, pitch, shares }
+    // Directions are mixed and not places: halfway between two places on both sides lies one that is close to the camera, and past that the look would fly round.
+    const turned = (from: number, to: number, share: number): number => share * Math.atan2(Math.sin(to - from), Math.cos(to - from))
+    const looked = places.map((place, m) => (shares[m] ? toward(eye, place) : null))
+    return {
+      yaw: yaw + total(looked.map((look, m) => (look ? turned(yaw, look[0], shares[m]!) : 0))),
+      pitch: pitch + total(looked.map((look, m) => (look ? shares[m]! * (look[1] - pitch) : 0))),
+      shares,
+    }
   }
 }

@@ -4,8 +4,10 @@ import type { Vec3 } from '../../core/math'
 import { createRandom } from '../../core/random'
 import { STEP } from '../../physics/physicsWorld'
 import { Habitat } from '../../sim/fauna/habitat'
+import { Stirring, type Stir } from '../../sim/fauna/stirring'
 import { sightThrough, type Standpoint } from '../../sim/fauna/watcher'
 import { Wildlife } from '../../sim/fauna/wildlife'
+import { looseDepth } from '../../sim/litter/looseDepth'
 import { Environment } from './environment'
 import { Sitting } from './sitting'
 import type { Moment, Stage, System } from './stage'
@@ -13,9 +15,16 @@ import { Watching } from './watching'
 
 /** An animal lets itself be heard. */
 export interface CallEvent { readonly type: 'call'; readonly voice: Voice; readonly position: Vec3 }
+/**
+ * An animal digs, turns the soil over or steps into the leaves. `leaves` is how deep these lie there, metres, `isWet` whether it stands in water. Every
+ * player has animals of their own: nobody tells the others of it.
+ */
+export interface StirEvent extends Stir { readonly type: 'stir'; readonly leaves: number; readonly isWet: boolean }
 
 /** Animals have a sequence of their own: the forest does not change with them. */
 const WILDLIFE_SEED = 4711
+/** Water as deep as this is stepped into, metres. */
+const WET = 0.02
 /** From here on the stream is no place for ducks and kingfishers. */
 const FROZEN = 0.2
 
@@ -24,6 +33,7 @@ export class Animals implements System {
   readonly wildlife: Wildlife
   /** The forest as animals know it. Whoever lives in it besides them shares it. */
   readonly habitat: Habitat
+  private readonly stirring = new Stirring()
   private flying: Readonly<Record<InsectKind, number>>
 
   constructor(private readonly stage: Stage) {
@@ -44,7 +54,15 @@ export class Animals implements System {
   }
 
   step({ intent: { yaw } }: Moment): void {
-    for (const call of this.wildlife.step(STEP, this.watcher(yaw), this.isFrozen)) this.stage.events.add({ type: 'call', ...call })
+    const watcher = this.watcher(yaw)
+    for (const call of this.wildlife.step(STEP, watcher, this.isFrozen)) this.stage.events.add({ type: 'call', ...call })
+    for (const stir of this.stirring.step(STEP, this.wildlife.animals, watcher)) this.report(stir)
+  }
+
+  private report(stir: Stir): void {
+    const { ground, water, events } = this.stage
+    const { x, z } = stir.position
+    events.add({ type: 'stir', ...stir, leaves: looseDepth(x, z, { ground, water: water.sim }, this.stage.get(Environment).now), isWet: water.sim.depthAt(x, z) > WET })
   }
 
   /**
@@ -61,7 +79,7 @@ export class Animals implements System {
     const { feet } = this.stage.player
     const { onlooker } = this.stage.get(Watching)
     const { x, z, yaw } = onlooker ?? { x: feet.x, z: feet.z, yaw: ownYaw }
-    return { x, z, yaw, ...(onlooker && { isCamera: true, eye: onlooker.y }), range: sightThrough(this.stage.get(Environment).now.fogDensity), stillness: this.stage.get(Sitting).stillness }
+    return { x, z, yaw, ...(onlooker && { isCamera: true, eye: onlooker.y, ...(onlooker.passes && { passes: onlooker.passes }) }), range: sightThrough(this.stage.get(Environment).now.fogDensity), stillness: this.stage.get(Sitting).stillness }
   }
 
   private get isFrozen(): boolean { return this.stage.get(Environment).now.ice > FROZEN }

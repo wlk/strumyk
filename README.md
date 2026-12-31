@@ -30,8 +30,8 @@ things up, throw them, shake trees, dig, build shelters from branches and mud, a
 | The canyon in autumn | Resting beside a dam, seen from above |
 | ![A dome of snowy sticks in a frozen pond while it snows](docs/screenshots/beaver-lodge.webp) | ![Water runs over a dam of gnawed sticks, orange trees behind it](docs/screenshots/beaver-dam.webp) |
 | The beaver lodge in the snow | The beaver dam in autumn |
-| ![A wooden footbridge over the clear stream between eroded banks](docs/screenshots/footbridge.webp) | ![A ruined tower deep in ivy, a fallen tree leans against it](docs/screenshots/tower.webp) |
-| The footbridge in summer | The ruins of a tower |
+| ![A trodden path leads over a wooden footbridge, orange trees behind it in the mist](docs/screenshots/footbridge.webp) | ![A ruined tower deep in ivy, a fallen tree leans against it](docs/screenshots/tower.webp) |
+| The footbridge in autumn | The ruins of a tower |
 | ![A small fall between eroded banks in the mist](docs/screenshots/mist-falls.webp) | ![The same fall in winter, with ice and snow](docs/screenshots/winter-falls.webp) |
 | A small fall, late autumn | The same place in winter |
 | ![The stream winds through a misty forest](docs/screenshots/mist-floodplain.webp) | ![Two tents of sticks on a slope covered with leaves](docs/screenshots/shelter.webp) |
@@ -268,6 +268,10 @@ look over the screen at a feeder with four posts, a small roof, and hay and maiz
 squirrels and birds come by here more often than elsewhere, and about every second time they come to eat. Give them a few
 minutes, and stay seated: whoever walks up to them sees them run.
 
+**Follow the trails.** From the feeder the trail goes on, down into the dry gully, out of its mouth and along the bank above
+the falls to the footbridge. On the other side the path along the slope begins, so you can walk in a circle. Another trail
+leads from the hollow beech in the old forest along the shore of the lake to the jetty.
+
 **Walk through the canyon.** Upstream of the cascades the stream comes out between cliffs ten metres high. Both banks lead
 through between the water and the rock, steps and voices echo there, and blocks lie where they broke off the walls. From the
 ridge above, reached at both ends, you look down over the edge. It holds you back, so you cannot fall.
@@ -279,9 +283,10 @@ young beeches keep their copper leaves through the winter. You can walk through 
 bushes.
 
 **Watch the flyover.** Before the walk begins you can choose *Watch the flyover* instead. A camera flies low over the
-water, from the lake up to the spring, turns around there and comes back. That takes a little less than eight minutes, and
-then it begins again, for as long as you like. On its way it turns to the places worth a look and shows the name of each,
-and on each way a whole year passes: from spring through summer, autumn and snow to spring again, always in clear weather.
+water, from the lake up to the spring, turns around there and comes back. It sinks toward what is small, rises where a place
+is seen better from above, and leaves the stream to look up at the mountain from its foot. That takes a little less than
+eight minutes, and then it begins again, for as long as you like. On its way it turns to the places worth a look and shows
+the name of each, and on each way a whole year passes: from spring through summer, autumn and snow to spring again, always in clear weather.
 Deer, boar, foxes and hares feed beside the stream or cross it, ducks swim on the ponds, and birds pass or hunt over
 them. The season and the weather that you chose are back when the flight ends. The water runs below it as it does on a
 walk, and you hear the forest from where the camera is. Any key, a click, a tap or a button of a controller ends the
@@ -500,11 +505,14 @@ have seen them. No two look quite the same.
 - Meeting somebody is a small event: all animals together, one comes by every two minutes or so. A squirrel shows up a few
   times an hour, roe deer less often, and wild boar hardly ever. But you may find the hollow where they roll in the mud, and
   the trees they rub it off on.
-- They walk, trot and leap on their own feet: a foot on the ground stays where it stands, steps grow longer with the speed,
-  and a deer in flight gathers and stretches its body with every leap.
+- They come for something. A fox follows a scent with its nose at the ground, smells at a stump and digs there; wild boar turn the
+  soil over with their snouts; deer feed, and scrape the snow away for it; a hare sits up and washes its face; a squirrel
+  digs out a nut and eats it on its hind legs. Leaves rustle and soil flies: stand still, and you hear them before you see them.
+- They walk, trot and leap on their own feet, as fast as real ones: a foot on the ground stays where it stands, steps grow longer
+  with the speed, and a deer in flight gathers and stretches its body with every leap. Where one of a herd runs, all of them do.
 - Look up now and then: birds pass over the forest, along the stream and between the trunks, about one flock a minute on a
   fine day. Rooks, ravens and fieldfares in the cold months, wood pigeons, mallards, herons and starlings, with luck a
-  stork or an eagle in circles. Swallows and gulls hunt over the lake and the ponds. In mist they fly low, in rain few fly.
+  stork or an eagle in circles. Swallows hunt over the lake and the ponds. In mist they fly low, in rain few fly.
 - Fox, hare, tits, blackbird, jay and woodpecker are there all year round, the hedgehog from spring to autumn.
 - Some come with the season: fawns in summer, striped piglets in spring and summer, cranes in spring and autumn, geese in late autumn,
   bullfinches in winter. Mallards and the kingfisher stay until the stream freezes.
@@ -806,8 +814,8 @@ If the photos lie elsewhere, for example beside a git worktree, put their folder
 The earth that a shovel brings to light is not from the photos, which do not show it from close by. `soil` and `subsoil` are made
 from two photo scans of [Poly Haven](https://polyhaven.com), [Brown Mud 02](https://polyhaven.com/a/brown_mud_02) and
 [Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry), both by Rob Tuytel and free for everybody
-([CC0](https://polyhaven.com/license)). The first time `tools/scans.py` downloads them into `resources/scans`, or into the folder in
-`STRUMYK_SCANS`.
+([CC0](https://polyhaven.com/license)). The first one also gives the walls of earth (`clay`) their grain. `tools/scans.py` downloads
+them the first time into `resources/scans`, or into the folder in `STRUMYK_SCANS`.
 
 `tools/ground_textures.py`, `tools/grass_textures.py`, `tools/bark_textures.py`, `tools/stone_textures.py` and
 `tools/wood_textures.py` name the photos and the regions for each texture, `tools/leaf_cutouts.py` the outline of each leaf. The

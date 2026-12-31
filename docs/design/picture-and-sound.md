@@ -28,6 +28,8 @@ Here is what concerns the whole picture and all sound.
   Each costs about as much as the picture itself, and pictures at an uneven pace look worse than fewer of them.
   A mirror image that still suits the eyes is left alone every other time.
 - Trees near the player are there twice (`render/layers.ts`): as finely as eyes see them, and with all branches but few corners for the water and for shadows far away.
+- What lies outside of the picture is still there for the sun and for the water, or its shadow would vanish as soon as somebody turns away from it.
+  So trees, rocks and loose things have an order in their lists, and what nobody but the sun sees is in a layer of its own (`shade`): see *Speed* in [structure](structure.md).
 - **The water mirrors the very forest that stands there.**
   The forest is drawn once more for eyes that are as far below the water as the real ones are above it (`render/stillMirror.ts`), at the level of the water ahead, and without the bed and what lies on it.
   The water has waves and steps, and the image may be a few pictures old. So its shader follows each mirrored ray to where it meets something (`stillAlong`): a small second picture says how far away things are.
@@ -49,6 +51,7 @@ Here is what concerns the whole picture and all sound.
   It adds to the last number of the picture how much it covers, and what works on the finished picture asks `solidIn`: no shade of the ground on a raindrop, and no memory for what was somewhere else a picture ago.
 - The map of the moving water covers 96 m of the stream.
   It fades toward both ends, and for a camera that looks along the stream from above it lies further ahead.
+  Written and drawn is only what may be in the picture, in blocks of two metres (`render/seenWater.ts`), 30 times a second, and at once when somebody turns to water that they have not seen for a while.
 - The mist gets thinner for eyes high above the ground (`render/mist.ts`), and more so for the [view from above](lookout.md): all that it shows lies below the mist.
 
 ### Music
@@ -104,6 +107,7 @@ Here is what concerns the whole picture and all sound.
 | Drawing the forest twice halves the picture rate | The image is renewed in every other picture at most, and in every fourth while the eyes rest. It has its own coarse trees and boulders, two samples for a pixel instead of four, and no pixels above the horizon, where there is no water |
 | One pixel that is not a number makes a whole pond black or white: the mirror image is blurred, and the blur spreads it | At the edge of a thing the distance for the mist was guessed beyond the thing and fell below zero. It is taken where the thing covers the pixel (`withinTriangle`), and the water never lets it be negative |
 | Waves in the picture of the water jump whenever its map moves on | The map keeps what it knew of the columns that stay (`shift`), and its last rows are faded out |
+| Water that rose or dried while nobody looked is still in the map as it was | The map remembers for each column what it holds, and a block counts as in the picture if there is water in it now or was then. `tests/seenWater.test.ts` compares with a map that is always written as a whole |
 | Shadows end a few steps ahead, and spring up as one walks or flies on | The wide square goes on to where the mist takes them. It is drawn anew after five metres, and moves in whole pixels, or all edges would crawl |
 | Double tone mapping | Scene renders to a half-float target, one final pass converts |
 | Differences of a few percent drown in the noise of the measurement | Draw a hundred pictures without waiting for the screen, and take turns between the old and the new text of the shader within one running page |
@@ -124,7 +128,7 @@ Here is what concerns the whole picture and all sound.
 
 ## Tests
 
-- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror mirrorPass mirrorParts steadier rippleTile upkeep viewParts particles noiseTile`
+- `npx vitest run album portraitPose quality screenFit environment seasonsTurn skyShade sunShadow stillMirror mirrorPass mirrorParts steadier rippleTile upkeep viewParts particles noiseTile edges seenWater bodyInView`
 - `npx playwright test stream`: the water below a steep bank shows its earth, and so does the water in a pool that somebody dug.
 - What a shader works out with single numbers can be tested without a graphics card: `tests/shaderFunctions.ts` runs its functions in the page.
 - `npx vitest run music regions instruments timbres ambience surroundings foley stepSurfaces grains eventSounds birdsong concert hearing audio`

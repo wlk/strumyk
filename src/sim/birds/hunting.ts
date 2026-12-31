@@ -4,7 +4,7 @@ import { between, type Random } from '../../core/random'
 import type { Airspace } from './airspace'
 import { Track, trackPoint, type Way } from './track'
 
-/** Open water, or grass, with insects or fish: metres along the stream, and to both sides of its middle. */
+/** Open water, or grass, with insects: metres along the stream, and to both sides of its middle. */
 export interface HuntingGround {
   readonly from: number
   readonly to: number
@@ -16,7 +16,7 @@ export interface HuntingGround {
 }
 /** The lake, the pond, the beaver pond and the meadow. */
 export const HUNTING_GROUNDS: readonly HuntingGround[] = [
-  { from: 608, to: 655, reach: 6.8, low: 0.4, birds: { swallow: 7, gull: 4 } },
+  { from: 608, to: 655, reach: 6.8, low: 0.4, birds: { swallow: 7 } },
   { from: 119, to: 145, reach: 5, low: 0.4, birds: { swallow: 4 } },
   { from: -227, to: -176, reach: 5, low: 0.4, birds: { swallow: 4 } },
   { from: 196, to: 240, reach: 8, low: 1.3, birds: { swallow: 3 } },
@@ -25,7 +25,7 @@ export const HUNTING_GROUNDS: readonly HuntingGround[] = [
 /** How high they fly above that, metres, the room that they keep to trunks, and the radius of their turns. */
 interface Hunt { readonly up: readonly [number, number]; readonly room: number; readonly radius: readonly [number, number] }
 const HUNTS: Readonly<Partial<Record<SkyBird, Hunt>>> = {
-  swallow: { up: [0, 5.6], room: 0.6, radius: [3, 5] }, gull: { up: [3.2, 9.5], room: 1.6, radius: [4.8, 6.4] },
+  swallow: { up: [0, 5.6], room: 0.6, radius: [3, 5] },
 }
 /** There and back again so many times in one round. */
 const LAPS = [2, 3] as const
@@ -39,7 +39,7 @@ const LOOKS = 1.2
 const BANK = { above: 0.45, around: 1.8 } as const
 /**
  * So many half turns are tried, one after the other, until the way through one touches nothing. Whole rounds at random nearly always
- * touched something: of a hundred for a gull over the lake one was free. The way cuts corners, so there is more room beside them, metres.
+ * touched something: of a hundred for a large bird over the lake one was free. The way cuts corners, so there is more room beside them, metres.
  */
 const TRIES = 16
 const CUTS = 0.12

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createRandom } from '../core/random'
 import type { Bracket, BracketKind, CutFace, Spots } from '../world/spots'
-import { geometryOf } from './geometry'
+import { fixedInPlace, geometryOf } from './geometry'
 import { GLSL_NOISE, patchMaterial } from './shaderKit'
 
 /** Details of one place are drawn together, metres along the stream. */
@@ -88,7 +88,7 @@ const meshesOf = <T extends { readonly x: number }>(
   })
   const values = own.map(numbers)
   mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(Float32Array.from(values.flat()), values[0]!.length))
-  return mesh
+  return fixedInPlace(mesh)
 })
 
 const createBrackets = (brackets: readonly Bracket[], kind: BracketKind): readonly THREE.InstancedMesh[] => {

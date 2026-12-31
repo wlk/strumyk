@@ -1,6 +1,7 @@
 # The body
 
 Everything follows from what the player does at the moment, so a new action needs a place for the hands and not a new animation.
+How far and how fast each joint bends is in [joints](joints.md).
 
 ## Rules
 
@@ -85,7 +86,7 @@ Everything follows from what the player does at the moment, so a new action need
   When a jump ends the head falls on for a moment, until the knees have caught it.
 - **A knee is a hinge** (`legPose.ts`).
   It points ahead of a leg that stands, below a foot that comes up behind and above one that is lifted onto something.
-  A leg folds until the calf meets the thigh and no further: the foot passes below the hip, or the hips rise.
+  A leg folds until the calf meets the thigh and no further: the foot passes below the hip or around it on the outside, or the hips rise.
   With the heel right below the hip a knee could point anywhere, so it takes a moment to swing to the other side.
 - **A boot needs a place for its whole sole** (`foothold.ts`).
   It lies on a slope as far as an ankle bends, stands on one tread of a stair and not on its edge, and stops in front of a tree, a trunk or a steep bank.
@@ -94,7 +95,7 @@ Everything follows from what the player does at the moment, so a new action need
 - **Feet are as fast as feet.**
   Where one lands follows the walk, but only while the foot can still get there in time: or somebody who changes their mind would come down halfway between two steps of a stair.
   It never flies back.
-  On the ground it stays where it is, and turns around its ball when the hips turn away by more than 55 degrees.
+  On the ground it stays where it is, and turns around its ball when the hips turn further away than a leg can be twisted.
 - **Climbing onto a trunk** (`ontoTrunk.ts`) puts one foot up, then the body over that foot, and the other foot follows.
   A foot that comes from behind swings past below the hip first.
   In front of the wood it goes up until its toes are above the middle of the trunk, and only then ahead.
@@ -102,6 +103,7 @@ Everything follows from what the player does at the moment, so a new action need
   The head goes ahead over the trunk, and the camera with it.
 - **Crouching** (`trunk.ts`) bends knees and back.
   The feet stand further behind, below the weight of the bent body, and the knees go outward instead of into the ground.
+  The arms reach ahead between them.
 - **A seat is found and not listed** (`seats.ts`).
   Rays look at what is in front of the player, and then right behind them: trunks, logs, stumps, boulders and rocks that lie still, 24 to 78 cm above the ground (stones from 30 cm on), level, with room for the legs, the upper body and the way of the head.
   Loose things that are lighter than 20 kg (logs) or 30 kg (rocks) are no seats: they would tip or roll.
@@ -333,5 +335,5 @@ So are the temperatures of the seasons, what is worn at which of them, and how l
 - `npx vitest run strokes digging heapingUp shovelOnWood`: the way of the shovel in both strokes, how one follows on the other, and when soil leaves the blade and lands.
 - `npx vitest run head hood subdivision playerBody`: faces that are people's and fit the paint, hat, cap, scarf and hood without gaps, who has the hood up and when, and what comes before others are shown.
 - `npx vitest run cloth surfaceNets tailor`: what is worn in which weather, when somebody changes, and clothes that fit over each other.
-- `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses`: several numbers of pictures per second, and random players for everything at once.
+- `npx vitest run pictureRates random interrupted unbroken inTheWay turn oddPoses naturalBody`: several numbers of pictures per second, and random players for everything at once.
 - `npx playwright test body walking sitting`

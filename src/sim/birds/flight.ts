@@ -9,6 +9,8 @@ export interface Passage {
   readonly bird: SkyBird
   readonly track: Track
   readonly members: readonly Member[]
+  /** Metres per second. */
+  readonly speed: number
   /** When the first one set out, by the clock of the sky, seconds. */
   readonly began: number
   /** When they were no longer at home here, or null. They are gone a moment later. */
@@ -81,8 +83,8 @@ const giveWay = (out: BirdSpot, { x, y, z, room }: Face): void => {
 }
 
 /** Where a bird is at this time. False while it is not there yet, or no longer. */
-export const birdAt = ({ bird, track, began, ended }: Passage, { behind, aside, above, drifts, size, seed }: Member, time: number, face: Face | null, out: BirdSpot): boolean => {
-  const { speed, beats, glides, bout } = HABITS[bird]
+export const birdAt = ({ bird, track, speed, began, ended }: Passage, { behind, aside, above, drifts, size, seed }: Member, time: number, face: Face | null, out: BirdSpot): boolean => {
+  const { beats, glides, bout } = HABITS[bird]
   const passed = time - began
   const metres = passed * speed - behind
   if (!track.isRound && (metres < 0 || metres > track.length)) return false
@@ -108,7 +110,7 @@ export const birdAt = ({ bird, track, began, ended }: Passage, { behind, aside, 
 }
 
 /** Whether nobody of them is there any more. */
-export const isOver = ({ bird, track, members, began, ended }: Passage, time: number): boolean => {
+export const isOver = ({ track, members, speed, began, ended }: Passage, time: number): boolean => {
   if (ended !== null && time > ended + APPEAR) return true
-  return !track.isRound && (time - began) * HABITS[bird].speed > track.length + Math.max(...members.map(({ behind }) => behind))
+  return !track.isRound && (time - began) * speed > track.length + Math.max(...members.map(({ behind }) => behind))
 }

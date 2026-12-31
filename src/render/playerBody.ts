@@ -1,16 +1,19 @@
 import * as THREE from 'three'
-import { add, lerp, quatFromAxis, quatInverse, quatMix, quatMultiply, rotate, smoothstep, vec3, type Quat } from '../core/math'
+import { add, lerp, quatFromAxis, quatInverse, quatMix, quatMultiply, rotate, smoothstep, vec3, type Quat, type Vec3 } from '../core/math'
 import { hasHood, IN_THE_PHOTOS, isSame, type Clothing } from '../player/clothing'
 import type { Dirt } from '../player/dirt'
 import { lookOf, type Look } from '../player/look'
 import { BODY, BONES, SIDES, type Bone, type BonePose, type FigurePose, type Side } from '../player/skeleton'
 import { createClothes, type WornClothes } from './bodyMaterial'
 import { ARM_JOINTS } from './bodyShape'
+import { Edges, type Room } from './edges'
+import { fleshOf, isInPicture, type Flesh } from './flesh'
 import { geometryOf } from './geometry'
 import { createFace } from './head/faceMaterial'
 import { NAPE } from './head/hoodShape'
 import type { Skins } from './head/skinGeometry'
 import { createSkin } from './head/skinMaterial'
+import { LAYERS } from './layers'
 import { jointPlaces, JOINTS } from './patterns'
 import { castSkyShade, clearSkyShade } from './skyShade'
 import { isReady, OTHERS, OWN, type Worn } from './wardrobe'
@@ -22,8 +25,10 @@ interface Layer {
   readonly castsShadow: boolean
   /** Only there while the hood is over the head or on its way (`up`), or while it lies behind the neck (`down`). */
   readonly hood?: 'up' | 'down'
+  /** It throws a shadow, but nobody sees it. */
+  readonly isUnseen?: boolean
 }
-/** Something that throws a shadow, but is not seen itself. */
+/** Only the depth of it counts, for the shadow. The water asks for it as well, because it looks for simple things as the far shadows do, and gets nothing to see. */
 const unseen = (): THREE.Material => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
 /** What a body is made of, and a way to give all of it the colours of a look. */
 interface Outfit {
@@ -35,11 +40,11 @@ interface Outfit {
 }
 /** The camera sits in the head of the own body: it would only be in the way. */
 const outfitOf = (hasFace: boolean): Outfit => {
-  const [clothes, hood, shade] = [createClothes(), { value: 0 }, unseen()]
+  const [clothes, hood] = [createClothes(), { value: 0 }]
   const { dirty } = clothes
   const onHead = { uHood: hood, uPeak: { value: 0 }, uScarfOn: { value: 1 } }
   const cloth = { material: clothes.material, castsShadow: true }
-  const shadow = { material: shade, castsShadow: true }
+  const shadow = { material: unseen(), castsShadow: true, isUnseen: true }
   const everybody: readonly Layer[] = [
     { ...cloth, worn: OWN.legs }, { ...cloth, worn: OWN.top }, { ...cloth, worn: OWN.hands },
     { ...shadow, worn: OWN.headShadow }, { ...shadow, worn: OWN.hoodShadow, hood: 'up' },
@@ -96,8 +101,18 @@ const PLACES: readonly ((pose: FigurePose, up: number) => BonePose)[] = JOINTS.m
 })
 const HOOD = JOINTS.indexOf('hood')
 
+/** The same places in the upright body. */
+const UPRIGHT: readonly Vec3[] = [jointPlaces()].flatMap((places) => JOINTS.map((joint) => places.get(joint)!))
+
 /** Nothing of a body is further away from its waist than this, metres. */
 const REACH = 1.35
+
+/** In this picture the eyes do not see the mesh, or everybody does. The water leaves out the own body, and of others those that nobody sees have no colour. */
+const showToSunOnly = ({ layers }: THREE.Object3D, is: boolean): void => {
+  layers.set(is ? LAYERS.shade : LAYERS.everybody)
+  if (is) layers.enable(LAYERS.simple)
+}
+const AT_ONCE: Room = { moved: 0, turned: 0 }
 
 /**
  * The body of a walker: skinned meshes that are posed bone by bone. Of their own body players never see head and
@@ -115,11 +130,12 @@ export class PlayerBody {
   private readonly turn = new THREE.Quaternion()
   private readonly place = new THREE.Vector3()
   private readonly size = new THREE.Vector3(1, 1, 1)
+  private readonly flesh = new Map<THREE.BufferGeometry, readonly Flesh[]>()
+  private readonly edges = new Edges(AT_ONCE)
 
   /** Without skins it is the body that the camera sits in. What is missing of the clothes is made at once. */
   constructor(private readonly skins: Skins | null = null, clothing: Clothing = IN_THE_PHOTOS) {
-    const places = jointPlaces()
-    const inverses = JOINTS.map((bone) => { const { x, y, z } = places.get(bone)!; return new THREE.Matrix4().makeTranslation(-x, -y, -z) })
+    const inverses = UPRIGHT.map(({ x, y, z }) => new THREE.Matrix4().makeTranslation(-x, -y, -z))
     // The bones are placed in the world one by one: there is no chain of parents to follow.
     for (const bone of this.bones) {
       bone.matrixAutoUpdate = bone.matrixWorldAutoUpdate = false
@@ -127,13 +143,14 @@ export class PlayerBody {
     }
     const skeleton = new THREE.Skeleton(this.bones, inverses)
     this.outfit = outfitOf(!!skins)
-    this.meshes = this.outfit.layers.map(({ material }) => {
+    this.meshes = this.outfit.layers.map(({ material, isUnseen = false }) => {
       const mesh = new THREE.SkinnedMesh(NOTHING, material)
       mesh.bind(skeleton, new THREE.Matrix4())
       // Without a ball of its own three.js would look at every corner to find one.
       mesh.boundingSphere = this.around
       mesh.frustumCulled = false
       mesh.receiveShadow = true
+      showToSunOnly(mesh, isUnseen)
       this.group.add(mesh)
       return mesh
     })
@@ -167,6 +184,18 @@ export class PlayerBody {
     if (this.skins) return
     if (this.group.visible) castSkyShade(pose)
     else clearSkyShade()
+  }
+
+  /** To be called after `update`, for the own body: whoever looks ahead sees nothing of themselves, and then it is there only for its shadow. */
+  showTo(camera: THREE.PerspectiveCamera): void {
+    this.edges.follow(camera)
+    this.meshes.forEach((mesh, i) => {
+      if (!mesh.visible || this.outfit.layers[i]!.isUnseen) return
+      const { geometry } = mesh
+      const flesh = this.flesh.get(geometry) ?? fleshOf(geometry, UPRIGHT)
+      this.flesh.set(geometry, flesh)
+      showToSunOnly(mesh, !isInPicture(flesh, this.bones, this.edges))
+    })
   }
 
   /** Mud and water stick to boots and trousers. */

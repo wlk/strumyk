@@ -3,7 +3,7 @@ import { DEEPEST, litterDepth } from '../litter'
 import { litterBelow } from '../litterKinds'
 import { WORLD } from '../stream'
 import { prepareLand, terrainHeight, terrainMasks } from '../terrain'
-import { darkenFeet, type StripPoints } from '../terrainStrips'
+import { darkenFeet, HOLLOW, placeInCut, type StripPoints } from '../terrainStrips'
 import type { TreeIndex } from '../woods'
 import { MESH } from './net'
 
@@ -23,8 +23,6 @@ export const LAND_ROWS: readonly (readonly [from: number, to: number])[] = Array
 const HEM = { least: 0.3, perMesh: 0.35 } as const
 /** Points between two pauses. */
 const AT_ONCE = 70
-/** Neither at the edge nor at the foot of a cut, see `StripPoints.cover`. */
-const LEVEL_GROUND = 0.5
 
 /** Drifts of leaves are hardly longer than the widest meshes. So every point stands for all the ground around it, looked at every so many metres, or tiles far away would have them elsewhere. */
 const DRIFTS_EVERY = 1
@@ -56,14 +54,17 @@ export function* makeLandTile(trees: TreeIndex, minX: number, minZ: number, mesh
     if (v % AT_ONCE === 0) yield
     const [r, k] = [Math.floor(v / lines), v % lines]
     const [x, z] = [xs[r]!, zs[k]!]
-    const sx = (terrainHeight(x + mesh, z) - terrainHeight(x - mesh, z)) / (2 * mesh)
-    const sz = (terrainHeight(x, z + mesh) - terrainHeight(x, z - mesh)) / (2 * mesh)
+    const here = terrainHeight(x, z)
+    const [before, after, left, right] = [terrainHeight(x - mesh, z), terrainHeight(x + mesh, z), terrainHeight(x, z - mesh), terrainHeight(x, z + mesh)]
+    const [sx, sz] = [(after - before) / (2 * mesh), (right - left) / (2 * mesh)]
     const up = 1 / Math.hypot(sx, 1, sz)
-    points.position.set([x, terrainHeight(x, z) - (isHem(r) || isHem(k) ? hem : 0), z], v * 3)
+    // Where the ground bends, it does so by as many metres more as one looks further. Straight out of the slope, or half of a high wall would be its edge.
+    const rise = ((here - (before + after + left + right) / 4) * up * HOLLOW) / mesh
+    points.position.set([x, here - (isHem(r) || isHem(k) ? hem : 0), z], v * 3)
     points.normal.set([-sx * up, up, -sz * up], v * 3)
     const m = terrainMasks(x, z, up)
     points.mask.set([m.sand * 255, m.soil * 255, m.moss * 255, litterAt(x, z, m.litter) * 255], v * 4)
-    points.cover.set([m.mud * 255, m.trodden * 255, m.turf * 255, LEVEL_GROUND * 255], v * 4)
+    points.cover.set([m.mud * 255, m.trodden * 255, m.turf * 255, placeInCut(rise) * 255], v * 4)
     points.level[v] = up
     points.litter[v] = litterAround(x, z, mesh) / DEEPEST
   }

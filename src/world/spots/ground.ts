@@ -23,7 +23,7 @@ const RISES: readonly { readonly frame: Frame; readonly rises: readonly Rise[] }
     { from: [-14, 11], to: [14, 11], height: 3.8, reach: 4.4 },
   ] },
   // Location 8: the slope on which the giant grew, and the pit that its roots left.
-  { frame: FRAMES.giant, rises: [{ from: [-8, 6], to: [9, 5.6], height: 1.7, reach: 3.6 }, mound(-6.9, 1.9, -0.5, 1)] },
+  { frame: FRAMES.giant, rises: [{ from: [-8, 6], to: [9, 5.6], height: 1.7, reach: 3.6 }, mound(-8.4, 2.3, -0.55, 1.2)] },
 ]
 
 /** Beyond so many times its reach a mound cannot be noticed. */
@@ -80,7 +80,7 @@ export const shapeGround = (x: number, z: number, natural: number): number => ca
 
 /** Patches where the sand lies bare: around the sawn stump of location 3, and behind the plate of roots of location 8. */
 const BARE: readonly { readonly spot: Spot; readonly reach: number }[] = [
-  { spot: placeIn(FRAMES.clearing, -2, -2.2), reach: 1.15 }, { spot: placeIn(FRAMES.clearing, 5.2, -1.5), reach: 0.75 }, { spot: placeIn(FRAMES.giant, -6.5, 1.8), reach: 1.2 },
+  { spot: placeIn(FRAMES.clearing, -2, -2.2), reach: 1.15 }, { spot: placeIn(FRAMES.clearing, 5.2, -1.5), reach: 0.75 }, { spot: placeIn(FRAMES.giant, -7.9, 2.2), reach: 1.45 },
 ]
 
 /** 1 on bare sand away from the water: in those patches, and on the wall of the undercut bank. */

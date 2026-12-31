@@ -1,6 +1,9 @@
-import { add, clamp, clamp01, ease, length, lerp, lerp3, levelLength, normalize, pulled, quatFromAxis, quatFromYaw, quatMix, quatMultiply, scale, sub, turnBetween, vec3, type Moving, type Vec3 } from '../core/math'
+import { add, clamp, clamp01, cross, ease, length, lerp, lerp3, levelLength, normalize, pulled, quatFromAxis, quatFromYaw, quatInverse, quatMultiply, rotate, scale, sub, turnBetween, vec3, type Moving, type Muscles, type Vec3 } from '../core/math'
 import { armFrom, lowness, movedToward, movingArm, type ArmAngles, type Manner } from './armPose'
+import { elbowBehindBack } from './behindBack'
 import { elbowOf, HANGING_ELBOW } from './carrying'
+import type { Touched } from './footing'
+import { FreeHand } from './freeHand'
 import { Gait, type FootPose, type Walk } from './gait'
 import { withinReach, type Grips } from './grips'
 import { HandMotion } from './handMotion'
@@ -9,15 +12,15 @@ import { aheadOf, eyesAt } from './head'
 import { HeadMotion } from './headPose'
 import { kickedBody, NOT_KICKING, type Swing } from './kickPose'
 import { onLap } from './lap'
-import { legPose, lowered, rollToReach, type Leg, type LegState } from './legPose'
+import { aboveFolded, legPose, lowered, rollToReach, tilted, type Leg, type LegState } from './legPose'
 import { LookingAround } from './lookingAround'
 import { leanDuring } from './ontoTrunk'
 import type { Reaching, Things } from './reach'
 import type { Seated } from './sitting'
-import { bend, boneAlong, FOREARM, signOf, SIDES, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Side } from './skeleton'
+import { bend, boneAlong, FOREARM, hingeOn, signOf, SIDES, UPPER_ARM, type Bone, type BonePose, type FigurePose, type Hinge, type Side } from './skeleton'
 import { sizeAt, swayOf, swingingAt, swungOn, SWINGING } from './sway'
-import { bentDown, bentOn, NOT_TURNED, reachWith, seatedSpine, socketOf, spineOf, trunkAlong, turnToward, type TrunkPosture, type Turned } from './trunk'
-import { comfortable, easedPole, handFrom, straightHand, wristOf } from './wrist'
+import { aboveBank, bankFelt, belowHips, bentAbove, bentDown, bentOn, NECK, NOT_TURNED, reachWith, seatedSpine, socketOf, spineOf, trunkAlong, turnToward, twistedOn, type TrunkPosture, type Turned, type Twist } from './trunk'
+import { easedPole, handFrom, possible, straightHand, wristOf, wristOn, type Wrist } from './wrist'
 
 export type { Swing } from './kickPose'
 
@@ -28,6 +31,7 @@ export interface Posture extends Walk {
   readonly grips: Grips
   /** Free way ahead of the chest, metres. */
   readonly free: number
+  readonly touched: Touched
   readonly kick: Swing | null
   /** What the hands are on, and those that are still on their way to it. */
   readonly things: Things
@@ -42,7 +46,6 @@ export interface Posture extends Walk {
   readonly load: number
 }
 
-const UP = vec3(0, 1, 0)
 /** A shoulder gives way this far before the hand has to let go, metres. */
 const SHOULDER_GIVES = 0.17
 const ARM = (UPPER_ARM + FOREARM) * 0.985
@@ -59,6 +62,11 @@ const CRAMPED_RATE = 10
 const ROLL_RATE = 16
 /** The waist lets the hips sink and rise no faster than this when a foot lands or leaves the ground, m/s. */
 const SINK_RATE = 1.5
+/**
+ * An elbow swings around the line from the shoulder to the wrist no faster than this, not even where two places are as good for it: radians
+ * per second, and per second squared.
+ */
+const ELBOW: Muscles = { most: 14, push: 400 }
 /** The chest turns toward what a hand reaches for, and back again, no faster than this: share of the way per second. */
 const TURN_RATE = 9
 /** A shoulder that goes along with its hand: toward this point, by how much of the way, 0..1. */
@@ -69,6 +77,7 @@ const NOT_ALONG: Along = { target: vec3(0, 0, 0), weight: 0 }
 export class Figure {
   private readonly gait = new Gait()
   private readonly hands: Readonly<Record<Side, HandMotion>> = { left: new HandMotion(), right: new HandMotion() }
+  private readonly idle: Readonly<Record<Side, FreeHand>> = { left: new FreeHand(), right: new FreeHand() }
   private along: Readonly<Record<Side, Along>> = { left: NOT_ALONG, right: NOT_ALONG }
   /** How far the hips have sunk below the place that the back has for them, metres. */
   private sunk = 0
@@ -77,12 +86,19 @@ export class Figure {
   private legs: Readonly<Partial<Record<Side, LegState>>> = {}
   /** Arms that have nothing to do. */
   private arms: Partial<Record<Side, ArmAngles>> = {}
+  /** Where the elbows point, seen from the chest. */
+  private elbows: Readonly<Partial<Record<Side, Hinge>>> = {}
+  private wrists: Readonly<Partial<Record<Side, Wrist>>> = {}
   /** Speed as the upper body feels it, m/s, and what the steps make of it. */
   private motion = vec3(0, 0, 0)
   private swinging = swingingAt(0)
   /** Direction of the back in the last picture. */
   private spine: Vec3 | null = null
   private turned: Turned = NOT_TURNED
+  private twist: Twist | null = null
+  /** How high above the feet the hips of somebody who crouches have to be, metres, or null: nobody else comes down to a bank, or to their own heels. */
+  private least: number | null = null
+  private pelvis: BonePose | null = null
   private cramped = 0
   private air = 0
   private aiming: Moving = { at: 0, speed: 0 }
@@ -116,12 +132,14 @@ export class Figure {
     // A trunk carries whoever leans on it.
     const support = climb ? [...carrying, sub(climb.to, posture.feet)] : carrying
     // Whoever aims a throw or bends down for something does so with the whole chest. Only the shoulders go along: free hands stay in front of the eyes.
-    const aside = this.gait.chestAside(posture.yaw) * (1 - clamp01(this.aiming.at)) * (1 - bentDown(posture.level.y - posture.feet.y, posture.crouch ?? 0))
+    const would = this.gait.chestAside(posture.yaw) * (1 - clamp01(this.aiming.at)) * (1 - bentDown(posture.level.y - posture.feet.y, posture.crouch ?? 0))
+    this.twist = twistedOn(this.twist, turnBetween(this.gait.yaw, posture.yaw + would), dt)
+    const aside = turnBetween(posture.yaw, this.gait.yaw + this.twist.by)
     const looks = this.around.update(seat ? this.gait.yaw : null, posture.yaw, posture.yaw + aside, dt)
     const along = looks ? turnBetween(posture.yaw, looks.chest) : aside
     const trunkPosture: TrunkPosture = {
       // The body that goes along with a kick is not bent for that: as if the ground went along as well.
-      ...posture, feet: add(posture.feet, kicking.along), hips: this.gait.yaw, along, forward, sway, kicking, turned: this.turned, support, bend: climb && leanDuring(climb).bend, crouch: posture.crouch ?? 0, seat,
+      ...posture, feet: add(posture.feet, kicking.along), hips: this.gait.yaw, along, forward, sway, kicking, turned: this.turned, support, bend: climb ? leanDuring(climb).bend : this.bentOverBank(posture, posture.yaw + along, sway.size, dt), crouch: posture.crouch ?? 0, seat,
     }
     const upright = spineOf(trunkPosture)
     const spine = bentOn(this.spine, seat ? seatedSpine(upright, seat) : upright, dt)
@@ -129,12 +147,13 @@ export class Figure {
     this.turned = turnToward(this.turned, spine, posture.yaw + along, this.gait.yaw, dt)
     this.spine = spine
     const standing = SIDES.map((side) => [side, this.gait.foot(side)] as const)
-    const pelvis = this.sinking(trunk.pelvis, seat ? null : standing, dt)
+    const pelvis = this.pelvis = this.sinking(trunk.pelvis, seat ? null : standing, dt)
     const feet = standing.map(([side, foot]) => [side, this.rolled(side, pelvis, foot, dt)] as const)
     const chest = this.turnedChest(trunk.chest, posture, dt)
     const alone = !SIDES.every((side) => this.hands[side].isBusy)
     const legs = new Map(feet.flatMap(([side, foot]) => this.leg(side, pelvis, foot, posture, dt)))
-    const front = looks?.chest ?? posture.yaw
+    // Free arms hang in front of the eyes, and only with a chest that lags behind them.
+    const front = looks?.chest ?? posture.yaw + turnBetween(would, aside)
     const doing = seat ? this.resting(posture, seat, legs, front) : posture
     return new Map<Bone, BonePose>([
       ['pelvis', pelvis], ['chest', chest], ...this.head.update(looks ? { ...posture, yaw: looks.head } : posture, chest, dt), ...legs,
@@ -144,6 +163,21 @@ export class Figure {
         kick: signOf(side) * kicking.sign * kicking.leg, aiming: side === 'left' ? this.aiming.at : 0,
       }), dt), alone, dt)),
     ])
+  }
+
+  /** The least that the back of somebody who crouches bends, or null. `chest`: where they bend to. */
+  private bentOverBank({ feet, level, crouch = 0, seat, grounded, footing }: Posture, chest: number, walking: number, dt: number): number | null {
+    if (crouch === 0 || seat) { this.least = null; return null }
+    const [{ x, z }, { pelvis }] = [belowHips(feet, chest), this]
+    const legs = pelvis ? SIDES.flatMap((side) => aboveFolded(side, pelvis, this.onItsToes(side)) ?? []) : []
+    const least = Math.max(aboveBank(grounded ? footing(x, z) ?? feet.y : feet.y, walking), ...legs) - feet.y
+    this.least = bankFelt(this.least ?? least, least, dt)
+    return bentAbove(level.y - NECK.below - feet.y, this.least)
+  }
+  /** A foot that has rolled as far as in the last picture. */
+  private onItsToes(side: Side): FootPose {
+    const foot = this.gait.foot(side)
+    return tilted(foot, foot.tilt + this.rolls[side])
   }
 
   /** Hands of a sitter that hold nothing lie on the thighs. */
@@ -163,13 +197,13 @@ export class Figure {
 
   /** A foot that rolls because the leg does not reach it, and back again. */
   private rolled(side: Side, pelvis: BonePose, foot: FootPose, dt: number): FootPose {
-    const roll = this.rolls[side] + clamp(rollToReach(side, pelvis, foot) - this.rolls[side], -ROLL_RATE * dt, ROLL_RATE * dt)
+    const roll = this.rolls[side] + clamp(rollToReach(side, pelvis, foot, this.gait.yaw, this.legs[side] ?? null) - this.rolls[side], -ROLL_RATE * dt, ROLL_RATE * dt)
     this.rolls = { ...this.rolls, [side]: roll }
-    return { ...foot, tilt: foot.tilt + roll }
+    return tilted(foot, foot.tilt + roll)
   }
 
-  private leg(side: Side, pelvis: BonePose, foot: FootPose, { kick, yaw, footing, seat }: Posture, dt: number): Leg['bones'] {
-    const leg = legPose(side, pelvis, foot, this.gait.yaw, side === kick?.side ? kick : null, yaw, { leg: this.legs[side] ?? null, dt }, footing, seat?.share)
+  private leg(side: Side, pelvis: BonePose, foot: FootPose, { kick, yaw, footing }: Posture, dt: number): Leg['bones'] {
+    const leg = legPose(side, pelvis, foot, this.gait.yaw, side === kick?.side ? kick : null, yaw, { leg: this.legs[side] ?? null, dt }, footing)
     this.legs = { ...this.legs, [side]: leg }
     return leg.bones
   }
@@ -196,11 +230,12 @@ export class Figure {
 
   /** `yaw`: where the chest looks. */
   private arm(side: Side, chest: BonePose, posture: Posture, yaw: number, angles: ArmAngles, alone: boolean, dt: number): readonly (readonly [Bone, BonePose])[] {
-    const { yaw: view, pitch, level, grips, things, reaching } = posture
+    const { yaw: view, pitch, level, grips, things, reaching, touched } = posture
     const socket = socketOf(chest, side, BREATH.shoulders * this.wave(BREATH.rate))
     const alive = { ...angles, raise: angles.raise + BREATH.arms * this.wave(BREATH.rate, -0.08), spread: angles.spread + BREATH.sway * this.wave(BREATH.swayRate, signOf(side) * 0.2) }
-    const free = armFrom(side, socket, yaw, alive)
+    const swung = armFrom(side, socket, yaw, alive)
     const grip = grips[side]
+    const free = { ...swung, hand: this.idle[side].update(swung.hand, socket, grip ? null : touched, dt) }
     const { hand: wanted, weight, loose } = this.hands[side].update({
       side, alone, thing: things[side], reach: reaching[side]?.hand ?? 1,
       free: { ...free.hand, elbow: normalize(sub(free.elbow, lerp3(socket, free.hand.position, 0.5))) },
@@ -210,18 +245,35 @@ export class Figure {
     const hand = withinReach(wanted, socket, ARM + SHOULDER_GIVES)
     const way = sub(hand.position, socket)
     const shoulder = add(socket, scale(normalize(way), Math.max(0, length(way) - ARM)))
-    const hanging = hand.elbow ?? free.elbow
-    const pole = weight > 0 ? lerp3(normalize(hanging), normalize(easedPole({ side, shoulder, pole: hanging }, hand)), weight) : hanging
+    const hanging = elbowBehindBack(side, chest.rotation, way, hand.elbow ?? free.elbow)
+    const wished = weight > 0 ? lerp3(normalize(hanging), normalize(easedPole({ side, shoulder, pole: hanging }, hand)), weight) : hanging
+    const pole = this.elbow(side, sub(hand.position, shoulder), wished, yaw, dt)
     const { joint } = bend(shoulder, hand.position, UPPER_ARM, FOREARM, pole)
     const straight = straightHand({ side, shoulder, pole }, hand.position)
-    const rotation = quatMix(hand.rotation, handFrom(side, straight, comfortable(wristOf(side, straight, hand.rotation))), loose)
-    const front = aheadOf(yaw)
+    const rotation = handFrom(side, straight, this.wrist(side, possible(wristOf(side, straight, hand.rotation), loose), loose, dt))
+    const [upper, lower] = [sub(joint, shoulder), sub(hand.position, joint)]
+    // An elbow is a hinge: the inside of both halves of the arm looks to where it bends. What turns is the shoulder.
+    const hinge = cross(way, pole)
     return [
-      [`${side}:upperArm`, boneAlong(shoulder, sub(joint, shoulder), front)],
-      [`${side}:foreArm`, boneAlong(joint, sub(hand.position, joint), add(front, UP))],
+      [`${side}:upperArm`, boneAlong(shoulder, upper, cross(upper, hinge))],
+      [`${side}:foreArm`, boneAlong(joint, lower, cross(lower, hinge))],
       [`${side}:hand`, { position: hand.position, rotation }],
       ...fingersOf(side, { ...hand, rotation }),
     ]
+  }
+
+  /** Where the elbow of an arm along this way points, on the way to where it should. */
+  private elbow(side: Side, way: Vec3, wished: Vec3, yaw: number, dt: number): Vec3 {
+    const [before, turned] = [this.elbows[side], quatFromYaw(yaw)]
+    const { points, speed } = before ? hingeOn(normalize(way), { ...before, points: rotate(turned, before.points) }, wished, ELBOW, dt) : { points: wished, speed: 0 }
+    this.elbows = { ...this.elbows, [side]: { points: rotate(quatInverse(turned), points), speed } }
+    return points
+  }
+
+  private wrist(side: Side, wished: Wrist, loose: number, dt: number): Wrist {
+    const wrist = wristOn(this.wrists[side] ?? wished, wished, loose, dt)
+    this.wrists = { ...this.wrists, [side]: wrist }
+    return wrist
   }
 
   /** -1..1 */

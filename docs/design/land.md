@@ -28,6 +28,8 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
   Rocks and logs lie behind the edge, the heavy ones closest to it, and nothing lies in front of a log.
   Below the edge a gully without trees leads down to the stream (`CHUTE`).
   It begins further down than the brow: both together were too steep to get up, also with a jump.
+- At the foot of the mountain, toward the stream, there is a glade (`isInGlade`): only bushes stand there.
+  Without it nobody saw the mountain from the stream, neither on foot nor from the camera of the [flight](flyover.md).
 - The picture of the land is made of tiles of 32 m with meshes from half a metre to four (`tiles.ts`, `render/landMesh.ts`).
   Tiles hang down a little at their edges, and so do the strips along the stream: beside a tile with other meshes no crack opens.
 - Small plants of the valley also grow on the land if their kind has a share `onLand`: fewer than along the stream, more in glades than in the shade (`render/landPlants.ts`).
@@ -44,7 +46,8 @@ Hills, gullies and a mountain on both sides of the stream, in `world/land`.
 | Whoever sneaks, crouches or carries a rock slides back on the slopes as fast as they get on | Uphill they are pressed to the ground less, by as much as they are slower (`PRESS` in `player/player.ts`), and so is everybody who sets off. From 40 to 45 degrees that ends: such banks still hold back whoever does not run or jump. Tests set off at many places of the mountain, and at the foot of smooth slopes |
 | Heights of the land cost more than those of the valley, and are asked for a million times | Forms are looked up by stretches of 16 m, heights that are needed often are worked out once (`prepareLand`), and the net keeps the last knots that somebody asked for |
 | Twice as many things near the player | The water only looks at those close to it |
-| All saved walks end, because the forest is another one | That happened once, with the land. Whatever is added later comes after what is there |
+| All saved walks end, because the forest is another one | That happened with the land, and with the glade at the mountain. Whatever is added comes after what is there, but trees that are taken away change the mark of the forest |
+| Somebody passes the mountain and never knows of it | A test counts how much of its slope is seen from the stream, through all that grows there |
 
 ## Tests
 

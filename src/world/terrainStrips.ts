@@ -13,7 +13,7 @@ export const COARSE_STEP = 2 ** LEVELS.length
 /** The strips go on below the land beside them, so that no crack opens where that is drawn with fewer points: so far out, and so deep, metres. */
 const HEM = { out: 0.3, down: 0.5 } as const
 /** Distance over which cuts and hollows are seen as such, metres. */
-const HOLLOW = 0.5
+export const HOLLOW = 0.5
 /** The dark foot of no tree reaches further than this, metres. */
 const WIDEST_FOOT = 5
 
@@ -86,9 +86,9 @@ const riseAt = ({ zs, heights, margin }: Patch, r: number, k: number): number =>
 }
 /** How much light the shape of the ground around takes away or adds. */
 const hollowShade = (rise: number): number => clamp(1 + rise * 1.5, 0.45, 1.06)
-/** A point that rises so many metres above its surroundings is the very edge of a cut. */
+/** A point that rises so many metres above what is `HOLLOW` away from it is the very edge of a cut. */
 const EDGE = 0.22
-const placeInCut = (rise: number): number => clamp01(0.5 + rise / EDGE / 2)
+export const placeInCut = (rise: number): number => clamp01(0.5 + rise / EDGE / 2)
 
 /** Slope between points some way apart, so that a steep bank has a smooth outline. */
 const levelAround = ({ xs, zs, heights, margin }: Patch, row: number, k: number): number => {

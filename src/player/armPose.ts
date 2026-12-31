@@ -109,12 +109,15 @@ const CARRIAGES: Readonly<Record<Manner, Carriage>> = {
 }
 /** Who looks at their boots on the way lets the arms hang lower, and they swing less, or they would pass in front of the ground all the time. By the pitch, radians. */
 const LOOKING_DOWN = { from: -0.35, to: -1.15, less: 0.75 } as const
-/** Low above the ground there is no room for hanging arms: they lie on the thighs. */
-const FOLDED: ArmAngles = { raise: 0.42, spread: 0.22, bend: 1.45, inward: 0.45, turn: 0.7, wrist: 0, closed: 0 }
-/** Below this height of the shoulder above the feet the arms begin to fold, and here they are folded: metres. */
-const LOW = { from: 1.02, to: 0.72 } as const
+/**
+ * Low above the ground there is no room for hanging arms: they reach ahead between the knees, which point outward. The hands stay a little apart, or
+ * they would go into each other, and below the middle of the picture of whoever looks for something on the ground.
+ */
+const FOLDED: ArmAngles = { raise: 0.8, spread: 0.15, bend: 0.55, inward: 0.45, turn: 0.5, wrist: -0.22, closed: 0 }
+/** Below this height of the shoulder above the feet the arms begin to fold, and here they are folded: metres. The thighs, which come up on the way down, must not meet them. */
+const LOW = { from: 1.25, to: 0.95 } as const
 /** 0..1: how little room there is for hanging arms. */
-export const lowness = (shoulder: number): number => clamp01((LOW.from - shoulder) / (LOW.from - LOW.to))
+export const lowness = (shoulder: number): number => smoothstep(LOW.from, LOW.to, shoulder)
 /** An arm that points somewhere hardly swings with the steps: this share of it is left. */
 const STEADY = 0.35
 /** A leg that kicks takes the opposite arm along. */

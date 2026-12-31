@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { vec3 } from '../src/core/math'
+import { length, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { footholdAt, footholdToward, type Foothold, type Footing } from '../src/player/foothold'
-import { redirected, swungAt, wayBetween } from '../src/player/stepOver'
+import { STEP } from '../src/physics/physicsWorld'
+import { broughtTo, redirected, swungAt, wayBetween, type Swung, type Way } from '../src/player/stepOver'
 
 /** Looks along +x. */
 const EAST = -Math.PI / 2
@@ -117,6 +118,40 @@ describe('a step', () => {
         at = next
       }
     }
+  })
+
+  /** A step along +x that takes so many seconds, on the way that `at` tells for every share of that time. */
+  const stepping = (footing: Footing, seconds: number, at: (share: number) => Way, see: (foot: Vec3, speed: Vec3, share: number) => void): Vec3 => {
+    let [foot, speed] = [at(0).from.at, vec3(0, 0, 0)]
+    for (let time = STEP; time < seconds; time += STEP) {
+      const on = (share: number): Swung => swungAt(at(time / seconds), share, 0, 0.3, foot)
+      const next = broughtTo(footing, foot, speed, on((time - STEP) / seconds), on(time / seconds), EAST, STEP)
+      ;[foot, speed] = [next.at, scale(sub(next.at, foot), 1 / STEP)]
+      see(foot, speed, time / seconds)
+    }
+    return foot
+  }
+  const FLAT: Footing = () => 0
+
+  it('goes exactly on its way as long as nothing changes that', () => {
+    const footing = roundAt(0.7, 0.18)
+    const way = wayBetween(footing, holdNear(FLAT, 0), holdNear(FLAT, 1.3), EAST)
+    stepping(footing, 0.45, () => way, (foot, _, share) => expect(length(sub(foot, swungAt(way, share, 0, 0.3).at)), `after ${share.toFixed(2)}`).toBeLessThan(1e-6))
+  })
+
+  it.each([
+    ['a stone that only now turns out to be in the way', roundAt(0.9, 0.25), 1.5],
+    ['another goal further ahead', FLAT, 1.9],
+    ['another goal that is nearly passed already', FLAT, 1],
+  ] as const)('gets onto the way to %s no faster than a leg can bring it there', (_, footing, goal) => {
+    const [before, after] = [wayBetween(FLAT, holdNear(FLAT, 0), holdNear(FLAT, 1.5), EAST), wayBetween(footing, holdNear(FLAT, 0), holdNear(FLAT, goal), EAST)]
+    let last = vec3(0, 0, 0)
+    const end = stepping(footing, 0.4, (share) => (share < 0.5 ? before : after), (foot, speed, share) => {
+      expect(length(sub(speed, last)), `after ${share.toFixed(2)}`).toBeLessThan(6.5)
+      expect(foot.y).toBeGreaterThan(-1e-9)
+      last = speed
+    })
+    expect(length(sub(end, after.to.at))).toBeLessThan(0.08)
   })
 
   it('over flat ground is not higher than it has to be', () => {

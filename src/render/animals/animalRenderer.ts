@@ -77,6 +77,7 @@ export class AnimalRenderer {
       return [look, { geometry: buildBody(body), joints: body.joints }]
     }))
     this.rehearsal = this.create(REHEARSAL.look, individual(createRandom(1), REHEARSAL.look))
+    this.rehearsal.mesh.frustumCulled = false
     this.group.add(this.rehearsal.mesh)
   }
 
@@ -133,7 +134,7 @@ export class AnimalRenderer {
     mesh.castShadow = away < SHADOW_UNTIL
     puppet.rest()
     shown.pose(puppet, {
-      action: animal.action, speed: animal.speed, travelled: animal.travelled / scale, time: shown.time, seed: self.seed, carriage: self.carriage, toward: this.toward(mesh, eye),
+      action: animal.action, tracks: animal.tracks, speed: animal.speed, travelled: animal.travelled / scale, time: shown.time, seed: self.seed, carriage: self.carriage, toward: this.toward(mesh, eye),
       dt, step: shown.trail.follow(mesh.position, turn), size, floor: this.floor,
     })
     puppet.settle(dt, MODELS[look].isQuick)

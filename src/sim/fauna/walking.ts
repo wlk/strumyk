@@ -1,8 +1,8 @@
-import type { AnimalKind, Voice } from '../../config/fauna'
-import { levelDistance, turnBetween, vec3 } from '../../core/math'
+import type { AnimalKind } from '../../config/fauna'
+import { clamp, lerp, levelDistance, turnBetween, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
-import type { Habitat } from './habitat'
-import { move, stay, UP, type Gait, type Leg, type Rest, type Waypoint } from './route'
+import type { Habitat, Thing } from './habitat'
+import { move, UP, type Gait, type Waypoint } from './route'
 import { isInSight } from './sight'
 import { choosiness, nearness } from './trust'
 import { ahead, canSee, type Watcher } from './watcher'
@@ -38,46 +38,64 @@ export interface Walker {
   readonly slow: Pace
   readonly quick: Pace
   readonly flight: Pace
-  readonly stops: Range
-  readonly seconds: Range
-  readonly rest: readonly Rest[]
+  /** Others stand there: it goes around them. */
+  readonly avoids?: readonly Thing[]
 }
 
 export type Runner = Extract<AnimalKind, 'squirrel' | 'roeDeer' | 'wildBoar' | 'fox' | 'hare' | 'hedgehog' | 'blackbird' | 'mallards'>
 
+/**
+ * Speeds in metres per second, as fast as the animals really are: `docs/design/animals.md` has the numbers and where they are from. Nobody
+ * flees from somebody on foot at the top speed that is told of it: about half of that is enough.
+ */
 export const WALKERS: Readonly<Record<Runner, Walker>> = {
-  squirrel: { room: 0.12, depth: 0.01, steep: 1.1, easy: 0.5, shy: 2.5, focus: [5, 13], slow: ['hop', 1.7], quick: ['run', 3], flight: ['run', 4.2], stops: [2, 4], seconds: [1.5, 5], rest: ['sit', 'graze', 'sit'] },
-  roeDeer: { room: 0.42, depth: 0.4, steep: 0.75, easy: 0.3, shy: 11, focus: [14, 25], slow: ['walk', 1.05], quick: ['trot', 3], flight: ['run', 8.5], stops: [2, 4], seconds: [5, 13], rest: ['graze', 'stand', 'graze'] },
-  wildBoar: { room: 0.5, depth: 0.45, steep: 0.7, easy: 0.3, shy: 12, focus: [15, 26], slow: ['walk', 0.95], quick: ['trot', 2.6], flight: ['run', 6.5], stops: [2, 4], seconds: [6, 14], rest: ['graze', 'graze', 'stand'] },
-  fox: { room: 0.25, depth: 0.12, steep: 0.9, easy: 0.38, shy: 9, focus: [12, 21], slow: ['walk', 1.1], quick: ['trot', 2.7], flight: ['run', 8], stops: [1, 3], seconds: [2, 5], rest: ['stand', 'graze'] },
-  hare: { room: 0.2, depth: 0.02, steep: 0.9, easy: 0.38, shy: 7, focus: [10, 18], slow: ['hop', 1.1], quick: ['run', 4.5], flight: ['run', 10], stops: [2, 4], seconds: [3, 8], rest: ['graze', 'sit', 'stand'] },
-  hedgehog: { room: 0.16, depth: 0.01, steep: 0.5, easy: 0.2, shy: 3, focus: [16, 24], slow: ['walk', 0.2], quick: ['walk', 0.32], flight: ['walk', 0.32], stops: [4, 7], seconds: [3, 9], rest: ['graze', 'stand'] },
-  blackbird: { room: 0.1, depth: 0.015, steep: 0.6, easy: 0.35, shy: 3.5, focus: [5, 13], slow: ['hop', 0.9], quick: ['hop', 1.4], flight: ['hop', 1.6], stops: [3, 6], seconds: [1, 3.5], rest: ['peck', 'perch'] },
-  mallards: { room: 0.3, depth: 0.12, swims: true, steep: 9, easy: 9, shy: 6, focus: [9, 34], slow: ['swim', 0.38], quick: ['swim', 0.6], flight: ['swim', 1.1], stops: [2, 4], seconds: [4, 12], rest: ['float'] },
+  squirrel: { room: 0.12, depth: 0.01, steep: 1.1, easy: 0.5, shy: 2.5, focus: [5, 13], slow: ['hop', 0.8], quick: ['run', 2.2], flight: ['run', 4] },
+  roeDeer: { room: 0.42, depth: 0.4, steep: 0.75, easy: 0.3, shy: 11, focus: [14, 25], slow: ['walk', 0.95], quick: ['trot', 2.7], flight: ['run', 7.5] },
+  wildBoar: { room: 0.5, depth: 0.45, steep: 0.7, easy: 0.3, shy: 12, focus: [15, 26], slow: ['walk', 0.75], quick: ['trot', 2.2], flight: ['run', 5.8] },
+  fox: { room: 0.25, depth: 0.12, steep: 0.9, easy: 0.38, shy: 9, focus: [12, 21], slow: ['walk', 0.9], quick: ['trot', 2], flight: ['run', 6] },
+  hare: { room: 0.2, depth: 0.02, steep: 0.9, easy: 0.38, shy: 7, focus: [10, 18], slow: ['hop', 0.6], quick: ['hop', 1.9], flight: ['run', 7] },
+  hedgehog: { room: 0.16, depth: 0.01, steep: 0.5, easy: 0.2, shy: 3, focus: [16, 24], slow: ['walk', 0.12], quick: ['walk', 0.35], flight: ['walk', 0.6] },
+  blackbird: { room: 0.1, depth: 0.015, steep: 0.6, easy: 0.35, shy: 3.5, focus: [5, 13], slow: ['hop', 0.9], quick: ['hop', 1.3], flight: ['hop', 1.6] },
+  mallards: { room: 0.3, depth: 0.12, swims: true, steep: 9, easy: 9, shy: 6, focus: [9, 34], slow: ['swim', 0.3], quick: ['swim', 0.5], flight: ['swim', 0.6] },
 }
 
 /** Ways are looked for step by step, metres, turning as little as possible, radians. */
 export const STEP = 0.8
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6] as const
+/** Back to where it wants to go nobody turns further than this from one step to the next, radians: legs make a bend and no corner. */
+const MOST_TURN = 0.65
 /**
  * What makes a step on a steep slope worse, in radians of a turn that would be as bad: every metre per metre above what is easy, and a part of
- * the turn from the step before. Without the second they would go up in a zigzag.
+ * the turn from the step before. Without the second they would go up in a zigzag. Nobody gets wet feet who can go around the water.
  */
-const WEIGHTS = { steep: 7, bend: 0.3 } as const
+const WEIGHTS = { steep: 7, bend: 0.3, wet: 0.3 } as const
+/**
+ * They see what is in the way so many metres ahead, and it is as bad as a turn by so many radians: so they pass a trunk in a wide bend that begins
+ * long before it, and do not bump into it and turn there.
+ */
+const SEES = [[1.7, 0.45], [2.8, 0.25]] as const
+/**
+ * A way that was found step by step is pulled tight like a rubber band around whatever is in the way: so many times every place moves by this share to
+ * the middle of its neighbours, if it is further from it than this, metres.
+ */
+const BAND = { rounds: 5, share: 0.8, straight: 0.03 } as const
 
 export const toward = (from: Place, to: Place): number => Math.atan2(to.z - from.z, to.x - from.x)
 /** The direction in which the player looks, as an angle from +x to +z. */
-export const sightLine = ({ yaw }: Watcher): number => Math.atan2(-Math.cos(yaw), -Math.sin(yaw))
+export const sightLine = ({ yaw }: Pick<Watcher, 'yaw'>): number => Math.atan2(-Math.cos(yaw), -Math.sin(yaw))
 export const aside = ({ x, z }: Place, angle: number, distance: number): Place => ({ x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance })
 
-export const isPassable = ({ habitat, watcher }: Scene, walker: Walker, at: Place): boolean => {
-  if (levelDistance(watcher, at) < walker.shy * nearness(watcher) || !habitat.isFree(at.x, at.z, walker.room)) return false
+/** How deep the water is at a place where it can stand, metres, or null where it cannot. */
+const depthFor = ({ habitat, watcher }: Scene, walker: Walker, at: Place): number | null => {
+  if (levelDistance(watcher, at) < walker.shy * nearness(watcher) || !habitat.isFree(at.x, at.z, walker.room)) return null
+  if (walker.avoids?.some((other) => levelDistance(other, at) < other.r)) return null
   const depth = habitat.depthAt(at.x, at.z)
-  return walker.swims ? depth >= walker.depth : depth <= walker.depth
+  return (walker.swims ? depth >= walker.depth : depth <= walker.depth) ? depth : null
 }
+export const isPassable = (scene: Scene, walker: Walker, at: Place): boolean => depthFor(scene, walker, at) !== null
 
 /** The next step of a way: `course` is the direction of the one before. */
-const nextStep = (scene: Scene, walker: Walker, here: Place, wanted: number, course: number): { readonly there: Place; readonly course: number } | null => {
+const nextStep = (scene: Scene, walker: Walker, here: Place, wanted: number, course: number, looksAhead: boolean): { readonly there: Place; readonly course: number } | null => {
   const { habitat } = scene
   const height = habitat.heightAt(here.x, here.z)
   let best = null
@@ -85,31 +103,75 @@ const nextStep = (scene: Scene, walker: Walker, here: Place, wanted: number, cou
   for (const turn of TURNS) {
     // The others turn even further.
     if (Math.abs(turn) >= least) break
-    const there = aside(here, wanted + turn, STEP)
+    const heading = wanted + turn
+    const there = aside(here, heading, STEP)
     const rise = walker.swims ? 0 : Math.abs(habitat.heightAt(there.x, there.z) - height) / STEP
-    const cost = Math.abs(turn) + WEIGHTS.steep * Math.max(0, rise - walker.easy) + WEIGHTS.bend * Math.abs(turnBetween(course, wanted + turn))
+    let cost = Math.abs(turn) + WEIGHTS.steep * Math.max(0, rise - walker.easy) + WEIGHTS.bend * Math.abs(turnBetween(course, heading))
     // Whether something is in the way takes longest to find out. The edge of a cliff may be narrower than a step.
-    if (rise > walker.steep || cost >= least || habitat.isWall((here.x + there.x) / 2, (here.z + there.z) / 2) || !isPassable(scene, walker, there)) continue
-    best = { there, course: wanted + turn }
+    if (rise > walker.steep || cost >= least || habitat.isWall((here.x + there.x) / 2, (here.z + there.z) / 2)) continue
+    const depth = depthFor(scene, walker, there)
+    if (depth === null) continue
+    if (depth > 0 && !walker.swims) cost += WEIGHTS.wet
+    if (looksAhead) for (const [metres, costs] of SEES) if (cost < least && !isPassable(scene, walker, aside(here, heading, metres))) cost += costs
+    if (cost >= least) continue
+    best = { there, course: heading }
     least = cost
   }
   return best
 }
 
-/** A way around trunks, rocks, deep water and steep banks. It ends early where nothing leads on. */
-export const findWay = (scene: Scene, walker: Walker, from: Place, heading: (at: Place) => number, metres: number, isDone: (at: Place) => boolean = () => false): readonly Place[] => {
+/** Without the corners of single steps. The ends and the first `kept` places stay where they are, and nobody has to go where it is too steep, too narrow or too deep. */
+export const tighten = (scene: Scene, walker: Walker, way: readonly Place[], kept = 1): readonly Place[] => {
+  const { habitat } = scene
+  const places = [...way]
+  const heights = places.map(({ x, z }) => (walker.swims ? 0 : habitat.heightAt(x, z)))
+  const steepness = (n: number, height: number, at: Place): number => Math.abs(heights[n]! - height) / Math.max(0.1, levelDistance(places[n]!, at))
+  for (let round = 0, moved = true; round < BAND.rounds && moved; round++) {
+    moved = false
+    for (let n = kept; n < places.length - 1; n++) {
+      const [before, here, after] = [places[n - 1]!, places[n]!, places[n + 1]!]
+      const middle = { x: (before.x + after.x) / 2, z: (before.z + after.z) / 2 }
+      if (levelDistance(here, middle) < BAND.straight) continue
+      const there = { x: lerp(here.x, middle.x, BAND.share), z: lerp(here.z, middle.z, BAND.share) }
+      const height = walker.swims ? 0 : habitat.heightAt(there.x, there.z)
+      // Who went slantwise up a hill does not go straight up because that is shorter.
+      const steep = Math.max(walker.easy, steepness(n - 1, heights[n]!, here), steepness(n + 1, heights[n]!, here))
+      if (Math.max(steepness(n - 1, height, there), steepness(n + 1, height, there)) > steep) continue
+      if ([before, after].some((other) => habitat.isWall((there.x + other.x) / 2, (there.z + other.z) / 2)) || !isPassable(scene, walker, there)) continue
+      places[n] = there
+      heights[n] = height
+      moved = true
+    }
+  }
+  return places
+}
+
+type Heading = (at: Place) => number
+type IsDone = (at: Place) => boolean
+
+/** Step by step from here. `facing`: where somebody looks who stands there already, and has to turn first. */
+const stepsFrom = (scene: Scene, walker: Walker, from: Place, heading: Heading, metres: number, isDone: IsDone, facing: number, looksAhead: boolean): readonly Place[] => {
   const way: Place[] = [from]
-  let course = heading(from)
+  let course = facing
   for (let n = 0; n < metres / STEP; n++) {
     const here = way.at(-1)!
     if (isDone(here)) break
-    const next = nextStep(scene, walker, here, heading(here), course)
+    const next = nextStep(scene, walker, here, course + clamp(turnBetween(course, heading(here)), -MOST_TURN, MOST_TURN), course, looksAhead)
     if (!next) break
     way.push(next.there)
     course = next.course
   }
   return way
 }
+
+/** About where a way would lead: to compare many of them. The one that is gone in the end has to be a `findWay`. */
+export const roughWay = (scene: Scene, walker: Walker, from: Place, heading: Heading, metres: number, facing = heading(from)): readonly Place[] =>
+  stepsFrom(scene, walker, from, heading, metres, () => false, facing, false)
+
+/** A way around trunks, rocks, deep water and steep banks. It ends early where nothing leads on. */
+export const findWay = (scene: Scene, walker: Walker, from: Place, heading: Heading, metres: number, isDone: IsDone = () => false, facing?: number): readonly Place[] =>
+  // The first step leads where it looks.
+  tighten(scene, walker, stepsFrom(scene, walker, from, heading, metres, isDone, facing ?? heading(from), true), facing === undefined ? 1 : 2)
 
 /** A straight way that bends a little to both sides. */
 export const wandering = (heading: number, random: Random, much = 0.35): ((at: Place) => number) => {
@@ -141,13 +203,29 @@ export const cutWay = (points: readonly Waypoint[], cuts: readonly number[]): re
   return ends.map((end, n) => points.slice(n === 0 ? 0 : ends[n - 1]!, end + 1)).filter((part) => part.length > 1)
 }
 
+/** Metres from one end of a way to the other. */
+export const levelLength = (way: readonly Place[]): number => way.reduce((sum, at, n) => (n === 0 ? 0 : sum + levelDistance(at, way[n - 1]!)), 0)
+
+/** From here on it is only one step more, metres. */
+const CLOSE = 0.9
+/** Around something a way gets longer than the straight line: so many times, and so many metres. */
+const DETOUR = { times: 1.6, metres: 2 } as const
+
+/** From one place to another, or null if no way leads there. `facing`: where somebody looks who has to turn first. */
+export const wayTo = (scene: Scene, walker: Walker, from: Place, to: Place, facing?: number): readonly Place[] | null => {
+  const isClose = (at: Place): boolean => levelDistance(at, to) < CLOSE
+  const way = findWay(scene, walker, from, (at) => toward(at, to), levelDistance(from, to) * DETOUR.times + DETOUR.metres, isClose, facing)
+  return isClose(way.at(-1)!) ? [...way, to] : null
+}
+
 /** Seconds between the decision to come and being seen: a walking player is further on by then. */
 const LEAD = 7
 const LONGEST = 48
 /** Shorter ways are not worth coming, metres. */
 const SHORTEST = 9
 
-export interface Crossing { readonly points: readonly Waypoint[]; /** Metres to the middle of the view. */ readonly toFocus: number }
+/** Two tracks through the forest, both from the place where something is to be done outwards. Nobody sees where the first one ends. */
+export interface Tracks { readonly come: readonly Place[]; readonly go: readonly Place[] }
 
 /** The middle of a way across the view: `bearing` is the direction in which the player sees it. */
 const middleOfView = (scene: Scene, walker: Walker, side: number): { readonly bearing: number; readonly focus: Place } | null => {
@@ -161,50 +239,20 @@ const middleOfView = (scene: Scene, walker: Walker, side: number): { readonly be
   return null
 }
 
-/** From somewhere out of sight across the view of the player. */
-export const crossView = (scene: Scene, walker: Walker): Crossing | null => {
+/** From somewhere out of sight to the middle of the view of the player, and on until they are out of sight again. `isAlone`: nobody comes behind it. */
+export const crossView = (scene: Scene, walker: Walker, isAlone = true): Tracks | null => {
   const { watcher, random } = scene
   const side = random() < 0.5 ? -1 : 1
   const middle = middleOfView(scene, walker, side)
   if (!middle) return null
   const { bearing, focus } = middle
-  const heading = bearing - side * (Math.PI / 2) + between(random, -0.45, 0.45)
-  const back = findWay(scene, walker, focus, wandering(heading + Math.PI, random), LONGEST, (at) => !canSee(watcher, at))
-  if (canSee(watcher, back.at(-1)!)) return null
-  const on = findWay(scene, walker, focus, wandering(heading, random), LONGEST)
-  if (on.length * STEP < SHORTEST) return null
-  const points = onGround(scene, walker, [...back.toReversed(), ...on.slice(1)])
-  return { points, toFocus: (back.length - 1) * STEP }
-}
-
-/** A break, so many metres after the middle of the view. */
-export interface Stop { readonly after: number; readonly rest: Rest; readonly seconds: number; readonly voice?: Voice | undefined }
-
-/** Hurry into view, stop now and then, walk on. `behind` is the place in the file: metres after the first one. */
-export const strollAcross = ({ points, toFocus }: Crossing, walker: Walker, stops: readonly Stop[], behind: number): readonly Leg[] => {
-  const slowFrom = Math.max(1.5, toFocus - 7)
-  const cuts = [slowFrom, ...stops.map(({ after }) => toFocus + after - behind).filter((at) => at > slowFrom + 1)]
-  const kept = stops.slice(stops.length - (cuts.length - 1))
-  return cutWay(points, cuts).flatMap((part, n): readonly Leg[] => {
-    const stop = n === 0 ? undefined : kept[n - 1]
-    return [move(part, ...(n === 0 ? walker.quick : walker.slow)), ...(stop ? [stay(stop.rest, stop.seconds, stop.voice)] : [])]
-  })
-}
-
-/** Directions tried one after the other to get away, radians. */
-const ESCAPES = [0, 0.6, -0.6, 1.2, -1.2] as const
-const FAR_ENOUGH = 30
-
-/** Away from the player, as far as the forest allows. */
-export const runAway = (scene: Scene, walker: Walker, from: Place, pace: Pace): Leg | null => {
-  // Somebody surprised closer than it likes must still be able to leave, by the shortest way.
-  const bold = { ...walker, shy: 0, room: walker.room * 0.6, easy: walker.steep }
-  const away = toward(scene.watcher, from)
-  let best: readonly Place[] = []
-  for (const turn of ESCAPES) {
-    const way = findWay(scene, bold, from, () => away + turn, LONGEST)
-    if (way.length > best.length) best = way
-    if (best.length * STEP > FAR_ENOUGH) break
-  }
-  return best.length < 3 ? null : move(onGround(scene, bold, best), ...pace)
+  const isHidden = (at: Place): boolean => !canSee(watcher, at)
+  // One track, looked for from its middle to both sides.
+  const course = wandering(bearing - side * (Math.PI / 2) + between(random, -0.45, 0.45), random)
+  const come = findWay(scene, walker, focus, (at) => course(at) + Math.PI, LONGEST, isHidden)
+  if (!isHidden(come.at(-1)!)) return null
+  const go = findWay(scene, walker, focus, course, LONGEST, isHidden)
+  // Where nothing leads on several of them would stand at its end, and in each other.
+  const isDeadEnd = !isAlone && !isHidden(go.at(-1)!) && go.length * STEP < LONGEST
+  return isDeadEnd || go.length * STEP < SHORTEST ? null : { come, go }
 }

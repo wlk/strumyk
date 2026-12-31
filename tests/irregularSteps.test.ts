@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { add, distance, length, scale, vec3, type Vec3 } from '../src/core/math'
+import { add, distance, length, scale, sub, vec3, type Vec3 } from '../src/core/math'
 import { STEP } from '../src/physics/physicsWorld'
+import type { Footing } from '../src/player/foothold'
 import { Gait, type Lunge } from '../src/player/gait'
 import { SIDES, type Side } from '../src/player/skeleton'
 import { stepLength } from '../src/player/sway'
@@ -8,8 +9,8 @@ import { stepLength } from '../src/player/sway'
 const STILL = vec3(0, 0, 0)
 /** Metres per second: sneaking, walking and running. */
 const PACES = [1.05, 2.1, 4.3] as const
-/** A foot in the air is about three times as fast as the walker, and faster if the first step has to go below a bent body, m/s. */
-const fastestFor = (speed: number, lunge: Lunge | null = null): number => speed * 3.6 + (lunge ? 2 : 1)
+/** A foot in the air is about three times as fast as the walker, with a little more for sudden turns, and for the first step of a bent body: m/s. */
+const fastestFor = (speed: number, lunge: Lunge | null = null): number => speed * 3.6 + (lunge ? 2 : 1.5)
 
 interface Moment { readonly motion: Vec3; readonly lunge?: Lunge | null }
 /**
@@ -34,6 +35,31 @@ const fastestFeet = (seconds: number, at: (t: number) => Moment, count = 1.5): R
   }
   return fastest
 }
+interface Flying { readonly at: Vec3; readonly speed: Vec3; readonly lifted: number }
+/** Flat stones, with ground between them. */
+const STONES: Footing = (x, z) => ((Math.floor(x / 0.45) + Math.floor(z / 0.6)) % 2 === 0 ? 0.12 : 0)
+/** By how much a foot that is on its way changes its speed within one step at most, m/s. One that lands stops at once. */
+const worstJolt = (seconds: number, at: (t: number) => Moment): number => {
+  const gait = new Gait()
+  let [feet, steps, worst] = [STILL, 1.5, 0]
+  let before: Readonly<Partial<Record<Side, Flying>>> = {}
+  for (let t = 0; t < seconds; t += STEP) {
+    const { motion } = at(t)
+    const speed = length(motion)
+    const long = stepLength(Math.max(speed, 0.3))
+    feet = add(feet, scale(motion, STEP))
+    steps += (speed * STEP) / long
+    gait.update({ feet, yaw: 0, motion, grounded: true, stride: { count: Math.floor(steps), progress: steps % 1, length: long }, footing: STONES, lunge: null }, STEP)
+    const now = (side: Side, last: Flying | undefined): Flying => {
+      const { at, lifted } = gait.foot(side)
+      const speed = last ? scale(sub(at, last.at), 1 / STEP) : STILL
+      if (last && last.lifted > 0 && lifted > 0) worst = Math.max(worst, distance(speed, last.speed))
+      return { at, lifted, speed }
+    }
+    before = { left: now('left', before.left), right: now('right', before.right) }
+  }
+  return worst
+}
 /** Gets faster and slower like the player. */
 const speedAt = (t: number, speed: number): number => speed * (1 - Math.exp(-10 * t))
 
@@ -51,6 +77,48 @@ describe('feet do not jump', () => {
     for (const speed of PACES) for (const after of [STILL, vec3(speed, 0, 0), vec3(0, 0, speed)]) for (let hit = 1; hit < 1.8; hit += 0.03) {
       const { left, right } = fastestFeet(2.6, (t) => ({ motion: t < hit ? vec3(0, 0, -speedAt(t, speed)) : after }))
       expect(Math.max(left, right), `${speed} m/s, on with ${after.x}, ${after.z} after ${hit.toFixed(2)} s`).toBeLessThan(fastestFor(speed))
+    }
+  })
+
+  it('from one way to another when somebody turns at once between stones: feet have weight', () => {
+    // No faster than this, m/s in one step, a leg gets its foot onto the new way. Without weight a foot did it twice as fast.
+    const MOST = 9
+    const turned = (speed: number, angle: number): Vec3 => vec3(Math.sin(angle) * speed, 0, -Math.cos(angle) * speed)
+    for (const speed of PACES) for (const angle of [-2.4, -1.2, 1.2, 2.4]) for (let turns = 1; turns < 1.8; turns += 0.05) {
+      const jolt = worstJolt(2.4, (t) => ({ motion: turned(speedAt(t, speed), t < turns ? 0 : angle) }))
+      expect(jolt, `${speed} m/s, turned by ${angle} after ${turns.toFixed(2)} s`).toBeLessThan(MOST)
+    }
+  })
+
+  it('when a stone lifts the body in one step, and it is in the air for a moment', () => {
+    const [EDGE, SPEED, LONG] = [0.27, 1.8, 0.75]
+    for (let lifted = 20; lifted < 60; lifted += 3) {
+      const gait = new Gait()
+      let before: Readonly<Record<Side, Vec3>> | null = null
+      for (let i = 0; i < 90; i++) {
+        const [z, y] = [-SPEED * STEP * i, i < lifted ? 0 : EDGE]
+        const steps = (SPEED * STEP * i) / LONG
+        gait.update({
+          feet: vec3(0, y, z), yaw: 0, motion: vec3(0, 0, -SPEED), grounded: i < lifted || i > lifted + 2, stride: { count: Math.floor(steps), progress: steps % 1, length: LONG },
+          footing: (_, at) => (at < -SPEED * STEP * lifted ? EDGE : 0), lunge: null,
+        }, STEP)
+        const now = { left: gait.foot('left').at, right: gait.foot('right').at }
+        for (const side of SIDES) if (before) expect((now[side].y - before[side].y) / STEP, `${side}, ${i - lifted} steps after it, lifted after ${lifted}`).toBeLessThan(9)
+        before = now
+      }
+    }
+  })
+
+  it('when no time passes between two pictures: nothing moves', () => {
+    const gait = new Gait()
+    const feetOf = (): readonly Vec3[] => SIDES.map((side) => gait.foot(side).at)
+    for (let t = 0; t < 3; t += STEP) {
+      const steps = 1.5 + (1.05 * t) / stepLength(1.05)
+      const walk = { feet: vec3(0, 0, -1.05 * t), yaw: 0, motion: vec3(0, 0, -1.05), grounded: true, stride: { count: Math.floor(steps), progress: steps % 1, length: stepLength(1.05) }, footing: () => 0, lunge: null }
+      gait.update(walk, STEP)
+      const before = feetOf()
+      gait.update(walk, 0)
+      feetOf().forEach((at, i) => expect(distance(at, before[i]!), `after ${t.toFixed(2)} s`).toBeLessThan(1e-6))
     }
   })
 

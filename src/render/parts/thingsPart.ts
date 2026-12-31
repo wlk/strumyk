@@ -23,10 +23,10 @@ export class ThingsPart implements ViewPart {
 
   handle(event: GameEvent): void { if (event.type === 'splash' && event.itemId !== null) this.items.markWet(event.itemId) }
 
-  update({ alpha, dt, env, sight }: Frame): void {
+  update({ alpha, dt, env }: Frame): void {
     const { physics, snow, hands } = this.studio.sim
     const { keepsDry } = this.studio.sim.get(Building)
-    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id), inHand: hands.aloft }, sight)
+    this.items.update(physics.nearby, { alpha, dt, cover: (place) => (keepsDry(place) ? 0 : env.snowCover), snowOn: (id) => snow.of(id), inHand: hands.aloft }, this.studio.camera)
   }
 
   /** The body that holds them is not in the mirror image either: without it a stone would hover over the water. */

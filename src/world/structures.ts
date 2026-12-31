@@ -7,24 +7,34 @@ import { terrainHeight } from './terrain'
 import type { BranchNode } from './treeSkeleton'
 
 /** Ground that is taken up by something people or beavers made. */
-interface Structure { readonly from: number; readonly to: number; readonly reach: readonly [number, number] }
-export const FOOTBRIDGE = { x: -112, reach: [-2.9, 2.9] } as const
+export interface Structure { readonly from: number; readonly to: number; readonly reach: readonly [number, number] }
+/** Where the path of location 11 comes down to the water. A trail leads to it on the other side, see `trails.ts`. */
+export const FOOTBRIDGE = { x: -72, reach: [-3.4, 2.4] } as const
 export const LODGE = { x: -205, distance: -1.4, length: 5, width: 2.1 } as const
 export const JETTY = { x: 641, reach: [-10.6, -5.2] } as const
+/** Metres from the upper edge of the banks of the lake and from the shore up to the planks: a step that nobody has to climb. */
+const JETTY_OVER = { edge: 0.28, shore: 0.2 } as const
 export const MILL = { from: 304.4, to: 311.4, reach: [3.4, 8.6] } as const
+const PLANK = { r: 0.052, length: 1.3, spacing: 0.1 } as const
+/** Metres that stay free along the stream beside the footbridge, and beyond its ends. */
+const BRIDGE_ROOM = { beside: 1.6, beyond: 1.6 } as const
 export const STRUCTURES: readonly Structure[] = [
-  { from: FOOTBRIDGE.x - 1.6, to: FOOTBRIDGE.x + 1.6, reach: [-4.5, 4.5] },
+  { from: FOOTBRIDGE.x - BRIDGE_ROOM.beside, to: FOOTBRIDGE.x + BRIDGE_ROOM.beside, reach: [FOOTBRIDGE.reach[0] - BRIDGE_ROOM.beyond, FOOTBRIDGE.reach[1] + BRIDGE_ROOM.beyond] },
   { from: BEAVER_DAM.x - 1.8, to: BEAVER_DAM.x + 2.2, reach: [-6.4, 6.4] },
   { from: JETTY.x - 1.4, to: JETTY.x + 1.4, reach: [-13, -4] },
   { from: 299.5, to: MILL.to + 1, reach: [-4.4, MILL.reach[1] + 1] },
 ]
+/** What the forest left room for when it grew. The footbridge stood further up then, and its gap stays: trees take their numbers one after the other, so one more there would move all others. */
+export const GREW_AROUND: readonly Structure[] = [{ from: -113.6, to: -110.4, reach: [-4.5, 4.5] }, ...STRUCTURES.slice(1)]
+
+/** Whether something of a size would stand in the footbridge, or in front of its ends. */
+export const isAtFootbridge = (x: number, z: number, size: number): boolean =>
+  Math.abs(x - FOOTBRIDGE.x) < PLANK.length / 2 + 0.1 + size && z > zAt(x, FOOTBRIDGE.reach[0] - 1) - size && z < zAt(x, FOOTBRIDGE.reach[1] + 1) + size
 
 /** Straight piece of wood between two points. */
 const pole = (a: Vec3, b: Vec3, r: number, moss: number, solid = true, taper = 0.9): FallenWood => ({
   moss, solid, nodes: [0, 0.5, 1].map((t): BranchNode => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), r: r * lerp(1, taper, t) })),
 })
-
-const PLANK = { r: 0.052, length: 1.3, spacing: 0.1 } as const
 
 /** Two bearers with round poles across them, and a rail on one side. */
 const makeDeck = (x: number, [from, to]: readonly [number, number], y: number, random: Random): readonly FallenWood[] => {
@@ -113,8 +123,8 @@ export const makeStructures = (random: Random): readonly FallenWood[] => {
   const { x, reach } = FOOTBRIDGE
   const water = bedHeight(JETTY.x) + bankHeight(JETTY.x)
   return [
-    ...makeDeck(x, reach, bankAt(x, [-2.9, -2.5, 2.5, 2.9]) + 0.1, random),
-    ...makeDeck(JETTY.x, JETTY.reach, Math.max(water + 0.5, terrainHeight(JETTY.x, zAt(JETTY.x, JETTY.reach[0])) + 0.12), random),
+    ...makeDeck(x, reach, bankAt(x, [reach[0], reach[0] + 0.4, reach[1] - 0.4, reach[1]]) + 0.1, random),
+    ...makeDeck(JETTY.x, JETTY.reach, Math.max(water + JETTY_OVER.edge, terrainHeight(JETTY.x, zAt(JETTY.x, JETTY.reach[0])) + JETTY_OVER.shore), random),
     ...makeBeaverDam(random), ...makeLodge(random), ...makeWheel(),
   ]
 }

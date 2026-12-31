@@ -6,6 +6,7 @@ import { kindOf } from '../sim/leafKinds'
 import { stayingShare } from '../world/litter'
 import { halfWidth, meadowWeight, ravineWeight, WORLD, zAt } from '../world/stream'
 import { terrainHeight } from '../world/terrain'
+import { judgedByBox } from './geometry'
 import { float } from './glsl'
 import { GLSL_FLOOR, GLSL_LEAF } from './leafShader'
 import { layOnGround } from './onGround'
@@ -136,8 +137,7 @@ export class LooseLeaves {
     geometry.setAttribute('aLeaf', new THREE.InstancedBufferAttribute(look, 4))
     geometry.setAttribute('aStays', new THREE.InstancedBufferAttribute(stays, 1))
     mesh.receiveShadow = true
-    mesh.computeBoundingSphere()
-    this.group.add(mesh)
+    this.group.add(judgedByBox(mesh))
     return mesh
   }
 

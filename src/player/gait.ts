@@ -1,12 +1,12 @@
 import { add, clamp, clamp01, dot, ease, length, lerp, lerp3, moveToward, pulled, scale, smoothstep, sub, turnBetween, vec3, type Vec3 } from '../core/math'
 import { hipsFor, isBackwards, turnOf } from './facing'
-import { footholdAt, footholdToward, type Foothold, type Footing } from './foothold'
+import { footholdAt, footholdToward, upTo, type Foothold, type Footing } from './foothold'
 import { tiltInTheAir, tiltOnGround, type Rolling } from './footRoll'
 import { aheadOf, rightOf } from './head'
 import { raisedFoot, type Climb } from './ontoTrunk'
 import type { Seated } from './sitting'
 import { signOf, SIDES, TOES, type Side } from './skeleton'
-import { redirected, swungAt, wayBetween, type Way } from './stepOver'
+import { broughtTo, redirected, swungAt, wayBetween, type Swung, type Way } from './stepOver'
 import { runningAt, type Stride } from './sway'
 import { CHEST_ALONG, feetBehind, leanBehind, NECK_BEHIND } from './trunk'
 import { besideEachOther } from './uncrossed'
@@ -60,8 +60,8 @@ type Move =
   | { readonly type: 'hang' }
   /** On the way down to where it will stand: after a jump, or when a step had to end early. */
   | { readonly type: 'land'; readonly to: Foothold }
-  /** A step of the walk, driven by the distance that is covered: `begun` and `landing` count steps. The way soon leads to the `goal`. */
-  | { readonly type: 'stride'; readonly way: Way; readonly goal: Foothold; readonly yaw: number; readonly begun: number; readonly landing: number }
+  /** A step of the walk, driven by the distance that is covered: `begun` and `landing` count steps, `time` is a share of what is between. The way soon leads to the `goal`. */
+  | { readonly type: 'stride'; readonly time: number; readonly way: Way; readonly goal: Foothold; readonly yaw: number; readonly begun: number; readonly landing: number }
   /** Busy with a kick: this is only where the foot comes from, and goes back to. It comes down there. */
   | { readonly type: 'kick'; readonly to: Foothold }
   /** Up from `from` onto a trunk. */
@@ -78,8 +78,13 @@ const STAND: Move = { type: 'stand' }
 const PIVOT: Move = { type: 'pivot' }
 const HANG: Move = { type: 'hang' }
 const DANGLE: Move = { type: 'dangle' }
-/** Half the distance between the feet, standing and walking, how far they stand ahead of the middle of the body, and how far the toes point outward. */
-const STANCE = { apart: 0.1, walking: 0.068, ahead: -0.05, outward: 0.12 } as const
+/**
+ * Half the distance between the feet, standing and walking, how far they stand ahead of the middle of the body, and how far the toes point
+ * outward: more for somebody who crouches, whose knees do that as well. Metres, radians.
+ */
+const STANCE = { apart: 0.1, walking: 0.068, ahead: -0.05, outward: 0.12, crouched: 0.45 } as const
+/** Whoever crouches steps up no higher than this, metres above the middle between the feet: the hips are not much further up. */
+const LOW_STEP = 0.2
 /** Slower than this the feet stand, and follow in small steps, m/s. A step of a slow walk takes too long for somebody who bends far ahead. */
 export const WALKING = { from: 0.25, bent: 0.5 } as const
 /**
@@ -93,8 +98,11 @@ const SLOPING = 0.4
 const ARRIVAL = { walking: 0.3, running: 0.75 } as const
 /** For less than this part of a step no foot leaves the ground any more: it waits for the next one. */
 const LATE = 0.4
-/** Where a foot is going changes when the walker turns, or is stopped by a trunk, but no faster than this: m/s, and more for every m/s of the walk. */
-const NEW_GOAL = { least: 1.2, perSpeed: 1.2 } as const
+/**
+ * Where a foot is going changes when the walker turns, or is stopped by a trunk, but no faster than this: m/s, and more for every m/s of the walk.
+ * One that would not get there in time `hurries`: after a sudden turn round it came down so far away that it did not reach the ground.
+ */
+const NEW_GOAL = { least: 1.2, perSpeed: 1.2, hurries: 5 } as const
 /**
  * Nobody changes their mind any more about where a foot lands if it would get there less than so many `seconds` before that: or it came
  * down halfway to another step of the stairs. But whoever goes somewhere else, more than `near` away, takes the foot along. Metres.
@@ -107,8 +115,8 @@ const TRAIL = 0.62
  * A runner's foot is highest a little before the middle of its way: the smaller `early`, the sooner.
  */
 const LIFT = { least: 0.03, perSpeed: 0.014, running: 0.2, early: 0.8 } as const
-/** A small step: how long it takes, and what is too far away or turned too far to do without one. */
-const SETTLE = { seconds: 0.28, distance: 0.09, angle: 0.45, lift: 0.05, tilt: 0.4 } as const
+/** A small step: how long it takes, and what is too far away or turned too far to do without one. A leg that is folded already has only the share `low` of that room. */
+const SETTLE = { seconds: 0.28, distance: 0.09, angle: 0.45, lift: 0.05, tilt: 0.4, low: 0.4 } as const
 /** The step that a walker still makes before one leg kicks: it is over when that leg begins to swing forward, seconds. */
 export const LAST_STEP = 0.17
 /** The leg that will kick pushes the body off for that: its foot is so steep, on the toes, when it is so far behind the body, and leaves the ground there. Radians, metres. */
@@ -154,8 +162,8 @@ const LEFT_ALREADY = 0.9
  */
 const BACK = { lift: 0.015, rate: 14, ahead: 0.25, most: 0.18 } as const
 const UP_A_LITTLE = vec3(0, BACK.lift, 0)
-/** Nobody twists a leg further than this away from the hips, radians: a foot on the ground turns around its ball then. */
-const TWISTED = 0.95
+/** No leg is twisted further away from the hips than this, outward and inward, radians: a foot on the ground turns around its ball then. */
+const TWISTED = { outward: 0.75, inward: 0.5 } as const
 /**
  * No foot turns faster than this, radians per second, nor goes up and down, or along the ground, faster than this, m/s, and more
  * for every m/s of the walk. Feet on the way up onto a trunk are as fast as those of somebody who walks with a speed of `climbing`.
@@ -211,7 +219,8 @@ export class Gait {
   private before: Vec3 | null = null
   private gone = NO_SHIFT
   private rise = 0
-  /** How fast each foot moves, seen from the body, m/s. */
+  /** How fast each foot moves, and how fast seen from the body, m/s. */
+  private speeds: Readonly<Record<Side, Vec3>> = STILL
   private drift: Readonly<Record<Side, Vec3>> = STILL
   /** The foot that goes up onto a trunk first. */
   private leading: Side | null = null
@@ -252,7 +261,8 @@ export class Gait {
     return type === 'stand' || type === 'land'
   }
 
-  update(walk: Walk, dt: number): void {
+  update(whole: Walk, dt: number): void {
+    const walk = whole.crouch ? { ...whole, footing: upTo(whole.footing, whole.feet.y + LOW_STEP / whole.crouch) } : whole
     const speed = Math.hypot(walk.motion.x, walk.motion.z)
     const moving = speed > (walk.lunge ? WALKING.bent : WALKING.from)
     const walking = walk.grounded && moving
@@ -265,7 +275,7 @@ export class Gait {
     else this.turnHips(walk, moving, dt)
     if (lost || !this.poses) {
       this.poses = { left: this.home('left', walk), right: this.home('right', walk) }
-      this.drift = STILL
+      this.speeds = this.drift = STILL
       return
     }
     const { left, right } = this.poses
@@ -278,15 +288,20 @@ export class Gait {
       : walking ? { left: this.stride(left, 'left', walk, speed, dt), right: this.stride(right, 'right', walk, speed, dt) }
         : this.settle(left, right, walk, dt)
     this.poses = { left: this.untwisted('left', rolledFrom(left, next.left, dt), walk, dt), right: this.untwisted('right', rolledFrom(right, next.right, dt), walk, dt) }
-    if (dt > 0) this.drift = { left: this.driftOf(left, this.poses.left, dt), right: this.driftOf(right, this.poses.right, dt) }
+    if (dt > 0) this.feelFeet({ left, right }, this.poses, dt)
   }
-  private driftOf(before: Foot, now: Foot, dt: number): Vec3 { return scale(sub(sub(now.at, before.at), this.gone), 1 / dt) }
+  private feelFeet(before: Readonly<Record<Side, Foot>>, now: Readonly<Record<Side, Foot>>, dt: number): void {
+    const speedOf = (side: Side): Vec3 => scale(sub(now[side].at, before[side].at), 1 / dt)
+    const body = scale(this.gone, 1 / dt)
+    this.speeds = { left: speedOf('left'), right: speedOf('right') }
+    this.drift = { left: sub(this.speeds.left, body), right: sub(this.speeds.right, body) }
+  }
 
   /** The feet of somebody who turns quickly go along. */
   private untwisted(side: Side, foot: Foot, walk: Walk, dt: number): Foot {
-    const off = turnBetween(this.outward(side), foot.yaw)
-    if (Math.abs(off) <= TWISTED) return foot
-    const yaw = this.outward(side) + Math.sign(off) * TWISTED
+    const outward = signOf(side) * turnBetween(foot.yaw, this.hips)
+    if (outward >= -TWISTED.inward && outward <= TWISTED.outward) return foot
+    const yaw = this.hips - signOf(side) * clamp(outward, -TWISTED.inward, TWISTED.outward)
     if (foot.move.type !== 'stand' && foot.move.type !== 'pivot') return { ...foot, yaw }
     const at = add(foot.at, scale(sub(aheadOf(foot.yaw), aheadOf(yaw)), TOES.ahead))
     // Next to a trunk the heel may swing over the wood. Whoever climbs leaves the ground anyway.
@@ -296,9 +311,9 @@ export class Gait {
   private feelSlope({ feet, grounded }: Walk, walking: boolean, dt: number): void {
     const { x, y, z } = this.before ?? feet
     const far = Math.hypot(feet.x - x, feet.z - z)
-    // The body gets onto an edge at once, its feet do not.
-    const most = grounded ? FASTEST.lift * dt : Infinity
-    this.gone = vec3(feet.x - x, clamp(feet.y - y, -most, most), feet.z - z)
+    // The body gets onto an edge at once, its feet do not. Nothing but a fall is faster than they are.
+    const most = FASTEST.lift * dt
+    this.gone = vec3(feet.x - x, clamp(feet.y - y, grounded ? -most : -Infinity, most), feet.z - z)
     this.before = feet
     this.rise = lerp(this.rise, walking && far > 1e-6 ? clamp((feet.y - y) / far, -1, 1) : 0, ease(SHIFT_RATE, dt))
   }
@@ -357,7 +372,7 @@ export class Gait {
   /** Where a foot belongs below the body. */
   private below(side: Side, walk: Walk, apart: number, ahead: number): Vec3 { return besideMiddle(side, walk.feet, this.hips, apart, ahead) }
 
-  private outward(side: Side): number { return this.hips - signOf(side) * STANCE.outward }
+  private outward(side: Side): number { return this.hips - signOf(side) * lerp(STANCE.outward, STANCE.crouched, this.crouch) }
 
   /** Where a foot belongs while the player stands or sits. */
   private home(side: Side, walk: Walk): Foot {
@@ -394,7 +409,7 @@ export class Gait {
     const to = (before: number, wanted: number): number => lerp(before, wanted, ease(AIR.rate, dt))
     return {
       at: ground ? { ...at, y: Math.max(at.y, ground.at.y) } : at, yaw, tilt: to(foot.tilt, lerp(AIR.tilt, isNext ? AIR.tilt * (1 - falling) : LEAP.tilt, leaping)),
-      slope: to(foot.slope, ground?.slope ?? 0), lifted: ground ? Math.max(0, at.y - ground.at.y) : AIR.room, move: HANG,
+      slope: to(foot.slope, ground?.slope ?? 0), lifted: liftedBy(foot, at, ground ? Math.max(0, at.y - ground.at.y) : AIR.room, dt), move: HANG,
     }
   }
   /** Where a foot is in the long step of a jump, seen from above. */
@@ -438,7 +453,7 @@ export class Gait {
     if (this.stands(side) && far < SETTLE.distance) return resting(foot, walk, dt)
     const speed = add(this.drift[side], walk.motion)
     const departure = clamp(((speed.x * way.x + speed.z * way.z) * LAST_STEP) / Math.max(SETTLE.distance, far) ** 2, 0, FASTEST_DEPARTURE)
-    return settleStep(foot, { ...there, yaw, tilt: 0, lifted: 0, move: STAND }, walk, dt, { seconds: LAST_STEP, departure })
+    return settleStep(foot, this.speeds[side], { ...there, yaw, tilt: 0, lifted: 0, move: STAND }, walk, dt, { seconds: LAST_STEP, departure })
   }
   private back(foot: Foot, side: Side, walk: Walk, dt: number): Foot {
     const lead = scale({ ...walk.motion, y: 0 }, Math.min(BACK.ahead, BACK.most / Math.max(1e-6, Math.hypot(walk.motion.x, walk.motion.z))))
@@ -455,9 +470,12 @@ export class Gait {
     // Whoever was in the middle of a step puts that foot down first. One that stands stays there: from further up the ground looks different.
     if (share <= 0) return { ...(foot.move.type === 'stand' ? foot : resting(foot, walk, dt)), tilt }
     if (share >= 1) return { at, yaw: this.outward(side), tilt, slope: 0, lifted: 0, move: STAND }
+    const ground = walk.footing(at.x, at.z)
+    // Next to the trunk no ground is known, and a foot that is nearly there has no room left.
+    const room = Math.min(ground === null ? foot.lifted : Math.max(0, at.y - ground), length(sub(at, climb.spots[side])))
     return {
       ...notAbrupt(foot, { at, slope: leveled(foot, dt) }, FASTEST.climbing, dt), tilt, yaw: yaw + turnBetween(yaw, this.outward(side)) * share,
-      lifted: Math.max(0, at.y - (walk.footing(at.x, at.z) ?? at.y)), move: { type: 'climb', from, yaw },
+      lifted: liftedBy(foot, at, room, dt), move: { type: 'climb', from, yaw },
     }
   }
 
@@ -482,15 +500,17 @@ export class Gait {
     const turned = this.outward(side)
     const [left, most] = [((landing - now) * walk.stride.length) / speed, NEW_GOAL.least + NEW_GOAL.perSpeed * speed]
     const wanted = this.landsAt(side, walk, forward * speed, scale(direction, (landing - now + timing('ahead', forward, running)) * walk.stride.length + this.rise * SLOPING))
-    const isDecided = onItsWay !== null && levelDistance(wanted, onItsWay.way.to) > most * (left - DECIDED.seconds) && levelDistance(wanted, onItsWay.goal) < DECIDED.near
+    const isTooFar = (goal: Foothold): boolean => levelDistance(goal, onItsWay!.way.to) > most * Math.max(0, left - DECIDED.seconds)
+    const isDecided = onItsWay !== null && isTooFar(wanted) && !isTooFar(onItsWay.goal) && levelDistance(wanted, onItsWay.goal) < DECIDED.near
     const goal = isDecided ? onItsWay.goal : wanted
-    const { way: before, yaw, begun } = onItsWay ?? { way: wayBetween(walk.footing, foot, goal, turned), yaw: foot.yaw, begun: now }
-    const way = redirected(walk.footing, before, nearerTo(goal, before.to, most * dt, turned, walk), turned)
+    const { way: before, yaw, begun, time } = onItsWay ?? { way: wayBetween(walk.footing, foot, goal, turned), yaw: foot.yaw, begun: now, time: 0 }
+    const needed = dt > 0 ? levelDistance(goal, before.to) / Math.max(dt, left - DECIDED.seconds) : 0
+    const way = redirected(walk.footing, before, nearerTo(goal, before.to, Math.max(most, Math.min(needed, NEW_GOAL.hurries)) * dt, turned, walk), turned)
     const t = clamp01((now - begun) / (landing - begun))
-    const swung = swungAt(way, t, liftOf(t, speed, running), lerp(ARRIVAL.walking, ARRIVAL.running, running), foot.at)
+    const swung = (share: number): Swung => swungAt(way, share, liftOf(share, speed, running), lerp(ARRIVAL.walking, ARRIVAL.running, running), foot.at)
     return {
-      ...notAbrupt(foot, swung, speed, dt), yaw: yaw + turnBetween(yaw, turned) * t, tilt: tiltInTheAir(t, rolling),
-      move: { type: 'stride', way, goal, yaw, begun, landing },
+      ...notAbrupt(foot, broughtTo(walk.footing, foot.at, this.speeds[side], swung(time), swung(t), foot.yaw, dt), speed, dt), yaw: yaw + turnBetween(yaw, turned) * t, tilt: tiltInTheAir(t, rolling),
+      move: { type: 'stride', time: t, way, goal, yaw, begun, landing },
     }
   }
 
@@ -530,7 +550,7 @@ export class Gait {
     const urgent = (foot: Foot, side: Side): number => (walk.lunge?.side === side && off(foot, side) > 1 ? Infinity : off(foot, side))
     const leftFirst = busy(left) || (!busy(right) && urgent(left, 'left') >= urgent(right, 'right'))
     const [side, foot, other] = leftFirst ? ['left', left, right] as const : ['right', right, left] as const
-    const moved = busy(foot) || off(foot, side) > 1 ? settleStep(foot, homes[side], walk, dt) : resting(foot, walk, dt)
+    const moved = busy(foot) || off(foot, side) > 1 ? settleStep(foot, this.speeds[side], homes[side], walk, dt) : resting(foot, walk, dt)
     return leftFirst ? { left: moved, right: resting(other, walk, dt) } : { left: resting(other, walk, dt), right: moved }
   }
 }
@@ -547,16 +567,17 @@ const placeOf = ({ at, move }: Foot): Vec3 =>
 const levelDistance = (one: Foothold, other: Foothold): number => Math.hypot(one.at.x - other.at.x, one.at.z - other.at.z)
 
 const IN_NO_HURRY = { seconds: SETTLE.seconds, departure: 0 } as const
-const settleStep = (foot: Foot, home: Foot, walk: Walk, dt: number, begin: { readonly seconds: number; readonly departure: number } = IN_NO_HURRY): Foot => {
+const settleStep = (foot: Foot, speed: Vec3, home: Foot, walk: Walk, dt: number, begin: { readonly seconds: number; readonly departure: number } = IN_NO_HURRY): Foot => {
   const move = foot.move.type === 'settle' ? foot.move : { type: 'settle', way: wayBetween(walk.footing, foot, home, home.yaw), yaw: foot.yaw, time: 0, ...begin } as const
   const time = move.time + dt
   // Where the foot belongs can change at once, when the body straightens up. Then it takes one more step.
   const way = redirected(walk.footing, move.way, nearerTo(home, move.way.to, NEW_GOAL.least * dt, home.yaw, walk), home.yaw)
   if (time >= move.seconds) return { ...home, ...way.to }
-  const t = time / move.seconds
+  const [t, room] = [time / move.seconds, lerp(1, SETTLE.low, walk.crouch ?? 0)]
+  const swung = (share: number): Swung => swungAt(way, share, Math.sin(share * Math.PI) * SETTLE.lift * room, 0, foot.at, move.departure)
   return {
-    ...notAbrupt(foot, swungAt(way, t, Math.sin(t * Math.PI) * SETTLE.lift, 0, foot.at, move.departure), Math.hypot(walk.motion.x, walk.motion.z), dt), yaw: move.yaw + turnBetween(move.yaw, home.yaw) * t,
-    tilt: SETTLE.tilt * Math.sin(t * Math.PI) * (1 - t), move: { ...move, way, time },
+    ...notAbrupt(foot, broughtTo(walk.footing, foot.at, speed, swung(move.time / move.seconds), swung(t), foot.yaw, dt), Math.hypot(walk.motion.x, walk.motion.z), dt), yaw: move.yaw + turnBetween(move.yaw, home.yaw) * t,
+    tilt: SETTLE.tilt * room * Math.sin(t * Math.PI) * (1 - t), move: { ...move, way, time },
   }
 }
 /** The goal of a step follows the place where the foot belongs now, but only this far. */
@@ -589,6 +610,11 @@ const standingOn = (at: Vec3, yaw: number, { footing }: Walk): Foothold =>
 /** A step ends between two pictures: then the foot is where it was going, however many pictures there are. */
 const landedAt = (foot: Foot, walk: Walk): Foothold =>
   (foot.move.type === 'stand' ? foot : foot.move.type === 'stride' ? foot.move.way.to : foot.move.type === 'land' || foot.move.type === 'kick' ? foot.move.to : standingOn(foot.at, foot.yaw, walk))
+/** Over an edge the ground is suddenly another one. A foot that rolled over its sole would turn around its ankle at once, or the other way round. */
+const liftedBy = (foot: Foot, at: Vec3, room: number, dt: number): number => {
+  const most = Math.abs(at.y - foot.at.y) + FASTEST.lift * dt
+  return clamp(room, foot.lifted - most, foot.lifted + most)
+}
 const leveled = ({ slope }: Foot, dt: number): number => lerp(slope, 0, ease(AIR.rate, dt))
 
 const liftOf = (t: number, speed: number, running: number): number =>
