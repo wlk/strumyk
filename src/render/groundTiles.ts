@@ -5,7 +5,7 @@ import type { Layer } from './surfaces'
  * covers. Leaves, sand and mud are as large as in the photos: tools/ground_textures.py uses the same numbers.
  */
 export const GROUND_TILES = {
-  CLAY: { layer: 'clay', metres: 1.1 },
+  CLAY: { layer: 'clay', metres: 1.6 },
   CUSHION: { layer: 'moss_cushion', metres: 0.62 },
   HUMUS: { layer: 'humus', metres: 0.8 },
   LITTER_DARK: { layer: 'litter_dark', metres: 1.55 },

@@ -118,6 +118,13 @@ def without_sky(img):
     return np.dstack([red, green, np.minimum(blue, green * 0.92)])
 
 
+def calm(img, amount):
+    """Pull every colour toward the one of the whole picture, and leave it as bright as it is: a stain would show each time the tile repeats."""
+    mean = img.reshape(-1, 3).mean(0)
+    even = luminance(img)[..., None] * (mean / max(float(luminance(mean)), 1e-3))
+    return np.clip(img * (1 - amount) + even * amount, 0, 1)
+
+
 def level(sources):
     """Pieces of the same thing from several photos: give all of them one average colour and one contrast."""
     means = np.array([piece.reshape(-1, 3).mean(0) for piece in sources])
@@ -260,6 +267,14 @@ def from_slopes(across, down):
     square = columns * columns + rows * rows
     square[0, 0] = 1
     return np.fft.ifft2((columns * np.fft.fft2(across) + rows * np.fft.fft2(down)) / square).real.astype(np.float32)
+
+
+def fine_grain(scan, coarsest, edges="wrap"):
+    """What in the colours and heights of a scan is finer than so many pixels: a factor around 1, and heights around 0, most of them within 1."""
+    light = luminance(scan[..., :3])
+    factor = np.clip(light / np.maximum(ndimage.gaussian_filter(light, coarsest, mode=edges), 1e-3), 0.4, 1.8)
+    rough = without_slow(scan[..., 3], coarsest, edges)
+    return factor, rough / np.percentile(np.abs(rough), 95)
 
 
 def spread(height):

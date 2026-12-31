@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isNearCanyon } from '../src/world/canyon'
+import { SAND_PIT } from '../src/world/land/forms'
 import { landShare } from '../src/world/land/land'
 import { MOUNTAIN } from '../src/world/land/mountain'
 import { MESH, Net } from '../src/world/land/net'
@@ -95,6 +96,21 @@ describe('the tiles that the land is drawn with', () => {
       expect([hemX, hemZ]).toEqual([x, z])
       expect(hemY!).toBeLessThan(y! - 0.2)
     }
+  })
+
+  it.each([MESH, 1])('with meshes of %s m know the upper edge and the foot of a wall of earth, as the ground along the stream does', (mesh) => {
+    const { columns, cover, position } = tile(SAND_PIT.x - LAND_TILE / 2, WORLD.halfZ, mesh)
+    // Through the middle of the sand pit, and up the wall behind it.
+    const first = (1 + LAND_TILE / 2 / mesh) * columns + 1
+    const across = Array.from({ length: columns - 2 }, (_, n) => ({ y: position[(first + n) * 3 + 1]!, z: position[(first + n) * 3 + 2]!, place: cover[(first + n) * 4 + 3]! / 255 }))
+    const [foot, ...rest] = across.filter(({ z }) => z > SAND_PIT.z + 3).toSorted((a, b) => a.place - b.place)
+    const edge = rest.at(-1)!
+    expect(foot!.place).toBeLessThan(0.3)
+    expect(edge.place).toBeGreaterThan(0.75)
+    expect(edge.y - foot!.y).toBeGreaterThan(4)
+    // The floor in front of it is neither, apart from its bumps.
+    const floor = across.filter(({ z }) => Math.abs(z - SAND_PIT.z) < 4)
+    expect(floor.reduce((sum, { place }) => sum + place / floor.length, 0)).toBeCloseTo(0.5, 1)
   })
 
   it('stand on the ground that one walks on', () => {

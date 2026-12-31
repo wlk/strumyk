@@ -93,11 +93,16 @@ const SURFACE = /* glsl */ `
   float sand = clamp(vMask.x + ragged * vMask.x * (1.0 - vMask.x) * 3.0, 0.0, 1.0);
   float soil = clamp(vMask.y + ragged * 0.6 * step(0.02, vMask.y), 0.0, 1.0);
   float moss = clamp(vMask.z + ragged * step(0.02, vMask.z), 0.0, 1.0);
-  // Leaves slide off steep ground, and here and there some of them hold on.
-  float cut = 1.0 - smoothstep(0.66, 0.8, gNormal.y + ragged * 0.1 + (vnoise(p.xz * 1.9 + p.y) - 0.5) * 0.1);
+  // Between the smooth net and its flat triangles: at the foot of a wall each of them alone is wrong, and leaves were drawn out to streaks there.
+  vec3 face = normalize(cross(px, py));
+  vec3 look = normalize(gNormal + (face.y < 0.0 ? -face : face));
+  // Leaves slide off steep ground, and here and there some of them hold on. On long slopes they do so in patches.
+  float hold = ragged * 0.1 + (vnoise(p.xz * 1.9 + p.y) - 0.5) * 0.1;
+  if (look.y < 0.9) hold += (vnoise(p.xz * 0.42 + p.y * 0.2 + 30.0) - 0.5) * 0.22;
+  float cut = 1.0 - smoothstep(0.64, 0.76, min(look.y, abs(face.y) + 0.1) + hold);
+  bool isCut = cut > min(0.5, soil);
   soil = max(soil, cut);
   // The masks are stored per vertex: at the foot of a wall sand would run up the bank in spikes.
-  vec3 face = normalize(cross(px, py));
   float wall = max(cut, 1.0 - smoothstep(0.68, 0.86, abs(face.y) + ragged * 0.05));
   soil = max(soil, sand * wall);
   sand *= 1.0 - wall;
@@ -114,7 +119,7 @@ const SURFACE = /* glsl */ `
   // None falls on the floor of the tower.
   float open = snowReaches(p);
   if (uSnow > 0.0) {
-    float steep = 1.0 - smoothstep(0.5, 0.92, vLevel);
+    float steep = 1.0 - smoothstep(0.5, 0.92, min(vLevel, abs(face.y) + 0.1));
     // On a bank it clings to ledges and clumps of earth.
     vec2 bank = vec2(p.x + p.z, p.y * 1.6 + (p.x - p.z) * 0.3);
     float clumps = steep * (1.0 - steep) * 4.0 * (vnoise(bank * 5.0) + vnoise(bank * 13.0) * 0.8 + vnoise(bank * 31.0) * 0.5 - 1.15);
@@ -145,7 +150,7 @@ const SURFACE = /* glsl */ `
     if (soil > 0.01) {
       Soil earth;
       if (dug > 0.0) earth = dugEarthAt(spot, gNormal, change, ragged);
-      else if (cut > 0.5) earth = cutAt(spot, gNormal, vCover.w);
+      else if (isCut) earth = cutAt(spot, look, vCover.w);
       else earth = earthAt(spot, mud, deep, vCover.y, ragged);
       float t = covering(soil, top, earth);
       top = mixSoils(top, earth, t); porous = mix(porous, 0.6, t);

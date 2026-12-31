@@ -5,7 +5,7 @@ What earth, leaves, moss, bark and stone look like from close by, what a shovel 
 ## Rules
 
 - Every surface comes from the photos as two pictures: its colours, and how high each point is.
-  Only the earth that a shovel brings to light is not from there, see below.
+  Only the earth that a shovel brings to light and the grain of the walls of earth are not from there, see below.
   `tools/build_textures.py` makes them, one Python file for each kind (`ground_textures.py`, `bark_textures.py`, `stone_textures.py`, `wood_textures.py`, `grass_textures.py`), and `render/surfaces.ts` lists them.
 - The photos have wider colours than the web (Display P3), and the tools read their numbers as they are.
   The average colours in the recipes are chosen for that: leaves in the game are as strong in colour as in the photos.
@@ -19,7 +19,13 @@ What earth, leaves, moss, bark and stone look like from close by, what a shovel 
   `render/groundShader.ts` chooses one surface for each pixel from that and reads a second one only near a border, where whatever sticks out further wins.
 - Fallen leaves are those of the trees above them (`world/litterKinds.ts`): hornbeam, beech, oak, or a mixture.
   In hollows and near mud they are old and dark.
-- Steep ground is a cut through the earth: black and full of roots below the edge, then grey soil with layers of ochre clay, dark at the foot.
+- **Steep ground is a cut through the earth** (`cutAt` in `render/groundShader.ts`), as in the photos of locations 1 and 9: black and full of roots below the upper edge, then loam with slumps and cracks, dark and damp at the foot.
+  - The wall has one relief, that of the loam wall in the ravine. Stains change only its colour: brown loam, pale clay, a little rust.
+    They are as broad as high, and follow no line. In the sand pit and at the bank of location 9 it is nearly all pale clay (`world/clay.ts`), and black earth is a thin seam.
+  - The picture is laid on the wall from the direction it faces, one of eight, and from there tilted by 60 degrees at slopes. A straight wall shows it as large as it is.
+  - Walls know their upper edge and their foot (`placeInCut`), along the stream and on the land beside it, measured straight out of the slope.
+  - Hillsides keep their leaves up to about 40 degrees. Above that they hold in patches, and walls have none.
+- The plates of earth at torn-out trees wear the same two surfaces in the same size. Each of their triangles takes the picture from the side it looks at most (`render/earthWall.ts`).
 - Trees of one kind differ in their bark (`render/barks.ts`).
   Beeches are always smooth.
 - Deep mud lies at the ten places in `world/mires.ts`, all beside slow water, about 4 % of the banks.
@@ -65,6 +71,7 @@ What earth, leaves, moss, bark and stone look like from close by, what a shovel 
   `tools/scans.py` names them, downloads them the first time, and checks that they are still the same files.
   They are not in the repository, only the textures made from them.
 - `soil` is also the bare earth of banks and paths, and mud on wood.
+- The photo of the loam wall is not sharp enough for a nose in front of it: the grain of `clay` comes from Brown Mud 02 (`fine_grain`), all else in it from the photos.
 
 ## Risks
 
@@ -72,7 +79,11 @@ What earth, leaves, moss, bark and stone look like from close by, what a shovel 
 | --- | --- |
 | One sees that a picture repeats | One dark place in it is enough, it shows as rows of spots from afar: the tools level each finished picture of the ground (`SPOTS`), and noise in the shader brings the broad differences back. Leaves also use two shifted copies that take turns |
 | Leaves on a slope look like stripes | The kind of leaves changes over metres, and the border of old leaves is nearly as light as the fresh ones |
-| Noise that depends on the place on the ground stands upright on a wall | `cutAt` uses the way along the wall and the height |
+| Noise that depends on the place on the ground stands upright on a wall, and one along `x + z` makes zebra stripes on every wall that runs the other way | The stains use noise in space (`solidNoise`) |
+| A tile of a wall made from one root plate repeats its black holes as rows of dots | `clay` is a quilt of the loam wall, with colours pulled to their average (`calm` in `tools/texture_lib.py`); what is broad comes from the shader. Mirrored pieces showed as kaleidoscopes and V-shaped cracks, so there are none |
+| Leaves and snow run up the foot of a wall in wedges, because light is smooth across the bend | Whether something can lie there is asked of the triangle too (`face` in `render/terrainMaterial.ts`), not only of the smooth normal |
+| Black root earth covers metres of a rounded edge and looks like a carpet from afar | How far below the edge a place is counts straight out of the slope, and the stains go through the roots as well |
+| A picture that is wound around a root plate gets drawn out to streaks at each lump, and to rays around the middle | Three flat sides instead of a ribbon; a test measures how much each triangle stretches it |
 | Mud along all the water looks drawn, and is a nuisance | Ordinary mud comes and goes, with more on the inner sides of bends; deep mud only where the list says so |
 | A shelf of mud changes where things lie, and all saved walks end | It keeps away from trees, boulders and fallen wood, which `tests/mires.test.ts` checks, and `forestMark` stays the same; loose rocks and sticks may lie in it |
 | A tree beside the wallow moves with the layout, and its mud stays behind | `tests/wallow.test.ts` looks for a trunk of the same thickness at each of the places |
@@ -95,6 +106,7 @@ What earth, leaves, moss, bark and stone look like from close by, what a shovel 
 ## Tests
 
 - `npx vitest run surfaces reliefMaps litterKinds barks mires wallow deepMud terrain quality`
+- `npx vitest run land uprooted`: walls know their edges, and earth on root plates is as large as real earth.
 - `npx vitest run ground digging roughDigging heapingUp trench looseSoil`: holes, crumbs and heaps, how they grow, and that no soil is lost.
 - `npx vitest run dugMap clods bladeSoil`: how the picture follows the ground, which clods lie where, and soil on a shovel until it has landed or is in the bag.
 - `npx playwright test walking settings tracks.spec`: all looks, prints and mud on bark.
