@@ -2,7 +2,7 @@ import { inParts } from '../core/curve'
 import { add, clamp01, lerp, scale, smoothstep, vec3 } from '../core/math'
 import { noise2 } from '../core/noise'
 import { between, type Random } from '../core/random'
-import { makeStructures, STRUCTURES } from './structures'
+import { makeStructures, STRUCTURES, type Structure } from './structures'
 import type { FallenWood, WoodSkin } from './layout'
 import { rootWallOf } from './rootWall'
 import type { Spot } from './site'
@@ -66,8 +66,8 @@ export const LOGS: readonly LogSpec[] = [
 const CLEARANCE = 0.75
 
 /** Tells whether something at x, z would grow through a trunk that lies across the stream, a bridge or a wall. */
-export const crossings = (): Occupied => (x, z, size) =>
-  STRUCTURES.some(({ from, to, reach }) => x > from - size && x < to + size && z > zAt(x, reach[0]) - size && z < zAt(x, reach[1]) + size)
+export const crossings = (structures: readonly Structure[] = STRUCTURES): Occupied => (x, z, size) =>
+  structures.some(({ from, to, reach }) => x > from - size && x < to + size && z > zAt(x, reach[0]) - size && z < zAt(x, reach[1]) + size)
   || LOGS.some(({ bridge, from, to }) => {
     if (!bridge) return false
     const [ax, az, bx, bz] = [from[0], zAt(...from), to[0], zAt(...to)]

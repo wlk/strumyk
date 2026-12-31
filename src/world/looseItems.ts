@@ -39,9 +39,12 @@ export const slopeAt = (height: Height, x: number, z: number): number => steepne
 
 const SECTION = 10
 
-/** Logs that belong to the photos: from x, distance to x, distance. */
+/**
+ * Logs that belong to the photos: from x, distance to x, distance. The third one lies on a slope of 29 degrees and points down it. Across the
+ * slope it rolled, and only chance held it: with a tree less in the forest it slid through the first picture of the walk.
+ */
 const PLACED_LOGS: readonly (readonly [number, number, number, number])[] = [
-  [29.6, 1.5, 31.2, 2.9], [16.4, 5.6, 18.2, 5.5], [17.4, 6.2, 19, 5.1], [12.6, 0.75, 14.3, 1.5], [7.4, -4.6, 9.2, -3.8], [68, 1.7, 69.7, 2.5], [78.2, 7, 80, 8.6],
+  [29.6, 1.5, 31.2, 2.9], [16.4, 5.6, 18.2, 5.5], [19, 5, 19.6, 6.6], [12.6, 0.75, 14.3, 1.5], [7.4, -4.6, 9.2, -3.8], [68, 1.7, 69.7, 2.5], [78.2, 7, 80, 8.6],
   // Old wood in the shallow stream of location 2.
   [65.2, -0.7, 66.9, 0.35], [63.6, 0.2, 64.8, -0.15], [-38.5, -2.2, -36.6, -0.9],
 ]

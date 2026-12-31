@@ -12,9 +12,14 @@ import { placeOf, take, TestRelay, together, walker, type Seat, type Walker } fr
 beforeAll(loadRapier)
 
 const used = new Set<number>()
+/** Not what drifts in the stream below the bank on which `take` puts the walker: no hand gets there. */
+const isAtHand = (sim: Simulation, { body }: Item): boolean => {
+  const { x, y, z } = body.translation()
+  return Math.abs(sim.ground.heightAt(x, z + 0.7) - y) < 0.35
+}
 const rockNear = (sim: Simulation): Item => {
   const { feet } = sim.player
-  const rock = [...sim.physics.nearby].filter(({ id, kind, mass }) => (kind === 'rock' || kind === 'stick') && mass < 6 && !used.has(id))
+  const rock = [...sim.physics.nearby].filter((item) => (item.kind === 'rock' || item.kind === 'stick') && item.mass < 6 && !used.has(item.id) && isAtHand(sim, item))
     .sort((a, b) => distance(a.body.translation(), feet) - distance(b.body.translation(), feet))[0]!
   used.add(rock.id)
   return rock

@@ -25,7 +25,7 @@ export const OLD_GIANTS = [
   { from: [575, 10.8], to: [563.5, 3.2] },
 ] as const satisfies readonly { readonly from: Place; readonly to: Place }[]
 /** The same for the places of the photos: location 8 and 3 in the axes of their places, 11 again beside the stream. */
-export const PLACED_GIANT = { from: [-5.2, 1.4], to: [-3.7, 0.9] } as const
+export const PLACED_GIANT = { from: [-6.35, 1.7], to: [-4.5, 1.1] } as const
 export const PLACED_STUB = { from: [5.5, -1.5], to: [6.9, -1.9] } as const
 export const PLACED_SMALL = { from: [-106.4, 9.9], to: [-102.6, 10.7] } as const
 
@@ -38,7 +38,7 @@ export const UPROOTED = {
   firstGiant: besideStream(OLD_GIANTS[0], { radius: 1.8, thickness: 0.75, deep: 0.44 }),
   secondGiant: besideStream(OLD_GIANTS[1], { radius: 1.65, thickness: 0.7, deep: 0.46 }),
   // It has a pit already, on which the height of its trunk depends. This one only brings it up to the wall.
-  placedGiant: { foot: placeIn(FRAMES.giant, ...PLACED_GIANT.from), crown: placeIn(FRAMES.giant, ...PLACED_GIANT.to), radius: 1.3, thickness: 0.7, deep: 0.26 },
+  placedGiant: { foot: placeIn(FRAMES.giant, ...PLACED_GIANT.from), crown: placeIn(FRAMES.giant, ...PLACED_GIANT.to), radius: 1.6, thickness: 0.85, deep: 0.32 },
   placedStub: { foot: placeIn(FRAMES.clearing, ...PLACED_STUB.from), crown: placeIn(FRAMES.clearing, ...PLACED_STUB.to), radius: 0.72, thickness: 0.42, deep: 0.22 },
   placedSmall: besideStream(PLACED_SMALL, { radius: 0.55, thickness: 0.32, deep: 0.17 }),
 } as const satisfies Readonly<Record<string, Uprooted>>

@@ -25,7 +25,7 @@ const CELL = 8
 
 /** Open ground: half lengths of an ellipse, metres. */
 const OPEN: readonly { readonly frame: Frame; readonly a: number; readonly b: number }[] = [
-  { frame: FRAMES.clearing, a: 7.5, b: 5.6 }, { frame: FRAMES.hollow, a: 4.4, b: 2.8 }, { frame: FRAMES.bowl, a: 8.5, b: 4.2 }, { frame: FRAMES.pile, a: 3, b: 2.2 }, { frame: FRAMES.giant, a: 5.5, b: 2.6 },
+  { frame: FRAMES.clearing, a: 7.5, b: 5.6 }, { frame: FRAMES.hollow, a: 4.4, b: 2.8 }, { frame: FRAMES.bowl, a: 8.5, b: 4.2 }, { frame: FRAMES.pile, a: 3, b: 2.2 }, { frame: FRAMES.giant, a: 6.7, b: 3.1 },
 ]
 
 interface Line { readonly ax: number; readonly az: number; readonly bx: number; readonly bz: number; readonly room: number }

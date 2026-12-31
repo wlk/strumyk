@@ -192,9 +192,13 @@ describe('old wood', () => {
   const near = (name: Name, within: number): readonly FallenWood[] =>
     layout.wood.filter(({ nodes }) => nodes.every(({ x, z }) => Math.hypot(...localOf(FRAMES[name], x, z)) < within))
 
-  it('a fallen giant lies on the ground and is thicker than a man', () => {
-    const thick = near('giant', 9).filter(({ nodes, solid }) => solid && nodes[0]!.r > 0.35)
+  it('a fallen giant lies on the ground, more than a metre thick and fifteen metres long', () => {
+    const thick = near('giant', 11).filter(({ nodes, solid, skin }) => solid && (skin === 'flaked' || skin === 'smooth') && Math.max(...nodes.map(({ r }) => r)) > 0.4)
     expect(thick.length).toBeGreaterThanOrEqual(2)
+    const along = thick.flatMap(({ nodes }) => nodes.map(({ x, z, r }) => ({ a: localOf(FRAMES.giant, x, z)[0], r })))
+    expect(Math.max(...along.map(({ a }) => a)) - Math.min(...along.map(({ a }) => a))).toBeGreaterThan(14.5)
+    // Not only at its foot.
+    expect(along.filter(({ a, r }) => Math.abs(a) < 2 && r > 0.5).length).toBeGreaterThan(3)
     for (const { nodes } of thick.filter(({ skin }) => skin === 'flaked')) for (const { x, y, z, r } of nodes) {
       expect(y - r - terrainHeight(x, z)).toBeLessThan(0.45)
       expect(y + r - terrainHeight(x, z)).toBeGreaterThan(0.4)
