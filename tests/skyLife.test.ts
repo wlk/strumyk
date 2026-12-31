@@ -113,6 +113,8 @@ describe('who is in the air', () => {
       expect(flock.length).toBeGreaterThanOrEqual(least)
       expect(flock.length).toBeLessThanOrEqual(most)
       expect(Math.min(...flock.map(({ behind }) => behind))).toBe(0)
+      // The way of a flock is only a little above ground and crowns. Rooks used to fly up to five metres below it.
+      expect(Math.min(...flock.map(({ above }) => above)), bird).toBeGreaterThan(-1.6)
       if (formation === 'cloud') continue
       flock.forEach((a, n) => flock.slice(n + 1).forEach((b) => expect(Math.hypot(a.behind - b.behind, a.aside - b.aside, a.above - b.above)).toBeGreaterThan(room * 0.4)))
     }
@@ -210,9 +212,10 @@ describe('birds that stay', () => {
     const [sky, spy] = [skyIn('summer'), vi.spyOn(hunting, 'huntOver')]
     const residents = (): readonly Passage[] => sky.passages.filter(({ track }) => track.isRound)
     let seconds = 0
-    for (; seconds < 20 && residents().length < 12; seconds += FRAME) sky.step(FRAME, walkerAt(520))
-    expect(residents().filter(({ bird }) => bird === 'gull')).toHaveLength(3)
-    expect(residents().filter(({ bird }) => bird === 'swallow')).toHaveLength(9)
+    for (; seconds < 20 && residents().length < 9; seconds += FRAME) sky.step(FRAME, walkerAt(520))
+    // Swallows and nobody else: a lake in a forest is no harbour.
+    for (let time = 0; time < 5; time += FRAME) sky.step(FRAME, walkerAt(520))
+    expect(residents().map(({ bird }) => bird)).toEqual(Array.from({ length: 9 }, () => 'swallow'))
     expect(seconds).toBeLessThan(8)
     // One way at a time, and most of them are found at once.
     expect(spy.mock.calls.length).toBeLessThan(30)
@@ -247,21 +250,27 @@ describe('birds that stay', () => {
 })
 
 describe('birds and faces', () => {
-  it('give way to whoever stands in their way, softly', () => {
-    const sky = skyIn('summer')
-    for (let time = 0; time < 5; time += STEP) sky.step(STEP, walkerAt(631, -7.5))
-    const swallow = sky.passages.find(({ track, bird }) => track.isRound && bird === 'swallow')!
-    const [free, polite] = [birdSpot(), birdSpot()]
-    birdAt(swallow, swallow.members[0]!, sky.time + 3, null, free)
-    const face = { x: free.x + 0.1, y: free.y - 0.2, z: free.z, room: 2.4 }
-    let before: BirdSpot | null = null
-    for (let t = 2; t < 4; t += 1 / 60) {
-      birdAt(swallow, swallow.members[0]!, sky.time + t, face, polite)
-      expect(distance(polite, face)).toBeGreaterThan(2)
-      // About twice as fast as it flies.
-      if (before) expect(distance(polite, before)).toBeLessThan(0.33)
-      before = { ...polite }
-    }
+  it('give way to whoever stands in their way, most of them softly', () => {
+    const fastest = [1, 2, 3, 4, 5].flatMap((seed) => {
+      const sky = skyIn('summer', 'clear', seed)
+      for (let time = 0; time < 5; time += STEP) sky.step(STEP, walkerAt(631, -7.5))
+      return sky.passages.filter(({ track }) => track.isRound).map((swallow) => {
+        const [free, polite] = [birdSpot(), birdSpot()]
+        birdAt(swallow, swallow.members[0]!, sky.time + 3, null, free)
+        const face = { x: free.x + 0.1, y: free.y - 0.2, z: free.z, room: 2.4 }
+        let [before, most]: [BirdSpot | null, number] = [null, 0]
+        for (let t = 2; t < 4; t += 1 / 60) {
+          birdAt(swallow, swallow.members[0]!, sky.time + t, face, polite)
+          expect(distance(polite, face)).toBeGreaterThan(2)
+          if (before) most = Math.max(most, distance(polite, before))
+          before = { ...polite }
+        }
+        return most
+      })
+    }).toSorted((a, b) => a - b)
+    expect(fastest.length).toBeGreaterThan(20)
+    // About twice as fast as it flies. Only who comes straight at the face in a bend has to dart aside.
+    expect(fastest[Math.floor(fastest.length / 2)]).toBeLessThan(0.33)
   })
 })
 

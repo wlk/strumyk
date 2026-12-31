@@ -245,14 +245,6 @@ const swallow: Singer = (random) => {
   return { echo: 0.12, notes: random() < 0.6 ? [...chatter, rattle] : chatter }
 }
 
-/** "Kyow, kyow": it rises quickly and falls slowly. */
-const gull: Singer = (random) => {
-  const [pitch, beat] = [between(random, 880, 1060), between(random, 0.42, 0.56)]
-  return { echo: 0.45, notes: many(between(random, 2, 5), (n) => ({
-    at: n * beat, seconds: beat * 0.72, pitch: [pitch * 0.85, pitch * 1.38, pitch * 1.22, pitch * 0.95].map((hertz) => hertz * about(random, 0.03)), level: 1 - n * 0.09, overtones: [0.75, 0.5, 0.3, 0.14], breath: 0.07, attack: 0.16,
-  })) }
-}
-
 /** A hoarse "kaah", and others of the flock join in. */
 const rook: Singer = (random) => {
   let at = 0
@@ -278,7 +270,7 @@ const heron: Singer = (random) => {
 
 const SINGERS: Readonly<Record<Voice, Singer>> = {
   greatTit, chaffinch, chiffchaff, blackbird, robin, cuckoo, woodPigeon, oriole, drumming, bullfinch, raven, jay, crane, goose, buzzard, mallard, grasshopper, boar, moorFrog, waterFrog,
-  swallow, gull, rook, fieldfare, heron,
+  swallow, rook, fieldfare, heron,
 }
 
 /** One song, different every time. */

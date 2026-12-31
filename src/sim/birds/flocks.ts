@@ -25,6 +25,8 @@ const CLOUD = { long: 0.95, wide: 0.75, high: 0.42 } as const
 const TRIES = 12
 /** No more than so many go one behind the other. */
 const NARROW = 7
+/** Nobody flies further below the way of the others than this, metres: it is planned to be clear of ground and crowns by little more. */
+const LOWEST = 1.5
 /** How far a bird drifts from its place, in parts of the room that it needs, but no further than this share of what there is beside its way. */
 const DRIFTS: Readonly<Record<Formation, number>> = { loose: 0.14, cloud: 0.7, wedge: 0.04 }
 const SHARE = 0.4
@@ -73,7 +75,9 @@ export const flockOf = (random: Random, { flock: [least, most], room, formation 
   const drifts = Math.min(room * DRIFTS[formation], beside * SHARE)
   const widest = Math.max(1e-6, ...places.map(({ aside }) => Math.abs(aside)))
   const narrow = Math.min(width, (beside - drifts) / widest)
+  const high = Math.sqrt(width)
+  const lift = Math.max(0, -LOWEST - Math.min(...places.map(({ above }) => above)) * high)
   return places.map(({ behind, aside, above }) => ({
-    behind: (behind - first) / Math.sqrt(width), aside: aside * narrow, above: above * Math.sqrt(width), drifts, size: between(random, 0.94, 1.06), seed: random(),
+    behind: (behind - first) / high, aside: aside * narrow, above: above * high + lift, drifts, size: between(random, 0.94, 1.06), seed: random(),
   }))
 }

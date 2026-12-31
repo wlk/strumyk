@@ -2,7 +2,7 @@ import type { Voice } from './fauna'
 import type { Season, Settings, Weather } from './settings'
 
 /** Birds that are only seen in the air: they pass over the forest, or hunt over open water. */
-export const SKY_BIRDS = ['swallow', 'gull', 'pigeon', 'rook', 'raven', 'starling', 'fieldfare', 'mallard', 'heron', 'stork', 'eagle', 'crane', 'goose'] as const
+export const SKY_BIRDS = ['swallow', 'pigeon', 'rook', 'raven', 'starling', 'fieldfare', 'mallard', 'heron', 'stork', 'eagle', 'crane', 'goose'] as const
 export type SkyBird = (typeof SKY_BIRDS)[number]
 
 /** How birds pass: over the crowns, between the trunks, along the stream, in circles over an open place, or high up on a long journey. */
@@ -13,7 +13,7 @@ export type Formation = 'loose' | 'cloud' | 'wedge'
 export interface Habits {
   /** From tip to tip of the wings, metres. */
   readonly span: number
-  /** Metres per second. */
+  /** On its way from one place to another, metres per second: as radar has measured it (Alerstam 2007, Bruderer and Boldt 2001). */
   readonly speed: number
   /** Beats of the wings per second. */
   readonly beats: number
@@ -29,20 +29,24 @@ export interface Habits {
 }
 
 export const HABITS: Readonly<Record<SkyBird, Habits>> = {
-  swallow: { span: 0.33, speed: 9.5, beats: 5.6, glides: 0.4, bout: 1.5, flock: [3, 6], room: 5, formation: 'loose', voice: 'swallow' },
-  gull: { span: 1.0, speed: 8.5, beats: 2.8, glides: 0.35, bout: 5, flock: [1, 3], room: 6, formation: 'loose', voice: 'gull' },
-  pigeon: { span: 0.76, speed: 13, beats: 5, glides: 0, bout: 6, flock: [1, 5], room: 2.4, formation: 'loose' },
-  rook: { span: 0.92, speed: 11, beats: 3.3, glides: 0.15, bout: 6, flock: [5, 14], room: 4.5, formation: 'loose', voice: 'rook' },
-  raven: { span: 1.28, speed: 11, beats: 3, glides: 0.3, bout: 7, flock: [1, 2], room: 6, formation: 'loose', voice: 'raven' },
-  starling: { span: 0.4, speed: 13, beats: 9, glides: 0.35, bout: 1.2, flock: [18, 44], room: 1.1, formation: 'cloud' },
-  fieldfare: { span: 0.42, speed: 11.5, beats: 7.5, glides: 0.35, bout: 1.1, flock: [5, 16], room: 3, formation: 'loose', voice: 'fieldfare' },
-  mallard: { span: 0.9, speed: 13, beats: 7, glides: 0, bout: 6, flock: [2, 5], room: 2, formation: 'loose', voice: 'mallard' },
-  heron: { span: 1.85, speed: 9, beats: 2.1, glides: 0.06, bout: 12, flock: [1, 1], room: 8, formation: 'loose', voice: 'heron' },
-  stork: { span: 2.1, speed: 9.5, beats: 2.2, glides: 0.75, bout: 11, flock: [1, 2], room: 12, formation: 'loose' },
-  eagle: { span: 2.3, speed: 10.5, beats: 2, glides: 0.8, bout: 12, flock: [1, 1], room: 14, formation: 'loose' },
-  crane: { span: 2.3, speed: 12.5, beats: 2.3, glides: 0.12, bout: 9, flock: [7, 19], room: 2.6, formation: 'wedge', voice: 'crane' },
-  goose: { span: 1.5, speed: 14, beats: 3.8, glides: 0, bout: 6, flock: [9, 25], room: 2.1, formation: 'wedge', voice: 'goose' },
+  swallow: { span: 0.33, speed: 10, beats: 5.6, glides: 0.4, bout: 1.5, flock: [3, 6], room: 5, formation: 'loose', voice: 'swallow' },
+  pigeon: { span: 0.76, speed: 16.3, beats: 5, glides: 0, bout: 6, flock: [1, 5], room: 2.4, formation: 'loose' },
+  rook: { span: 0.92, speed: 12, beats: 3.3, glides: 0.15, bout: 6, flock: [5, 14], room: 4.5, formation: 'loose', voice: 'rook' },
+  raven: { span: 1.28, speed: 14.3, beats: 3, glides: 0.3, bout: 7, flock: [1, 2], room: 6, formation: 'loose', voice: 'raven' },
+  starling: { span: 0.4, speed: 14, beats: 9, glides: 0.35, bout: 1.2, flock: [18, 44], room: 1.1, formation: 'cloud' },
+  fieldfare: { span: 0.42, speed: 12.7, beats: 7.5, glides: 0.35, bout: 1.1, flock: [5, 16], room: 3, formation: 'loose', voice: 'fieldfare' },
+  mallard: { span: 0.9, speed: 18.5, beats: 7, glides: 0, bout: 6, flock: [2, 5], room: 2, formation: 'loose', voice: 'mallard' },
+  heron: { span: 1.85, speed: 11.8, beats: 2.1, glides: 0.06, bout: 12, flock: [1, 1], room: 8, formation: 'loose', voice: 'heron' },
+  stork: { span: 2.1, speed: 16, beats: 2.2, glides: 0.75, bout: 11, flock: [1, 2], room: 12, formation: 'loose' },
+  eagle: { span: 2.3, speed: 13.6, beats: 2, glides: 0.8, bout: 12, flock: [1, 1], room: 14, formation: 'loose' },
+  crane: { span: 2.3, speed: 14, beats: 2.3, glides: 0.12, bout: 9, flock: [7, 19], room: 2.6, formation: 'wedge', voice: 'crane' },
+  goose: { span: 1.5, speed: 17, beats: 3.8, glides: 0, bout: 6, flock: [9, 25], room: 2.1, formation: 'wedge', voice: 'goose' },
 }
+
+/** Between trunks and along a winding stream nobody is as fast as under the open sky, and who circles glides slowly: shares of the speed. */
+const PACES: Readonly<Record<Manner, number>> = { over: 1, through: 0.7, along: 0.8, circles: 0.65, journey: 1 }
+/** Metres per second. */
+export const paceOf = (bird: SkyBird, manner: Manner): number => HABITS[bird].speed * PACES[manner]
 
 /** One kind of birds in the way in which it passes, and how often that is, compared to the others. */
 export type Passing = readonly [bird: SkyBird, manner: Manner, share: number]
@@ -76,7 +80,7 @@ const PASSING: Readonly<Record<Season, readonly Passing[]>> = {
 
 /** Birds that stay over open water as long as it is their season, and how many of them. */
 const HUNTING: Readonly<Record<Season, Readonly<Partial<Record<SkyBird, number>>>>> = {
-  spring: { swallow: 1, gull: 1 }, summer: { swallow: 1.3, gull: 0.8 }, autumn: { gull: 1 }, lateAutumn: { gull: 1 }, winter: {},
+  spring: { swallow: 1 }, summer: { swallow: 1.3 }, autumn: {}, lateAutumn: {}, winter: {},
 }
 
 /** Birds stay on their perches in bad weather. */

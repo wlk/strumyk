@@ -1,5 +1,5 @@
 import type { Voice } from '../../config/fauna'
-import { HABITS, trafficIn, type Manner, type Passing, type SkyBird, type SkyTraffic } from '../../config/skyBirds'
+import { HABITS, paceOf, trafficIn, type Manner, type Passing, type SkyBird, type SkyTraffic } from '../../config/skyBirds'
 import type { Settings } from '../../config/settings'
 import { levelDistance, type Vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
@@ -137,7 +137,7 @@ export class SkyLife {
       if (!this.next) this.due = between(random, ...AGAIN[who])
       return
     }
-    this.add({ bird: next[0], track: way.track, members: flockOf(random, HABITS[next[0]], widthOf(next[1]), way.beside) })
+    this.add({ bird: next[0], track: way.track, speed: paceOf(next[0], next[1]), members: flockOf(random, HABITS[next[0]], widthOf(next[1]), way.beside) })
     this.due = between(random, ...EVERY[who])
   }
 
@@ -148,7 +148,7 @@ export class SkyLife {
     for (let n = 0; n < SUMMONS; n++) {
       const way = planWay(scene, bird, manner)
       if (!way) continue
-      this.add({ bird, track: way.track, members: flockOf(random, HABITS[bird], widthOf(manner), way.beside) })
+      this.add({ bird, track: way.track, speed: paceOf(bird, manner), members: flockOf(random, HABITS[bird], widthOf(manner), way.beside) })
       return true
     }
     return false
@@ -163,7 +163,7 @@ export class SkyLife {
       if (!done) return
       this.search = null
       this.untilCounted = 0
-      if (way) this.add({ bird, track: way.track, ground, members: this.alone(bird, way) })
+      if (way) this.add({ bird, track: way.track, speed: HABITS[bird].speed, ground, members: this.alone(bird, way) })
       return
     }
     this.untilCounted -= dt
@@ -194,7 +194,7 @@ export class SkyLife {
     return missing
   }
 
-  private add(flight: Pick<Flight, 'bird' | 'track' | 'members'> & { readonly ground?: HuntingGround }): void {
+  private add(flight: Pick<Flight, 'bird' | 'track' | 'speed' | 'members'> & { readonly ground?: HuntingGround }): void {
     this.flights = [...this.flights, { ...flight, id: ++this.lastId, began: this.now, ended: null }]
   }
 

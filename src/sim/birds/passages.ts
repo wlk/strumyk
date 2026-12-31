@@ -1,4 +1,4 @@
-import { HABITS, type Manner, type SkyBird } from '../../config/skyBirds'
+import { HABITS, paceOf, type Manner, type SkyBird } from '../../config/skyBirds'
 import { lerp, total, vec3 } from '../../core/math'
 import { between, type Random } from '../../core/random'
 import { WORLD, zAt } from '../../world/stream'
@@ -68,9 +68,9 @@ const above = (heights: readonly number[], clearance: number, reach = 2): readon
   })
 }
 
-/** Where a flock crosses the view: the way it comes from, and the place in the picture. */
-const crossing = ({ random, watcher }: Scene, bird: SkyBird, reach: number): { readonly there: Place; readonly angle: number; readonly way: number } => {
-  const there = later(watcher, reach / HABITS[bird].speed)
+/** Where a flock that is so fast crosses the view: the way it comes from, and the place in the picture. */
+const crossing = ({ random, watcher }: Scene, speed: number, reach: number): { readonly there: Place; readonly angle: number; readonly way: number } => {
+  const there = later(watcher, reach / speed)
   const [angle, side] = [sightOf(watcher) + between(random, -VIEW.beside, VIEW.beside), random() < 0.5 ? 1 : -1]
   return { there, angle, way: angle + side * between(random, ...VIEW.across) }
 }
@@ -89,9 +89,9 @@ const lineThrough = (random: Random, focus: Place, way: number, reach: number, c
 const free = (track: Track | null): Way | null => track && { track, beside: Infinity }
 
 /** Over the crowns, across the view. */
-const passOver = (scene: Scene, bird: SkyBird, { distance: [near, far], above: [low, high], corner }: Heights): Way | null => {
+const passOver = (scene: Scene, speed: number, { distance: [near, far], above: [low, high], corner }: Heights): Way | null => {
   const { air, random, watcher } = scene
-  const { there, angle, way } = crossing(scene, bird, UNSEEN.above)
+  const { there, angle, way } = crossing(scene, speed, UNSEEN.above)
   const steep = watcher.isCamera ? LOOKS_UP.camera : LOOKS_UP.walker
   /** The crowns around a place on their way: what they have to be above there. */
   const crowns = (middle: Place): number => Math.max(...[-2, -1, 0, 1, 2].map((n) => {
@@ -110,7 +110,7 @@ const passOver = (scene: Scene, bird: SkyBird, { distance: [near, far], above: [
 /** Through the forest, across the view: under the thick of the crowns, and around the trunks. */
 const passThrough = (scene: Scene, bird: SkyBird): Way | null => {
   const { air, random } = scene
-  const { there, angle, way } = crossing(scene, bird, UNSEEN.below)
+  const { there, angle, way } = crossing(scene, paceOf(bird, 'through'), UNSEEN.below)
   const places = lineThrough(random, aside(there, angle, between(random, ...THROUGH.distance)), way, UNSEEN.below, THROUGH.corner, THROUGH.wave)
   if (places.length < 10) return null
   const heights = above(places.map(({ x, z }) => air.levelAt(x, z)), between(random, ...THROUGH.lift), 4)
@@ -128,7 +128,7 @@ const passAlong = ({ air, random, watcher }: Scene, bird: SkyBird): Way | null =
   const { speedX, isCamera } = watcher
   const isOvertaking = isCamera && random() >= CAMERA.oncoming
   const heads = isCamera ? (Math.sign(speedX) || 1) * (isOvertaking ? 1 : -1) : random() < 0.5 ? 1 : -1
-  const there = later(watcher, UNSEEN.above / HABITS[bird].speed)
+  const there = later(watcher, UNSEEN.above / paceOf(bird, 'along'))
   const [from, to] = [watcher.x - heads * (isOvertaking ? CAMERA.behind : UNSEEN.above), there.x + heads * UNSEEN.above]
   const count = Math.ceil(Math.abs(to - from) / ALONG.corner)
   const xs = Array.from({ length: count + 1 }, (_, n) => lerp(from, to, n / count)).filter((x) => isInside({ x, z: 0 }))
@@ -139,7 +139,7 @@ const passAlong = ({ air, random, watcher }: Scene, bird: SkyBird): Way | null =
 }
 
 const WAYS: Readonly<Record<Manner, (scene: Scene, bird: SkyBird) => Way | null>> = {
-  over: (scene, bird) => passOver(scene, bird, OVER), journey: (scene, bird) => passOver(scene, bird, JOURNEY), through: passThrough, along: passAlong,
+  over: (scene, bird) => passOver(scene, paceOf(bird, 'over'), OVER), journey: (scene, bird) => passOver(scene, paceOf(bird, 'journey'), JOURNEY), through: passThrough, along: passAlong,
   circles: ({ air, random, watcher }, bird) => free(circle(air, random, watcher, bird)),
 }
 
